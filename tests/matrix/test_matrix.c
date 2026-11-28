@@ -11,8 +11,10 @@
 
 #include "format-t.h"
 #include "string-t.h"
-#include "test_matrix.h"
 #include "test_database.h"
+#include "test_matrix.h"
+#define MARS_TEST_MATRIX_APPROXIMATION_README_INTERNAL_ACCESS
+#include "test_matrix_approximation_readme.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 static bool test_matrix_suite_setup(void);
@@ -333,6 +335,8 @@ int tests_main(void)
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(test_readme_example_struve_h, readme_examples, "matrix,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(test_readme_example_bessel_y, readme_examples, "matrix,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(test_readme_example_sgn, readme_examples, "matrix,readme,output,sgn");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_matrix_pade_approximation, readme_examples, "matrix,readme,pade");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_matrix_minimax_approximation, readme_examples, "matrix,readme,minimax");
 
     clear_matrix_input_context();
     return TESTS_EXIT_CODE();

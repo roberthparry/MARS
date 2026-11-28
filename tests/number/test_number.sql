@@ -656,3 +656,28 @@ INSERT OR IGNORE INTO number_cases(name, operation, input, expected, precision) 
     ('lerch_blocks_reject_radius', 'lerch_blocks_reject', '0.9375;1.5;0.75', '0', 300),
     ('lerch_blocks_reject_order', 'lerch_blocks_reject', '0.5;-100.5+0.125i;0.75', '0', 300),
     ('lerch_blocks_reject_offset', 'lerch_blocks_reject', '0.5;1.5;32.25+0.125i', '0', 300);
+
+-- Signed rational inputs remain exact and accept one leading sign only.
+CREATE TABLE IF NOT EXISTS number_parse_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 32 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS number_parse_cases_operation ON number_parse_cases(operation, name);
+INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES (
+    'number.parse_rationals', 'tests/number/test_number_parse.c',
+    'tests.run_number_parse_tests', 'number_parse_cases', 'parse_rational')
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name, operation=excluded.operation;
+INSERT OR IGNORE INTO number_parse_cases(name, operation, input, expected) VALUES
+    ('signed_ascii_fraction', 'parse_rational', '+1/3', '⅓'),
+    ('signed_unicode_fraction', 'parse_rational', '+⅓', '⅓'),
+    ('signed_stacked_fraction', 'parse_rational', '+³⁵⁵⁄₁₁₃', '³⁵⁵⁄₁₁₃'),
+    ('signed_complex_fraction', 'parse_rational', '1/3+2/5i', '⅓ + ⅖i'),
+    ('negative_complex_fraction', 'parse_rational', '1/3-2/5i', '⅓ - ⅖i'),
+    ('negative_ascii_fraction', 'parse_rational', '-1/3', '-⅓'),
+    ('invalid_ascii_double_sign', 'parse_rational', '+-1/3', 'NAN'),
+    ('invalid_ascii_repeated_plus', 'parse_rational', '++1/3', 'NAN'),
+    ('invalid_unicode_double_sign', 'parse_rational', '+-⅓', 'NAN'),
+    ('invalid_stacked_double_sign', 'parse_rational', '+-¹⁄₃', 'NAN'),
+    ('invalid_fraction_empty_numerator', 'parse_rational', '+/3', 'NAN'),
+    ('invalid_signed_fraction_zero_denominator', 'parse_rational', '+1/0', 'NAN');

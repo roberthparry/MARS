@@ -22,6 +22,8 @@
 #include "qcomplex-t.h"
 #include "test_harness.h"
 #include "test_database.h"
+#define MARS_TEST_QCOMPLEX_README_INTERNAL_ACCESS
+#include "test_qcomplex_readme.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 static int qcomplex_validity_equal(const void *got_input, const void *want_input, void *ctx);
@@ -1773,6 +1775,10 @@ int tests_main(void)
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_bessel_i, readme_examples, "qcomplex,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_struve_h, readme_examples, "qcomplex,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_sgn, readme_examples, "qcomplex,readme,output,sgn");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_qcomplex_chebyshev_approximation, readme_examples, "qcomplex,readme,chebyshev");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_qcomplex_fourier_approximation, readme_examples, "qcomplex,readme,fourier");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_qcomplex_hermite_approximation, readme_examples, "qcomplex,readme,hermite");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_qcomplex_laguerre_approximation, readme_examples, "qcomplex,readme,laguerre");
 
     return TESTS_EXIT_CODE();
 }

@@ -215,6 +215,11 @@ string_t *numi_format_value_text(number_t value, char spec, int precision)
         num_destroy(&real);
         return text;
     }
+    if (spec == 'n' && number_vt(&value)->kind == NUMBER_COMPLEX) {
+        const complex_t *parts = number_complex_value(&value);
+        if (parts && num_is_exact(parts->real) && num_is_exact(parts->imag))
+            return num_to_string(value);
+    }
     if (num_is_exact(value) && !number_vt(&value)->is_complex)
         return num_to_string(value);
     return number_format_inexact_text(&value, spec == 'N', precision);

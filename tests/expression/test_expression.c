@@ -17,8 +17,10 @@
 #include "computation-t.h"
 #define MARS_SHARED_EXPR_INTERNAL_ACCESS
 #include "internal/expr_internal.h"
-#include "test_expr.h"
 #include "test_database.h"
+#include "test_expr.h"
+#define MARS_TEST_EXPR_SERIES_INTERNAL_ACCESS
+#include "test_expr_series_readme.h"
 
 static bool test_expr_suite_setup(void);
 static int expr_number_exact_equal(const void *got, const void *want, void *ctx);
@@ -963,6 +965,8 @@ int tests_main(void)
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_round, readme_examples, "expression,readme,round");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_exact_factorisation, readme_examples, "expression,readme,factors");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_lambert_sum, readme_examples, "expression,readme,lambert");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_expression_taylor_coefficients, readme_examples, "expression,readme,taylor");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_expression_laurent_approximation, readme_examples, "expression,readme,laurent");
 
     return TESTS_EXIT_CODE();
 }

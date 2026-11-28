@@ -4364,3 +4364,317 @@ The format guide includes a [runnable example of expressions, equations and TeX]
 Typed interpolation delegates its `expression`, `function`, `unbound` and
 `latex` presentations to the native style renderer, retaining that style's
 binding notation without evaluating or substituting the mathematics.
+
+
+
+## Approximation examples
+
+These runnable examples calculate their coefficients and fail if their stated accuracy checks do not pass.
+Exact coefficients use fractions wherever available; numerical evaluators reuse coefficients with Horner,
+Clenshaw or a single basis recurrence. The errors below are measured against direct function evaluations
+at the documented point or finite sample set, rather than rigorous uniform bounds over whole domains.
+
+| Approximation | Checked domain | Observed absolute error |
+| :-- | :-- | --: |
+| [Taylor](#taylor-coefficients-of-a-complex-function), degree 36 | $z=(1+i)/4$ | $1.26\times10^{-28}$ |
+| [Chebyshev](qcomplex.md#chebyshev-approximation-of-a-complex-function), degree 31 | 257 points in $[-1,1]$ | $1.73\times10^{-20}$ |
+| [Padé](matrix.md#padé-approximation-with-exact-complex-coefficients), $[10/10]$ | 192 points, $\lvert z\rvert\le1/2$ | $1.49\times10^{-28}$ |
+| [Fourier](qcomplex.md#fourier-expansion-of-a-complex-periodic-function), 32 terms | 257 angles in $[-\pi,\pi]$ | $4.97\times10^{-32}$ |
+| [Legendre](number.md#legendre-and-jacobi-approximations-with-complex-coefficients), 40 terms | 513 points in $[-1,1]$ | $1.14\times10^{-22}$ |
+| [Jacobi](number.md#legendre-and-jacobi-approximations-with-complex-coefficients), 40 terms | 513 points in $[-1,1]$ | $1.13\times10^{-21}$ |
+| [Hermite](qcomplex.md#hermite-expansion-of-an-oscillatory-complex-function), 40 terms | 257 points in $[-3,3]$ | $1.80\times10^{-29}$ |
+| [Laguerre](qcomplex.md#laguerre-expansion-of-a-decaying-complex-function), 80 terms | 257 points in $[0,10]$ | $1.30\times10^{-27}$ |
+| [Laurent](#laurent-expansion-around-a-complex-pole), 29 terms | 192 points, $1/4\le\lvert z\rvert\le1$ | $4.13\times10^{-31}$ |
+| [Minimax](matrix.md#minimax-polynomial-approximation-with-remez-iteration), degree 16 | 4097 points in $[-1,1]$ | $4.35\times10^{-20}$ |
+
+The methods use different functions and domains, so this table demonstrates their accuracy rather than
+ranking the algorithms. Each linked example states its coefficient convention, truncation and limitations.
+Keep the calculated coefficient arrays for evaluation; the printed decimal coefficients are rounded.
+
+## Taylor coefficients of a complex function
+
+For a function holomorphic near a centre $z_0$, the coefficient of $(z-z_0)^n$ is
+
+$$c_n=\frac{f^{(n)}(z_0)}{n!},\qquad p_N(z)=\sum_{n=0}^{N}c_n(z-z_0)^n.$$
+
+This Maclaurin example uses $f(z)=e^{\sin z}/(1-iz/2)$ and $z_0=0$. It computes the first
+seven coefficients by successive symbolic differentiation and exact division by $n!$.
+There are no finite differences or attempts to recover fractions from decimal samples.
+The expression is parsed once; later work uses expression and number operations directly.
+
+For higher orders, repeatedly differentiating a growing expression is costly. Here an exact
+coefficient recurrence extends the same expansion to degree 36. Write
+$e^{\sin z}=\sum a_nz^n$ and $\cos z=\sum b_nz^n$. Since $(e^{\sin z})'=\cos z\,e^{\sin z}$,
+
+$$a_0=c_0=1,\qquad a_n=\frac1n\sum_{k=0}^{n-1}b_k a_{n-1-k},\qquad
+c_n=a_n+\frac{i}{2}c_{n-1}.$$
+
+The cosine coefficients satisfy $b_0=1$, $b_{2j+1}=0$ and
+$b_{2j}=-b_{2j-2}/((2j)(2j-1))$. The programme skips the zero terms and checks the first
+seven recurrence coefficients against the independently differentiated expression. Every
+coefficient has exact rational real and imaginary parts. Check both with `num_is_exact()`;
+the complex backend itself is not an exact scalar backend. Native `FMT()` output preserves
+the fractions.
+
+The coefficient recurrence costs $O(N^2)$ exact operations once. Horner's method then evaluates
+the polynomial in $O(N)$ operations at the exact complex point $(1+i)/4$. The polynomial remains
+exact; only its displayed decimal value and the transcendental reference are numerical.
+The programme fails if the absolute error exceeds $10^{-25}$.
+
+```c
+#include <stdio.h>
+
+#include "format-t.h"
+#include "expression-t.h"
+#include "number-t.h"
+#include "qcomplex-t.h"
+
+static bool exact_complex(number_t value)
+{
+    number_t real = num_real_part(value), imaginary = num_imag_part(value);
+    bool exact = num_is_exact(real) && num_is_exact(imaginary);
+    num_destroy(&real);
+    num_destroy(&imaginary);
+    return exact;
+}
+
+static bool taylor_coefficients(number_t *c, size_t count)
+{
+    enum { CAPACITY = 37 };
+    if (!count || count > CAPACITY)
+        return false;
+    number_t a[CAPACITY], cosine[CAPACITY];
+    for (size_t n = 0; n < count; ++n)
+        a[n] = cosine[n] = NUM_ZERO;
+    a[0] = cosine[0] = c[0] = NUM_ONE;
+    for (size_t n = 2; n < count; n += 2) {
+        number_t divisor = num_create_from_long(-(long)(n * (n - 1)));
+        cosine[n] = num_div(cosine[n - 2], divisor);
+        num_destroy(&divisor);
+    }
+    number_t half_i = num_mul(NUM_I, NUM_HALF);
+    bool exact = true;
+    for (size_t n = 1; n < count; ++n) {
+        number_t sum = NUM_ZERO;
+        for (size_t k = 0; k < n; k += 2) {
+            number_t term = num_mul(cosine[k], a[n - 1 - k]);
+            number_t next = num_add(sum, term);
+            num_destroy(&term);
+            num_destroy(&sum);
+            sum = next;
+        }
+        number_t divisor = num_create_from_long((long)n);
+        a[n] = num_div(sum, divisor);
+        num_destroy(&divisor);
+        num_destroy(&sum);
+        number_t previous = num_mul(half_i, c[n - 1]);
+        c[n] = num_add(a[n], previous);
+        num_destroy(&previous);
+        exact = exact && exact_complex(c[n]);
+    }
+    num_destroy(&half_i);
+    for (size_t n = 0; n < count; ++n) {
+        num_destroy(&a[n]);
+        num_destroy(&cosine[n]);
+    }
+    return exact;
+}
+
+int main(void)
+{
+    enum { SYMBOLIC_DEGREE = 6, DEGREE = 36 };
+    expr_bindings_t *bindings = NULL;
+    expr_t *function = expr_from_string("{exp(sin(z))/(1-i*z/2) | z=0}", &bindings);
+    expr_t *z = bindings ? expr_bindings_get(bindings, "z") : NULL;
+    expr_t *derivative = function ? expr_clone(function) : NULL;
+    number_t factorial = NUM_ONE;
+    number_t coefficients[DEGREE + 1];
+    for (size_t n = 0; n <= DEGREE; ++n)
+        coefficients[n] = NUM_ZERO;
+    int status = 1;
+    if (!z || !derivative || !taylor_coefficients(coefficients, DEGREE + 1))
+        goto done;
+    if (fmt_print("f(z) = exp(sin(z))/(1-i*z/2); centre = 0\nFirst 7 coefficients, checked by symbolic differentiation\n") < 0)
+        goto done;
+    for (size_t n = 0; n <= SYMBOLIC_DEGREE; ++n) {
+        number_t value = expr_eval(derivative);
+        number_t coefficient = num_div(value, factorial);
+        bool agrees = exact_complex(coefficient) && num_eq(coefficient, coefficients[n]);
+        num_destroy(&value);
+        num_destroy(&coefficient);
+        if (!agrees || fmt_print("c[{n}] = {coefficient}\n", FMT(n), FMT(coefficient, coefficients[n])) < 0)
+            goto done;
+        if (n < SYMBOLIC_DEGREE) {
+            expr_t *next = expr_create_deriv(derivative, z);
+            expr_free(derivative);
+            derivative = next;
+            number_t next_factorial = num_mul_long(factorial, (long)n + 1);
+            num_destroy(&factorial);
+            factorial = next_factorial;
+            if (!derivative)
+                goto done;
+        }
+    }
+    number_t direction = num_add(NUM_ONE, NUM_I);
+    number_t quarter = num_create_from_frac(1, 4);
+    number_t point = num_mul(direction, quarter);
+    num_destroy(&direction);
+    num_destroy(&quarter);
+    number_t polynomial = num_clone(coefficients[DEGREE]);
+    for (size_t n = DEGREE; n > 0; --n) {
+        number_t product = num_mul(polynomial, point);
+        number_t next = num_add(product, coefficients[n - 1]);
+        num_destroy(&product);
+        num_destroy(&polynomial);
+        polynomial = next;
+    }
+    expr_set_val(z, point);
+    number_t actual = expr_eval(function);
+    number_t difference = num_sub(polynomial, actual);
+    number_t absolute_error = num_abs(difference);
+    qfloat_t error = num_to_qfloat(absolute_error);
+    number_t real = num_real_part(polynomial), imaginary = num_imag_part(polynomial);
+    qcomplex_t value = qc_make(num_to_qfloat(real), num_to_qfloat(imaginary));
+    status = !num_is_finite(actual) || !num_is_finite(absolute_error) || qf_gt(error, qf_from_double(1e-25)) ||
+             fmt_print("p36((1+i)/4) = {value:.20f}\nf((1+i)/4)   = {actual:.21n}\n"
+                       "Absolute error = {error:.3e}\nAccuracy target: 1e-25\n", FMT(value), FMT(actual), FMT(error)) < 0;
+    num_destroy(&imaginary);
+    num_destroy(&real);
+    num_destroy(&absolute_error);
+    num_destroy(&difference);
+    num_destroy(&actual);
+    num_destroy(&polynomial);
+    num_destroy(&point);
+done:
+    for (size_t n = 0; n <= DEGREE; ++n)
+        num_destroy(&coefficients[n]);
+    num_destroy(&factorial);
+    expr_free(derivative);
+    expr_free(function);
+    expr_bindings_free(bindings);
+    return status;
+}
+```
+
+Output:
+
+```text
+f(z) = exp(sin(z))/(1-i*z/2); centre = 0
+First 7 coefficients, checked by symbolic differentiation
+c[0] = 1
+c[1] = 1 + ½i
+c[2] = ¼ + ½i
+c[3] = -¼ + ⅛i
+c[4] = -³⁄₁₆ - ⅛i
+c[5] = -¹⁄₂₄₀ - ³⁄₃₂i
+c[6] = ⁴¹⁄₉₆₀ - ¹⁄₄₈₀i
+p36((1+i)/4) = 1.06899702767766855727 + 0.39678910335222120478i
+f((1+i)/4)   = 1.06899702767766855727 + 0.396789103352221204775i
+Absolute error = 1.262e-28
+Accuracy target: 1e-25
+```
+
+The infinite Taylor series converges for $|z|<2$, with its nearest pole at $z=-2i$.
+The degree-36 truncation has an $O(z^{37})$ remainder near zero. The displayed error
+is checked at the stated point, rather than uniformly over the convergence disc.
+For another centre, evaluate derivatives there and use $(z-z_0)$ in Horner's method.
+The derivative nodes and numeric coefficients are owned; the binding variable is borrowed.
+The programme releases all owned values and bindings.
+
+## Laurent expansion around a complex pole
+
+A [Laurent expansion](https://dlmf.nist.gov/1.10.iii) includes negative powers and describes a
+function on an annulus. For $f(z)=e^z/z^2$ about zero,
+
+$$f(z)=\sum_{n=0}^{\infty}\frac{z^{n-2}}{n!}
+= z^{-2}+z^{-1}+\frac12+\frac z6+\cdots.$$
+
+The pole has order two and residue one. The series converges for every $z\ne0$.
+This programme calculates 29 exact factorial reciprocals, prints the first eight with their
+Laurent powers, and converts the coefficients once. Horner evaluation of the regular exponential
+polynomial followed by one division by $z^2$ avoids repeatedly computing negative powers.
+`laurent_value()` requires a non-zero argument and at least one coefficient.
+
+The numerical check samples 64 angles on each of three circles with radii $1/4$, $1/2$ and 1,
+and fails above $10^{-26}$. This checks 192 points in the stated annulus, rather than every point.
+Near the pole, division by $z^2$ magnifies absolute rounding errors, so the stated
+accuracy must not be extrapolated to arbitrarily small $|z|$.
+
+```c
+#include <stdio.h>
+
+#include "format-t.h"
+#include "number-t.h"
+#include "qcomplex-t.h"
+
+static qcomplex_t laurent_value(const qfloat_t *c, size_t count, qcomplex_t z)
+{
+    qcomplex_t value = qc_make(c[count - 1], QF_ZERO);
+    for (size_t k = count - 1; k > 0; --k)
+        value = qc_add(qc_mul(value, z), qc_make(c[k - 1], QF_ZERO));
+    return qc_div(value, qc_mul(z, z));
+}
+
+int main(void)
+{
+    enum { TERMS = 29 };
+    qfloat_t coefficients[TERMS];
+    number_t coefficient = NUM_ONE;
+    int status = 1;
+    if (fmt_print("Laurent: exp(z)/z^2; first 8 of 29 coefficients\n") < 0)
+        goto done;
+    for (size_t k = 0; k < TERMS; ++k) {
+        if (k) {
+            number_t divisor = num_create_from_long((long)k);
+            number_t next = num_div(coefficient, divisor);
+            num_destroy(&coefficient);
+            num_destroy(&divisor);
+            coefficient = next;
+        }
+        if (!num_is_exact(coefficient))
+            goto done;
+        coefficients[k] = num_to_qfloat(coefficient);
+        if (k < 8 && fmt_print("a[{power}] = {coefficient}\n", FMT(power, (long)k - 2), FMT(coefficient)) < 0)
+            goto done;
+    }
+    qfloat_t maximum_error = QF_ZERO;
+    const double radii[] = {0.25, 0.5, 1.0};
+    for (size_t r = 0; r < sizeof(radii) / sizeof(radii[0]); ++r) {
+        for (size_t j = 0; j < 64; ++j) {
+            qfloat_t angle = qf_mul_double(QF_2PI, (double)j / 64.0);
+            qcomplex_t z = qc_from_polar(qf_from_double(radii[r]), angle);
+            qcomplex_t actual = qc_div(qc_exp(z), qc_mul(z, z));
+            qfloat_t error = qc_abs(qc_sub(laurent_value(coefficients, TERMS, z), actual));
+            if (qf_isnan(error) || qf_isinf(error))
+                goto done;
+            if (qf_gt(error, maximum_error))
+                maximum_error = error;
+        }
+    }
+    qcomplex_t value = laurent_value(coefficients, TERMS, qc_make(QF_QUARTER, QF_QUARTER));
+    status = qf_gt(maximum_error, qf_from_double(1e-26)) ||
+             fmt_print("At (1+i)/4: {value:.16f}\n"
+                       "Largest error on 192 points, 1/4<=|z|<=1: {maximum_error:.3e}\nAccuracy target: 1e-26\n",
+                       FMT(value), FMT(maximum_error)) < 0;
+done:
+    num_destroy(&coefficient);
+    return status;
+}
+```
+
+Output:
+
+```text
+Laurent: exp(z)/z^2; first 8 of 29 coefficients
+a[-2] = 1
+a[-1] = 1
+a[0] = ½
+a[1] = ⅙
+a[2] = ¹⁄₂₄
+a[3] = ¹⁄₁₂₀
+a[4] = ¹⁄₇₂₀
+a[5] = ¹⁄₅₀₄₀
+At (1+i)/4: 2.5413837749758866 - 9.9528654081675149i
+Largest error on 192 points, 1/4<=|z|<=1: 4.132e-31
+Accuracy target: 1e-26
+```

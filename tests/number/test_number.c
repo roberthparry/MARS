@@ -12,6 +12,8 @@
 #include <stdio.h>
 
 #include "test_number.h"
+#define MARS_TEST_NUMBER_APPROXIMATION_README_INTERNAL_ACCESS
+#include "test_number_approximation_readme.h"
 
 static bool test_number_suite_setup(void);
 
@@ -73,6 +75,8 @@ int tests_main(void)
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(run_number_readme_appell, readme_examples, "number,readme,output,appell");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(run_number_readme_mersenne_prime_search, readme_examples,
                                   "number,readme,mersenne,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_number_orthogonal_approximations, readme_examples,
+                                  "number,readme,legendre,jacobi");
 
     return TEST_EXIT_CODE();
 }

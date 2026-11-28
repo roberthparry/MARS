@@ -13,9 +13,29 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "test_number.h"
 #include "string-t.h"
+#include "test_database.h"
+#include "test_number.h"
 
+static void rational_parse_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    number_t value = num_create_from_text(row->input);
+    bool invalid = !strcmp(string_c_str(row->expected), "NAN");
+    string_t *text = invalid ? NULL : num_to_string(value);
+    bool ok = invalid ? num_is_nan(value) : text && !string_compare(text, row->expected);
+    if (!invalid) {
+        number_t real = num_real_part(value), imaginary = num_imag_part(value);
+        ok = ok && num_is_exact(real) && num_is_exact(imaginary);
+        num_destroy(&real);
+        num_destroy(&imaginary);
+    }
+    string_free(text);
+    num_destroy(&value);
+    TEST_ASSERT_TRUE(ok, "rational parsing preserves exact components and rejects malformed signs");
+}
+
+/* Check numeric input forms and the SQL-authored exact rational sign regressions. */
 void run_number_parse_tests(void)
 {
     printf(C_CYAN "Testing number construction and parsing...\n" C_RESET);
@@ -83,4 +103,6 @@ void run_number_parse_tests(void)
         num_destroy(&set_value);
         string_free(text_number);
     }
+    test_run_database_cases(__FILE__, __LINE__, "number.parse_rationals",
+                            "tests.run_number_parse_tests", rational_parse_case);
 }

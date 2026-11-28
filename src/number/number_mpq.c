@@ -252,7 +252,7 @@ static int number_mpq_set_unicode_fraction(mpq_t value, const string_t *text)
     if (!cursor)
         return -1;
 
-    if (string_cursor_consume(cursor, "-"))
+    if (!string_cursor_consume(cursor, "+") && string_cursor_consume(cursor, "-"))
         negative = true;
 
     if (string_cursor_done(cursor)) {
@@ -432,7 +432,10 @@ number_mpq_t *number_mpq_from_text(const string_t *text)
         return NULL;
     }
 
-    rc = number_mpq_text_has_ascii(text, '/') ? mpq_set_str(out->value, string_c_str(text), 10)
+    const char *digits = string_c_str(text);
+    if (*digits == '+' && digits[1] >= '0' && digits[1] <= '9')
+        ++digits;
+    rc = number_mpq_text_has_ascii(text, '/') ? mpq_set_str(out->value, digits, 10)
                                               : number_mpq_set_unicode_fraction(out->value, text);
     if (rc != 0 || mpz_sgn(mpq_denref(out->value)) == 0) {
         number_mpq_free(out);
