@@ -829,6 +829,7 @@ static void test_runtime_release(void)
     size_t i;
 
     if (test_runtime.adapter && test_runtime.adapter->release) test_runtime.adapter->release();
+    test_diagnostics_release();
 
     for (i = 0; i < test_runtime.record_count; ++i) {
         test_text_free(test_runtime.records[i].file);
@@ -941,6 +942,7 @@ bool test_request_skip(const char *file, int line, const char *detail)
 
 bool test_assert_true(bool expr, const char *file, int line, const char *detail)
 {
+    test_detail_output("%s; expected = true%s%s", expr ? "true" : "false", detail ? "; " : "", detail ? detail : "");
     if (expr)
         return true;
 
@@ -954,6 +956,7 @@ bool test_assert_true(bool expr, const char *file, int line, const char *detail)
 
 bool test_assert_false(bool expr, const char *file, int line, const char *detail)
 {
+    test_detail_output("%s; expected = false%s%s", expr ? "true" : "false", detail ? "; " : "", detail ? detail : "");
     if (!expr)
         return true;
 
@@ -967,6 +970,7 @@ bool test_assert_false(bool expr, const char *file, int line, const char *detail
 
 bool test_assert_int_eq(int got, int want, const char *file, int line)
 {
+    test_detail_output("%d; expected = %d", got, want);
     if (got == want)
         return true;
 
@@ -980,6 +984,7 @@ bool test_assert_int_eq(int got, int want, const char *file, int line)
 
 bool test_assert_long_eq(long got, long want, const char *file, int line)
 {
+    test_detail_output("%ld; expected = %ld", got, want);
     if (got == want)
         return true;
 
@@ -993,6 +998,7 @@ bool test_assert_long_eq(long got, long want, const char *file, int line)
 
 bool test_assert_double_eq(double got, double want, double eps, const char *file, int line)
 {
+    test_detail_output("%.17g; expected = %.17g; tolerance = %.17g", got, want, eps);
     if (fabs(got - want) <= eps)
         return true;
 
@@ -1007,6 +1013,7 @@ bool test_assert_double_eq(double got, double want, double eps, const char *file
 
 bool test_assert_not_null(const void *ptr, const char *file, int line)
 {
+    test_detail_output("%p; expected = non-null", ptr);
     if (ptr)
         return true;
 
@@ -1020,6 +1027,7 @@ bool test_assert_not_null(const void *ptr, const char *file, int line)
 
 bool test_assert_null(const void *ptr, const char *file, int line)
 {
+    test_detail_output("%p; expected = NULL", ptr);
     if (!ptr)
         return true;
 
@@ -1049,6 +1057,7 @@ bool test_assert_validity(const test_validity_contract_t *contract, const void *
     }
 
     ok = contract->equal(got, want, contract->ctx);
+    test_diagnostics_validity(contract, got, want);
     if (ok)
         return true;
 
@@ -1175,6 +1184,7 @@ static void test_run_in_group_text(const test_text_t *file_text, int line, const
     int nested_runs_before;
     int is_group;
     double total_ms_before;
+    double diagnostic_ms_before;
     double ms;
     double disp_ms;
     struct timespec t0;
@@ -1230,8 +1240,10 @@ static void test_run_in_group_text(const test_text_t *file_text, int line, const
     test_clear_failure_detail();
     test_runtime.current_path = full_path_text;
     test_progress_discover(had_config_key);
-    printf("RUN: %s\n", test_text_c_str(full_path_text));
+    printf("   " C_BOLD C_YELLOW "RUN:" C_RESET " %s\n", test_text_c_str(full_path_text));
     fflush(stdout);
+    test_detail_input("case = %s", test_text_c_str(name_text));
+    diagnostic_ms_before = test_diagnostics_elapsed_ms();
     clock_gettime(CLOCK_MONOTONIC, &t0);
     if (test_fixture_setup_hook) {
         fixture_ran = 1;
@@ -1243,10 +1255,11 @@ static void test_run_in_group_text(const test_text_t *file_text, int line, const
     if (fixture_ran && fixture_continue)
         test_run_case_fixture_teardown(file_boundary, line);
     clock_gettime(CLOCK_MONOTONIC, &t1);
+    double diagnostic_ms = test_diagnostics_elapsed_ms() - diagnostic_ms_before;
     test_runtime.current_path = prev_path;
     test_case_cleanup_all();
 
-    ms = test_elapsed_ms(t0, t1);
+    ms = fmax(0.0, test_elapsed_ms(t0, t1) - diagnostic_ms);
     is_group = (test_runtime.nested_run_count > nested_runs_before);
     disp_ms = is_group ? (test_runtime.total_ms - total_ms_before) : ms;
     if (!is_group)
@@ -1343,6 +1356,7 @@ void test_run_output_in_group(const char *file, int line, const char *name, cons
     int fixture_ran = 0;
     int fixture_continue = 1;
     double ms;
+    double diagnostic_ms_before;
     struct timespec t0;
     struct timespec t1;
     test_text_t *file_text = NULL;
@@ -1401,8 +1415,10 @@ void test_run_output_in_group(const char *file, int line, const char *name, cons
     file_boundary = test_text_c_str(file_text);
 
     test_progress_discover(had_config_key);
-    printf("RUN: %s\n", test_text_c_str(full_path_text));
+    printf("   " C_BOLD C_YELLOW "RUN:" C_RESET " %s\n", test_text_c_str(full_path_text));
     fflush(stdout);
+    test_detail_input("case = %s", test_text_c_str(name_text));
+    diagnostic_ms_before = test_diagnostics_elapsed_ms();
     clock_gettime(CLOCK_MONOTONIC, &t0);
     if (test_fixture_setup_hook) {
         fixture_ran = 1;
@@ -1422,7 +1438,7 @@ void test_run_output_in_group(const char *file, int line, const char *name, cons
     if (fixture_ran && fixture_continue)
         test_run_case_fixture_teardown(file_boundary, line);
     clock_gettime(CLOCK_MONOTONIC, &t1);
-    ms = test_elapsed_ms(t0, t1);
+    ms = fmax(0.0, test_elapsed_ms(t0, t1) - (test_diagnostics_elapsed_ms() - diagnostic_ms_before));
 
     if (test_runtime.skip_requested) {
         test_runtime.output_skip_count++;
@@ -1636,6 +1652,8 @@ int main(int argc, char **argv)
     int rc;
     int exit_code;
     test_program_setup();
+    const char *details = getenv("MARS_TEST_DETAILS");
+    test_diagnostics_configure(!details || strcmp(details, "0"));
     test_runtime.adapter = test_harness_adapter();
     int arguments = test_runtime_arguments(argc, argv);
     if (arguments) {

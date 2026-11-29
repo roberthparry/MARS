@@ -6,6 +6,8 @@
  * are rendered once; active entries detect cycles. Provider text is copied before
  * requesting children, so providers may reuse their own temporary text buffers.
  * No expression, matrix, equation or differential-equation implementation is included.
+ * Optional terminal prefixes decorate complete semantic binding children during the same traversal, preserving
+ * the model's ownership and ordinary TeX source when those controls are removed.
  */
 #include <errno.h>
 #include <limits.h>
@@ -971,7 +973,14 @@ static TeX_t *render_calculus_quotient(const TeX_t *const *children)
 }
 
 
-static const TeX_t *render_node(dictionary_t *nodes, TeX_node_ref_t ref, size_t depth)
+typedef struct {
+    const char *constant;
+    const char *variable;
+    const char *restore;
+} TeX_binding_colours_t;
+
+static const TeX_t *render_node(dictionary_t *nodes, TeX_node_ref_t ref, size_t depth,
+                                 const TeX_binding_colours_t *colours)
 {
     if (!ref.node || !ref.provider || !ref.provider->describe || depth >= 256u) {
         invalid_node();
@@ -1017,7 +1026,7 @@ static const TeX_t *render_node(dictionary_t *nodes, TeX_node_ref_t ref, size_t 
     for (size_t i = 0; i < view.child_count && valid; ++i) {
         TeX_node_ref_t child = {0};
         valid = ref.provider->child(ref.context, ref.node, i, &child) &&
-                (children[i] = render_node(nodes, child, depth + 1u));
+                (children[i] = render_node(nodes, child, depth + 1u, colours));
         TeX_cached_node_t entry;
         if (valid && dictionary_get(nodes, &child, &entry)) {
             if (i == 0u) {
@@ -1035,6 +1044,18 @@ static const TeX_t *render_node(dictionary_t *nodes, TeX_node_ref_t ref, size_t 
                 children[i] = fenced[i];
                 valid = children[i] != NULL;
             }
+        }
+    }
+    if (valid && colours && view.kind == TeX_NODE_BINDINGS) {
+        for (size_t i = 0u; valid && i < view.child_count; ++i) {
+            const char *prefix = i < view.rows ? colours->variable : colours->constant;
+            if (!prefix)
+                continue;
+            TeX_t *styled = from_owned_source(string_sprintf("%s%s%s", prefix,
+                TeX_source(children[i]), colours->restore));
+            TeX_free(fenced[i]);
+            children[i] = fenced[i] = styled;
+            valid = styled != NULL;
         }
     }
     TeX_t *result = valid ? (view.kind == TeX_NODE_FRACTION && calculus && view.child_count == 2u
@@ -1088,18 +1109,26 @@ TeX_context_t *TeX_context_new(TeX_node_ref_t root)
 }
 
 /* Keep all rendering state local, permitting independent and nested render calls. */
-TeX_t *TeX_from_context(const TeX_context_t *context)
+TeX_t *TeX_from_context_coloured(const TeX_context_t *context, const char *constant, const char *variable,
+                                 const char *restore)
 {
-    if (!context)
+    if (!context || ((constant || variable) && !restore))
         return invalid_node();
     dictionary_t *nodes = dictionary_create(sizeof(TeX_node_ref_t), sizeof(TeX_cached_node_t), node_hash,
         node_compare, NULL, NULL, NULL, NULL, node_destroy);
     if (!nodes)
         return NULL;
-    const TeX_t *root = render_node(nodes, context->root, 0u);
+    TeX_binding_colours_t colours = {.constant = constant, .variable = variable, .restore = restore};
+    const TeX_t *root = render_node(nodes, context->root, 0u, constant || variable ? &colours : NULL);
     TeX_t *result = TeX_copy(root);
     dictionary_destroy(nodes);
     return result;
+}
+
+/* Preserve ordinary context rendering with no optional terminal presentation controls. */
+TeX_t *TeX_from_context(const TeX_context_t *context)
+{
+    return TeX_from_context_coloured(context, NULL, NULL, NULL);
 }
 
 /* Release only the context wrapper, never its borrowed graph. */

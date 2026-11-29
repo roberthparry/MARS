@@ -4,6 +4,7 @@
  *
  * Stores literal spans and parsed field options in an immutable sequence. Named bindings use the public
  * dictionary's hashed lookup during compilation; rendering subsequently indexes the supplied argument array.
+ * Native colour prefixes and constant/variable overrides are resolved into template-owned immutable plans.
  */
 #include <limits.h>
 #include <stdlib.h>
@@ -14,7 +15,9 @@
 #define MARS_FORMAT_INTERNAL_ACCESS
 #include "format_internal.h"
 #define MARS_FORMAT_INTERNAL_ACCESS
-#include "format_excel_internal.h"
+#include "format_mask_internal.h"
+#define MARS_FORMAT_INTERNAL_ACCESS
+#include "format_colours_internal.h"
 
 static size_t fmt_name_hash(const void *key)
 {
@@ -110,13 +113,44 @@ static bool fmt_decimal(const char *text, size_t end, size_t *position, size_t l
     return *position != start;
 }
 
-static bool fmt_options(fmt_t *format, fmt_part_t *part, size_t start, size_t end, fmt_error_t *error)
+static bool fmt_mask_bindings(fmt_t *format, fmt_part_t *part, dictionary_t **names, fmt_error_t *error)
+{
+    fmt_mask_t *plan = (fmt_mask_t *)part->options.mask;
+    for (size_t i = 0; i < plan->count; ++i) {
+        fmt_mask_token_t *token = &plan->tokens[i];
+        if (token->repeat_kind != FX_REPEAT_BINDING)
+            continue;
+        if (!*names)
+            *names = fmt_names(format);
+        string_t *text = string_new();
+        bool copied = text && string_append_bytes(text, plan->code + token->repeat_name,
+                                                  token->repeat_name_length) == 0;
+        const char *name = copied ? string_c_str(text) : NULL;
+        size_t index = SIZE_MAX;
+        bool found = *names && copied && dictionary_get(*names, &name, &index);
+        string_free(text);
+        if (!*names || !copied)
+            return fmt_error_set(error, FMT_ERROR_MEMORY, part->offset, part->argument, "cannot resolve mask count name");
+        if (!found || index == SIZE_MAX)
+            return fmt_error_set(error, found ? FMT_ERROR_AMBIGUOUS : FMT_ERROR_MISSING, part->offset,
+                                 part->argument, found ? "mask count name is ambiguous" : "mask count name is missing");
+        fmt_kind_t kind = format->layout[index].kind;
+        if (kind != FMT_KIND_SIGNED && kind != FMT_KIND_UNSIGNED)
+            return fmt_error_set(error, FMT_ERROR_TYPE, part->offset, index, "mask count requires an integral binding");
+        token->repeat = index;
+        token->repeat_type = (unsigned)kind;
+    }
+    return true;
+}
+
+static bool fmt_options(fmt_t *format, fmt_part_t *part, size_t start, size_t end,
+                        dictionary_t **names, fmt_error_t *error)
 {
     const char *text = string_c_str(format->text);
     size_t at = start;
     part->options = (fmt_options_t){.fill = ' ', .sign = '-', .precision = -1};
-    bool excel = fmt_excel_detect(text + start, end - start);
-    if (excel) {
+    bool mask = fmt_mask_detect(text + start, end - start);
+    if (mask) {
         if (at < end && (fmt_alignment(text[at]) ||
             (text[at] != '[' && at + 1u < end && fmt_alignment(text[at + 1u])))) {
             if (fmt_alignment(text[at]))
@@ -127,17 +161,31 @@ static bool fmt_options(fmt_t *format, fmt_part_t *part, size_t start, size_t en
             }
             if (!fmt_decimal(text, end, &at, INT_MAX, &part->options.width) || at == end || text[at++] != ':')
                 return fmt_error_set(error, FMT_ERROR_SYNTAX, at, part->argument,
-                                     "Excel field alignment requires a width followed by a colon");
+                                     "spreadsheet cell format mask field alignment requires a width followed by a colon");
         }
+    }
+    size_t consumed = 0u;
+    fmt_colours_t *colours = NULL;
+    if (!fmt_colours_compile(text + at, end - at, &consumed, &colours, error)) {
+        fmt_error_t failure = *fmt_last_error();
+        return fmt_error_set(error, failure.code, part->offset, part->argument, failure.message);
+    }
+    part->options.colours = colours;
+    at += consumed;
+    if (consumed)
+        mask = fmt_mask_detect(text + at, end - at);
+    if (mask) {
         part->presentation = string_substr(format->text, at, end - at);
         if (!part->presentation)
-            return fmt_error_set(error, FMT_ERROR_MEMORY, at, part->argument, "cannot copy Excel code");
+            return fmt_error_set(error, FMT_ERROR_MEMORY, at, part->argument, "cannot copy spreadsheet cell format mask code");
         part->options.presentation = string_c_str(part->presentation);
-        part->options.excel = fmt_excel_compile(part->options.presentation, error);
-        if (!part->options.excel) {
+        part->options.mask = fmt_mask_compile(part->options.presentation, error);
+        if (!part->options.mask) {
             fmt_error_t failure = *fmt_last_error();
             return fmt_error_set(error, failure.code, part->offset, part->argument, failure.message);
         }
+        if (!fmt_mask_bindings(format, part, names, error))
+            return false;
         return fmt_validate(&format->layout[part->argument], &part->options, part->offset, part->argument, error);
     }
     if (at + 1u < end && fmt_alignment(text[at + 1u])) {
@@ -171,14 +219,18 @@ static bool fmt_options(fmt_t *format, fmt_part_t *part, size_t start, size_t en
             return fmt_error_set(error, FMT_ERROR_RANGE, at, part->argument, "precision exceeds 10000");
         part->options.precision = (int)precision;
     }
+    bool currency_name = end - at >= 9u && !memcmp(text + at, "currency_", 9u);
     for (size_t i = at; i < end; ++i) {
-        if (!((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= 'A' && text[i] <= 'Z') || text[i] == '_'))
+        if (!((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= 'A' && text[i] <= 'Z') || text[i] == '_' ||
+              (currency_name && text[i] >= '0' && text[i] <= '9')))
             return fmt_error_set(error, FMT_ERROR_SYNTAX, i, part->argument, "invalid presentation name");
     }
     part->presentation = string_substr(format->text, at, end - at);
     if (!part->presentation)
         return fmt_error_set(error, FMT_ERROR_MEMORY, at, part->argument, "cannot allocate presentation name");
     part->options.presentation = string_c_str(part->presentation);
+    if (!fmt_numeric_style(part, &format->layout[part->argument], error))
+        return false;
     return fmt_validate(&format->layout[part->argument], &part->options, part->offset, part->argument, error);
 }
 
@@ -285,13 +337,15 @@ static bool fmt_scan(fmt_t *format, fmt_error_t *error)
         fmt_part_t part = {.offset = at};
         if (!fmt_selector(format, &names, at + 1u, selector_end, &automatic, &mode, &part.argument, error))
             goto done;
-        if (!fmt_options(format, &part, colon == SIZE_MAX ? close : colon + 1u, close, error)) {
-            fmt_excel_free((fmt_excel_t *)part.options.excel);
+        if (!fmt_options(format, &part, colon == SIZE_MAX ? close : colon + 1u, close, &names, error)) {
+            fmt_mask_free((fmt_mask_t *)part.options.mask);
+            free((fmt_colours_t *)part.options.colours);
             string_free(part.presentation);
             goto done;
         }
         if (!fmt_push(format, part, error)) {
-            fmt_excel_free((fmt_excel_t *)part.options.excel);
+            fmt_mask_free((fmt_mask_t *)part.options.mask);
+            free((fmt_colours_t *)part.options.colours);
             string_free(part.presentation);
             goto done;
         }
@@ -367,7 +421,8 @@ void fmt_free(fmt_t *format)
     if (!format)
         return;
     for (size_t i = 0; i < format->count; ++i) {
-        fmt_excel_free((fmt_excel_t *)format->parts[i].options.excel);
+        fmt_mask_free((fmt_mask_t *)format->parts[i].options.mask);
+        free((fmt_colours_t *)format->parts[i].options.colours);
         string_free(format->parts[i].presentation);
     }
     if (format->layout) {

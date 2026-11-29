@@ -271,6 +271,17 @@ pre {
   font-style: italic;
 }
 
+/* Native binding boundaries share the current theme's role-control colours. */
+.binding-token-variable,
+.binding-token-variable [class] {
+  color: var(--binding-variable);
+}
+
+.binding-token-constant,
+.binding-token-constant [class] {
+  color: var(--binding-constant);
+}
+
 #value {
   min-width: 0;
   max-width: 100%;

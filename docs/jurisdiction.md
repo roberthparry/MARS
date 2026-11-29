@@ -10,6 +10,30 @@ It answers questions such as:
 - whether a date is a national holiday
 - how many working days fall in a date range
 
+## Monetary presentation
+
+`jurisdict_currency_info(engine, code, &result)` returns a borrowed immutable `jurisdict_currency_t` containing
+the currency code, local symbol, standard fractional places, UTF-8 punctuation, minus sign and Unicode monetary
+pattern. Pass an explicit uppercase country/subdivision code with a NULL engine for an offline lookup. A NULL
+or empty code requires an engine and uses its configured calendar origin, independently of the Lingua language.
+The strings have static lifetime and need no release; failure clears the result. Currency values are not converted.
+
+Profiles use pinned [Unicode CLDR 49 data](https://github.com/unicode-org/cldr-json/tree/49.0.0), resolved as at
+29 November 2026, covering 248 countries/territories and Québec's French layout. Subdivisions normally inherit
+their country. MARS uses ASCII digits and the first active listed tender where several coexist; cash-rounding
+increments are not applied. CW, DJ, MV, PG and PY use an English monetary layout because their selected calendar
+language has no CLDR monetary data. Unknown codes fail. This native catalogue adds no ICU dependency.
+
+Use the formatter's `currency`, `currency_GB`, `currency_FR` and `currency_CA_QC` presentations to display values,
+with `.precision` overriding the standard decimal places. See the runnable [percentage and currency example](format.md#percentage-and-jurisdiction-currency-presentations)
+for British, French, Greek, Japanese and Indian output. Compiled formats capture monetary policy; after changing
+the configured origin, recompile them and call `fmt_cache_clear()` in each stream-printing thread.
+
+The native generator is `tools/generate_jurisdiction_currency.c`; `make regenerate-jurisdiction-currency` regenerates
+the C tables from the maintained JSON without network access. To refresh the snapshot, its `resolve` command takes
+an unpacked `cldr-numbers-full` package's `main` directory, supplemental `currencyData.json`, a JSON export of
+`calendar_territory_locale` ordered by territory, and an ISO snapshot date, writing the resolved JSON to stdout.
+
 ## Country names and flags
 
 `jurisdict_setup_origin` visits the single location saved by calendar installation,

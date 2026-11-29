@@ -16,6 +16,49 @@
 
 #include <stdbool.h>
 
+#include "string-t.h"
+
+/**
+ * @brief Run the monetary snapshot, default jurisdiction and stream refresh regression.
+ * @note Takes no parameters or ownership. Saves and restores its fixture settings, asserts metadata lifetimes,
+ * checks missing-catalogue failure and exercises stream cache clearing. Runs sequentially before README examples.
+ */
+void test_format_currency_snapshot(void);
+
+/**
+ * @brief Run the percentage and international currency README programme.
+ * @note Takes no parameters or ownership. Prints the documented output and checks successful formatting.
+ * Run sequentially after ordinary format tests, alongside the other README programmes.
+ */
+void example_format_percent_currency(void);
+
+/**
+ * @brief Print complete counted result bytes, preserving ANSI colours and displaying embedded NULs as \\0.
+ * @param label Borrowed non-NULL label describing the result.
+ * @param bytes Borrowed output buffer; may be NULL only when length is zero.
+ * @param length Number of bytes to display without truncation.
+ * @note Transfers no ownership, preserves errno and formatter diagnostics, and locks stderr during reporting.
+ * Output errors remain ordinary stdio stream errors; this diagnostic helper returns no status.
+ */
+void test_format_output(const char *label, const char *bytes, size_t length);
+
+/**
+ * @brief Print the current formatter diagnostic, including any located byte and argument indices.
+ * @param label Borrowed non-NULL description of the failing operation.
+ * @note Takes no ownership and preserves errno and the thread-local formatter diagnostic. Locks stderr while
+ * reporting; output errors remain stdio stream errors and no status is returned.
+ */
+void test_format_error(const char *label);
+
+/**
+ * @brief Display complete result text, or its current formatter diagnostic when text is NULL.
+ * @param label Borrowed non-NULL result label.
+ * @param text Borrowed string, or NULL for a failed formatting operation.
+ * @note Transfers no ownership and preserves errno and formatter diagnostics. Uses the counted-output helper's
+ * stderr locking and stdio error behaviour; callers retain responsibility for releasing owned text.
+ */
+void test_format_text(const char *label, const string_t *text);
+
 /** @brief Prepare an owned disposable locale fixture, returning false on failure; run sequentially. */
 bool test_format_locale_setup(void);
 
@@ -167,11 +210,25 @@ void example_format_datetime(void);
 void example_format_symbolic(void);
 
 /**
- * @brief Run the format guide's excel README programme and check its output size.
+ * @brief Run the format guide's mask README programme and check its output size.
  * @note Takes no parameters or ownership. Prints the documented output and reports failures through the test
  * harness, releasing local values before returning. Run after ordinary checks with the other README examples.
  */
-void example_format_excel(void);
+void example_format_mask(void);
+
+/**
+ * @brief Run the counted-mask README programme with named counts, global precision and space grouping.
+ * @note Takes no parameters or ownership. Prints the documented output, releases its local number and restores
+ * the original global precision before reporting assertions. Run after ordinary checks with README examples.
+ */
+void example_format_mask_counts(void);
+
+/**
+ * @brief Run the weekday-name README programme and check all seven two-letter abbreviations.
+ * @note Takes no parameters or ownership. Prints the documented sequence and releases its local datetime before
+ * reporting assertions. Run after ordinary checks with the other README examples.
+ */
+void example_format_weekday_names(void);
 
 /**
  * @brief Verify datetime-only header isolation and typed interpolation after explicitly including format-t.h.
@@ -212,5 +269,26 @@ void test_format_TeX_header(void);
  * assertions through the harness and releases its datetime. Run after ordinary format checks.
  */
 void example_format_date_literals(void);
+
+/**
+ * @brief Run the named-colour README programme using fixed RGB names, signal Amber and the Peach palette alias.
+ * @note Takes no arguments or ownership. Prints the documented visible text with ANSI colours, checks the byte
+ * count including resets and reports failures to the harness. Run after ordinary checks with other README cases.
+ */
+void example_format_colours(void);
+
+/**
+ * @brief Run the text-effect README programme with combined colours and Unicode script fields.
+ * @note Takes no parameters or ownership. Produces the documented visible output, checks its byte count including
+ * SGR effects and resets, and reports assertions through the harness. Run sequentially after ordinary format checks.
+ */
+void example_format_styles(void);
+
+/**
+ * @brief Run the date and semantic binding-colour README programme.
+ * @note Takes no parameters or ownership. Produces the documented coloured date and expression output, verifies
+ * its byte count and releases native fixtures. Run sequentially after ordinary format checks.
+ */
+void example_format_binding_colours(void);
 
 #endif

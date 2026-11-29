@@ -28,6 +28,7 @@ static const field_t field_table[] = {
     {"binding", "bindings", false},
     {"binding_expression", "binding_expression", false},
     {"binding_function_name", "binding_function_names", false},
+    {"binding_style", "binding_styles", false},
     {"bound", "bound", false},
     {"bound_lower", "bound_lower", false},
     {"bound_upper", "bound_upper", false},

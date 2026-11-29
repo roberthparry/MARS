@@ -92,9 +92,11 @@ size_t checks_example_line(const checks_example_t *example);
 bool checks_example_has_main(const checks_example_t *example);
 
 /**
- * @brief Normalise output by removing trailing line whitespace and outer blank lines.
+ * @brief Normalise visible output by removing ANSI SGR styling, trailing line whitespace and outer blank lines.
  * @param text Borrowed UTF-8 input string.
  * @return Owned string; release with string_free.
+ * @note Other escape sequences and incomplete SGR sequences remain unchanged. Colour-byte correctness belongs
+ * in the owning module's tests; this comparison checks the visible text documented in Markdown.
  */
 string_t *checks_output_normalise(const string_t *text);
 

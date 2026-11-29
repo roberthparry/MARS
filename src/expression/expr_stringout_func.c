@@ -87,17 +87,22 @@ char *expr_binding_to_function_value(const expr_t *expr)
     return text;
 }
 
-static void emit_function_output_arg_list(sbuf_t *b, const varlist_t *vl, const varlist_t *cl)
+static void emit_function_output_arg_list(sbuf_t *b, const varlist_t *vl, const varlist_t *cl,
+                                          const expr_text_colours_t *colours)
 {
     for (size_t i = 0u; i < vl->count; ++i) {
         if (i > 0u)
             sbuf_puts(b, ", ");
+        expr_colour_begin(b, colours, false);
         emit_name_c(b, expr_name_or_default(vl->vars[i], "x"));
+        expr_colour_end(b, colours, false);
     }
     for (size_t i = 0u; i < cl->count; ++i) {
         if (vl->count > 0u || i > 0u)
             sbuf_puts(b, ", ");
+        expr_colour_begin(b, colours, true);
         emit_name_c(b, cl->vars[i]->name);
+        expr_colour_end(b, colours, true);
     }
 }
 
@@ -106,13 +111,14 @@ static bool binding_is_array(const expr_t *binding)
     return binding && expr_binding_expr_is_array(binding->binding_expr);
 }
 
-static void emit_bindings(sbuf_t *b, const varlist_t *bindings, bool constants)
+static void emit_bindings(sbuf_t *b, const varlist_t *bindings, bool constants, const expr_text_colours_t *colours)
 {
     for (size_t i = 0u; i < bindings->count; ++i) {
         const expr_t *binding = bindings->vars[i];
         char *value = binding_rhs_c_string_local(binding);
         bool unknown = !value || strcmp(value, "NAN") == 0;
 
+        expr_colour_begin(b, colours, constants);
         if (constants) {
             if (binding_is_array(binding))
                 sbuf_puts(b, "array const ");
@@ -125,12 +131,19 @@ static void emit_bindings(sbuf_t *b, const varlist_t *bindings, bool constants)
             sbuf_putc(b, '?');
         else
             emit_assignment_value(b, value);
-        sbuf_puts(b, ".\n");
+        if (colours && (constants ? colours->constant : colours->variable)) {
+            sbuf_putc(b, '.');
+            expr_colour_end(b, colours, constants);
+            sbuf_putc(b, '\n');
+        } else {
+            sbuf_puts(b, ".\n");
+        }
         free(value);
     }
 }
 
-static void emit_function_param_list(sbuf_t *b, const varlist_t *vl, const varlist_t *cl)
+static void emit_function_param_list(sbuf_t *b, const varlist_t *vl, const varlist_t *cl,
+                                     const expr_text_colours_t *colours)
 {
     if (vl->count == 0u && cl->count == 0u)
         return;
@@ -138,15 +151,19 @@ static void emit_function_param_list(sbuf_t *b, const varlist_t *vl, const varli
     for (size_t i = 0u; i < vl->count; ++i) {
         if (i > 0u)
             sbuf_puts(b, ", ");
+        expr_colour_begin(b, colours, false);
         if (binding_is_array(vl->vars[i]))
             sbuf_puts(b, "array ");
         emit_name_c(b, expr_name_or_default(vl->vars[i], "x"));
+        expr_colour_end(b, colours, false);
     }
     for (size_t i = 0u; i < cl->count; ++i) {
         if (vl->count > 0u || i > 0u)
             sbuf_puts(b, ", ");
+        expr_colour_begin(b, colours, true);
         sbuf_puts(b, binding_is_array(cl->vars[i]) ? "array const " : "const ");
         emit_name_c(b, cl->vars[i]->name);
+        expr_colour_end(b, colours, true);
     }
 }
 
@@ -1329,7 +1346,7 @@ void expr_function_temporaries_free(expr_function_temporaries_t *plan)
 }
 
 /* Serialise a Cartesian result with explicit real and imaginary coefficient assignments. */
-string_t *expr_to_text_function_cartesian(const expr_t *f)
+static string_t *expr_to_text_function_cartesian_mode(const expr_t *f, const expr_text_colours_t *colours)
 {
     const expr_t *roots[2];
     expr_t *real = NULL;
@@ -1381,7 +1398,7 @@ string_t *expr_to_text_function_cartesian(const expr_t *f)
         snprintf(imaginary_name, sizeof(imaginary_name), "q%zu", index);
 
     sbuf_puts(&b, "expression expr(");
-    emit_function_param_list(&b, &vl, &cl);
+    emit_function_param_list(&b, &vl, &cl, colours);
     sbuf_puts(&b, ") {\n");
     sbuf_puts(&b, string_c_str(declarations));
     sbuf_puts(&b, "    ");
@@ -1397,10 +1414,10 @@ string_t *expr_to_text_function_cartesian(const expr_t *f)
     sbuf_puts(&b, " + ");
     sbuf_puts(&b, imaginary_name);
     sbuf_puts(&b, ".i.\n}\n\n");
-    emit_bindings(&b, &vl, false);
-    emit_bindings(&b, &cl, true);
+    emit_bindings(&b, &vl, false, colours);
+    emit_bindings(&b, &cl, true, colours);
     sbuf_puts(&b, "output(expr(");
-    emit_function_output_arg_list(&b, &vl, &cl);
+    emit_function_output_arg_list(&b, &vl, &cl, colours);
     sbuf_puts(&b, ")).");
     out = sbuf_to_string(&b);
     sbuf_free(&b);
@@ -1416,6 +1433,12 @@ cleanup:
     expr_free(imaginary);
     expr_free(real);
     return out;
+}
+
+/* Preserve the uncoloured Cartesian Function entry point for ordinary native callers. */
+string_t *expr_to_text_function_cartesian(const expr_t *f)
+{
+    return expr_to_text_function_cartesian_mode(f, NULL);
 }
 
 /* Serialise one expression body using the notation accepted in a MARS function. */
@@ -1448,7 +1471,8 @@ char *expr_to_function_body(const expr_t *expr)
     return out;
 }
 
-static string_t *expr_to_text_function_mode(const expr_t *f, bool preserve_transform, const expr_t *bindings)
+static string_t *expr_to_text_function_mode(const expr_t *f, bool preserve_transform, const expr_t *bindings,
+                                            const expr_text_colours_t *colours)
 {
     expr_cartesian_composition_t view;
     sbuf_t b;
@@ -1461,7 +1485,7 @@ static string_t *expr_to_text_function_mode(const expr_t *f, bool preserve_trans
     string_t *out;
 
     if (!preserve_transform && !bindings && expr_cartesian_composition_init(f, &view)) {
-        out = expr_to_text_function_cartesian(view.expanded);
+        out = expr_to_text_function_cartesian_mode(view.expanded, colours);
         expr_cartesian_composition_clear(&view);
         if (out)
             return out;
@@ -1516,17 +1540,17 @@ static string_t *expr_to_text_function_mode(const expr_t *f, bool preserve_trans
     sbuf_puts(&b, "expression ");
     sbuf_puts(&b, fname);
     sbuf_putc(&b, '(');
-    emit_function_param_list(&b, &vl, &cl);
+    emit_function_param_list(&b, &vl, &cl, colours);
     sbuf_puts(&b, ") {\n");
     emit_function_body(&b, g, &vl, &cl, preserve_transform || bindings);
     sbuf_puts(&b, "}\n\n");
 
-    emit_bindings(&b, &vl, false);
-    emit_bindings(&b, &cl, true);
+    emit_bindings(&b, &vl, false, colours);
+    emit_bindings(&b, &cl, true, colours);
     sbuf_puts(&b, "output(");
     sbuf_puts(&b, fname);
     sbuf_putc(&b, '(');
-    emit_function_output_arg_list(&b, &vl, &cl);
+    emit_function_output_arg_list(&b, &vl, &cl, colours);
     sbuf_puts(&b, ")).");
 
     out = sbuf_to_string(&b);
@@ -1540,7 +1564,13 @@ static string_t *expr_to_text_function_mode(const expr_t *f, bool preserve_trans
 
 string_t *expr_to_text_function(const expr_t *f)
 {
-    return expr_to_text_function_mode(f, false, NULL);
+    return expr_to_text_function_mode(f, false, NULL, NULL);
+}
+
+/* Render Function bindings with optional semantic display prefixes. */
+string_t *expr_to_text_function_coloured(const expr_t *f, const expr_text_colours_t *colours)
+{
+    return expr_to_text_function_mode(f, false, NULL, colours);
 }
 
 /* Preserve the requested outer transform for execution by a Function programme. */
@@ -1549,7 +1579,7 @@ string_t *expr_to_transform_function_text(const expr_t *expr)
     if (!expr_is_integral_transform(expr))
         return NULL;
     expr_t *result = expr_transform_result(expr);
-    string_t *text = expr_to_text_function_mode(expr, true, result);
+    string_t *text = expr_to_text_function_mode(expr, true, result, NULL);
     expr_free(result);
     return text;
 }
@@ -1566,5 +1596,5 @@ bool expr_contains_calculus_request(const expr_t *expr)
 /* Keep calculus executable while retaining the result's generated constant bindings. */
 string_t *expr_to_calculus_function_text(const expr_t *request, const expr_t *result)
 {
-    return expr_contains_calculus_request(request) ? expr_to_text_function_mode(request, false, result) : NULL;
+    return expr_contains_calculus_request(request) ? expr_to_text_function_mode(request, false, result, NULL) : NULL;
 }

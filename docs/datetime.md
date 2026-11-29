@@ -168,6 +168,9 @@ uses the configured Jurisdiction Lingua date. Locale codes such as `{dt:fr_FR}`,
 see the runnable [multilingual example](format.md#datetimes). `{dt:iso}` explicitly
 requests ISO civil datetime, and explicit date masks use the Gregorian calendar.
 Without a usable installed Lingua catalogue, the default falls back to ISO.
+Colour brackets work with both date masks and native presentations, including `{dt:[Amber]iso}`,
+`{dt:[Gold]el_GR}` and `{dt:[Amber]}` for the default. See the
+[runnable coloured date example](format.md#colours-on-native-presentations-and-bindings).
 
 Include `format-t.h` explicitly when using typed interpolation. Including
 `datetime-t.h` alone provides datetime operations without importing the format
@@ -668,11 +671,17 @@ MARS adds `do` for an English ordinal day such as `10th`, and `do^` for
 including the 11th–13th exceptions. Use `fmt_string()` for owned text and
 `fmt_print()` or `fmt_append()` for direct output and appending.
 
+Append `$` to select an English weekday name: `d$` gives an initial, `dd$` gives two letters,
+`ddd$` gives the usual three-letter abbreviation, and `dddd$` gives the full name.
+For Wednesday these are `W`, `We`, `Wed` and `Wednesday`. The two-letter forms are
+`Mo`, `Tu`, `We`, `Th`, `Fr`, `Sa`, `Su`; see the [runnable weekday example](format.md#weekday-name-fields).
+Existing `d` and `dd` remain day numbers, while `ddd` and `dddd` retain their weekday-name meanings.
+
 Native date codes use `M`/`MM` for months and `m`/`mm` for minutes; a doubled
 letter pads to two digits. `MMM`, `MMMM` and `MMMMM` select the abbreviated
 month name, full name and initial. `am/pm` and `AM/PM` select lower-case or
 upper-case period text and switch hours to twelve-hour form. Prefix a code with
-`excel:` to retain Excel's case-insensitive, contextual `m`/`mm` rules.
+`mask:` to select case-insensitive, contextual spreadsheet cell `m`/`mm` rules.
 
 See the [runnable datetime example and custom-code conventions](format.md#datetimes).
 Explicit catalogue locale names select Lingua wording, date order and calendar

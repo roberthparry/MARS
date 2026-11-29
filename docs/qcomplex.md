@@ -908,11 +908,14 @@ body p:has(> .katex) {
 }
 </style>
 
-[Excel custom codes](format.md#excel-custom-codes) are accepted by typed
+[Spreadsheet cell format masks](format.md#spreadsheet-cell-format-masks) are accepted by typed
 interpolation when the imaginary component is zero; the real component retains
 its native precision. Non-real values produce a checked type error because
-Excel numeric codes have no complex-number presentation. Use the ordinary
+numeric spreadsheet cell format masks have no complex-number presentation. Use the ordinary
 native complex modes to display both components.
+
+For real-valued complex inputs, [counted mask placeholders](format.md#counted-placeholders-and-global-precision)
+also support literal and named repetition counts and a final `#(*)` run using the global numerical digit budget.
 
 
 
@@ -922,12 +925,11 @@ The [Taylor example](expression.md#taylor-coefficients-of-a-complex-function) co
 coefficients. Here the same complex-valued function $f(z)=e^{\sin z}/(1-iz/2)$ is approximated
 on the real interval $[-1,1]$. With $m=32$, the numerical complex coefficients are
 
-$$\theta_j=\frac{(j+1/2)\pi}{m},\quad x_j=\cos\theta_j,\quad
-c_k=\frac{2}{m}\sum_{j=0}^{m-1}f(x_j)\cos(k\theta_j).$$
+$\quad\begin{array}{l}\displaystyle \theta_j=\frac{(j+1/2)\pi}{m},\quad x_j=\cos\theta_j,\quad c_k=\frac{2}{m}\sum_{j=0}^{m-1}f(x_j)\cos(k\theta_j).\end{array}$
 
 The degree-31 interpolant uses the convention
 
-$$p(x)=\frac{c_0}{2}+\sum_{k=1}^{31}c_kT_k(x).$$
+$\quad\begin{array}{l}\displaystyle p(x)=\frac{c_0}{2}+\sum_{k=1}^{31}c_kT_k(x).\end{array}$
 
 The factor of one half on `c[0]` matters. Each function sample is computed once and reused
 for every coefficient. A forward Chebyshev recurrence supplies the weights, avoiding a
@@ -1050,7 +1052,7 @@ $x=(a+b)/2+(b-a)t/2$. The real interpolation interval differs from Taylor's conv
 For the smooth $2\pi$-periodic function $f(\theta)=\exp(\exp(i\theta))$, its defining exponential
 series gives the [complex Fourier expansion](https://dlmf.nist.gov/1.8)
 
-$$f(\theta)=\sum_{n=0}^{\infty}\frac{e^{in\theta}}{n!}.$$
+$\quad\begin{array}{l}\displaystyle f(\theta)=\sum_{n=0}^{\infty}\frac{e^{in\theta}}{n!}.\end{array}$
 
 All negative-frequency coefficients are zero. The programme calculates the non-negative coefficients
 as exact fractions with $a_0=1$, $a_n=a_{n-1}/n$, then converts each once to double-double precision.
@@ -1149,7 +1151,7 @@ The physicists' Hermite polynomials use the weight $e^{-x^2}$ on the real line a
 [generating function](https://dlmf.nist.gov/18.12.E15)
 $e^{2xt-t^2}=\sum H_n(x)t^n/n!$. Taking $t=i/2$ gives
 
-$$e^{ix}=e^{-1/4}\sum_{n=0}^{\infty}\frac{(i/2)^n}{n!}H_n(x).$$
+$\quad\begin{array}{l}\displaystyle e^{ix}=e^{-1/4}\sum_{n=0}^{\infty}\frac{(i/2)^n}{n!}H_n(x).\end{array}$
 
 The programme generates the exact complex rational coefficients by
 $c_0=1$, $c_n=i c_{n-1}/(2n)$. It prints eight, converts all 40 once, and computes the common
@@ -1259,8 +1261,7 @@ Accuracy target: 1e-24
 Ordinary Laguerre polynomials are orthogonal with weight $e^{-x}$ on $[0,\infty)$.
 Their [generating function](https://dlmf.nist.gov/18.12.E13) yields
 
-$$e^{-(1+i)x/2}=\sum_{n=0}^{\infty}a_nL_n(x),\qquad
- a_n=\frac{3-i}{5}\left(\frac{2+i}{5}\right)^n.$$
+$\quad\begin{array}{l}\displaystyle e^{-(1+i)x/2}=\sum_{n=0}^{\infty}a_nL_n(x),\qquad  a_n=\frac{3-i}{5}\left(\frac{2+i}{5}\right)^n.\end{array}$
 
 Here $|(2+i)/5|=1/\sqrt5<1$. The programme calculates all 80 coefficients as exact complex
 fractions with one multiplication per new coefficient, checks both components for exactness, and

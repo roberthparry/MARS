@@ -144,7 +144,19 @@ static void test_checks_output_normalisation(void)
     ok = checks_equal(normal, "e\xcc\x81") && ok;
     string_free(source);
     string_free(normal);
-    TEST_ASSERT_TRUE(ok, "normalisation preserves indentation, interior blank lines and Unicode spelling");
+    source = checks_text("\033[32m+1.25\033[0m\n\033[31m(2.50)\033[0m\n\033[34mzero\033[m\n"
+                         "\033[38;5;196mred\033[0m \033[38:2::1:2:3mRGB\033[0m\n");
+    normal = checks_output_normalise(source);
+    ok = checks_equal(normal, "+1.25\n(2.50)\nzero\nred RGB") && ok;
+    string_free(source);
+    string_free(normal);
+    source = checks_text("\033[2Jcursor\033[31unfinished\033[31");
+    normal = checks_output_normalise(source);
+    ok = checks_equal(normal, "\033[2Jcursor\033[31unfinished\033[31") && ok;
+    string_free(source);
+    string_free(normal);
+    TEST_ASSERT_TRUE(ok, "normalisation preserves indentation, interior blank lines, Unicode and non-SGR escapes "
+                         "while comparing the visible text of terminal-coloured examples");
 }
 
 /* Register parser correctness cases under the global configuration. */

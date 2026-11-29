@@ -4,11 +4,14 @@
  *
  * Borrows expression pointers and delegates to the expression module's native renderers without evaluation,
  * substitution or mathematical rewriting. Style-name lengths form a minimal perfect hash with no empty slots.
+ * Compiled binding prefixes are passed to native semantic renderers; rendered mathematics is never reparsed.
  */
 #include <string.h>
 
 #include "format-t.h"
 #include "expression-t.h"
+#define MARS_SHARED_EXPR_INTERNAL_ACCESS
+#include "internal/expr_internal.h"
 
 static int expr_fmt_style(const char *name)
 {
@@ -47,13 +50,20 @@ static string_t *expr_fmt_render(const void *data, const fmt_options_t *options,
             *error = (fmt_error_t){FMT_ERROR_ARGUMENT, SIZE_MAX, SIZE_MAX, "expression pointer is NULL"};
         return NULL;
     }
-    return expr_to_text(expression, (style_t)expr_fmt_style(options->presentation));
+    expr_text_colours_t colours = {
+        .constant = fmt_colours_begin(options, FMT_COLOUR_CONST),
+        .variable = fmt_colours_begin(options, FMT_COLOUR_VAR),
+        .restore = fmt_colours_restore(options),
+    };
+    return expr_to_text_coloured(expression, (style_t)expr_fmt_style(options->presentation),
+                                 colours.constant || colours.variable ? &colours : NULL);
 }
 
 static const fmt_adapter_t expr_fmt_adapter = {
     .validate = expr_fmt_validate,
     .render = expr_fmt_render,
     .numeric = false,
+    .binding_colours = true,
 };
 
 /* Borrow an expression with its native symbolic rendering adapter, retaining no expression nodes. */

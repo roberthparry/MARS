@@ -99,6 +99,48 @@ typedef struct {
     string_t *text; /**< Buffer-owned text. */
 } sbuf_t;
 
+/** @brief Borrowed display prefixes for semantic bindings; independent of the formatter and mathematical storage. */
+typedef struct _expr_text_colours_t {
+    const char *constant; /**< Constant-binding opening prefix, or NULL for the containing presentation. */
+    const char *variable; /**< Variable-binding opening prefix, or NULL for the containing presentation. */
+    const char *restore; /**< Restore sequence after an explicitly coloured binding; borrowed during rendering. */
+} expr_text_colours_t;
+
+/**
+ * @brief Render native expression text with structurally identified binding colours.
+ * @param expression Borrowed expression, possibly NULL; never evaluated or substituted for styling.
+ * @param style Native expression, Function, unbound or TeX presentation.
+ * @param colours Borrowed display prefixes or NULL for ordinary rendering; retained only during the call.
+ * @return Owned text released with string_free(), or NULL on allocation failure. Uses ordinary expression threading rules.
+ */
+string_t *expr_to_text_coloured(const expr_t *expression, style_t style, const expr_text_colours_t *colours);
+
+/**
+ * @brief Render the native binding and condition suffix directly from an expression graph.
+ * @param expression Borrowed source retaining all bindings and domain restrictions.
+ * @param colours Borrowed optional binding prefixes; retained only during the call.
+ * @return Owned text released with string_free(), or NULL when no suffix exists or allocation fails.
+ */
+string_t *expr_binding_section_coloured(const expr_t *expression, const expr_text_colours_t *colours);
+
+/**
+ * @brief Emit a selected semantic binding prefix into an initialised native buffer.
+ * @param buffer Borrowed destination; released by its owner with sbuf_free().
+ * @param colours Borrowed optional prefixes.
+ * @param constant True for constant bindings, false for variables.
+ * @note Retains nothing; follows the buffer's existing allocation-failure policy.
+ */
+void expr_colour_begin(sbuf_t *buffer, const expr_text_colours_t *colours, bool constant);
+
+/**
+ * @brief Restore the containing presentation after an explicitly coloured binding.
+ * @param buffer Borrowed initialised destination.
+ * @param colours Borrowed optional prefixes.
+ * @param constant True for constant bindings, false for variables.
+ * @note Emits nothing for an uncoloured role; retains nothing and follows buffer allocation-failure policy.
+ */
+void expr_colour_end(sbuf_t *buffer, const expr_text_colours_t *colours, bool constant);
+
 /** @brief Private entry owned by an automatic-name table. */
 typedef struct _expr_autoname_entry_t autoname_entry_t;
 

@@ -21,6 +21,7 @@ enum { FMT_CACHE_SLOTS = 8, FMT_CACHE_ARGS = 16, FMT_CACHE_BYTES = 512, FMT_STRE
 typedef struct {
     fmt_t *format;
     unsigned users;
+    bool stale;
     fmt_adapter_t adapters[FMT_CACHE_ARGS];
 } fmt_cached_t;
 
@@ -88,6 +89,22 @@ static fmt_cache_t *fmt_cache_get(void)
     return cache;
 }
 
+/* Discard only idle entries; recursive renderers retain their pinned plans. */
+void fmt_cache_clear(void)
+{
+    fmt_cache_t *cache = fmt_local_cache;
+    if (!cache)
+        return;
+    cache->last = NULL;
+    for (size_t i = 0; i < FMT_CACHE_SLOTS; ++i) {
+        cache->entries[i].stale = true;
+        if (!cache->entries[i].users) {
+            fmt_free(cache->entries[i].format);
+            cache->entries[i].format = NULL;
+        }
+    }
+}
+
 static bool fmt_cache_matches(const fmt_t *format, const char *pattern, const fmt_arg_impl_t *args, size_t count)
 {
     if (!format || format->arguments != count || strcmp(pattern, string_c_str(format->text)))
@@ -100,7 +117,8 @@ static bool fmt_cache_matches(const fmt_t *format, const char *pattern, const fm
         if (args[i].kind == FMT_KIND_ADAPTER) {
             const fmt_adapter_t *current = args[i].value.adapter.type;
             if (!current || layout->adapter->validate != current->validate ||
-                layout->adapter->render != current->render || layout->adapter->numeric != current->numeric)
+                layout->adapter->render != current->render || layout->adapter->numeric != current->numeric ||
+                layout->adapter->binding_colours != current->binding_colours)
                 return false;
         }
     }
@@ -113,7 +131,7 @@ static fmt_t *fmt_stream_plan(const char *pattern, const fmt_arg_t *arguments, c
     fmt_cache_t *cache = pattern && count <= FMT_CACHE_ARGS && (!count || arguments) ? fmt_cache_get() : NULL;
     if (!cache)
         return fmt_compile(pattern, arguments, count, error);
-    if (cache->last && fmt_cache_matches(cache->last->format, pattern, decoded, count)) {
+    if (cache->last && !cache->last->stale && fmt_cache_matches(cache->last->format, pattern, decoded, count)) {
         *entry = cache->last;
         ++(*entry)->users;
         return (*entry)->format;
@@ -128,7 +146,7 @@ static fmt_t *fmt_stream_plan(const char *pattern, const fmt_arg_t *arguments, c
     for (size_t i = 0; i < length; ++i)
         hash = (hash ^ (unsigned char)pattern[i]) * UINT32_C(16777619);
     fmt_cached_t *slot = &cache->entries[hash & (FMT_CACHE_SLOTS - 1u)];
-    if (fmt_cache_matches(slot->format, pattern, decoded, count)) {
+    if (!slot->stale && fmt_cache_matches(slot->format, pattern, decoded, count)) {
         cache->last = *entry = slot;
         ++slot->users;
         return slot->format;
@@ -145,6 +163,7 @@ static fmt_t *fmt_stream_plan(const char *pattern, const fmt_arg_t *arguments, c
         }
     }
     slot->format = format;
+    slot->stale = false;
     slot->users = 1u;
     cache->last = *entry = slot;
     return format;
@@ -218,7 +237,7 @@ int fmt_stream_write(FILE *stream, const char *pattern, const fmt_arg_t *argumen
             fmt_arg_impl_t argument = count <= FMT_CACHE_ARGS ? decoded[part->argument] :
                                                                fmt_arg_unpack(&arguments[part->argument]);
             if (!fmt_render_fast(&argument, part, scratch, sizeof(scratch), &bytes, &length)) {
-                owned = fmt_render_field(&argument, part, error);
+                owned = fmt_render_field(&argument, part, arguments, count, error);
                 if (!owned)
                     goto done;
                 bytes = string_c_str(owned);
@@ -240,9 +259,12 @@ int fmt_stream_write(FILE *stream, const char *pattern, const fmt_arg_t *argumen
 done:
     if (out.bytes != out.local)
         free(out.bytes);
-    if (entry)
-        --entry->users;
-    else
+    if (entry) {
+        if (--entry->users == 0u && entry->stale) {
+            fmt_free(entry->format);
+            entry->format = NULL;
+        }
+    } else
         fmt_free(format);
     return result;
 }

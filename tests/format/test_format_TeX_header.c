@@ -21,6 +21,7 @@ void test_format_TeX_header(void)
     TeX_t *value = TeX_builder_finish(builder);
     const TeX_t *borrowed = value;
     string_t *out = fmt_string("{:latex}", FMT(borrowed));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "\\frac{\\alpha}{2}"),
                      "TeX header enables typed immutable notation without adding delimiters");
     string_free(out);

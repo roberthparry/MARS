@@ -2404,8 +2404,7 @@ A [Padé approximant](https://dlmf.nist.gov/3.11.iv) matches a Taylor series wit
 Here $f(z)=\exp((1+i)z)$, $c_n=(1+i)^n/n!$, and the $[10/10]$ approximant is
 $P(z)/Q(z)$ with $Q(0)=1$. Solve
 
-$$\sum_{j=1}^{10}q_jc_{k-j}=-c_k\quad(11\le k\le20),\qquad
-p_k=\sum_{j=0}^{k}q_jc_{k-j}\quad(0\le k\le10).$$
+$\quad\begin{array}{l}\displaystyle \sum_{j=1}^{10}q_jc_{k-j}=-c_k\quad(11\le k\le20),\qquad p_k=\sum_{j=0}^{k}q_jc_{k-j}\quad(0\le k\le10).\end{array}$
 
 The programme constructs the Taylor coefficients with exact number operations, solves the complex
 system once with `mat_solve()`, and checks that every Taylor-matching residual is exactly zero.
@@ -2575,7 +2574,7 @@ This programme computes a degree-16 polynomial approximating $e^x$ on $[-1,1]$ w
 [Remez iteration](https://dlmf.nist.gov/3.11.i). A minimax polynomial has alternating extrema of equal
 absolute error at 18 points. Each iteration solves the 18-by-18 system
 
-$$\sum_{k=0}^{16}c_kT_k(x_j)+(-1)^j E=e^{x_j}\quad(0\le j\le17),$$
+$\quad\begin{array}{l}\displaystyle \sum_{k=0}^{16}c_kT_k(x_j)+(-1)^j E=e^{x_j}\quad(0\le j\le17),\end{array}$
 
 then updates the interior points using zeros of the error derivative. The first nodes are Chebyshev
 extrema. The basis is $T_k$, with **no factor of one half on $c_0$** in this example.

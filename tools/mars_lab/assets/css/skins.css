@@ -353,6 +353,8 @@
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent);
 }
 :root[data-skin]:not([data-skin="0"]) .constant-value-box { --binding-accent: var(--accent-2); }
+:root[data-skin]:not([data-skin="0"]) button.variable-toggle { color: var(--binding-constant); }
+:root[data-skin]:not([data-skin="0"]) .constant-value-box button.variable-toggle { color: var(--binding-variable); }
 :root[data-skin]:not([data-skin="0"]) .variable-value-name {
   color: #10151e;
   background: var(--binding-accent);

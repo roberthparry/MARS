@@ -230,7 +230,7 @@ before zero padding.
 
 int main(void)
 {
-    const char *word = "é🙂";
+    const char *word = "é🙂";
     unsigned code = 42u;
     string_t *text = fmt_string("|{word:>4.1s}| {code:#06x}", FMT(word), FMT(code));
     if (!text)
@@ -244,7 +244,7 @@ int main(void)
 Output:
 
 ```text
-|   é| 0x002a
+|   é| 0x002a
 ```
 
 For an example that keeps an emoji in the output, see [Printing emoji](#printing-emoji).
@@ -319,6 +319,7 @@ z=1.25 - 2.50i; ratio=⅚
 | `fmt_compile(pattern, arguments, count, error)` | Owned template; release with `fmt_free()` |
 | `fmt_render(format, arguments, count, error)` | Owned rendered string |
 | `fmt_free(format)` | Release a template; accepts NULL |
+| `fmt_cache_clear()` | Discard this thread's idle stream plans after a jurisdiction change |
 | `fmt_last_error()` | Borrow the current thread's latest diagnostic |
 
 The output macros assemble an argument array and count without evaluating values
@@ -511,10 +512,10 @@ The default `{dt}` and `{dt:lingua}` use the installed Jurisdiction Lingua date
 presentation. An exact catalogue locale such as `{dt:fr_FR}` overrides that
 choice for one field, including its wording and date order. `iso` produces an
 ISO civil datetime; `date` and `time` select its individual parts.
-Excel custom codes support names, month/minute
+Spreadsheet cell format masks support names, month/minute
 context, fractional seconds and twelve-hour time. Native date codes use `MM` for
 months and `mm` for minutes, independently of context. Prefix a code with
-`excel:` to request Excel's contextual month/minute rules. Native civil components keep
+`mask:` to request contextual month/minute rules. Native civil components keep
 their fractional seconds without first being rounded to a serial-day double.
 
 ```c
@@ -547,7 +548,7 @@ Native date masks support `[lower]`, `[upper]` and `[title]` for subsequent
 English weekday/month names and ordinary ordinal suffixes. The default uses
 title-case names and lower-case suffixes. Quoted literals and superscript
 suffixes retain their spelling. These directives belong to native masks;
-`excel:` retains Excel's own syntax.
+`mask:` selects case-insensitive date codes with contextual month/minute rules.
 
 ```c
 #include "format-t.h"
@@ -676,12 +677,68 @@ Equation TeX: \left\{ x^{2} \;\middle|\; x = ? \right\} = 4
 TeX: \frac{\alpha}{2}
 ```
 
-## Excel custom codes
+## Spreadsheet cell format masks
 
-Use Excel's numeric custom codes directly after a field's colon. Native date
-codes distinguish `M` (month) from `m` (minute) by case. `excel:` explicitly
-selects Excel compatibility, including case-insensitive date codes and its
-contextual interpretation of `m`/`mm`, for example `excel:yyyy-mm-dd hh:mm:ss`.
+### Percentage and jurisdiction currency presentations
+
+`percent` and `currency` are distinct numeric presentations. `percent` multiplies by 100, appends `%` and shows
+two decimal places by default; `.1percent` requests one. The existing `0.0%` mask remains available.
+
+`currency` uses the configured jurisdiction's currency, symbol, placement, separators and standard decimal places.
+The calendar origin supplies the jurisdiction independently of its Lingua date language. `currency_GB`,
+`currency_FR` and other uppercase country codes select an explicit jurisdiction; use underscores for subdivisions,
+such as `currency_CA_QC`. Ordinary subdivisions inherit their country's layout. `.4currency_GB` overrides the
+decimal places without changing the currency. Values are never converted between currencies.
+
+```c
+#include "format-t.h"
+
+int main(void)
+{
+    double rate = 0.125;
+    double amount = 1234.5;
+    int bytes = fmt_print("Rate: {rate:percent}; rounded: {rate:.1percent}\n"
+        "UK: {amount:currency_GB}\nFrance: {amount:currency_FR}\n"
+        "Greece: {amount:currency_GR}\nJapan: {amount:currency_JP}\nIndia: {amount:currency_IN}\n",
+        FMT(rate), FMT(amount));
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+Rate: 12.50%; rounded: 12.5%
+UK: £1,234.50
+France: 1 234,50 €
+Greece: 1.234,50 €
+Japan: ￥1,235
+India: ₹1,234.50
+```
+
+The French grouping space is U+202F; the space before the euro sign is U+00A0. Indian grouping becomes
+`₹12,34,567.50` for 1234567.5. Both presentations preserve native `number_t`, `qfloat_t` and real `qcomplex_t`
+precision, including signed zero. They accept ordinary width/alignment, sign flags, colour/style prefixes and
+up to 10000 requested decimal places. Numeric zero-fill, `=` alignment, alternate-base flags, text, dates and
+non-real complex values are rejected. Use an explicit mask for custom positive/negative/zero sections.
+
+Currency profiles cover 248 countries and territories plus Québec's French layout, using pinned Unicode CLDR 49
+data as at 29 November 2026. MARS uses ASCII digits, the first listed active tender where several coexist and
+standard decimal rounding rather than cash-rounding increments. CW, DJ, MV, PG and PY use English monetary layout
+where their configured calendar language has no CLDR monetary data. An unknown jurisdiction fails rather than
+guessing a currency. Explicit-country formatting works without a database; bare `currency` requires an available
+configured jurisdiction engine. There is no ICU or host-locale dependency.
+
+Compiled templates capture their monetary policy. After changing the configured jurisdiction, recompile explicit
+templates and call `fmt_cache_clear()` in each printing thread to refresh cached `fmt_print()`/`fmt_fprint()` plans.
+`fmt_string()` compiles afresh. Warm stream calls perform neither SQL nor currency-name lookup.
+
+### Custom masks
+
+Use numeric spreadsheet cell format masks directly after a field's colon. Native date
+codes distinguish `M` (month) from `m` (minute) by case. `mask:` explicitly
+selects spreadsheet cell conventions, including case-insensitive date codes and
+contextual interpretation of `m`/`mm`, for example `mask:yyyy-mm-dd hh:mm:ss`.
 It also disambiguates codes that resemble an ordinary native presentation.
 Prefix an aligned custom field with a width and another colon,
 for example `{amount:>12:#,##0.00}`. Compilation resolves the custom code once;
@@ -699,8 +756,10 @@ int main(void)
     double negative_zero = -0.0;
     double fraction = 1.25;
     number_t exact = num_create_from_string("123456789012345678901234567890");
-    int bytes = fmt_print("{positive:+#,##0.00;(#,##0.00);\"zero\"}\n{negative:+#,##0.00;(#,##0.00);\"zero\"}\n{"
-                          "zero:+#,##0.00;(#,##0.00);\"zero\"}\nSigned zero: {negative_zero:0.00}\nFraction: "
+    int bytes = fmt_print("{positive:[Green]+#,##0.00;[Red](#,##0.00);[Amber]\"zero\"}\n"
+                          "{negative:[Green]+#,##0.00;[Red](#,##0.00);[Amber]\"zero\"}\n"
+                          "{zero:[Green]+#,##0.00;[Red](#,##0.00);[Amber]\"zero\"}\n"
+                          "Signed zero: {negative_zero:0.00}\nFraction: "
                           "{fraction:# ?/?}\nExact: {exact:#,##0}\n",
         FMT(positive),
         FMT(negative),
@@ -715,6 +774,9 @@ int main(void)
 
 Output:
 
+![Terminal output with green positive values, red negative values and amber zero text](images/format/mask-colours.svg)
+
+<!-- Expected visible text for the runnable README test; the SVG above is the displayed output box.
 ```text
 +1,234.50
 (1,234.50)
@@ -723,21 +785,34 @@ Signed zero: -0.00
 Fraction: 1 1/4
 Exact: 123,456,789,012,345,678,901,234,567,890
 ```
+-->
+
+The first three lines appear green (positive), red (negative) and amber (zero) in an ANSI terminal.
+The output box uses an illustrative terminal palette for Green and Red; Amber uses fixed RGB `#FF7E00`.
+The code orders sections as positive, negative, zero. An explicit zero section also selects negative zero;
+the separate single-section `negative_zero` field above preserves its minus sign. Each coloured field ends
+with an ANSI reset. The output box includes the colours; `make -j1 test_format` displays the actual terminal output
+and checks their exact bytes, for both string and stream formatting.
 
 | Code family | Behaviour under MARS conventions |
 |---|---|
 | `positive;negative;zero;text` | Up to four sections; two sections use the first for positive and zero values. Empty sections hide their values. A negative section formats the magnitude. |
 | `0`, `#`, `?` | Mandatory digit, optional digit and optional digit reserving a space. |
 | `.`, `,`, `%` | Decimal point, grouping/scaling and percentage multiplication; each trailing comma divides by 1000, each percent multiplies by 100. |
+| `0(N)`, `#(N)`, `?(N)` | Compact decimal/scientific placeholder runs; `N` is a literal count or named integral binding. |
+| `#(*)` | Final optional fractional run consuming the remaining global significant-digit budget. |
+| `# ##0` | Repeating space grouping; quoted and escaped spaces stay literal. |
 | `0.00E+00`, `##0.0E-0` | Scientific or engineering notation; `E-` omits the positive exponent sign. |
 | `# ?/?`, `??/??`, `# ?/8` | Mixed, improper or fixed-denominator fractions. |
 | `General`, `@` | General numerical presentation and text insertion. |
 | `"literal"`, `\x` | Literal text and escaped characters, including braces and semicolons. |
 | `_x`, `*x` | Reserve one visible character, or repeat a character to the supplied field width; repeat adds nothing without a width. |
 | `[<100]`, `[>=100]` | Conditions in the first two sections; comparisons also accept `<=`, `>`, `=`, `<>` and signed/scientific thresholds. |
-| `[Red]`, `[Color3]` | ANSI terminal colours, followed by a reset. The eight Excel colour names and palette indices 1–56 are supported. |
+| `[Red]`, `[Amber]`, `[Grey]`, `[Peach]`, `[Color3]` | ANSI colours, followed by a reset. All 148 CSS opaque names, MARS Amber and Peach, and palette indices 1–56 are supported; see [named colours](#named-colours). |
+| `[Bold Yellow]`, `[Italic Gold]`, `[Subscript Gold]` | Combine text effects and a foreground colour; see [text styles](#text-styles). |
 | `[$£-809]` | Preserve the explicit currency symbol; locale selectors do not load external locale data. |
 | `d`, `dd`, `ddd`, `dddd` | Day number or English weekday name. |
+| `d$`, `dd$`, `ddd$`, `dddd$` | English weekday initial, two-letter abbreviation, three-letter abbreviation or full name. |
 | `do`, `do^` | MARS ordinal-day extensions: `10th` and `10ᵗʰ`; suffixes handle 1st/2nd/3rd and 11th/12th/13th correctly. |
 | `M`, `MM`, `MMM`, `MMMM`, `MMMMM` | Month number, padded number, abbreviated name, full name or initial. |
 | `m`, `mm` | Minute, unpadded or padded to two digits; always distinct from the month. |
@@ -755,19 +830,19 @@ not automatically disabled when a stream is redirected.
 
 Integer coefficients remain exact. Decimal and scientific modes retain the
 stored precision of C reals, qfloat and real `number_t` values, including their
-low components or arbitrary-precision backends. Excel codes use rounding to
+low components or arbitrary-precision backends. Spreadsheet cell format masks use rounding to
 nearest with halves away from zero; ordinary `f`/`e`/`g` modes retain their
 existing rounding. A single numeric section preserves IEEE negative zero.
-An explicit zero section selects both signed zeros. Excel numeric codes reject
+An explicit zero section selects both signed zeros. Numeric spreadsheet cell format masks reject
 non-real complex values; use the ordinary complex presentations for those.
 
 MARS owns these conventions: English calendar names, the Gregorian calendar,
-`.` for the decimal point, `,` for grouping, and the standard Excel colour
+`.` for the decimal point, `,` for grouping, and the traditional 56-colour
 palette. Locale tags preserve explicit currency text; they do not change the
 calendar, language, numeral system or separators. Alternative-calendar and
 numeral-conversion directives are rejected. No external locale library is
 required. Currency placement, parentheses, signs and other text come from the
-code itself. Numeric dates use the 1900 serial system, including Excel's
+code itself. Numeric dates use the 1900 serial system, including the historical
 fictitious 1900-02-29 at serial 60; actual `datetime_t` values remain Gregorian.
 Serial zero displays 1900-01-00. Negative and out-of-range calendar serials
 produce `########`. The format code has no workbook setting for a 1904 epoch.
@@ -781,18 +856,17 @@ silent conversion to a lower-precision numerical backend. This is a text
 formatter: it supplies no spreadsheet cell layout, font metrics or workbook
 palette overrides. Native non-finite reals display `#NUM!`, `∞` or `-∞`.
 
-The code vocabulary follows Microsoft's [custom number format guidance](https://support.microsoft.com/en-us/excel/review-guidelines-for-customizing-a-number-format)
-and [date/time guidance](https://support.microsoft.com/en-us/excel/format-numbers-as-dates-or-times),
+The code vocabulary follows common [spreadsheet cell format codes](https://help.libreoffice.org/latest/en-GB/text/shared/01/05020301.html),
 with the MARS conventions and limits above.
 
-Adapter authors can use `fmt_excel_decimal()` with unsigned coefficient digits,
+Adapter authors can use `fmt_mask_decimal()` with unsigned coefficient digits,
 a decimal point position and a sign bit; this never parses a numeric value.
-`fmt_excel_real()` decomposes a C real directly, while `fmt_excel_datetime()`
-accepts civil components. `fmt_excel_precision()` supplies a conversion budget
+`fmt_mask_real()` decomposes a C real directly, while `fmt_mask_datetime()`
+accepts civil components. `fmt_mask_precision()` supplies a conversion budget
 for non-terminating rational coefficients. All helpers borrow the compiled plan
-in `fmt_options_t.excel`, return owned text released with `string_free()` and
+in `fmt_options_t.mask`, return owned text released with `string_free()` and
 leave plan ownership with the template. Ordinary custom callbacks may reject
-Excel options explicitly.
+spreadsheet cell format mask options explicitly.
 
 ## Literal words in date formats
 
@@ -821,3 +895,460 @@ Output:
 10th day of month 02
 10ᵗʰ day of month 02
 ```
+
+## Named colours
+
+All 148 opaque names from the [CSS named-colour catalogue](https://www.w3.org/TR/css-color-4/#named-colors)
+are accepted, plus MARS `Amber` and the `Peach` alias for `[Color40]`. Names are ASCII case-insensitive: `[Grey]`,
+`[grey]` and `[GREY]` select the same colour. Both `Grey` and `Gray` spellings are supported, including
+their compound names. Use joined spellings such as `[LightGrey]` and `[RebeccaPurple]`.
+Add space-separated effects before the colour, for example `[Bold Yellow]` or `[Italic Underlined Gold]`;
+see [text styles](#text-styles) for the complete list.
+
+The original eight names (`Black`, `Red`, `Green`, `Yellow`, `Blue`, `Magenta`, `Cyan`, `White`)
+retain their terminal-theme ANSI selections. Other names emit fixed 24-bit RGB selections and an ANSI
+reset after each field. In particular, `Grey` is `#808080`, `Peach` is `#FFCC99`, `Gold` is `#FFD700`
+and `Orange` is `#FFA500`. Numbered palette codes remain available for their existing shades.
+
+`[Amber]` uses fixed RGB `#FF7E00` (255, 126, 0), MARS's screen approximation of the amber used in UK traffic
+signals. Signal-head specifications define chromaticity regions rather than one screen RGB value
+([EN 12368](https://www.standards.iteh.ai/catalog/standards/cen/8fbbb247-67cc-4f6c-a3d8-8a1d0538ea0c/en-12368-2024)).
+It accepts the same style modifiers as other colours, including `[Bold Amber]` and `[Underlined Amber]`.
+
+```c
+#include "format-t.h"
+
+int main(void)
+{
+    double value = 12.5;
+    int bytes = fmt_print("Grey: {value:[Grey]0.00}\nPeach: {value:[Peach]0.00}\n"
+                          "Gold: {value:[Gold]0.00}\nOrange: {value:[Orange]0.00}\n"
+                          "Amber: {value:[Amber]0.00}\n"
+                          "LightGrey: {value:[LightGrey]0.00}\nRebeccaPurple: {value:[RebeccaPurple]0.00}\n", FMT(value));
+    return bytes < 0;
+}
+```
+
+Output:
+
+![Captured terminal output with Grey, Peach, Gold, Orange, Amber, LightGrey and RebeccaPurple numeric values](images/format/named-colours.svg)
+
+<!-- Expected visible text for the runnable README test; the SVG above is the displayed output box.
+```text
+Grey: 12.50
+Peach: 12.50
+Gold: 12.50
+Orange: 12.50
+Amber: 12.50
+LightGrey: 12.50
+RebeccaPurple: 12.50
+```
+-->
+
+The output box renders the programme's captured ANSI output. Only the numeric values are coloured, because the
+directives are inside their fields; the labels use the terminal's normal text colour.
+Run the programme or `make -j1 test_format` in a true-colour ANSI terminal to see the live colours.
+
+Colour names work in numeric, date and text sections. For example, `[Gold]+0.00;[Orange](0.00);[Grey]"zero"`
+selects gold for positive values, orange for negative values and grey for both signed zeroes.
+
+Name resolution uses a minimal perfect hash: O(1) table access after O(k) hashing and comparison for a
+k-byte name, with no dictionary scan, runtime probing or empty name slots. Compilation stores the resolved
+colour prefix; rendering does not look up the name again. The name hash maps to private `FMT_CLR_*`
+identifiers; a separate enum-indexed table holds the
+RGB/ANSI values. Both tables and the enums live in `src/format/format_colour_table.c`; the internal header
+declares the colour lookup functions. The native generator reads
+`src/format/format_colour_names.csv`; run `make -j1 regenerate-format-colours` after editing that catalogue,
+then rebuild normally. Its output reports the name count, occupied buckets and zero empty slots.
+
+The complete name catalogue follows. Entries marked † use the terminal's configured theme; their RGB values
+are the catalogue references, so their displayed shades can differ. All other entries emit the exact RGB value shown.
+
+| Name | Reference RGB |
+|---|---|
+| `aliceblue` | `#F0F8FF` |
+| `amber` | `#FF7E00` |
+| `antiquewhite` | `#FAEBD7` |
+| `aqua` | `#00FFFF` |
+| `aquamarine` | `#7FFFD4` |
+| `azure` | `#F0FFFF` |
+| `beige` | `#F5F5DC` |
+| `bisque` | `#FFE4C4` |
+| `black` | `#000000` † |
+| `blanchedalmond` | `#FFEBCD` |
+| `blue` | `#0000FF` † |
+| `blueviolet` | `#8A2BE2` |
+| `brown` | `#A52A2A` |
+| `burlywood` | `#DEB887` |
+| `cadetblue` | `#5F9EA0` |
+| `chartreuse` | `#7FFF00` |
+| `chocolate` | `#D2691E` |
+| `coral` | `#FF7F50` |
+| `cornflowerblue` | `#6495ED` |
+| `cornsilk` | `#FFF8DC` |
+| `crimson` | `#DC143C` |
+| `cyan` | `#00FFFF` † |
+| `darkblue` | `#00008B` |
+| `darkcyan` | `#008B8B` |
+| `darkgoldenrod` | `#B8860B` |
+| `darkgray` | `#A9A9A9` |
+| `darkgreen` | `#006400` |
+| `darkgrey` | `#A9A9A9` |
+| `darkkhaki` | `#BDB76B` |
+| `darkmagenta` | `#8B008B` |
+| `darkolivegreen` | `#556B2F` |
+| `darkorange` | `#FF8C00` |
+| `darkorchid` | `#9932CC` |
+| `darkred` | `#8B0000` |
+| `darksalmon` | `#E9967A` |
+| `darkseagreen` | `#8FBC8F` |
+| `darkslateblue` | `#483D8B` |
+| `darkslategray` | `#2F4F4F` |
+| `darkslategrey` | `#2F4F4F` |
+| `darkturquoise` | `#00CED1` |
+| `darkviolet` | `#9400D3` |
+| `deeppink` | `#FF1493` |
+| `deepskyblue` | `#00BFFF` |
+| `dimgray` | `#696969` |
+| `dimgrey` | `#696969` |
+| `dodgerblue` | `#1E90FF` |
+| `firebrick` | `#B22222` |
+| `floralwhite` | `#FFFAF0` |
+| `forestgreen` | `#228B22` |
+| `fuchsia` | `#FF00FF` |
+| `gainsboro` | `#DCDCDC` |
+| `ghostwhite` | `#F8F8FF` |
+| `gold` | `#FFD700` |
+| `goldenrod` | `#DAA520` |
+| `gray` | `#808080` |
+| `green` | `#008000` † |
+| `greenyellow` | `#ADFF2F` |
+| `grey` | `#808080` |
+| `honeydew` | `#F0FFF0` |
+| `hotpink` | `#FF69B4` |
+| `indianred` | `#CD5C5C` |
+| `indigo` | `#4B0082` |
+| `ivory` | `#FFFFF0` |
+| `khaki` | `#F0E68C` |
+| `lavender` | `#E6E6FA` |
+| `lavenderblush` | `#FFF0F5` |
+| `lawngreen` | `#7CFC00` |
+| `lemonchiffon` | `#FFFACD` |
+| `lightblue` | `#ADD8E6` |
+| `lightcoral` | `#F08080` |
+| `lightcyan` | `#E0FFFF` |
+| `lightgoldenrodyellow` | `#FAFAD2` |
+| `lightgray` | `#D3D3D3` |
+| `lightgreen` | `#90EE90` |
+| `lightgrey` | `#D3D3D3` |
+| `lightpink` | `#FFB6C1` |
+| `lightsalmon` | `#FFA07A` |
+| `lightseagreen` | `#20B2AA` |
+| `lightskyblue` | `#87CEFA` |
+| `lightslategray` | `#778899` |
+| `lightslategrey` | `#778899` |
+| `lightsteelblue` | `#B0C4DE` |
+| `lightyellow` | `#FFFFE0` |
+| `lime` | `#00FF00` |
+| `limegreen` | `#32CD32` |
+| `linen` | `#FAF0E6` |
+| `magenta` | `#FF00FF` † |
+| `maroon` | `#800000` |
+| `mediumaquamarine` | `#66CDAA` |
+| `mediumblue` | `#0000CD` |
+| `mediumorchid` | `#BA55D3` |
+| `mediumpurple` | `#9370DB` |
+| `mediumseagreen` | `#3CB371` |
+| `mediumslateblue` | `#7B68EE` |
+| `mediumspringgreen` | `#00FA9A` |
+| `mediumturquoise` | `#48D1CC` |
+| `mediumvioletred` | `#C71585` |
+| `midnightblue` | `#191970` |
+| `mintcream` | `#F5FFFA` |
+| `mistyrose` | `#FFE4E1` |
+| `moccasin` | `#FFE4B5` |
+| `navajowhite` | `#FFDEAD` |
+| `navy` | `#000080` |
+| `oldlace` | `#FDF5E6` |
+| `olive` | `#808000` |
+| `olivedrab` | `#6B8E23` |
+| `orange` | `#FFA500` |
+| `orangered` | `#FF4500` |
+| `orchid` | `#DA70D6` |
+| `palegoldenrod` | `#EEE8AA` |
+| `palegreen` | `#98FB98` |
+| `paleturquoise` | `#AFEEEE` |
+| `palevioletred` | `#DB7093` |
+| `papayawhip` | `#FFEFD5` |
+| `peach` | `#FFCC99` |
+| `peachpuff` | `#FFDAB9` |
+| `peru` | `#CD853F` |
+| `pink` | `#FFC0CB` |
+| `plum` | `#DDA0DD` |
+| `powderblue` | `#B0E0E6` |
+| `purple` | `#800080` |
+| `rebeccapurple` | `#663399` |
+| `red` | `#FF0000` † |
+| `rosybrown` | `#BC8F8F` |
+| `royalblue` | `#4169E1` |
+| `saddlebrown` | `#8B4513` |
+| `salmon` | `#FA8072` |
+| `sandybrown` | `#F4A460` |
+| `seagreen` | `#2E8B57` |
+| `seashell` | `#FFF5EE` |
+| `sienna` | `#A0522D` |
+| `silver` | `#C0C0C0` |
+| `skyblue` | `#87CEEB` |
+| `slateblue` | `#6A5ACD` |
+| `slategray` | `#708090` |
+| `slategrey` | `#708090` |
+| `snow` | `#FFFAFA` |
+| `springgreen` | `#00FF7F` |
+| `steelblue` | `#4682B4` |
+| `tan` | `#D2B48C` |
+| `teal` | `#008080` |
+| `thistle` | `#D8BFD8` |
+| `tomato` | `#FF6347` |
+| `turquoise` | `#40E0D0` |
+| `violet` | `#EE82EE` |
+| `wheat` | `#F5DEB3` |
+| `white` | `#FFFFFF` † |
+| `whitesmoke` | `#F5F5F5` |
+| `yellow` | `#FFFF00` † |
+| `yellowgreen` | `#9ACD32` |
+
+## Counted placeholders and global precision
+
+Write a repetition count immediately after a numeric placeholder. It is the total count for that placeholder:
+`0.0(128)#(32)` requires 128 fractional places and allows another 32 optional places.
+`0.00#(49)` requires two places and allows another 49, for a maximum of 51. Counts may be zero.
+The same notation applies to integer padding and scientific exponent widths; `?` runs reserve spaces as usual.
+Runs stay compact in the compiled plan and are not expanded into placeholder arrays.
+
+A count may be a named signed or unsigned C integer binding, such as `#(extra)` with `FMT(extra)`.
+Names are resolved once, and the current count is read on each render, including cached `fmt_print()` calls.
+Named counts do not depend on argument order. Missing, ambiguous and non-integral count bindings are checked errors;
+negative counts, counts above 10000 and run totals above 10000 positions are rejected.
+
+The final optional fractional run may use `#(*)`. It consumes the remaining **global significant-digit budget**
+set through `num_set_default_prec_digits()` or `num_set_default_prec_bits()`. Integer digits consume this budget;
+leading fractional zeros do not. Scientific and engineering masks apply it to their mantissa.
+Explicit mandatory places remain honoured when they exceed the budget. Rounding carry is accounted for before
+trailing optional zeros are removed. A wildcard caps optional positions across its section, including earlier
+finite optional runs; mandatory positions still determine the minimum. The 10000-place limit applies, including
+leading fractional zeros.
+This controls presentation of the stored value and does not increase its numerical accuracy.
+
+An unquoted ASCII space between integer placeholders acts as a repeating grouping separator, so `# ##0` groups
+every three digits. Quote or escape the space to print it once. Fraction spacing such as `# ?/?` is unchanged.
+Do not mix comma and space grouping in one section. Counted runs apply to decimal and scientific numeric sections;
+date/time, fraction and text sections retain their existing grammars. Quote literal parentheses following a digit
+when they should be printed rather than interpreted as a repetition count.
+
+```c
+#include "format-t.h"
+#include "number-t.h"
+
+int main(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_digits(80);
+    number_t amount = num_create_from_string("1234567.891234567890123456789");
+    int extra = 5;
+    num_set_default_prec_digits(18);
+    int bytes = fmt_print("Counted: {amount:#,##0.00#(extra)}\n"
+                          "Global: {amount:# ##0.00#(*)}\n"
+                          "Padded: {amount:# ##0.0(4)#(2)}\n", FMT(amount), FMT(extra));
+    num_destroy(&amount);
+    num_set_default_prec_bits(saved);
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+Counted: 1,234,567.8912346
+Global: 1 234 567.89123456789
+Padded: 1 234 567.891235
+```
+
+## Weekday name fields
+
+The `$` suffix selects a textual weekday: `d$` gives an initial, `dd$` gives two letters,
+`ddd$` gives the three-letter abbreviation and `dddd$` gives the full English name.
+For Wednesday, the four forms are `W`, `We`, `Wed` and `Wednesday`.
+Existing `d`, `dd`, `ddd` and `dddd` keep their meanings. Case directives such as `[upper]` apply as usual,
+and the suffix also works under `mask:`. Quote or escape a dollar sign immediately following a day code
+when it should be printed literally, for example `dd"$"`.
+
+This programme reuses one datetime and one cached template to print the week:
+
+```c
+#include "format-t.h"
+#include "datetime-t.h"
+
+int main(void)
+{
+    datetime_t *dt = datetime_init_ymd(datetime_alloc(), 2026, DT_June, 8);
+    if (!dt)
+        return 1;
+    int bytes = 0;
+    for (unsigned day = 0; day < 7; ++day) {
+        const char *separator = day == 6 ? "\n" : ", ";
+        int written = fmt_print("{dt:dd$}{separator}", FMT(dt), FMT(separator));
+        if (written < 0) {
+            bytes = -1;
+            break;
+        }
+        bytes += written;
+        if (day < 6)
+            datetime_add_days(dt, 1);
+    }
+    datetime_dealloc(dt);
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+Mo, Tu, We, Th, Fr, Sa, Su
+```
+
+## Text styles
+
+Colour brackets accept space-separated text effects before the optional foreground colour. Names are ASCII
+case-insensitive, so `[Bold Yellow]` and `[bold yellow]` agree. Any named colour or numbered palette entry works,
+including `[Strikethrough Gold]`, `[Italic RebeccaPurple]` and `[Bold Color40]`.
+
+| Effect | Accepted names | Representation |
+|---|---|---|
+| Bold | `Bold` | `1` |
+| Dim | `Dim` | `2` |
+| Italic | `Italic` | `3` |
+| Underline | `Underline`, `Underlined` | `4` |
+| Strikethrough | `Strike`, `Strikethrough` | `9` |
+| Superscript | `Superscript` | Unicode glyphs, for example `²` and `⁺` |
+| Subscript | `Subscript` | Unicode glyphs, for example `₂` and `₊` |
+
+Combine effects as `[Bold Italic Underlined Gold]`, or use separate brackets such as `[Bold][Italic Gold]`.
+Effects accumulate within the selected section; repeating an effect is harmless. A later colour replaces
+the earlier colour. Superscript and subscript are mutually exclusive, with the last one taking effect.
+An effect can also stand alone: `[Bold]0.00` retains the terminal's current foreground colour.
+Every field carrying ANSI effects or colours ends with a reset, so subsequent ordinary text uses the terminal's
+default presentation. Unicode-only script fields need no terminal reset.
+Effects work in number, text and date masks and in each positive, negative, zero or text section independently.
+
+Subscript and superscript use Unicode characters, suitable for UTF-8 terminals on Ubuntu Linux and retained
+when text is copied or written to a file. Digits, `+`, `-`, `=`, parentheses and supported ASCII Latin letters
+are substituted using explicit mappings checked against
+[UnicodeData 17.0.0](https://www.unicode.org/Public/17.0.0/ucd/UnicodeData.txt).
+Characters without a mapped equivalent stay unchanged, preserving case, punctuation, other scripts, emoji and
+combining marks. For example, decimal points and grouping separators remain on the baseline.
+Existing terminal control sequences are preserved. Font coverage still determines which Unicode glyphs can be drawn.
+The other five effects use ordinary ANSI SGR controls. No terminal detection or external runtime data is required.
+
+Styles are resolved once when the template compiles. Nine supported spellings occupy nine checked perfect-hash
+slots with no empty entries or probing. Colours retain their separate minimal perfect hash. Both tables live in
+C files. Rendering reuses one combined SGR prefix and one reset when ANSI styling is selected, without looking up
+style names. Unicode script fields use direct character indexing; unstyled fields bypass that transformation.
+
+```c
+#include "format-t.h"
+
+int main(void)
+{
+    double value = 12.5;
+    unsigned index = 2u;
+    int bytes = fmt_print("Bold: {value:[Bold Yellow]0.00}\n"
+                          "Italic: {value:[Italic Yellow]0.00}\n"
+                          "Underlined: {value:[Underlined Yellow]0.00}\n"
+                          "Strikethrough: {value:[Strikethrough Gold]0.00}\n"
+                          "Subscript: H{index:[Subscript Gold]0}O\n"
+                          "Superscript: x{index:[Superscript Gold]0}\n"
+                          "Combined: {value:[Bold Italic Underlined Gold]0.00}\n"
+                          "Plain: {value:0.00}\n", FMT(value), FMT(index));
+    return bytes < 0;
+}
+```
+
+Output (with an illustrative Yellow terminal palette):
+
+![Output box showing bold, italic, underline, strikethrough, subscript, superscript and combined gold effects](images/format/text-styles.svg)
+
+<!-- Expected visible text for the runnable README test; the SVG above is the displayed output box.
+```text
+Bold: 12.50
+Italic: 12.50
+Underlined: 12.50
+Strikethrough: 12.50
+Subscript: H₂O
+Superscript: x²
+Combined: 12.50
+Plain: 12.50
+```
+-->
+
+## Colours on native presentations and bindings
+
+A leading colour bracket also works with native presentation names: `{dt:[Amber]iso}`, `{dt:[Gold]fr_FR}`,
+`{dt:[Gold]el_GR}` and `{e:[Gold]latex}`. A colour-only specifier, such as `{dt:[Amber]}` or `{e:[Gold]}`,
+retains the type's default presentation. Date masks still accept colours directly, for example
+`{dt:[Green]dddd, do MMMM yyyy}`. Alignment keeps its existing form, such as `{dt:>24:[Amber]iso}`.
+
+For expressions and equations, use `[const <colour>]` and `[var <colour>]` to override binding colours:
+`{e:[Gold][const Amber][var Cyan]expression}`. Gold supplies the default presentation colour, Amber colours
+constant bindings and Cyan colours variable bindings. Each override covers the complete binding, including
+its name, assignment and value; the surrounding punctuation retains the default colour. Symbols in the
+expression body retain the default colour. Omitting an override leaves that class in the default colour.
+Qualifiers and colour names are ASCII case-insensitive; a later qualifier for the same role takes effect.
+
+Binding overrides accept a colour with optional ANSI effects, such as `[const Bold Amber]` or `[var Italic Cyan]`.
+Unicode subscript and superscript remain whole-field effects. Native expression and equation renderers identify
+bindings structurally, preserving exact values, arrays, unknown values, conditions and the underlying algebra.
+No rendered mathematical text is parsed to decide its colours. The same overrides work in `function` and
+`latex`; `unbound` has no bindings to colour. Coloured TeX is terminal source text: remove ANSI sequences before
+passing that source to a TeX processor. Other types accept the default colour, but reject binding-role overrides.
+
+For a custom binding-aware adapter, set `fmt_adapter_t.binding_colours` and use
+`fmt_colours_begin(options, FMT_COLOUR_CONST)` or `fmt_colours_begin(options, FMT_COLOUR_VAR)` around each native
+binding. A non-NULL result is an already compiled opening prefix; emit `fmt_colours_restore(options)` afterwards.
+These functions borrow template-owned strings only during rendering, allocate nothing and perform no name lookups.
+The formatter core knows no expression or equation types. Stream caching includes the adapter's binding-colour
+capability, and compiled templates retain colours independently of the source template's lifetime.
+
+```c
+#include "format-t.h"
+#include "datetime-t.h"
+#include "expression-t.h"
+
+int main(void)
+{
+    datetime_t *when = datetime_init_ymdt(datetime_alloc(), 2026, DT_June, 10, 13, 5, 6.125);
+    expr_t *e = expr_from_string("{ x^2 + c | x = [1, 2, 3]; c = 4 }", NULL);
+    if (!when || !e) {
+        datetime_dealloc(when);
+        expr_free(e);
+        return 1;
+    }
+    int bytes = fmt_print("Date: {when:[Amber]iso}\n"
+                          "Calendar: {when:[Green]dddd, do MMMM yyyy}\n"
+                          "Expression: {e:[Gold][const Amber][var Cyan]expression}\n", FMT(when), FMT(e));
+    expr_free(e);
+    datetime_dealloc(when);
+    return bytes < 0;
+}
+```
+
+Output (Green and Cyan use an illustrative terminal palette):
+
+![Output box with amber and green dates, a gold expression, cyan variable bindings and amber constant bindings](images/format/binding-colours.svg)
+
+<!-- Expected visible text for the runnable README test; the SVG above is the displayed output box.
+```text
+Date: 2026-06-10T13:05:06
+Calendar: Wednesday, 10th June 2026
+Expression: { x² + c | x = [1, 2, 3]; c = 4 }
+```
+-->

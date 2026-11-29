@@ -1,9 +1,10 @@
 /**
- * @file format_excel_lex.c
+ * @file format_mask_lex.c
  * @brief Tokenise numeric and date masks using directly indexed byte and directive handlers.
  *
  * Each leading byte selects its grammar handler. Repetition widths, ordinal styles, name/period case and exponent
  * signs are resolved into tokens once; named colours use a checked perfect-hash lookup rather than a name scan.
+ * Textual weekday suffixes are also resolved once into their own date-field token.
  */
 #include <ctype.h>
 #include <stdint.h>
@@ -14,7 +15,7 @@
 #define MARS_FORMAT_INTERNAL_ACCESS
 #include "format_internal.h"
 #define MARS_FORMAT_INTERNAL_ACCESS
-#include "format_excel_internal.h"
+#include "format_mask_internal.h"
 
 static bool fx_error(fmt_error_t *error, const char *message)
 {
@@ -25,6 +26,7 @@ static const unsigned fx_kind_context[FX_KIND_COUNT] = {
     [FX_YEAR]           = FX_DATE_CONTEXT,
     [FX_MONTH]          = FX_DATE_CONTEXT,
     [FX_DAY]            = FX_DATE_CONTEXT,
+    [FX_WEEKDAY_SHORT]  = FX_DATE_CONTEXT,
     [FX_DAY_ORDINAL]    = FX_DATE_CONTEXT,
     [FX_HOUR]           = FX_DATE_CONTEXT | FX_HOUR_CONTEXT,
     [FX_MINUTE]         = FX_DATE_CONTEXT,
@@ -43,14 +45,15 @@ static size_t fx_character_length(const char *text)
     return ch < 0x80u ? 1u : ch < 0xe0u ? 2u : ch < 0xf0u ? 3u : 4u;
 }
 
-static void fx_token(fmt_excel_t *plan, fmt_excel_kind_t kind, size_t start, size_t length)
+static void fx_token(fmt_mask_t *plan, fmt_mask_kind_t kind, size_t start, size_t length)
 {
-    plan->tokens[plan->count] = (fmt_excel_token_t){.kind = kind, .start = start, .length = length,
-        .next = plan->count + 1u, .flags = fx_kind_context[kind] | plan->section[plan->sections - 1u].name_case};
+    plan->tokens[plan->count] = (fmt_mask_token_t){.kind = kind, .start = start, .length = length,
+        .next = plan->count + 1u, .repeat = 1u,
+        .flags = fx_kind_context[kind] | plan->section[plan->sections - 1u].name_case};
     ++plan->count;
 }
 
-static bool fx_condition(fmt_excel_section_t *section, const char *text, size_t length, fmt_error_t *error)
+static bool fx_condition(fmt_mask_section_t *section, const char *text, size_t length, fmt_error_t *error)
 {
     if (section->condition)
         return fx_error(error, "only one condition is permitted in a section");
@@ -120,71 +123,17 @@ static bool fx_condition(fmt_excel_section_t *section, const char *text, size_t 
     return true;
 }
 
-static bool fx_colour(fmt_excel_section_t *section, const char *text, size_t length)
-{
-    static const char words[] = "Green\0Red\0Cyan\0White\0Blue\0Yellow\0Black\0Magenta\0";
-    static const struct {
-        uint8_t offset;
-        uint8_t length;
-        uint8_t ansi;
-    } names[8] = {
-        [0] = { 0u, 5u, 32u},
-        [1] = { 6u, 3u, 31u},
-        [2] = {10u, 4u, 36u},
-        [3] = {15u, 5u, 37u},
-        [4] = {21u, 4u, 34u},
-        [5] = {26u, 6u, 33u},
-        [6] = {33u, 5u, 30u},
-        [7] = {39u, 7u, 35u},
-    };
-    static const unsigned rgb[56] = {
-        0x000000, 0xffffff, 0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0xff00ff, 0x00ffff,
-        0x800000, 0x008000, 0x000080, 0x808000, 0x800080, 0x008080, 0xc0c0c0, 0x808080,
-        0x9999ff, 0x993366, 0xffffcc, 0xccffff, 0x660066, 0xff8080, 0x0066cc, 0xccccff,
-        0x000080, 0xff00ff, 0xffff00, 0x00ffff, 0x800080, 0x800000, 0x008080, 0x0000ff,
-        0x00ccff, 0xccffff, 0xccffcc, 0xffff99, 0x99ccff, 0xff99cc, 0xcc99ff, 0xffcc99,
-        0x3366ff, 0x33cccc, 0x99cc00, 0xffcc00, 0xff9900, 0xff6600, 0x666699, 0x969696,
-        0x003366, 0x339966, 0x003300, 0x333300, 0x993300, 0x993366, 0x333399, 0x333333,
-    };
-    /* Seed 347 yields exactly eight distinct slots for the eight names; exact matching rejects non-members. */
-    uint32_t hash = 347u;
-    for (size_t i = 0u; i < length; ++i)
-        hash = (hash ^ fmt_excel_lower((unsigned char)text[i])) * UINT32_C(16777619);
-    size_t index = (hash ^ (hash >> 16)) & 7u;
-    if (names[index].length == length && !fmt_excel_ascii_compare(text, words + names[index].offset, length)) {
-        snprintf(section->colour, sizeof(section->colour), "\033[%um", names[index].ansi);
-        return true;
-    }
-    if (length > 5u && !fmt_excel_ascii_compare(text, "Color", 5u)) {
-        size_t at = 5u;
-        while (at < length && text[at] == ' ')
-            ++at;
-        unsigned number = 0;
-        for (; at < length; ++at) {
-            if (!isdigit((unsigned char)text[at]) || number > 56u)
-                return false;
-            number = number * 10u + (unsigned)(text[at] - '0');
-        }
-        if (!number || number > 56u)
-            return false;
-        unsigned colour = rgb[number - 1u];
-        snprintf(section->colour, sizeof(section->colour), "\033[38;2;%u;%u;%um",
-                 colour >> 16, (colour >> 8) & 255u, colour & 255u);
-        return true;
-    }
-    return false;
-}
+typedef bool (*fx_directive_fn)(fmt_mask_t *, fmt_mask_section_t *, size_t, size_t, fmt_error_t *);
 
-typedef bool (*fx_directive_fn)(fmt_excel_t *, fmt_excel_section_t *, size_t, size_t, fmt_error_t *);
-
-static bool fx_directive_colour(fmt_excel_t *plan, fmt_excel_section_t *section, size_t first,
+static bool fx_directive_colour(fmt_mask_t *plan, fmt_mask_section_t *section, size_t first,
                                  size_t length, fmt_error_t *error)
 {
-    return fx_colour(section, plan->code + first, length) ||
-           fx_error(error, "unsupported Excel bracket directive under MARS conventions");
+    return fmt_mask_colour(section->colour, sizeof(section->colour), &section->decoration,
+                           plan->code + first, length) ||
+           fx_error(error, "unsupported spreadsheet cell format mask bracket directive under MARS conventions");
 }
 
-static bool fx_directive_condition(fmt_excel_t *plan, fmt_excel_section_t *section, size_t first,
+static bool fx_directive_condition(fmt_mask_t *plan, fmt_mask_section_t *section, size_t first,
                                     size_t length, fmt_error_t *error)
 {
     if (plan->sections > 2u)
@@ -192,14 +141,14 @@ static bool fx_directive_condition(fmt_excel_t *plan, fmt_excel_section_t *secti
     return fx_condition(section, plan->code + first, length, error);
 }
 
-static bool fx_directive_elapsed(fmt_excel_t *plan, fmt_excel_section_t *section, size_t first,
+static bool fx_directive_elapsed(fmt_mask_t *plan, fmt_mask_section_t *section, size_t first,
                                   size_t length, fmt_error_t *error)
 {
     const char *text = plan->code + first;
-    unsigned ch = fmt_excel_lower((unsigned char)*text);
-    if (length > 2u || (length == 2u && fmt_excel_lower((unsigned char)text[1]) != ch))
+    unsigned ch = fmt_mask_lower((unsigned char)*text);
+    if (length > 2u || (length == 2u && fmt_mask_lower((unsigned char)text[1]) != ch))
         return fx_directive_colour(plan, section, first, length, error);
-    static const fmt_excel_kind_t elapsed[128] = {
+    static const fmt_mask_kind_t elapsed[128] = {
         ['h'] = FX_ELAPSED_HOUR,
         ['m'] = FX_ELAPSED_MINUTE,
         ['s'] = FX_ELAPSED_SECOND,
@@ -209,7 +158,7 @@ static bool fx_directive_elapsed(fmt_excel_t *plan, fmt_excel_section_t *section
     return true;
 }
 
-static bool fx_directive_currency(fmt_excel_t *plan, fmt_excel_section_t *section, size_t first,
+static bool fx_directive_currency(fmt_mask_t *plan, fmt_mask_section_t *section, size_t first,
                                    size_t length, fmt_error_t *error)
 {
     (void)error;
@@ -221,8 +170,8 @@ static bool fx_directive_currency(fmt_excel_t *plan, fmt_excel_section_t *sectio
     if (end == first + length || first + length - end != 5u)
         return true;
     const char *locale = plan->code + end + 1u;
-    bool long_date = !fmt_excel_ascii_compare(locale, "F800", 4u);
-    bool long_time = !fmt_excel_ascii_compare(locale, "F400", 4u);
+    bool long_date = !fmt_mask_ascii_compare(locale, "F800", 4u);
+    bool long_time = !fmt_mask_ascii_compare(locale, "F400", 4u);
     if (long_date || long_time) {
         fx_token(plan, long_date ? FX_LONG_DATE : FX_LONG_TIME, first, 0u);
         section->date = true;
@@ -230,24 +179,25 @@ static bool fx_directive_currency(fmt_excel_t *plan, fmt_excel_section_t *sectio
     return true;
 }
 
-static bool fx_directive_case(fmt_excel_t *plan, fmt_excel_section_t *section, size_t first,
+static bool fx_directive_case(fmt_mask_t *plan, fmt_mask_section_t *section, size_t first,
                                size_t length, fmt_error_t *error)
 {
     /* Three directive names occupy three checked slots. The first-byte hash has no empty entries. */
     static const struct { const char *name; unsigned flags; } names[3] = {
         {"upper", FX_UPPER_NAME}, {"lower", FX_LOWER_NAME}, {"title", 0u},
     };
-    unsigned key = fmt_excel_lower((unsigned char)plan->code[first]);
+    unsigned key = fmt_mask_lower((unsigned char)plan->code[first]);
     unsigned slot = (key ^ (key >> 3u)) % 3u;
-    if (plan->excel_compatibility || length != 5u ||
-        fmt_excel_ascii_compare(plan->code + first, names[slot].name, 5u))
+    if (length != 5u || fmt_mask_ascii_compare(plan->code + first, names[slot].name, 5u))
+        return fx_directive_colour(plan, section, first, length, error);
+    if (plan->spreadsheet_mode)
         return fx_error(error, "unsupported native calendar-name case directive");
     section->name_case = names[slot].flags;
     section->name_case_set = true;
     return true;
 }
 
-static bool fx_bracket(fmt_excel_t *plan, fmt_excel_section_t *section, size_t *at, fmt_error_t *error)
+static bool fx_bracket(fmt_mask_t *plan, fmt_mask_section_t *section, size_t *at, fmt_error_t *error)
 {
     static const uint8_t directive_index[128] = {
         ['$'] = 1u,
@@ -268,30 +218,30 @@ static bool fx_bracket(fmt_excel_t *plan, fmt_excel_section_t *section, size_t *
     while (*at < plan->length && plan->code[*at] != ']')
         ++*at;
     if (*at == plan->length)
-        return fx_error(error, "unclosed Excel bracket directive");
+        return fx_error(error, "unclosed spreadsheet cell format mask bracket directive");
     size_t length = *at - first;
     ++*at;
     if (!length)
-        return fx_error(error, "empty Excel bracket directive");
-    unsigned key = fmt_excel_lower((unsigned char)plan->code[first]);
+        return fx_error(error, "empty spreadsheet cell format mask bracket directive");
+    unsigned key = fmt_mask_lower((unsigned char)plan->code[first]);
     return directives[key < 128u ? directive_index[key] : 0u](plan, section, first, length, error);
 }
 
 typedef struct _fx_lex_rule_t fx_lex_rule_t;
 
 typedef struct {
-    fmt_excel_t *plan;
-    fmt_excel_section_t *section;
+    fmt_mask_t *plan;
+    fmt_mask_section_t *section;
     fmt_error_t *error;
     size_t position;
 } fx_lexer_t;
 
 struct _fx_lex_rule_t {
     bool (*consume)(fx_lexer_t *, const fx_lex_rule_t *);
-    fmt_excel_kind_t native_kind;
-    fmt_excel_kind_t excel_kind;
+    fmt_mask_kind_t native_kind;
+    fmt_mask_kind_t spreadsheet_kind;
     unsigned native_max;
-    unsigned excel_max;
+    unsigned spreadsheet_max;
     unsigned flags;
 };
 
@@ -300,12 +250,57 @@ static bool fx_lex_literal(fx_lexer_t *lexer, const fx_lex_rule_t *rule)
     size_t first = lexer->position;
     unsigned ch = (unsigned char)lexer->plan->code[first];
     if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z'))
-        return fx_error(lexer->error, "literal letters in Excel codes must be quoted or escaped");
+        return fx_error(lexer->error, "literal letters in spreadsheet cell format mask codes must be quoted or escaped");
     size_t length = fx_character_length(lexer->plan->code + first);
     fx_token(lexer->plan, rule->native_kind, first, length);
     lexer->plan->tokens[lexer->plan->count - 1u].flags |= rule->flags;
+    if (ch == ' ')
+        lexer->plan->tokens[lexer->plan->count - 1u].flags |= FX_UNQUOTED_SPACE;
     lexer->section->text |= rule->native_kind == FX_TEXT;
     lexer->position += length;
+    return true;
+}
+
+static bool fx_lex_digit(fx_lexer_t *lexer, const fx_lex_rule_t *rule)
+{
+    if (!fx_lex_literal(lexer, rule))
+        return false;
+    if (lexer->plan->code[lexer->position] != '(')
+        return true;
+    fmt_mask_token_t *token = &lexer->plan->tokens[lexer->plan->count - 1u];
+    const char *code = lexer->plan->code;
+    size_t first = ++lexer->position;
+    token->counted = lexer->section->counted = lexer->plan->counted = true;
+    if (code[first] == '*') {
+        token->repeat_kind = FX_REPEAT_GLOBAL;
+        ++lexer->position;
+    } else if (code[first] >= '0' && code[first] <= '9') {
+        size_t count = 0u;
+        while (code[lexer->position] >= '0' && code[lexer->position] <= '9') {
+            unsigned digit = (unsigned)(code[lexer->position++] - '0');
+            if (count > (10000u - digit) / 10u)
+                return fmt_error_set(lexer->error, FMT_ERROR_RANGE, SIZE_MAX, SIZE_MAX,
+                                      "mask repetition count exceeds 10000");
+            count = count * 10u + digit;
+        }
+        token->repeat = count;
+    } else {
+        token->repeat_kind = FX_REPEAT_BINDING;
+        while (code[lexer->position] && code[lexer->position] != ')') {
+            unsigned ch = (unsigned char)code[lexer->position];
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                  (ch >= '0' && ch <= '9') || ch == '_' || ch >= 128u))
+                return fx_error(lexer->error, "mask repetition requires an integer, binding name or *");
+            ++lexer->position;
+        }
+        if (lexer->position == first)
+            return fx_error(lexer->error, "mask repetition count is empty");
+        token->repeat_name = first;
+        token->repeat_name_length = lexer->position - first;
+    }
+    if (code[lexer->position] != ')')
+        return fx_error(lexer->error, "unclosed or invalid mask repetition count");
+    ++lexer->position;
     return true;
 }
 
@@ -316,7 +311,7 @@ static bool fx_lex_quoted(fx_lexer_t *lexer, const fx_lex_rule_t *rule)
     while (lexer->position < lexer->plan->length && lexer->plan->code[lexer->position] != '"')
         ++lexer->position;
     if (lexer->position == lexer->plan->length)
-        return fx_error(lexer->error, "unclosed Excel quoted literal");
+        return fx_error(lexer->error, "unclosed spreadsheet cell format mask quoted literal");
     fx_token(lexer->plan, FX_LITERAL, first, lexer->position++ - first);
     return true;
 }
@@ -324,7 +319,7 @@ static bool fx_lex_quoted(fx_lexer_t *lexer, const fx_lex_rule_t *rule)
 static bool fx_lex_escape(fx_lexer_t *lexer, const fx_lex_rule_t *rule)
 {
     if (++lexer->position == lexer->plan->length)
-        return fx_error(lexer->error, "Excel escape or spacing code requires a character");
+        return fx_error(lexer->error, "spreadsheet cell format mask escape or spacing code requires a character");
     size_t length = fx_character_length(lexer->plan->code + lexer->position);
     fx_token(lexer->plan, rule->native_kind, lexer->position, length);
     lexer->position += length;
@@ -340,7 +335,7 @@ static bool fx_lex_bracket(fx_lexer_t *lexer, const fx_lex_rule_t *rule)
 static bool fx_lex_general(fx_lexer_t *lexer, const fx_lex_rule_t *rule)
 {
     if (lexer->plan->length - lexer->position < 7u ||
-        fmt_excel_ascii_compare(lexer->plan->code + lexer->position, "General", 7u))
+        fmt_mask_ascii_compare(lexer->plan->code + lexer->position, "General", 7u))
         return fx_lex_literal(lexer, rule);
     fx_token(lexer->plan, FX_GENERAL, lexer->position, 7u);
     lexer->section->general = true;
@@ -353,9 +348,9 @@ static bool fx_lex_period(fx_lexer_t *lexer, const fx_lex_rule_t *rule)
     const char *text = lexer->plan->code + lexer->position;
     size_t remaining = lexer->plan->length - lexer->position;
     size_t count = 0u;
-    if (remaining >= 5u && !fmt_excel_ascii_compare(text, "AM/PM", 5u))
+    if (remaining >= 5u && !fmt_mask_ascii_compare(text, "AM/PM", 5u))
         count = 5u;
-    else if (remaining >= 3u && !fmt_excel_ascii_compare(text, "A/P", 3u))
+    else if (remaining >= 3u && !fmt_mask_ascii_compare(text, "A/P", 3u))
         count = 3u;
     if (!count)
         return fx_lex_literal(lexer, rule);
@@ -380,19 +375,23 @@ static bool fx_lex_exponent(fx_lexer_t *lexer, const fx_lex_rule_t *rule)
 
 static bool fx_lex_date(fx_lexer_t *lexer, const fx_lex_rule_t *rule)
 {
-    fmt_excel_t *plan = lexer->plan;
+    fmt_mask_t *plan = lexer->plan;
     size_t first = lexer->position++;
-    unsigned ch = fmt_excel_lower((unsigned char)plan->code[first]);
-    while (lexer->position < plan->length && fmt_excel_lower((unsigned char)plan->code[lexer->position]) == ch)
+    unsigned ch = fmt_mask_lower((unsigned char)plan->code[first]);
+    while (lexer->position < plan->length && fmt_mask_lower((unsigned char)plan->code[lexer->position]) == ch)
         ++lexer->position;
     size_t count = lexer->position - first;
-    unsigned maximum = plan->excel_compatibility ? rule->excel_max : rule->native_max;
+    unsigned maximum = plan->spreadsheet_mode ? rule->spreadsheet_max : rule->native_max;
     if (count > maximum)
         return fx_error(lexer->error, "invalid repeated date field");
-    fmt_excel_kind_t kind = plan->excel_compatibility ? rule->excel_kind : rule->native_kind;
+    fmt_mask_kind_t kind = plan->spreadsheet_mode ? rule->spreadsheet_kind : rule->native_kind;
+    if (kind == FX_DAY && plan->code[lexer->position] == '$') {
+        kind = count < 4u ? FX_WEEKDAY_SHORT : FX_DAY;
+        ++lexer->position;
+    }
     bool raised = false;
-    if (!plan->excel_compatibility && kind == FX_DAY && count <= 2u &&
-        fmt_excel_lower((unsigned char)plan->code[lexer->position]) == 'o') {
+    if (!plan->spreadsheet_mode && kind == FX_DAY && count <= 2u &&
+        fmt_mask_lower((unsigned char)plan->code[lexer->position]) == 'o') {
         kind = FX_DAY_ORDINAL;
         ++lexer->position;
         raised = plan->code[lexer->position] == '^';
@@ -436,14 +435,14 @@ enum {
 static const fx_lex_rule_t fx_lex_rules[FX_LX_COUNT] = {
     [FX_LX_LITERAL ] = {fx_lex_literal, FX_LITERAL, FX_LITERAL, 0u, 0u, 0u},
     [FX_LX_QUOTED  ] = {fx_lex_quoted, FX_LITERAL, FX_LITERAL, 0u, 0u, 0u},
-    [FX_LX_OPTIONAL] = {fx_lex_literal, FX_DIGIT, FX_DIGIT, 0u, 0u, 0u},
+    [FX_LX_OPTIONAL] = {fx_lex_digit, FX_DIGIT, FX_DIGIT, 0u, 0u, 0u},
     [FX_LX_PERCENT ] = {fx_lex_literal, FX_PERCENT, FX_PERCENT, 0u, 0u, 0u},
     [FX_LX_FILL    ] = {fx_lex_escape, FX_FILL, FX_FILL, 0u, 0u, 0u},
     [FX_LX_COMMA   ] = {fx_lex_literal, FX_COMMA, FX_COMMA, 0u, 0u, 0u},
     [FX_LX_DOT     ] = {fx_lex_literal, FX_DOT, FX_DOT, 0u, 0u, 0u},
     [FX_LX_SLASH   ] = {fx_lex_literal, FX_SLASH, FX_SLASH, 0u, 0u, 0u},
-    [FX_LX_ZERO    ] = {fx_lex_literal, FX_DIGIT, FX_DIGIT, 0u, 0u, FX_REQUIRED},
-    [FX_LX_RESERVED] = {fx_lex_literal, FX_DIGIT, FX_DIGIT, 0u, 0u, FX_RESERVED},
+    [FX_LX_ZERO    ] = {fx_lex_digit, FX_DIGIT, FX_DIGIT, 0u, 0u, FX_REQUIRED},
+    [FX_LX_RESERVED] = {fx_lex_digit, FX_DIGIT, FX_DIGIT, 0u, 0u, FX_RESERVED},
     [FX_LX_TEXT    ] = {fx_lex_literal, FX_TEXT, FX_TEXT, 0u, 0u, 0u},
     [FX_LX_PERIOD_U] = {fx_lex_period, FX_AMPM, FX_AMPM, 0u, 0u, FX_UPPER_PERIOD},
     [FX_LX_DAY     ] = {fx_lex_date, FX_DAY, FX_DAY, 4u, 4u, 0u},
@@ -493,7 +492,7 @@ static const unsigned char fx_lex_index[128] = {
 };
 
 
-bool fmt_excel_lex_section(fmt_excel_t *plan, fmt_excel_section_t *section, size_t *position, fmt_error_t *error)
+bool fmt_mask_lex_section(fmt_mask_t *plan, fmt_mask_section_t *section, size_t *position, fmt_error_t *error)
 {
     fx_lexer_t lexer = {plan, section, error, *position};
     while (lexer.position < plan->length && plan->code[lexer.position] != ';') {

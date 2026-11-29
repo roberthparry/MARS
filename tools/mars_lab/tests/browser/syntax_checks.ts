@@ -126,6 +126,56 @@ window.checkLabSyntax = async function checkLabSyntax(): Promise<void> {
         }
         await WorksheetRequests.labRequests.run('evaluate', 'expression', checkFunction);
 
+        /** @brief Native role markup follows conversion-button colours across live theme changes. */
+        async function checkBindingColours(request: WorksheetRequests.MarsApiRequest): Promise<void> {
+            const {response, data} = await WorksheetRequests.evaluationTransport.fetchEvaluation(
+                '{ x^2+c | x = [1,2,3]; c = 4 }', '', '', '', '', request);
+            check(WorksheetRequests.labRequests.outcome(request, response, data) === 2, 'binding-colour evaluation failed');
+            const controls = document.createElement('div');
+            controls.innerHTML = '<div class="variable-value-box"><button class="card-action variable-toggle">→ Constant</button></div>' +
+                '<div class="variable-value-box constant-value-box"><button class="card-action variable-toggle">→ Variable</button></div>';
+            document.body.append(controls);
+            const constantButton = controls.querySelector<HTMLElement>('.variable-toggle')!;
+            const variableButton = controls.querySelector<HTMLElement>('.constant-value-box .variable-toggle')!;
+            // Compare settled palette values while the real controls retain their colour transitions.
+            constantButton.style.transition = 'none';
+            variableButton.style.transition = 'none';
+            const savedSkin = document.documentElement.getAttribute('data-skin');
+            try {
+                const sources = [data.display_expression || data.expression, data.display_function || data.function];
+                for (let card = 0; card < sources.length; ++card) {
+                    const source = String(sources[card] || '');
+                    labDOM.call('lab_result_text_render', WorksheetResults.labEvaluationView.caches, host, source, card ? 1 : 2);
+                    check(host.textContent === source && !source.includes('\u001b'), 'role markup changed copied source');
+                    const constant = host.querySelector<HTMLElement>('.binding-token-constant')!;
+                    const variable = host.querySelector<HTMLElement>('.binding-token-variable')!;
+                    check(constant && variable, 'native constant/variable role markup missing');
+                    check(host.querySelector('.function-token-number') || !card, 'Function lexical styling was lost');
+                    const skinCount = document.querySelector<HTMLSelectElement>('#skinSelect')!.options.length;
+                    for (let skin = 0; skin < skinCount; ++skin) {
+                        document.documentElement.setAttribute('data-skin', String(skin));
+                        check(getComputedStyle(constant).color === getComputedStyle(constantButton).color,
+                            `constant result ${getComputedStyle(constant).color} differs from its conversion button ` +
+                            `${getComputedStyle(constantButton).color} in theme ${skin}`);
+                        check(getComputedStyle(variable).color === getComputedStyle(variableButton).color,
+                            `variable result differs from its conversion button in theme ${skin}`);
+                        check(getComputedStyle(constant).color !== getComputedStyle(variable).color,
+                            `binding roles share a colour in theme ${skin}`);
+                        const value = host.querySelector<HTMLElement>('.binding-token-constant .function-token-number');
+                        check(!value || getComputedStyle(value).color === getComputedStyle(constant).color,
+                            'binding value did not inherit its role colour');
+                    }
+                }
+            } finally {
+                if (savedSkin === null)
+                    document.documentElement.removeAttribute('data-skin');
+                else
+                    document.documentElement.setAttribute('data-skin', savedSkin);
+                controls.remove();
+            }
+        }
+        await WorksheetRequests.labRequests.run('evaluate', 'expression', checkBindingColours);
+
         /** @brief Check native small-value notation without changing the source metadata. */
         async function checkSmallValue(request: WorksheetRequests.MarsApiRequest): Promise<void> {
             const {response, data} = await WorksheetRequests.evaluationTransport.fetchEvaluation('exp(-20)', '', '', '', '', request);

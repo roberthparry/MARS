@@ -31,7 +31,8 @@ static void equ_emit_function_name(sbuf_t *buffer, const char *name)
     emit_name_func(buffer, name);
 }
 
-static void equ_emit_function_parameter_list(sbuf_t *buffer, const varlist_t *variables, const varlist_t *constants)
+static void equ_emit_function_parameter_list(sbuf_t *buffer, const varlist_t *variables, const varlist_t *constants,
+                                             const expr_text_colours_t *colours)
 {
     if (variables->count == 0u && constants->count == 0u) {
         sbuf_puts(buffer, "void");
@@ -41,31 +42,41 @@ static void equ_emit_function_parameter_list(sbuf_t *buffer, const varlist_t *va
     for (size_t i = 0u; i < variables->count; ++i) {
         if (i > 0u)
             sbuf_puts(buffer, ", ");
+        expr_colour_begin(buffer, colours, false);
         equ_emit_function_name(buffer, expr_name_or_default(variables->vars[i], "x"));
+        expr_colour_end(buffer, colours, false);
     }
     for (size_t i = 0u; i < constants->count; ++i) {
         if (variables->count > 0u || i > 0u)
             sbuf_puts(buffer, ", ");
+        expr_colour_begin(buffer, colours, true);
         sbuf_puts(buffer, "const ");
         equ_emit_function_name(buffer, expr_symbol_name(constants->vars[i]));
+        expr_colour_end(buffer, colours, true);
     }
 }
 
-static void equ_emit_function_argument_list(sbuf_t *buffer, const varlist_t *variables, const varlist_t *constants)
+static void equ_emit_function_argument_list(sbuf_t *buffer, const varlist_t *variables, const varlist_t *constants,
+                                            const expr_text_colours_t *colours)
 {
     for (size_t i = 0u; i < variables->count; ++i) {
         if (i > 0u)
             sbuf_puts(buffer, ", ");
+        expr_colour_begin(buffer, colours, false);
         equ_emit_function_name(buffer, expr_name_or_default(variables->vars[i], "x"));
+        expr_colour_end(buffer, colours, false);
     }
     for (size_t i = 0u; i < constants->count; ++i) {
         if (variables->count > 0u || i > 0u)
             sbuf_puts(buffer, ", ");
+        expr_colour_begin(buffer, colours, true);
         equ_emit_function_name(buffer, expr_symbol_name(constants->vars[i]));
+        expr_colour_end(buffer, colours, true);
     }
 }
 
-static void equ_emit_unknown_variable_hint(sbuf_t *buffer, const varlist_t *variables)
+static void equ_emit_unknown_variable_hint(sbuf_t *buffer, const varlist_t *variables,
+                                            const expr_text_colours_t *colours)
 {
     bool emitted = false;
 
@@ -81,8 +92,10 @@ static void equ_emit_unknown_variable_hint(sbuf_t *buffer, const varlist_t *vari
             sbuf_puts(buffer, "`` ");
         else
             sbuf_puts(buffer, ", ");
+        expr_colour_begin(buffer, colours, false);
         equ_emit_function_name(buffer, expr_name_or_default(variables->vars[i], "x"));
         sbuf_puts(buffer, " = ?");
+        expr_colour_end(buffer, colours, false);
         emitted = true;
     }
 
@@ -314,68 +327,25 @@ fail:
     return STRING_FORMAT_ERROR;
 }
 
-static string_t *equ_extract_binding_section(string_t *expr_text)
-{
-    const char *raw = expr_text ? string_c_str(expr_text) : NULL;
-    const char *start;
-    const char *end;
-    char *copy;
-    string_t *out;
-    size_t len;
-
-    if (!raw)
-        return NULL;
-
-    start = strchr(raw, '|');
-    end = strrchr(raw, '}');
-    if (!start || !end || start >= end)
-        return NULL;
-
-    ++start;
-    while (start < end && (*start == ' ' || *start == '\t' || *start == '\n'))
-        ++start;
-    while (end > start && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\n'))
-        --end;
-
-    len = (size_t)(end - start);
-    if (len == 0u)
-        return NULL;
-
-    copy = malloc(len + 1u);
-    if (!copy)
-        return NULL;
-    memcpy(copy, start, len);
-    copy[len] = '\0';
-    out = string_new_with(copy);
-    free(copy);
-    return out;
-}
-
-static string_t *equ_binding_section(const equation_t *equation)
+static string_t *equ_binding_section(const equation_t *equation, const expr_text_colours_t *colours)
 {
     expr_t *combined;
-    string_t *combined_text;
     string_t *bindings;
 
     combined = expr_add(equ_lhs(equation), equ_rhs(equation));
     if (!combined)
         return NULL;
 
-    combined_text = expr_to_text(combined, style_EXPRESSION);
+    bindings = expr_binding_section_coloured(combined, colours);
     expr_free(combined);
-    if (!combined_text)
-        return NULL;
-
-    bindings = equ_extract_binding_section(combined_text);
-    string_free(combined_text);
     return bindings;
 }
 
-static string_t *equ_to_text_expression(const equation_t *equation)
+static string_t *equ_to_text_expression(const equation_t *equation, const expr_text_colours_t *colours)
 {
     string_t *lhs = expr_to_text(equ_lhs(equation), style_UNBOUND);
     string_t *rhs = expr_to_text(equ_rhs(equation), style_UNBOUND);
-    string_t *bindings = equ_binding_section(equation);
+    string_t *bindings = equ_binding_section(equation, colours);
     string_t *out = NULL;
 
     if (!lhs || !rhs)
@@ -409,12 +379,12 @@ cleanup:
     return out;
 }
 
-static string_t *equ_to_text_TeX(const equation_t *equation)
+static string_t *equ_to_text_TeX(const equation_t *equation, const expr_text_colours_t *colours)
 {
     const string_t *lhs_display = equ_lhs_display_TeX(equation);
     const string_t *rhs_display = equ_rhs_display_TeX(equation);
-    string_t *lhs = lhs_display ? string_clone(lhs_display) : expr_to_text(equ_lhs(equation), style_LATEX);
-    string_t *rhs = rhs_display ? string_clone(rhs_display) : expr_to_text(equ_rhs(equation), style_LATEX);
+    string_t *lhs = lhs_display ? string_clone(lhs_display) : expr_to_text_coloured(equ_lhs(equation), style_LATEX, colours);
+    string_t *rhs = rhs_display ? string_clone(rhs_display) : expr_to_text_coloured(equ_rhs(equation), style_LATEX, colours);
     TeX_builder_t *builder = TeX_builder_new();
     TeX_raw(builder, lhs ? string_c_str(lhs) : NULL);
     TeX_raw(builder, rhs ? string_c_str(rhs) : NULL);
@@ -460,7 +430,7 @@ char *equ_to_TeX_body_wrapped(const equation_t *equation, size_t line_limit)
     return out;
 }
 
-static string_t *equ_to_text_function(const equation_t *equation)
+static string_t *equ_to_text_function(const equation_t *equation, const expr_text_colours_t *colours)
 {
     sbuf_t buffer;
     autoname_table_t names;
@@ -484,14 +454,14 @@ static string_t *equ_to_text_function(const equation_t *equation)
     find_named_consts_dfs(equ_rhs(equation), &constants);
 
     sbuf_puts(&buffer, "equation equ(");
-    equ_emit_function_parameter_list(&buffer, &variables, &constants);
+    equ_emit_function_parameter_list(&buffer, &variables, &constants, colours);
     sbuf_puts(&buffer, ") {\n");
     equ_emit_function_equation_return(&buffer, equation);
     sbuf_puts(&buffer, "}\n\n");
 
-    equ_emit_unknown_variable_hint(&buffer, &variables);
+    equ_emit_unknown_variable_hint(&buffer, &variables, colours);
     sbuf_puts(&buffer, "outputa(solve(equ(");
-    equ_emit_function_argument_list(&buffer, &variables, &constants);
+    equ_emit_function_argument_list(&buffer, &variables, &constants, colours);
     sbuf_puts(&buffer, "))).");
 
     out = sbuf_to_string(&buffer);
@@ -502,7 +472,8 @@ static string_t *equ_to_text_function(const equation_t *equation)
     return out;
 }
 
-string_t *equ_to_text(const equation_t *equation, style_t style)
+/* Render one equation with optional native semantic binding prefixes. */
+string_t *equ_to_text_coloured(const equation_t *equation, style_t style, const expr_text_colours_t *colours)
 {
     if (!equation)
         return string_new_with("NULL");
@@ -511,16 +482,22 @@ string_t *equ_to_text(const equation_t *equation, style_t style)
     bool previous = fractional ? expr_set_number_fractional_local(true) : false;
     string_t *text;
     if (style == style_LATEX)
-        text = equ_to_text_TeX(equation);
+        text = equ_to_text_TeX(equation, colours);
     else if (style == style_UNBOUND)
         text = equ_to_text_unbound(equation);
     else if (style == style_FUNCTION)
-        text = equ_to_text_function(equation);
+        text = equ_to_text_function(equation, colours);
     else
-        text = equ_to_text_expression(equation);
+        text = equ_to_text_expression(equation, colours);
     if (fractional)
         expr_set_number_fractional_local(previous);
     return text;
+}
+
+/* Preserve ordinary native equation rendering without optional terminal binding styles. */
+string_t *equ_to_text(const equation_t *equation, style_t style)
+{
+    return equ_to_text_coloured(equation, style, NULL);
 }
 
 string_t *equ_vsprintf_text(const char *fmt, va_list ap)

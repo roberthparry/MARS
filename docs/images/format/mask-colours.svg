@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="148" viewBox="0 0 1100 148" role="img" aria-labelledby="title description">
+  <title id="title">Format example terminal output</title>
+  <desc id="description">Captured programme output with ANSI colours rendered on a dark terminal background. Only fields carrying colour directives are coloured. Basic terminal colours use an illustrative palette.</desc>
+  <!-- Generated from the runnable format guide example's captured ANSI output. -->
+  <rect x="0.5" y="0.5" width="1099" height="147" rx="3" fill="#232323" stroke="#303030"/>
+  <g fill="#cccccc" font-family="DejaVu Sans Mono,monospace" font-size="14">
+    <text x="16" y="30" xml:space="preserve"><tspan fill="#66bb6a">+1,234.50</tspan></text>
+    <text x="16" y="49" xml:space="preserve"><tspan fill="#ef5350">(1,234.50)</tspan></text>
+    <text x="16" y="68" xml:space="preserve"><tspan fill="#ff7e00">zero</tspan></text>
+    <text x="16" y="87" xml:space="preserve">Signed zero: -0.00</text>
+    <text x="16" y="106" xml:space="preserve">Fraction: 1 1/4</text>
+    <text x="16" y="125" xml:space="preserve">Exact: 123,456,789,012,345,678,901,234,567,890</text>
+  </g>
+</svg>

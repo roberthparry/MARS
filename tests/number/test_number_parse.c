@@ -17,6 +17,20 @@
 #include "test_database.h"
 #include "test_number.h"
 
+static void constant_parse_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    number_t value = NUM_ZERO, expected = NUM_ZERO;
+    int status = num_set_from_text(&value, row->input);
+    bool invalid = !strcmp(string_c_str(row->expected), "invalid");
+    bool ok = invalid ? status == -1 :
+                       status == 0 && num_constant_value_text(row->expected, &expected) &&
+                           (num_is_nan(expected) ? num_is_nan(value) : num_eq(value, expected));
+    num_destroy(&expected);
+    num_destroy(&value);
+    TEST_ASSERT_TRUE(ok, "named constants accept one positive sign and reject combined signs");
+}
+
 static void rational_parse_case(const void *data)
 {
     const test_database_case_t *row = data;
@@ -105,4 +119,6 @@ void run_number_parse_tests(void)
     }
     test_run_database_cases(__FILE__, __LINE__, "number.parse_rationals",
                             "tests.run_number_parse_tests", rational_parse_case);
+    test_run_database_cases(__FILE__, __LINE__, "number.parse_constants",
+                            "tests.run_number_parse_tests", constant_parse_case);
 }

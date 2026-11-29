@@ -36,14 +36,17 @@ static void test_checks_suite_progress(void)
     string_t *program = checks_path(root, "suite"), *log = checks_path(root, "suite.log");
     file_t *source = file_new_cstr(MARS_CHECKS_PROCESS_FIXTURE_PATH), *target = file_new(program), *report = file_new(log);
     bool ok = runner && source && target && report && file_copy(source, target, false) && file_chmod(target, 0700);
-    for (unsigned mode = 0; ok && mode < 4; ++mode) {
-        bool pass = mode >= 2, discovery = mode == 3, grouped = mode != 0;
+    for (unsigned mode = 0; ok && mode < 6; ++mode) {
+        bool detailed = mode >= 4, pass = mode >= 2 && mode != 4, discovery = mode == 3;
+        bool grouped = mode != 0 && !detailed;
         unsigned index = mode == 2 ? 1 : mode == 3 ? 10 : 48;
         checks_strings_t *arguments = checks_strings_new();
         checks_strings_add(arguments, checks_text("env"));
         checks_strings_add(arguments, string_sprintf("MARS_ROOT=%s", string_c_str(root)));
         checks_strings_add(arguments, string_clone(runner));
         checks_strings_add(arguments, checks_text("test-suite"));
+        if (detailed)
+            checks_strings_add(arguments, checks_text("--detailed"));
         if (grouped) {
             checks_strings_add(arguments, checks_text("--suite-progress"));
             checks_strings_add(arguments, string_sprintf("%u", index));
@@ -61,14 +64,22 @@ static void test_checks_suite_progress(void)
         ok = ran && status == (pass ? 0 : 7) && output &&
              string_find(output, pass ? "\033[1;32mPASS\033[0m" : "\033[1;31mFAIL\033[0m") >= 0 &&
              string_find(output, pass ? "4 passed, 0 failed" : "4 passed, 1 failed") >= 0 &&
-             string_find(output, "⠋") >= 0 && string_find(output, "working 00:") >= 0 &&
-             string_find(output, pass ? "tests 4/4" : "tests 5/5") >= 0 &&
-             string_find(output, discovery ? "discovering tests" : pass ? "tests 0/4" : "tests 0/5") >= 0;
+             string_find(output, pass ? "tests 4/4" : "tests 5/5") >= 0;
+        if (detailed) {
+            ok = ok && string_find(output, "   \033[1m\033[33mRUN:\033[0m first\n"
+                                          "\033[32mPASS: first\033[0m\n") >= 0 &&
+                 string_find(output, "PASS: second\nOUTPUT: readme_example\n") >= 0 &&
+                 string_find(output, "fixture diagnostic\n") >= 0 && string_byte_length(output) > 70000 &&
+                 string_find(output, "⠋") < 0 && string_find(output, "working 00:") < 0;
+        } else {
+            ok = ok && string_find(output, "⠋") >= 0 && string_find(output, "working 00:") >= 0 &&
+                 string_find(output, discovery ? "discovering tests" : pass ? "tests 0/4" : "tests 0/5") >= 0;
+        }
         if (!pass) {
             string_t *evidence = checks_read(log);
             ok = ok && evidence && string_find(evidence, "fixture diagnostic") >= 0 &&
                  string_find(evidence, "FAIL: third") >= 0 &&
-                 string_find(output, "\033[1;31mFAIL\033[0m: third") >= 0;
+                 string_find(output, detailed ? "\033[31mFAIL: third\033[0m" : "\033[1;31mFAIL\033[0m: third") >= 0;
             string_free(evidence);
         } else {
             ok = !file_exists(report) && ok;
@@ -115,7 +126,8 @@ static void test_checks_suite_progress(void)
     string_free(log); string_free(program); string_free(runner);
     ok = test_checks_finish(root) && ok;
     TEST_ASSERT_TRUE(ok, "suite progress parses split escapes and a noisy final burst, colours outcomes, retains "
-                         "failure diagnostics, aligns suite numbers and outcomes, validates widths and counts, "
+                         "failure diagnostics, streams detailed output and diagnostics without bars, "
+                         "aligns suite numbers and outcomes, validates widths and counts, "
                          "and removes stale logs after success");
 }
 

@@ -16,6 +16,7 @@ void test_format_number_header(void)
 {
     number_t value = num_create_from_string("5/6");
     string_t *out = fmt_string("{:n}", FMT(value));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "⅚"),
                      "including only number-t.h enables native typed formatting");
     string_free(out);

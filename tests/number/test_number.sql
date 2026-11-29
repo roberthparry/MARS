@@ -681,3 +681,23 @@ INSERT OR IGNORE INTO number_parse_cases(name, operation, input, expected) VALUE
     ('invalid_stacked_double_sign', 'parse_rational', '+-¹⁄₃', 'NAN'),
     ('invalid_fraction_empty_numerator', 'parse_rational', '+/3', 'NAN'),
     ('invalid_signed_fraction_zero_denominator', 'parse_rational', '+1/0', 'NAN');
+
+INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES (
+    'number.parse_constants', 'tests/number/test_number_parse.c',
+    'tests.run_number_parse_tests', 'number_parse_cases', 'parse_constant')
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name, operation=excluded.operation;
+INSERT INTO number_parse_cases(name, operation, input, expected) VALUES
+    ('constant_positive_inf', 'parse_constant', '+inf', 'inf'),
+    ('constant_positive_infinity', 'parse_constant', '+infinity', 'infinity'),
+    ('constant_positive_unicode_infinity', 'parse_constant', '+∞', '∞'),
+    ('constant_positive_imaginary', 'parse_constant', '+i', 'i'),
+    ('constant_positive_pi', 'parse_constant', '+pi', 'pi'),
+    ('constant_positive_nan', 'parse_constant', '+NAN', 'NaN'),
+    ('constant_repeated_inf_sign', 'parse_constant', '++inf', 'invalid'),
+    ('constant_combined_inf_sign', 'parse_constant', '+-inf', 'invalid'),
+    ('constant_repeated_nan_sign', 'parse_constant', '++NAN', 'invalid'),
+    ('constant_combined_nan_sign', 'parse_constant', '+-NAN', 'invalid'),
+    ('constant_repeated_imaginary_sign', 'parse_constant', '++i', 'invalid'),
+    ('constant_combined_pi_sign', 'parse_constant', '+-pi', 'invalid'),
+    ('constant_empty_sign', 'parse_constant', '+', 'invalid')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;

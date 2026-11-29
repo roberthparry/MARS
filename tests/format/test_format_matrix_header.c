@@ -36,11 +36,13 @@ void test_format_matrix_header(void)
         snprintf(pattern, sizeof(pattern), "{:%s}", styles[i].name);
         string_t *expected = mat_to_text(value, styles[i].style);
         string_t *out = fmt_string(pattern, FMT(borrowed));
+        test_format_text(__func__, out);
         ok = expected && out && !strcmp(string_c_str(out), string_c_str(expected));
         string_free(out);
         string_free(expected);
     }
     string_t *invalid = fmt_string("{:pretty_layout_extra}", FMT(borrowed));
+    test_format_text(__func__, invalid);
     ok = ok && !invalid && fmt_last_error()->code == FMT_ERROR_TYPE;
     string_free(invalid);
     TEST_ASSERT_TRUE(ok, "including only matrix-t.h enables every native style and rejects unknown names");

@@ -623,6 +623,7 @@ int tests_main(void)
     test_lab_presentation_cases();
     test_lab_forms_cases();
     test_lab_syntax_cases();
+    test_lab_binding_colour_cases();
     test_lab_almanac_presentation_cases();
     test_lab_vector_cases();
     test_lab_river_surface_cases();

@@ -2369,6 +2369,16 @@ display text. Oversized presentations omit markup and display literal source ins
 `results.js` installs these presentations and the native calendar markup;
 the Function Run browser handler lives with the other requests in `api.js`.
 
+`src/worker/lab_worker_colours.c` captures binding roles through the native
+renderers' structural prefix hooks in the same rendering pass as plain source.
+Its optional `binding_style` records carry exact text segments, without terminal
+escape codes. `src/evaluate/lab_evaluate_colours.c` validates each record against
+its source, indexes it by that exact source and merges it with lexical spans.
+Each record is limited to 64 KiB of source and 1024 segments; at most 64 records
+are considered per calculation. Missing or malformed metadata retains the
+ordinary display. The CSS variables `--binding-variable` and
+`--binding-constant` are shared by result bindings and their conversion buttons.
+
 `editor.js` and its route are also removed following migration of source state
 and matching into WASM. Presentation metadata caches now sit with result
 installation, editor preparation with requests, and field synchronisation with
@@ -4101,9 +4111,11 @@ not additional initial conditions or an exhaustive family. Non-real members in
 the selected viewport are omitted. At most sixteen curves are drawn across all
 branches; larger families require more initial conditions.
 
-For fully automatic horizontal family bounds, a bounded sampler pass measures
-ordinate changes in evenly spaced horizontal bins. It frames the central 80% of
-that activity with padding, retains located stationary points, and leaves
+For fully automatic horizontal family bounds, a fixed 129-point sampler pass measures
+ordinate changes in evenly spaced horizontal bins. Independent higher-precision probes check these samples,
+without repeating the complete adaptive drawing pass for every candidate viewport. Final curves retain their
+full 8193-evaluation allowance and precision checks. Framing uses the central 80% of
+that activity with padding, retains located stationary points and sampled slope-change brackets, and leaves
 edge-dominated growth alone. Extreme ordinates are limited for this framing
 estimate so that poles do not dominate it. This is a viewing heuristic, not a
 complete feature search. Explicit horizontal endpoints disable this refinement.
@@ -4712,6 +4724,21 @@ calculation:
   the only card that substitutes those bindings; it also appears when
   simplification proves a binding-independent value despite an unset binding.
 
+Expression and Function cards colour complete variable and constant bindings
+using the selected theme's role colours. Variable bindings match **→ Variable**;
+constant bindings match **→ Constant**. Changing the theme recolours existing
+results immediately. Native renderers supply the binding boundaries, while CSS
+supplies the colours; the browser does not interpret the mathematics. Function
+syntax highlighting remains in place outside these binding regions. Copying,
+**RUN** and **Use as input** retain the original plain source, and Rendered TeX
+continues to show the result without bindings.
+
+The browser suite checks these colours in every available theme. Setting
+`MARS_LAB_SYNTAX_CHECKS=1` when running `make lab-browser-test` selects the focused
+native syntax and binding-colour checks; they also remain in the full browser suite.
+Focused browser modes have separate test identities, so their shorter timings do
+not enter the full suite's baseline.
+
 **Use as input** takes native parseable mathematical text, rather than TeX or
 Function presentation. For a finite-sum identity, including its differentiated
 sum, it copies the sum into the editor while the result retains **sum = closed form**.
@@ -4735,6 +4762,10 @@ frequency-scaled automatic window. High-precision reference probes use the guard
 digamma/polygamma closed form; ordinary drawing samples retain the faster compiled
 finite sum. The guard increases precision according to the rational derivative's
 inverse phase powers, with the finite sum preserving the removable zero-phase value.
+If a complex closed form leaves an imaginary rounding residual for a structurally
+proved real rational sum at a real coordinate, sampling uses the authored finite
+sum for that point. This prevents false gaps and unnecessary precision escalation;
+complex coordinates retain their genuine complex values.
 Its binding-aware transfer preserves
 the expression body's order and notation while applying the result bindings to
 the editor controls.

@@ -878,6 +878,15 @@
   gap: 0.4em;
 }
 
+/* Each conversion button previews the destination role used in native results. */
+:root .variable-toggle {
+  color: var(--binding-constant);
+}
+
+:root .constant-value-box .variable-toggle {
+  color: var(--binding-variable);
+}
+
 .binding-conversion-arrow {
   flex: 0 0 1.15em;
   width: 1.15em;

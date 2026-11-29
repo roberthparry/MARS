@@ -10,6 +10,7 @@
  * Matrix headings are recognised only as complete trimmed lines. Source spans
  * remain lossless; escaped markup uses decimal or Unicode power-of-ten typography
  * for numeric tokens, leaving executable source and authored comments unchanged.
+ * Optional structural binding roles wrap escaped tokens in theme-selected CSS classes.
  */
 #include <ctype.h>
 #include <stdlib.h>
@@ -28,18 +29,29 @@ enum { syntax_plain, syntax_identifier, syntax_keyword, syntax_number, syntax_co
 enum { lab_syntax_span_limit = 1024 };
 
 /* Produce final escaped markup from the already classified, bounded native spans. */
-static bool lab_syntax_html(json_t *result, const json_t *spans)
+bool lab_pres_syntax_html(json_t *result, const json_t *spans)
 {
     string_t *html = string_new();
     bool ok = html != NULL;
+    const char *active_binding = "";
     for (size_t i = 0; ok && i < json_array_size(spans); ++i) {
         const json_t *span = json_array_get(spans, i);
         const char *kind = lab_eval_text(span, "kind");
+        const char *binding = lab_eval_text(span, "binding");
+        bool bound = !strcmp(binding, "constant") || !strcmp(binding, "variable");
+        const char *next_binding = bound ? binding : "";
         bool heading = !strcmp(kind, "heading");
         string_t *source = string_new_with(lab_eval_text(span, heading ? "display" : "text"));
         string_t *text = source ? lab_pres_display_numbers(source) : NULL;
         string_free(source);
-        if (*kind) {
+        if (strcmp(active_binding, next_binding)) {
+            if (*active_binding)
+                ok = ok && !string_append_cstr(html, "</span>");
+            if (*next_binding)
+                ok = ok && string_append_format(html, "<span class=\"binding-token-%s\">", next_binding) >= 0;
+            active_binding = next_binding;
+        }
+        if (ok && *kind) {
             if (heading) ok = !string_append_cstr(html, "<span class=\"matrix-section-heading\">");
             else ok = string_append_format(html, "<span class=\"function-token-%s%s\">", kind,
                                            !strcmp(kind, "array") ? " function-token-variable" : "") >= 0;
@@ -48,6 +60,7 @@ static bool lab_syntax_html(json_t *result, const json_t *spans)
         if (ok && *kind) ok = !string_append_cstr(html, "</span>");
         string_free(text);
     }
+    if (ok && *active_binding) ok = !string_append_cstr(html, "</span>");
     if (ok && json_array_size(spans)) ok = lab_eval_set(result, "html", string_c_str(html));
     string_free(html);
     return ok;
@@ -118,7 +131,7 @@ json_t *lab_pres_matrix_headings(const string_t *source)
         ok = ok && spans;
     }
     ok = ok && lab_eval_set(result, "source", string_c_str(source));
-    ok = ok && lab_syntax_html(result, spans);
+    ok = ok && lab_pres_syntax_html(result, spans);
     if (!lab_eval_put(result, "spans", spans)) ok = false;
     string_cursor_free(cursor);
     if (!ok) { json_free(result); return NULL; }
@@ -398,7 +411,7 @@ json_t *lab_pres_function_syntax(const string_t *source)
     }
     ok = ok && lab_eval_set(result, "source", string_c_str(source)) &&
          lab_eval_put(result, "is_function", json_new_bool(is_function));
-    ok = ok && lab_syntax_html(result, spans);
+    ok = ok && lab_pres_syntax_html(result, spans);
     if (!lab_eval_put(result, "spans", spans)) ok = false;
     for (size_t i = 0u; i < count; ++i) string_free(tokens[i].text);
     free(tokens);

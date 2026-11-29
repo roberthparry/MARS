@@ -1853,6 +1853,10 @@ static void progression_sample_row(const void *data)
     bool ok = sample && num_get_default_prec_bits() == (size_t)row->precision &&
                          (num_is_nan(expected) ? num_is_nan(value) :
                          num_is_finite(value) && num_le(num_abs(num_sub(value, expected)), tolerance));
+    if (!strcmp(test_lab_text(input, "real"), "yes"))
+        ok = ok && num_is_real(value);
+    if (!strcmp(test_lab_text(input, "complex"), "yes"))
+        ok = ok && !num_is_real(value);
     const char *closed_fragment = test_lab_text(input, "closed_fragment");
     if (*closed_fragment) {
         const expr_t *axes[] = {axis};
@@ -1987,7 +1991,17 @@ static void test_lab_extra_plot_precision(void)
     size_t saved = num_get_default_prec_bits(), bits = 0;
     num_set_default_prec_bits(1536);
     number_t lo = num_create_from_long(-2), hi = num_create_from_long(2);
-    sampler_t *samples = lab_worker_plot_samples("{sin(x)+a | x=7; a=1.23456789123456789123456789}", "x",
+    sampler_t *samples = lab_worker_plot_frame_samples("x^2", "x", lo, hi, &bits);
+    bool framing = samples && sampler_evaluations(samples) == 129u && sampler_count(samples) == 129u &&
+                   bits == 53u && num_get_default_prec_bits() == 1536u;
+    sampler_free(samples);
+    if (!framing) {
+        num_destroy(&hi);
+        num_destroy(&lo);
+        num_set_default_prec_bits(saved);
+    }
+    TEST_ASSERT_TRUE(framing, "family framing uses a fixed 129 callbacks and restores worksheet precision");
+    samples = lab_worker_plot_samples("{sin(x)+a | x=7; a=1.23456789123456789123456789}", "x",
                                                  lo, hi, NUM_NAN, NUM_NAN, &bits);
     bool ordinary = samples && bits == 53 && num_get_default_prec_bits() == 1536;
     if (samples) {

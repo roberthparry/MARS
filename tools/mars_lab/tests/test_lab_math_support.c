@@ -4,10 +4,9 @@
  *
  * Retains each worker response and constructed string until the current test ends.
  * The arena is deliberately single-threaded, matching mandatory sequential tests.
- * Numerical parsing checks the entire output; reference quadrature is independent
+ * Numerical parsing delegates complete native output to the public number API; reference quadrature is independent
  * of the native expression implementation. File access uses the public file API.
  */
-#include <ctype.h>
 #include <errno.h>
 #include <math.h>
 #include <stdarg.h>
@@ -16,10 +15,12 @@
 
 #include "format-t.h"
 #include "file-t.h"
+#include "number-t.h"
 #include "regex-t.h"
 #include "lab_process.h"
 #define MARS_SHARED_LAB_EVALUATE_INTERNAL_ACCESS
 #include "../src/internal/lab_evaluate_internal.h"
+#include "test_database.h"
 #include "test_lab_math_support.h"
 
 typedef struct math_resource {
@@ -182,98 +183,84 @@ const char *lab_math_programme(const char *source, unsigned precision)
     return lab_math_retain(output, NULL);
 }
 
-static bool lab_math_decimal(string_cursor_t *cursor, double *value)
+static bool lab_math_read_number(const char *text, double complex *result)
 {
-    int sign = string_cursor_consume(cursor, "-") ? -1 : 1;
-    if (sign > 0)
-        string_cursor_consume(cursor, "+");
-    if (string_cursor_consume(cursor, "NAN") || string_cursor_consume(cursor, "nan")) {
-        *value = NAN;
-        return true;
-    }
-    if (string_cursor_consume(cursor, "INF") || string_cursor_consume(cursor, "inf")) {
-        *value = sign * INFINITY;
-        return true;
-    }
-    long double mantissa = 0;
-    int fractional = 0;
-    bool dot = false, digit = false;
-    unsigned char byte = 0;
-    while (string_cursor_peek_ascii(cursor, &byte)) {
-        if (byte >= '0' && byte <= '9') {
-            mantissa = mantissa * 10 + byte - '0';
-            fractional += dot;
-            digit = true;
-            string_cursor_next(cursor);
-        } else if (byte == '.' && !dot) {
-            dot = true;
-            string_cursor_next(cursor);
-        } else {
-            break;
-        }
-    }
-    if (!digit)
+    *result = CMPLX(NAN, NAN);
+    if (!text)
         return false;
-    int exponent = 0;
-    if (string_cursor_consume(cursor, "e") || string_cursor_consume(cursor, "E")) {
-        int exponent_sign = string_cursor_consume(cursor, "-") ? -1 : 1;
-        if (exponent_sign > 0)
-            string_cursor_consume(cursor, "+");
-        bool exponent_digit = false;
-        while (string_cursor_peek_ascii(cursor, &byte) && byte >= '0' && byte <= '9') {
-            if (exponent < 100000)
-                exponent = exponent * 10 + byte - '0';
-            exponent_digit = true;
-            string_cursor_next(cursor);
-        }
-        if (!exponent_digit)
-            return false;
-        exponent *= exponent_sign;
-    }
-    *value = (double)(sign * mantissa * powl(10, exponent - fractional));
-    return true;
-}
-
-/* Parse complete numerical output through the public UTF-8 cursor interface. */
-double complex lab_math_parse_number(const char *text)
-{
     string_t *normal = string_new_with(text);
-    if (!lab_math_check(normal != NULL, "allocate numerical input"))
-        return NAN;
+    if (!normal)
+        return false;
     string_replace(normal, "−", "-");
+    string_replace(normal, "INF", "inf");
     string_replace(normal, " ", "");
     string_trim(normal);
-    string_cursor_t *cursor = string_cursor_new(normal);
-    double complex result = NAN;
-    bool ok = cursor != NULL;
-    if (ok && (string_cursor_consume(cursor, "i") || string_cursor_consume(cursor, "+i"))) {
-        result = I;
-    } else if (ok && string_cursor_consume(cursor, "-i")) {
-        result = -I;
-    } else if (ok) {
-        double first = 0;
-        ok = lab_math_decimal(cursor, &first);
-        result = first;
-        if (ok && string_cursor_consume(cursor, "i")) {
-            result = first * I;
-        } else if (ok && !string_cursor_done(cursor)) {
-            double second = 0;
-            if (string_cursor_consume(cursor, "+i")) {
-                second = 1;
-            } else if (string_cursor_consume(cursor, "-i")) {
-                second = -1;
-            } else {
-                ok = (string_cursor_match(cursor, "+") || string_cursor_match(cursor, "-")) &&
-                     lab_math_decimal(cursor, &second) && string_cursor_consume(cursor, "i");
-            }
-            result = first + second * I;
-        }
+    number_t value = NUM_ZERO;
+    bool ok = num_set_from_text(&value, normal) == 0;
+    if (ok) {
+        number_t real = num_real_part(value), imaginary = num_imag_part(value);
+        *result = CMPLX(num_to_double(real), num_to_double(imaginary));
+        num_destroy(&real);
+        num_destroy(&imaginary);
     }
-    ok = ok && string_cursor_done(cursor);
-    lab_math_check(ok, text);
-    string_cursor_free(cursor);
+    num_destroy(&value);
     string_free(normal);
-    return ok ? result : NAN;
+    return ok;
+}
+
+/* Parse native fractions, decimals and complex output through the owning numeric API. */
+double complex lab_math_parse_number(const char *text)
+{
+    double complex result;
+    lab_math_check(lab_math_read_number(text, &result), text ? text : "missing numerical input");
+    return result;
+}
+
+static bool lab_math_component_equal(double actual, double expected)
+{
+    if (isnan(expected))
+        return isnan(actual);
+    return actual == expected && (expected != 0.0 || (signbit(actual) != 0) == (signbit(expected) != 0));
+}
+
+static void lab_math_number_parse_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    json_t *expected = json_from_text(row->expected);
+    double complex actual;
+    bool valid = lab_math_read_number(string_c_str(row->input), &actual);
+    bool wanted = expected && json_type(expected) == JSON_ARRAY;
+    bool ok = expected && valid == wanted;
+    if (wanted) {
+        ok = ok && json_array_size(expected) == 2;
+        const double components[] = {creal(actual), cimag(actual)};
+        for (size_t i = 0; i < 2; ++i) {
+            const string_t *text = json_string_value(json_array_get(expected, i));
+            char *end = NULL;
+            double value = text ? strtod(string_c_str(text), &end) : NAN;
+            ok = ok && text && end && end != string_c_str(text) && !*end &&
+                 lab_math_component_equal(components[i], value);
+        }
+    } else {
+        ok = ok && json_type(expected) == JSON_NULL && isnan(creal(actual)) && isnan(cimag(actual));
+    }
+    if (!ok)
+        test_set_failure_detailf("input %s: parsed=%d; actual %.17g%+.17gi; expected %s",
+                                 string_c_str(row->input), valid, creal(actual), cimag(actual),
+                                 string_c_str(row->expected));
+    json_free(expected);
+    TEST_ASSERT_TRUE(ok, string_c_str(row->input));
+}
+
+static void test_lab_math_number_parsing(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "mars_lab.math_number_parsing", NULL, lab_math_number_parse_row);
+}
+
+/* Register independent component expectations for every supported native numerical output family. */
+void test_lab_math_support_cases(void)
+{
+    TEST_RUN_IN_GROUP(test_lab_math_number_parsing, tests, "math,numeric-output,parse");
 }
 
 /* Numerical field convenience for complex and real checks. */

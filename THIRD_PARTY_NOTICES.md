@@ -645,7 +645,7 @@ The resulting MARS SQL data files retain source names, source URLs and source
 document identifiers so that provenance is not lost when the encrypted
 jurisdiction database is created.
 
-### Unicode CLDR week data and calendar names
+### Unicode CLDR week data, calendar names and monetary presentations
 
 Territory weekend conventions use the Unicode Common Locale Data Repository
 (CLDR) week-data model and are cross-checked against the calendar sources named
@@ -669,7 +669,15 @@ The CLDR 46 source is
 Babel's original extraction tooling is under the BSD 3-Clause licence;
 no Babel code is bundled in the snapshot or seed. Unicode CLDR data files are distributed
 under the Unicode Licence v3.
+The formatter's explicit ASCII subscript and superscript mappings are checked against
+[UnicodeData 17.0.0](https://www.unicode.org/Public/17.0.0/ucd/UnicodeData.txt), covered by the same Unicode licence.
 The required notice follows.
+
+Monetary profiles in `tools/mars_config/data/currency/jurisdiction_currency.json` and the generated
+`src/jurisdiction/jurisdiction_currency_data.c` use Unicode CLDR 49.0.0, resolved as at 29 November 2026.
+The source is [Unicode's cldr-json 49.0.0 release](https://github.com/unicode-org/cldr-json/tree/49.0.0),
+specifically `cldr-core/supplemental/currencyData.json` and `cldr-numbers-full` monetary data. The native
+`tools/generate_jurisdiction_currency.c` preserves the source notice; no CLDR software or ICU library is linked.
 
 Copyright © 1991-2026 Unicode, Inc.
 

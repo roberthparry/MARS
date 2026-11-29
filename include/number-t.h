@@ -238,11 +238,13 @@ const char *num_constant_name(number_t value);
  * typeable Greek aliases such as `@pi`, `@gamma`, and `@phi`. The `@` prefix
  * is reserved for Greek aliases; non-Greek constants use ordinary names such
  * as `e`, `i`, `inf`, `ln2`, and `sqrt2`.
+ * One optional leading `+` is accepted; repeated or combined leading signs are rejected.
  *
  * @param text  Constant spelling to parse.
  * @param out   Receives a live `number_t` on success. Must not be @c NULL.
  * @return      @c true on success, @c false when @p text is not a recognised
  *              constant spelling.
+ * @note The successful output is an owned handle released with num_destroy(). Failure leaves @p out unchanged.
  */
 bool num_constant_value_text(const string_t *text, number_t *out);
 
@@ -256,6 +258,8 @@ bool num_constant_value_text(const string_t *text, number_t *out);
  * @param out   Receives a live `number_t` on success. Must not be @c NULL.
  * @return      @c true on success, @c false when @p text is not a recognised
  *              constant spelling.
+ * @note Accepts the same optional leading `+` as num_constant_value_text(). The successful output is an owned
+ * handle released with num_destroy(); failure leaves @p out unchanged.
  */
 bool num_constant_value(const char *text, number_t *out);
 
@@ -496,10 +500,36 @@ number_t num_scope_detach(number_t value);
  * @{
  */
 
-/** Default multiprecision working precision, expressed in bits or decimal digits. */
+/**
+ * @brief Set the global multiprecision working precision and wildcard format-mask display budget.
+ * @param precision_bits Non-zero binary significand precision for subsequent numerical work.
+ * @return Zero on success, or -1 for zero; failure leaves both defaults unchanged. Acquires no resources.
+ * @note Existing values retain their precision. #(*) mask runs read the updated digit budget per render.
+ * Coordinate changes with concurrent numerical users; this process-wide setting is not thread-local.
+ */
 int num_set_default_prec_bits(size_t precision_bits);
+
+/**
+ * @brief Read the global multiprecision working precision in binary significand bits.
+ * @return Current non-zero precision; no failure or ownership transfer occurs.
+ * @note Coordinate access with concurrent changes to the process-wide numerical default.
+ */
 size_t num_get_default_prec_bits(void);
+
+/**
+ * @brief Set global working precision and the wildcard mask budget using decimal significant digits.
+ * @param significant_digits Non-zero requested decimal precision, converted to sufficient binary precision.
+ * @return Zero on success, or -1 for invalid precision; failure leaves defaults unchanged. Acquires no resources.
+ * @note Existing values retain their precision. Global #(*) mask counts are read when rendering.
+ * Coordinate changes with concurrent numerical users; this process-wide setting is not thread-local.
+ */
 int num_set_default_prec_digits(size_t significant_digits);
+
+/**
+ * @brief Read the decimal significant-digit budget corresponding to global working precision.
+ * @return Binary precision converted to decimal digits using the numerical precision convention.
+ * @note Allocates nothing and transfers no ownership; coordinate with concurrent changes to the global default.
+ */
 size_t num_get_default_prec_digits(void);
 
 /** Per-value working precision, expressed in bits or decimal digits. */

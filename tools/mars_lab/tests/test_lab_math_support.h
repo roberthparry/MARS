@@ -58,11 +58,21 @@ const char *lab_math_text(const json_t *fields, const char *key);
 double complex lab_math_number(const json_t *fields, const char *key);
 
 /**
- * @brief Parse a complete numerical string, accepting the native Unicode minus sign.
- * @param text Borrowed native numerical text; malformed input records a failure.
- * @return Numerical result; NAN on parsing, allocation or invalid-argument failure.
+ * @brief Parse complete native numerical text through the public number API.
+ * @param text Borrowed native real or complex text, including exact fractions and Unicode minus signs.
+ * @return Rounded machine-double components; both are NAN on parsing, allocation or invalid-argument failure.
+ * @note Malformed input records a harness failure. Exact components are rounded only after parsing; no input
+ * ownership transfers and all temporary numbers and strings are released before returning.
  */
 double complex lab_math_parse_number(const char *text);
+
+/**
+ * @brief Register SQL-backed native numerical-output parsing regressions with independent component expectations.
+ * @return Nothing; the sequential harness records individual failures and owns the case inputs.
+ * @note Takes no parameters or ownership. Run with ordinary tests, before the README examples. Temporary parsed
+ * numbers and JSON expectations are released within each case; no worker process or persistent fixture is created.
+ */
+void test_lab_math_support_cases(void);
 
 /**
  * @brief Format a borrowed arena string with the string_t formatter.

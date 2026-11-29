@@ -171,6 +171,10 @@ Rational inputs accept one leading `+` or `-`, including Unicode forms. Repeated
 signs and zero denominators are rejected with NaN. Rational real and imaginary
 components remain exact when parsing complex values.
 
+Named numerical constants also accept a single leading `+`, including `+inf`
+and `+infinity`. This applies to real and imaginary components; repeated or
+combined leading signs are rejected.
+
 Examples:
 
 - `"42"` -> exact integer
@@ -475,7 +479,7 @@ temporary churn.
 The README examples use `fmt_print()` with `FMT(number)`. The `{}` or `{:n}`
 presentation keeps the native human-readable form; `{:N}` selects scientific
 output for inexact values. See the [format guide](format.md) for named fields,
-Excel custom codes and appending with `fmt_append()`.
+spreadsheet cell format masks and appending with `fmt_append()`.
 
 `number_t` provides its own formatting helpers:
 
@@ -3091,13 +3095,19 @@ body td > .katex:has(.mfrac) {
 }
 </style>
 
-Excel custom codes are also accepted by typed interpolation. Exact integers,
+Spreadsheet cell format masks are also accepted by typed interpolation. Exact integers,
 MPFR values and native low components retain their stored precision in decimal
 and scientific fields; rational fields use a guarded decimal coefficient.
 Positive/negative/zero/text sections, conditions, ANSI colours, percentages,
 scaling, fractions and numeric date serials follow the
-[format module's documented conventions](format.md#excel-custom-codes).
+[format module's documented conventions](format.md#spreadsheet-cell-format-masks).
 Non-real complex values require the ordinary native presentations.
+
+[Counted placeholders](format.md#counted-placeholders-and-global-precision) avoid spelling long precision masks.
+`0.0(128)#(32)` supplies 128 mandatory and 32 optional fractional positions; named counts are read per render.
+The final `#(*)` run uses the current global numerical precision, including for values created at a higher precision.
+Changing `num_set_default_prec_bits()` or `num_set_default_prec_digits()` updates that display budget without
+altering existing values or requiring compiled templates to be rebuilt.
 
 
 ## Legendre and Jacobi approximations with complex coefficients
@@ -3109,14 +3119,12 @@ not interpolation at sample points. See the [orthogonal-series conventions](http
 
 For $a>1$, define $Q_n(a)=\frac12\int_{-1}^{1}P_n(t)/(a-t)\,dt$. The initial values and recurrence are
 
-$$Q_0(a)=\frac12\log\frac{a+1}{a-1},\quad Q_1(a)=aQ_0(a)-1,\quad
-Q_{n+1}(a)=\frac{(2n+1)aQ_n(a)-nQ_{n-1}(a)}{n+1}.$$
+$\quad\begin{array}{l}\displaystyle Q_0(a)=\frac12\log\frac{a+1}{a-1},\quad Q_1(a)=aQ_0(a)-1,\quad Q_{n+1}(a)=\frac{(2n+1)aQ_n(a)-nQ_{n-1}(a)}{n+1}.\end{array}$
 
 The Legendre coefficients are $\ell_n=(2n+1)(Q_n(2)+iQ_n(3))$.
 Using $P_n^{(1,1)}=2P'_{n+1}/(n+2)$ and integrating the weighted projection by parts gives
 
-$$j_n=\frac{2n+3}{2}\left(Q_n(2)-2Q_{n+1}(2)
-+i\bigl(Q_n(3)-3Q_{n+1}(3)\bigr)\right).$$
+$\quad\begin{array}{l}\displaystyle j_n=\frac{2n+3}{2}\left(Q_n(2)-2Q_{n+1}(2) +i\bigl(Q_n(3)-3Q_{n+1}(3)\bigr)\right).\end{array}$
 
 Forward recurrence for $Q_n$ amplifies errors because this solution decays while its independent
 companion grows. The programme therefore generates these 40 coefficients at 80 decimal digits,
@@ -3127,8 +3135,7 @@ are numerical, rather than exact fractions.
 
 Both bases use one forward recurrence per query, costing $O(N)$ operations. The Jacobi recurrence is
 
-$$P_{n+1}^{(1,1)}(x)=\frac{(n+2)(2n+3)}{(n+1)(n+3)}xP_n^{(1,1)}(x)
--\frac{n+2}{n+3}P_{n-1}^{(1,1)}(x),$$
+$\quad\begin{array}{l}\displaystyle P_{n+1}^{(1,1)}(x)=\frac{(n+2)(2n+3)}{(n+1)(n+3)}xP_n^{(1,1)}(x) -\frac{n+2}{n+3}P_{n-1}^{(1,1)}(x),\end{array}$
 
 with $P_0^{(1,1)}=1$, $P_1^{(1,1)}=2x$. The two evaluators require at least two coefficients.
 Only the first six coefficient pairs are printed; all 40 are used. Each projection must achieve

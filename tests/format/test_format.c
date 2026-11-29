@@ -5,6 +5,7 @@
  * SQL-backed cases supply templates, typed JSON fixtures and expected text or error categories. Stateful C
  * assertions check one-time evaluation, borrowed lifetimes, immutable templates, custom callbacks and streams.
  * Runnable format-module README examples execute after ordinary checks.
+ * Every checked rendering reports its complete output or diagnostic, including successful captures and colours.
  */
 #include <errno.h>
 #include <float.h>
@@ -180,12 +181,12 @@ static bool test_complex(const json_t *object, test_argument_t *argument)
 static bool test_number(const json_t *object, test_argument_t *argument)
 {
     const string_t *precision = test_text_property(object, "digits");
-    size_t previous = num_get_default_prec_digits();
+    size_t previous = num_get_default_prec_bits();
     if (precision)
         num_set_default_prec_digits((size_t)strtoul(string_c_str(precision), NULL, 10));
     argument->number = num_create_from_text(test_text_property(object, "value"));
     if (precision)
-        num_set_default_prec_digits(previous);
+        num_set_default_prec_bits(previous);
     argument->owns_number = true;
     argument->value = fmt_arg_number(argument->number);
     return true;
@@ -301,6 +302,10 @@ static void test_format_check(const void *data, bool stream_case)
     };
     const test_database_case_t *row = data;
     json_t *root = json_from_text(row->input);
+    size_t saved_precision = num_get_default_prec_bits();
+    const string_t *global = test_text_property(root, "global_digits");
+    if (global)
+        num_set_default_prec_digits((size_t)strtoul(string_c_str(global), NULL, 10));
     const string_t *pattern = test_text_property(root, "pattern");
     const json_t *values = test_property(root, "args");
     size_t count = json_array_size(values);
@@ -343,6 +348,12 @@ static void test_format_check(const void *data, bool stream_case)
              (!expected || (!memcmp(written, string_c_str(row->expected), expected) &&
                             !memcmp(written + expected, string_c_str(row->expected), expected)));
     }
+    if (stream_case)
+        test_format_output("Stream output (two calls)", written, written_length);
+    else if (out)
+        test_format_text("Output", out);
+    if (!out && (!stream_case || failure_case))
+        test_format_error("Output");
     free(written);
     if (!ok) {
         test_set_failure_detailf("%s: result=%s; error=%s at byte %zu argument %zu; expected=%s",
@@ -366,7 +377,57 @@ static void test_format_check(const void *data, bool stream_case)
     free(fixtures);
     free(arguments);
     json_free(root);
+    num_set_default_prec_bits(saved_precision);
     TEST_ASSERT_TRUE(ok, "typed formatting agrees with its database-backed text or error reference");
+}
+
+static void test_mask_count_reuse(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    number_t value = num_create_from_string("1/7");
+    int x = 1;
+    fmt_arg_t arguments[] = {FMT(x), FMT(value)};
+    const char *pattern = "{value:0.00#(x)}|{value:0.0#(*)}\n";
+    fmt_t *format = fmt_compile(pattern, arguments, 2u, NULL);
+    num_set_default_prec_digits(6u);
+    string_t *first = fmt_render(format, arguments, 2u, NULL);
+    test_format_text("Compiled runs at six digits", first);
+    char *written = NULL;
+    size_t length = 0u;
+    FILE *stream = open_memstream(&written, &length);
+    bool ok = format && first && !strcmp(string_c_str(first), "0.143|0.142857\n");
+    ok = stream && fmt_fprint(stream, pattern, FMT(x), FMT(value)) == 15 && ok;
+    x = 5;
+    arguments[0] = FMT(x);
+    num_set_default_prec_digits(12u);
+    string_t *second = fmt_render(format, arguments, 2u, NULL);
+    test_format_text("Compiled runs at twelve digits", second);
+    ok = second && !strcmp(string_c_str(second), "0.1428571|0.142857142857\n") && ok;
+    ok = stream && fmt_fprint(stream, pattern, FMT(x), FMT(value)) == 25 && ok;
+    x = -1;
+    arguments[0] = FMT(x);
+    string_t *invalid = fmt_render(format, arguments, 2u, NULL);
+    ok = !invalid && fmt_last_error()->code == FMT_ERROR_RANGE && ok;
+    test_format_error("Negative live count");
+    ok = stream && fmt_fprint(stream, pattern, FMT(x), FMT(value)) == -1 && ok;
+    arguments[0] = fmt_named("x", fmt_arg_unsigned(2u));
+    string_t *changed = fmt_render(format, arguments, 2u, NULL);
+    ok = !changed && fmt_last_error()->code == FMT_ERROR_TYPE && ok;
+    test_format_error("Changed count binding type");
+    string_free(changed);
+    if (stream)
+        ok = fclose(stream) == 0 && ok;
+    const char *expected = "0.143|0.142857\n0.1428571|0.142857142857\n";
+    test_format_output("Cached runs and atomic error", written, length);
+    ok = written && length == strlen(expected) && !memcmp(written, expected, length) && ok;
+    free(written);
+    string_free(invalid);
+    string_free(second);
+    string_free(first);
+    fmt_free(format);
+    num_destroy(&value);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "compiled and cached masks read current named counts and global precision atomically");
 }
 
 static void test_format_case(const void *data)
@@ -403,29 +464,36 @@ static void test_macro_evaluation(void)
 {
     int counter = 4;
     string_t *text = fmt_string("{}", FMT(counter++));
+    test_format_text(__func__, text);
     TEST_ASSERT_TRUE(text && counter == 5 && !strcmp(string_c_str(text), "4"), "FMT evaluates its value exactly once");
     string_free(text);
     text = fmt_string("{{literal}} and {} {}", FMT(counter), FMT(counter));
+    test_format_text(__func__, text);
     TEST_ASSERT_TRUE(text && !strcmp(string_c_str(text), "{literal} and 5 5"), "duplicate names remain legal positionally");
     string_free(text);
     text = fmt_string("{result}", fmt_named("result", FMT(counter + 2)));
+    test_format_text(__func__, text);
     TEST_ASSERT_TRUE(text && !strcmp(string_c_str(text), "7"), "explicit naming supports C expressions");
     string_free(text);
     const char *unit = "items";
     text = fmt_string("{answer}/{unit}", FMT(unit), FMT(answer, counter++));
+    test_format_text(__func__, text);
     TEST_ASSERT_TRUE(text && counter == 6 && !strcmp(string_c_str(text), "5/items"),
                      "explicit FMT labels evaluate once and remove dependence on binding order");
     string_free(text);
     text = fmt_string("{NUM_ONE}", FMT(NUM_ONE));
+    test_format_text(__func__, text);
     TEST_ASSERT_TRUE(text && !strcmp(string_c_str(text), "1"), "FMT preserves a macro argument's original name");
     string_free(text);
     text = fmt_string("plain UTF-8: Ω");
+    test_format_text(__func__, text);
     TEST_ASSERT_TRUE(text && !strcmp(string_c_str(text), "plain UTF-8: Ω"), "zero-argument calls need no dummy binding");
     string_free(text);
     fmt_arg_t address = FMT(&counter);
     char expected[2u + sizeof(void *) * 2u + 1u];
     snprintf(expected, sizeof(expected), "%p", (void *)&counter);
     text = fmt_string("{:p}", address);
+    test_format_text(__func__, text);
     TEST_ASSERT_TRUE(text && !strcmp(string_c_str(text), expected),
                      "ordinary object pointers select address formatting");
     string_free(text);
@@ -433,6 +501,7 @@ static void test_macro_evaluation(void)
     bool ready = true;
     long double precise = 1.0L + LDBL_EPSILON;
     text = fmt_string("{length} {ready} {precise}", FMT(length), FMT(ready), FMT(precise));
+    test_format_text(__func__, text);
     TEST_ASSERT_TRUE(text && strstr(string_c_str(text), "3 true ") == string_c_str(text),
                      "fundamental typedefs and long double select their native constructors");
     if (LDBL_MANT_DIG > DBL_MANT_DIG)
@@ -447,21 +516,27 @@ static void test_compiled_layout(void)
     fmt_arg_t arguments[] = {FMT(n)};
     fmt_error_t error;
     fmt_t *format = fmt_compile(source, arguments, 1u, &error);
+    if (!format)
+        test_format_error("Compile layout");
     TEST_ASSERT_TRUE(format && error.code == FMT_OK, "compile a resolved layout");
     source[0] = '!';
     n = 12;
     arguments[0] = FMT(n);
     string_t *out = fmt_render(format, arguments, 1u, &error);
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "0012/12"), "compiled templates own their text and reread values");
     string_free(out);
     arguments[0] = fmt_named("other", FMT(n));
     out = fmt_render(format, arguments, 1u, &error);
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(!out && error.code == FMT_ERROR_TYPE && error.offset == 0u && error.argument == 0u,
                      "changed binding names produce a located layout error");
     arguments[0] = fmt_named("n", FMT(1.0));
     out = fmt_render(format, arguments, 1u, &error);
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(!out && error.code == FMT_ERROR_TYPE, "changed argument types are rejected");
     out = fmt_render(format, arguments, 0u, &error);
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(!out && error.code == FMT_ERROR_ARGUMENT, "changed argument counts are rejected");
     fmt_free(format);
     fmt_free(NULL);
@@ -482,20 +557,32 @@ static void test_custom_and_append(void)
     const int point[] = {2, 3};
     fmt_arg_t argument = fmt_arg_custom("position", point, test_custom_point);
     string_builder_t *out = string_builder_new();
-    TEST_ASSERT_TRUE(out && fmt_append(out, "[{position:*>10coords}]", argument) == 12,
+    int bytes = out ? fmt_append(out, "[{position:*>10coords}]", argument) : -1;
+    test_format_text("Custom append", out);
+    TEST_ASSERT_TRUE(out && bytes == 12,
                      "custom cores receive parsed options and the engine pads the result");
     TEST_ASSERT_TRUE(!strcmp(string_c_str(out), "[****(2, 3)]"), "custom output retains its presentation");
     string_t *before = string_clone(out);
-    TEST_ASSERT_TRUE(fmt_append(out, "{missing}", argument) == -1 &&
+    bytes = fmt_append(out, "{missing}", argument);
+    test_format_error("Missing append binding");
+    test_format_text("Unchanged append destination", out);
+    TEST_ASSERT_TRUE(bytes == -1 &&
                      !strcmp(string_c_str(out), string_c_str(before)), "format failures preserve append destinations");
-    TEST_ASSERT_TRUE(fmt_append(out, "{position:invalid}", argument) == -1 && fmt_last_error()->code == FMT_ERROR_TYPE &&
+    bytes = fmt_append(out, "{position:invalid}", argument);
+    test_format_error("Invalid append presentation");
+    test_format_text("Unchanged append destination", out);
+    TEST_ASSERT_TRUE(bytes == -1 && fmt_last_error()->code == FMT_ERROR_TYPE &&
                      !strcmp(string_c_str(out), string_c_str(before)), "custom failures remain atomic and diagnostic");
-    TEST_ASSERT_TRUE(fmt_append(NULL, "text") == -1 && fmt_last_error()->code == FMT_ERROR_ARGUMENT,
+    bytes = fmt_append(NULL, "text");
+    test_format_error("NULL append destination");
+    TEST_ASSERT_TRUE(bytes == -1 && fmt_last_error()->code == FMT_ERROR_ARGUMENT,
                      "NULL append destinations are checked");
     string_free(before);
     string_builder_free(out);
     out = string_new_with("start");
-    TEST_ASSERT_TRUE(out && fmt_append(out, "/{out}", FMT(out)) == 6 && !strcmp(string_c_str(out), "start/start"),
+    bytes = out ? fmt_append(out, "/{out}", FMT(out)) : -1;
+    test_format_text("Self-referencing append", out);
+    TEST_ASSERT_TRUE(out && bytes == 6 && !strcmp(string_c_str(out), "start/start"),
                      "staged appends support borrowing their own destination");
     string_builder_free(out);
 }
@@ -505,6 +592,7 @@ static void test_native_objects(void)
     number_t exact = num_create_from_string("123456789012345678901234567890123456789/7");
     string_t *expected = num_to_string(exact);
     string_t *out = fmt_string("{exact}", FMT(exact));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && expected && !strcmp(string_c_str(out), string_c_str(expected)),
                      "exact number payloads retain their native representation");
     string_free(out);
@@ -515,24 +603,28 @@ static void test_native_objects(void)
     TEST_ASSERT_TRUE(matrix && expression, "construct live native object fixtures");
     expected = mat_to_text(matrix, MAT_STRING_LATEX);
     out = fmt_string("{matrix:latex}", FMT(matrix));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && expected && !strcmp(string_c_str(out), string_c_str(expected)),
                      "matrix formatting delegates to its native TeX renderer");
     string_free(out);
     string_free(expected);
     expected = mat_to_text(matrix, MAT_STRING_LAYOUT_PRETTY);
     out = fmt_string("{matrix:pretty_layout}", FMT(matrix));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && expected && !strcmp(string_c_str(out), string_c_str(expected)),
                      "matrix layout retains the legacy pretty presentation");
     string_free(out);
     string_free(expected);
     expected = mat_to_text(matrix, MAT_STRING_LAYOUT_SCIENTIFIC);
     out = fmt_string("{matrix:scientific_layout}", FMT(matrix));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && expected && !strcmp(string_c_str(out), string_c_str(expected)),
                      "matrix layout retains the legacy scientific presentation");
     string_free(out);
     string_free(expected);
     expected = expr_to_text(expression, style_FUNCTION);
     out = fmt_string("{expression:function}", FMT(expression));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && expected && !strcmp(string_c_str(out), string_c_str(expected)),
                      "expression formatting preserves native algebra and bindings");
     string_free(out);
@@ -548,22 +640,27 @@ static void test_native_adapter_layout(void)
     value = qf_from_double(2.5);
     fmt_t *format = fmt_compile("{value:+08.2f}", &argument, 1u, NULL);
     string_t *out = fmt_render(format, &argument, 1u, NULL);
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "+0001.25"), "native adapter capture copies scalar components");
     string_free(out);
     argument = FMT(value);
     out = fmt_render(format, &argument, 1u, NULL);
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "+0002.50"), "native scalar payloads update in a compiled layout");
     string_free(out);
     argument = fmt_named("value", fmt_arg_qcomplex(QC_ONE));
     out = fmt_render(format, &argument, 1u, NULL);
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(!out && fmt_last_error()->code == FMT_ERROR_TYPE,
                      "a compiled native layout rejects a different mathematical adapter");
     string_free(out);
     fmt_free(format);
     out = fmt_string("{}", fmt_arg_matrix(NULL));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(!out && fmt_last_error()->code == FMT_ERROR_ARGUMENT, "the matrix adapter checks NULL values");
     string_free(out);
     out = fmt_string("{}", fmt_arg_expression(NULL));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(!out && fmt_last_error()->code == FMT_ERROR_ARGUMENT, "the expression adapter checks NULL values");
     string_free(out);
 }
@@ -572,33 +669,45 @@ static void test_stream_and_invalid_text(void)
 {
     FILE *stream = tmpfile();
     TEST_ASSERT_TRUE(stream != NULL, "create a disposable stream");
-    TEST_ASSERT_TRUE(fmt_fprint(stream, "{missing}") == -1 && ftell(stream) == 0L,
+    int count = fmt_fprint(stream, "{missing}");
+    test_format_error("Missing stream binding");
+    TEST_ASSERT_TRUE(count == -1 && ftell(stream) == 0L,
                      "format failures write nothing to streams");
     const char *word = "Ω";
-    TEST_ASSERT_TRUE(fmt_fprint(stream, "{}", FMT(word)) == 2 && ftell(stream) == 2L,
-                     "stream counts measure encoded bytes");
+    count = fmt_fprint(stream, "{}", FMT(word));
+    long position = ftell(stream);
     rewind(stream);
     char bytes[3] = {0};
-    TEST_ASSERT_TRUE(fread(bytes, 1u, 2u, stream) == 2u && !strcmp(bytes, word), "stream UTF-8 is preserved");
+    size_t length = fread(bytes, 1u, 2u, stream);
+    test_format_output("UTF-8 stream output", bytes, length);
+    TEST_ASSERT_TRUE(count == 2 && position == 2L, "stream counts measure encoded bytes");
+    TEST_ASSERT_TRUE(length == 2u && !strcmp(bytes, word), "stream UTF-8 is preserved");
     fclose(stream);
-    TEST_ASSERT_TRUE(fmt_fprint(NULL, "text") == -1 && fmt_last_error()->code == FMT_ERROR_ARGUMENT,
+    count = fmt_fprint(NULL, "text");
+    test_format_error("NULL stream");
+    TEST_ASSERT_TRUE(count == -1 && fmt_last_error()->code == FMT_ERROR_ARGUMENT,
                      "NULL streams are checked");
     const char invalid[] = {'x', (char)0x80, '\0'};
     fmt_error_t error;
     fmt_t *format = fmt_compile(invalid, NULL, 0u, &error);
+    test_format_error("Invalid UTF-8 template");
     TEST_ASSERT_TRUE(!format && error.code == FMT_ERROR_SYNTAX, "invalid UTF-8 templates are rejected");
     fmt_arg_t invalid_name = fmt_named(invalid, FMT(1));
     format = fmt_compile("{}", &invalid_name, 1u, &error);
+    test_format_error("Invalid UTF-8 binding name");
     TEST_ASSERT_TRUE(!format && error.code == FMT_ERROR_ARGUMENT, "invalid UTF-8 binding names are rejected");
     string_t *out = fmt_string("{}", FMT(invalid));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(!out && fmt_last_error()->code == FMT_ERROR_ARGUMENT, "invalid UTF-8 arguments are rejected");
     string_t *raw = string_new();
     TEST_ASSERT_TRUE(raw && string_append_bytes(raw, invalid, sizeof(invalid) - 1u) == 0, "prepare raw UTF-8 input");
     out = fmt_string("{:.1s}", FMT(raw));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(!out && fmt_last_error()->code == FMT_ERROR_ARGUMENT,
                      "native strings are validated before character-based truncation");
     string_free(raw);
     out = fmt_string("{:c}", FMT(0));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && string_byte_length(out) == 1u && string_c_str(out)[0] == '\0',
                      "embedded NUL output is counted rather than lost");
     string_free(out);
@@ -619,6 +728,7 @@ static void test_stream_failure(void)
     FILE *stream = fopencookie(NULL, "w", functions);
     TEST_ASSERT_TRUE(stream && setvbuf(stream, NULL, _IONBF, 0u) == 0, "create a deterministic failing stream");
     int result = fmt_fprint(stream, "output {}", FMT(42));
+    test_format_error("Rejected stream write");
     bool ok = result == -1 && fmt_last_error()->code == FMT_ERROR_IO && ferror(stream);
     fclose(stream);
     TEST_ASSERT_TRUE(ok, "failed stream writes report checked I/O errors");
@@ -635,6 +745,7 @@ static void *test_format_worker(void *data)
     int n = 23;
     fmt_arg_t arguments[] = {FMT(n)};
     string_t *out = fmt_render(worker->format, arguments, 1u, NULL);
+    test_format_text(__func__, out);
     worker->passed = out && !strcmp(string_c_str(out), "0023") && fmt_last_error()->code == FMT_OK;
     string_free(out);
     FILE *stream = tmpfile();
@@ -643,11 +754,14 @@ static void *test_format_worker(void *data)
     if (stream) {
         rewind(stream);
         char bytes[9] = {0};
-        printed = printed && fread(bytes, 1u, 8u, stream) == 8u && !strcmp(bytes, "00230023");
+        size_t length = fread(bytes, 1u, 8u, stream);
+        test_format_output("Worker stream output", bytes, length);
+        printed = printed && length == 8u && !strcmp(bytes, "00230023");
         fclose(stream);
     }
     worker->passed = worker->passed && printed;
     out = fmt_string("{missing}");
+    test_format_text(__func__, out);
     worker->passed = worker->passed && !out && fmt_last_error()->code == FMT_ERROR_MISSING;
     return NULL;
 }
@@ -657,6 +771,8 @@ static void test_thread_local_diagnostics(void)
     int n = 1;
     fmt_arg_t arguments[] = {FMT(n)};
     fmt_t *format = fmt_compile("{n:04d}", arguments, 1u, NULL);
+    if (!format)
+        test_format_error("Compile worker layout");
     TEST_ASSERT_TRUE(format != NULL, "compile a shareable immutable template");
     test_format_thread_t worker = {format, false};
     pthread_t thread;
@@ -687,6 +803,8 @@ static void test_stream_plan_reuse(void)
     ok = ok && fmt_fprint(stream, pattern, fmt_named(name, FMT(99))) == -1 &&
          fmt_last_error()->code == FMT_ERROR_MISSING;
     ok = fclose(stream) == 0 && ok && length == 11u && !strcmp(written, "120x1fAda42");
+    test_format_output("Reused stream plan output", written, length);
+    test_format_error("Changed stream binding");
     free(written);
     TEST_ASSERT_TRUE(ok, "stream plan reuse compares current template text, binding names and value categories");
 }
@@ -717,8 +835,16 @@ static void test_stream_recursive_callbacks(void)
     if (stream)
         ok = fclose(stream) == 0 && ok;
     if (inner)
+        rewind(inner);
+    if (inner) {
+        char buffer[512];
+        size_t count;
+        while ((count = fread(buffer, 1u, sizeof(buffer), inner)))
+            test_format_output("Recursive callback stream output", buffer, count);
         ok = fclose(inner) == 0 && ok;
+    }
     ok = ok && length == 20u && !strcmp(written, "before payload after");
+    test_format_output("Outer stream output", written, length);
     free(written);
     TEST_ASSERT_TRUE(ok, "recursive stream callbacks cannot evict an active outer template");
 }
@@ -741,6 +867,7 @@ static void test_stream_storage_boundaries(void)
     ok = ok && length == 4693u && !memcmp(written, text, 4096u) && written[length - 1u] == '7';
     for (size_t i = 4096u; ok && i + 1u < length; ++i)
         ok = written[i] == 'p';
+    test_format_output("Large stream output", written, length);
     free(written);
     TEST_ASSERT_TRUE(ok, "large outputs grow safely and large templates use temporary plans");
 }
@@ -776,27 +903,105 @@ static void test_stream_adapter_lifetimes(void)
     if (stream)
         ok = fclose(stream) == 0 && ok;
     ok = ok && length == 7u && !strcmp(written, "payload");
+    test_format_output("Borrowed adapter stream output", written, length);
+    test_format_error("Replacement adapter validation");
     free(written);
     TEST_ASSERT_TRUE(ok, "one-shot stream calls do not extend borrowed adapter lifetimes across calls");
+
+    adapter.validate = NULL;
+    adapter.binding_colours = true;
+    written = NULL;
+    length = 0u;
+    stream = open_memstream(&written, &length);
+    const char *pattern = "{:[const Amber]tag}";
+    ok = stream && fmt_fprint(stream, pattern, fmt_arg_adapter(&adapter, &value, sizeof(value))) == 7;
+    adapter.binding_colours = false;
+    if (ok)
+        ok = fmt_fprint(stream, pattern, fmt_arg_adapter(&adapter, &value, sizeof(value))) == -1 &&
+             fmt_last_error()->code == FMT_ERROR_TYPE;
+    if (stream)
+        ok = fclose(stream) == 0 && ok;
+    test_format_output("Changed binding-colour capability", written, length);
+    ok = ok && length == 7u && !strcmp(written, "payload");
+    free(written);
+    TEST_ASSERT_TRUE(ok, "stream cache invalidates plans when an adapter's binding-colour capability changes");
 }
 
-static void test_excel_compiled(void)
+static void test_binding_colours_reuse(void)
 {
-    string_t *pattern = string_new_with("{value:0.00;[Red](0.00);\"zero\"}");
+    static const char first[] = "\033[38;2;255;215;0m{ x + c | \033[0m\033[36mx = 1\033[0m"
+        "\033[38;2;255;215;0m; \033[0m\033[38;2;255;126;0mc = 2\033[0m\033[38;2;255;215;0m }\033[0m";
+    static const char second[] = "\033[38;2;255;215;0m{ x + c | \033[0m\033[36mx = 0\033[0m"
+        "\033[38;2;255;215;0m; \033[0m\033[38;2;255;126;0mc = 2\033[0m\033[38;2;255;215;0m }\033[0m";
+    const char *pattern = "{e:[Gold][const Amber][var Cyan]expression}";
+    expr_bindings_t *bindings = NULL;
+    expr_t *e = expr_from_string("{ x + c | x = 1; c = 2 }", &bindings);
+    expr_t *variable = bindings ? expr_bindings_get(bindings, "x") : NULL;
+    fmt_arg_t arguments[] = {FMT(e)};
+    string_t *source = string_new_with(pattern);
+    fmt_t *plan = source && e && variable ? fmt_compile(string_c_str(source), arguments, 1u, NULL) : NULL;
+    string_free(source);
+    string_t *one = plan ? fmt_render(plan, arguments, 1u, NULL) : NULL;
+    test_format_text("Compiled binding colours before mutation", one);
+    char *written = NULL;
+    size_t length = 0u;
+    FILE *stream = open_memstream(&written, &length);
+    bool ok = plan && one && !strcmp(string_c_str(one), first) && stream &&
+              fmt_fprint(stream, pattern, FMT(e)) == (int)sizeof(first) - 1;
+    if (variable)
+        expr_set_val(variable, NUM_ZERO);
+    string_t *two = plan ? fmt_render(plan, arguments, 1u, NULL) : NULL;
+    test_format_text("Compiled binding colours after mutation", two);
+    ok = ok && two && !strcmp(string_c_str(two), second) &&
+         fmt_fprint(stream, pattern, FMT(e)) == (int)sizeof(second) - 1;
+    if (stream)
+        ok = fclose(stream) == 0 && ok;
+    ok = ok && length == sizeof(first) + sizeof(second) - 2u &&
+         !memcmp(written, first, sizeof(first) - 1u) && !memcmp(written + sizeof(first) - 1u, second, sizeof(second) - 1u);
+    test_format_output("Cached binding-colour streams", written, length);
+    TEST_ASSERT_TRUE(ok, "compiled colours own their source and cached streams observe updated native bindings");
+    free(written);
+    string_free(two);
+    string_free(one);
+    fmt_free(plan);
+    expr_bindings_free(bindings);
+    expr_free(e);
+
+    datetime_t *dt = datetime_init_ymd(datetime_alloc(), 2026, DT_June, 10);
+    string_t *plain = dt ? fmt_string("{dt}", FMT(dt)) : NULL;
+    string_t *coloured = dt ? fmt_string("{dt:[Amber]}", FMT(dt)) : NULL;
+    string_t *expected = plain ? string_sprintf("\033[38;2;255;126;0m%S\033[0m", plain) : NULL;
+    test_format_text("Default Lingua date in Amber", coloured);
+    TEST_ASSERT_TRUE(expected && coloured && !strcmp(string_c_str(expected), string_c_str(coloured)),
+                     "colour-only datetime fields retain the configured default Lingua presentation");
+    string_free(expected);
+    string_free(coloured);
+    string_free(plain);
+    datetime_dealloc(dt);
+}
+
+static void test_mask_compiled(void)
+{
+    string_t *pattern = string_new_with("{value:[Green]+0.00;[Red](0.00);[Blue]\"zero\"}");
+    printf("  Compiled format: %s\n", string_c_str(pattern));
     double value = 1.25;
     fmt_arg_t arguments[] = {FMT(value)};
     fmt_t *format = fmt_compile(string_c_str(pattern), arguments, 1u, NULL);
     string_free(pattern);
     string_t *positive = fmt_render(format, arguments, 1u, NULL);
+    test_format_text("Positive (green)", positive);
     value = -2.5;
     arguments[0] = FMT(value);
     string_t *negative = fmt_render(format, arguments, 1u, NULL);
+    test_format_text("Negative (red)", negative);
     value = -0.0;
     arguments[0] = FMT(value);
     string_t *zero = fmt_render(format, arguments, 1u, NULL);
-    TEST_ASSERT_TRUE(positive && negative && zero && !strcmp(string_c_str(positive), "1.25") &&
-                     !strcmp(string_c_str(negative), "\033[31m(2.50)\033[0m") && !strcmp(string_c_str(zero), "zero"),
-                     "compiled Excel sections own their code and select changing values without recompilation");
+    test_format_text("Negative zero (blue)", zero);
+    TEST_ASSERT_TRUE(positive && negative && zero && !strcmp(string_c_str(positive), "\033[32m+1.25\033[0m") &&
+                     !strcmp(string_c_str(negative), "\033[31m(2.50)\033[0m") &&
+                     !strcmp(string_c_str(zero), "\033[34mzero\033[0m"),
+                     "compiled spreadsheet cell format masks own their code and select values without recompilation");
     string_free(positive);
     string_free(negative);
     string_free(zero);
@@ -805,12 +1010,15 @@ static void test_excel_compiled(void)
     const equation_t *equation = NULL;
     const TeX_t *notation = NULL;
     string_t *out = fmt_string("{date}", FMT(date));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(!out && fmt_last_error()->code == FMT_ERROR_ARGUMENT, "NULL datetime is a checked argument error");
     string_free(out);
     out = fmt_string("{equation}", FMT(equation));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(!out && fmt_last_error()->code == FMT_ERROR_ARGUMENT, "NULL equation is a checked argument error");
     string_free(out);
     out = fmt_string("{notation}", FMT(notation));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(!out && fmt_last_error()->code == FMT_ERROR_ARGUMENT, "NULL notation is a checked argument error");
     string_free(out);
 }
@@ -818,6 +1026,7 @@ static void test_excel_compiled(void)
 int tests_main(void)
 {
     TEST_RUN_IN_GROUP(test_format_locale_snapshot, tests, "format,locale,ownership");
+    TEST_RUN_IN_GROUP(test_format_currency_snapshot, tests, "format,currency,locale,cache");
     TEST_RUN_IN_GROUP(test_format_locale_catalogue, tests, "format,locale,catalogue");
     TEST_RUN_IN_GROUP(test_format_locale_cache, tests, "format,locale,cache");
     TEST_RUN_IN_GROUP(test_format_core, tests, "format,core,adapter");
@@ -847,8 +1056,11 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_stream_adapter_lifetimes, tests, "format,streams,adapters");
     TEST_RUN_IN_GROUP(test_format_streams, tests, "format,streams,database");
     TEST_RUN_IN_GROUP(test_format_stream_errors, tests, "format,streams,database,errors");
-    TEST_RUN_IN_GROUP(test_excel_compiled, tests, "format,excel,compiled,lifetime");
+    TEST_RUN_IN_GROUP(test_mask_compiled, tests, "format,mask,compiled,lifetime");
+    TEST_RUN_IN_GROUP(test_mask_count_reuse, tests, "format,mask,counts,precision,cache");
+    TEST_RUN_IN_GROUP(test_binding_colours_reuse, tests, "format,colours,bindings,compiled,cache");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_named, readme_examples, "format,readme,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_percent_currency, readme_examples, "format,readme,currency,percent,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_compiled, readme_examples, "format,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_positions, readme_examples, "format,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_string, readme_examples, "format,readme,output");
@@ -864,7 +1076,12 @@ int tests_main(void)
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_locales, readme_examples, "format,readme,locale,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_datetime_lingua_new_year, readme_examples, "datetime,readme,locale,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_symbolic, readme_examples, "format,readme,output");
-    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_excel, readme_examples, "format,readme,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_mask, readme_examples, "format,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_date_literals, readme_examples, "format,readme,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_colours, readme_examples, "format,readme,colours,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_mask_counts, readme_examples, "format,readme,mask,counts,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_weekday_names, readme_examples, "format,readme,datetime,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_styles, readme_examples, "format,readme,styles,colours,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_binding_colours, readme_examples, "format,readme,colours,bindings,output");
     return TESTS_EXIT_CODE();
 }

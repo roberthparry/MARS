@@ -63,6 +63,20 @@ void sbuf_free(sbuf_t *b)
     b->text = NULL;
 }
 
+/* Enter one explicitly styled native binding without inspecting its rendered value. */
+void expr_colour_begin(sbuf_t *buffer, const expr_text_colours_t *colours, bool constant)
+{
+    if (colours)
+        sbuf_puts(buffer, constant ? colours->constant : colours->variable);
+}
+
+/* Resume the surrounding presentation only when this binding selected an override. */
+void expr_colour_end(sbuf_t *buffer, const expr_text_colours_t *colours, bool constant)
+{
+    if (colours && (constant ? colours->constant : colours->variable))
+        sbuf_puts(buffer, colours->restore);
+}
+
 void sbuf_reserve(sbuf_t *b, size_t extra)
 {
     (void)b;

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="186" viewBox="0 0 1100 186" role="img" aria-labelledby="title description">
+  <title id="title">Text styles in formatted terminal output</title>
+  <desc id="description">The runnable example's output with Unicode subscript and superscript glyphs. Yellow uses an illustrative terminal palette; Gold uses its exact RGB value.</desc>
+  <rect x="0.5" y="0.5" width="1099" height="185" rx="3" fill="#232323" stroke="#303030"/>
+  <g fill="#cccccc" font-family="DejaVu Sans Mono,monospace" font-size="14">
+    <text x="16" y="30" xml:space="preserve">Bold: <tspan fill="#ffd54f" font-weight="bold">12.50</tspan></text>
+    <text x="16" y="49" xml:space="preserve">Italic: <tspan fill="#ffd54f" font-style="italic">12.50</tspan></text>
+    <text x="16" y="68" xml:space="preserve">Underlined: <tspan fill="#ffd54f" text-decoration="underline">12.50</tspan></text>
+    <text x="16" y="87" xml:space="preserve">Strikethrough: <tspan fill="#ffd700" text-decoration="line-through">12.50</tspan></text>
+    <text x="16" y="106" xml:space="preserve">Subscript: H<tspan fill="#ffd700">₂</tspan>O</text>
+    <text x="16" y="125" xml:space="preserve">Superscript: x<tspan fill="#ffd700">²</tspan></text>
+    <text x="16" y="144" xml:space="preserve">Combined: <tspan fill="#ffd700" font-weight="bold" font-style="italic" text-decoration="underline">12.50</tspan></text>
+    <text x="16" y="163" xml:space="preserve">Plain: 12.50</text>
+  </g>
+</svg>

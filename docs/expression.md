@@ -4361,6 +4361,10 @@ body p:has(> .katex) {
 </style>
 
 The format guide includes a [runnable example of expressions, equations and TeX](format.md#expressions-equations-and-tex).
+Typed fields also support whole-presentation colours and independent binding colours, for example
+`{e:[Gold][const Amber][var Cyan]expression}`. The native renderer identifies complete constant and variable
+bindings structurally, including arrays and exact values; it does not colour them by parsing display text.
+See the [runnable binding-colour example](format.md#colours-on-native-presentations-and-bindings).
 Typed interpolation delegates its `expression`, `function`, `unbound` and
 `latex` presentations to the native style renderer, retaining that style's
 binding notation without evaluating or substituting the mathematics.
@@ -4395,7 +4399,7 @@ Keep the calculated coefficient arrays for evaluation; the printed decimal coeff
 
 For a function holomorphic near a centre $z_0$, the coefficient of $(z-z_0)^n$ is
 
-$$c_n=\frac{f^{(n)}(z_0)}{n!},\qquad p_N(z)=\sum_{n=0}^{N}c_n(z-z_0)^n.$$
+$\quad\begin{array}{l}\displaystyle c_n=\frac{f^{(n)}(z_0)}{n!},\qquad p_N(z)=\sum_{n=0}^{N}c_n(z-z_0)^n.\end{array}$
 
 This Maclaurin example uses $f(z)=e^{\sin z}/(1-iz/2)$ and $z_0=0$. It computes the first
 seven coefficients by successive symbolic differentiation and exact division by $n!$.
@@ -4406,8 +4410,7 @@ For higher orders, repeatedly differentiating a growing expression is costly. He
 coefficient recurrence extends the same expansion to degree 36. Write
 $e^{\sin z}=\sum a_nz^n$ and $\cos z=\sum b_nz^n$. Since $(e^{\sin z})'=\cos z\,e^{\sin z}$,
 
-$$a_0=c_0=1,\qquad a_n=\frac1n\sum_{k=0}^{n-1}b_k a_{n-1-k},\qquad
-c_n=a_n+\frac{i}{2}c_{n-1}.$$
+$\quad\begin{array}{l}\displaystyle a_0=c_0=1,\qquad a_n=\frac1n\sum_{k=0}^{n-1}b_k a_{n-1-k},\qquad c_n=a_n+\frac{i}{2}c_{n-1}.\end{array}$
 
 The cosine coefficients satisfy $b_0=1$, $b_{2j+1}=0$ and
 $b_{2j}=-b_{2j-2}/((2j)(2j-1))$. The programme skips the zero terms and checks the first
@@ -4586,8 +4589,7 @@ The programme releases all owned values and bindings.
 A [Laurent expansion](https://dlmf.nist.gov/1.10.iii) includes negative powers and describes a
 function on an annulus. For $f(z)=e^z/z^2$ about zero,
 
-$$f(z)=\sum_{n=0}^{\infty}\frac{z^{n-2}}{n!}
-= z^{-2}+z^{-1}+\frac12+\frac z6+\cdots.$$
+$\quad\begin{array}{l}\displaystyle f(z)=\sum_{n=0}^{\infty}\frac{z^{n-2}}{n!} = z^{-2}+z^{-1}+\frac12+\frac z6+\cdots.\end{array}$
 
 The pole has order two and residue one. The series converges for every $z\ne0$.
 This programme calculates 29 exact factorial reciprocals, prints the first eight with their

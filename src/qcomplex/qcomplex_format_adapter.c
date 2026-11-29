@@ -19,7 +19,7 @@ _Static_assert(sizeof(qcomplex_t) <= FMT_ADAPTER_CAPACITY, "Native value exceeds
 static bool qci_fmt_validate(const fmt_options_t *options, fmt_error_t *error)
 {
     const char *style = options->presentation;
-    if (options->excel)
+    if (options->mask)
         return true;
     if ((*style && (style[1] || !strchr("qQfFeEgG", *style)))) {
         if (error)
@@ -34,23 +34,23 @@ static string_t *qci_fmt_render(const void *data, const fmt_options_t *options, 
     (void)error;
     qcomplex_t value;
     memcpy(&value, data, sizeof(value));
-    if (options->excel) {
+    if (options->mask) {
         if (!qf_eq(qc_imag(value), QF_ZERO)) {
             if (error)
                 *error = (fmt_error_t){FMT_ERROR_TYPE, SIZE_MAX, SIZE_MAX,
-                                      "Excel numeric codes require a real complex value"};
+                                      "spreadsheet cell format mask numeric codes require a real complex value"};
             return NULL;
         }
         qfloat_t scalar = qc_real(value);
         if ((!isfinite(scalar.hi) || !isfinite(scalar.lo)))
-            return fmt_excel_real(options, qf_to_double(scalar), error);
+            return fmt_mask_real(options, qf_to_double(scalar), error);
         char digits[1621];
         int point;
         bool negative;
         qfi_decimal_components(scalar, digits, &point, &negative);
         fmt_options_t native = *options;
         native.precision = 32;
-        return fmt_excel_decimal(&native, digits, point, negative, error);
+        return fmt_mask_decimal(&native, digits, point, negative, error);
     }
     const char *style = options->presentation;
     qfi_format_options_t native = {.conversion = *style ? *style : 'q', .precision = options->precision,

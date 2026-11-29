@@ -19,11 +19,13 @@ void test_format_timeseries_header(void)
     timeseries_t *series = ts_new_from_doubles(values, 3u);
     const timeseries_t *borrowed = series;
     string_t *text = fmt_string("{series}|{borrowed}", FMT(series), FMT(borrowed));
+    test_format_text(__func__, text);
     TEST_ASSERT_TRUE(text && !strcmp(string_c_str(text), "1; 2; 3|1; 2; 3"),
                      "time-series owning header registers mutable and const pointer captures");
     string_free(text);
     borrowed = NULL;
     text = fmt_string("{borrowed}", FMT(borrowed));
+    test_format_text(__func__, text);
     TEST_ASSERT_TRUE(!text && fmt_last_error()->code == FMT_ERROR_ARGUMENT,
                      "NULL series are checked arguments rather than ordinary pointer output");
     string_free(text);

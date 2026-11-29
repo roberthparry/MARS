@@ -19,7 +19,7 @@ _Static_assert(sizeof(qfloat_t) <= FMT_ADAPTER_CAPACITY, "Native value exceeds f
 static bool qfi_fmt_validate(const fmt_options_t *options, fmt_error_t *error)
 {
     const char *style = options->presentation;
-    if (options->excel)
+    if (options->mask)
         return true;
     if ((*style && (style[1] || !strchr("qQfFeEgG", *style)))) {
         if (error)
@@ -34,16 +34,16 @@ static string_t *qfi_fmt_render(const void *data, const fmt_options_t *options, 
     (void)error;
     qfloat_t value;
     memcpy(&value, data, sizeof(value));
-    if (options->excel) {
+    if (options->mask) {
         if ((!isfinite(value.hi) || !isfinite(value.lo)))
-            return fmt_excel_real(options, qf_to_double(value), error);
+            return fmt_mask_real(options, qf_to_double(value), error);
         char digits[1621];
         int point;
         bool negative;
         qfi_decimal_components(value, digits, &point, &negative);
         fmt_options_t native = *options;
         native.precision = 32;
-        return fmt_excel_decimal(&native, digits, point, negative, error);
+        return fmt_mask_decimal(&native, digits, point, negative, error);
     }
     const char *style = options->presentation;
     qfi_format_options_t native = {.conversion = *style ? *style : 'q', .precision = options->precision,

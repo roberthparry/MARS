@@ -39,7 +39,7 @@ string_t *fmt_render(const fmt_t *format, const fmt_arg_t *arguments, size_t cou
                 fmt_error_set(error, FMT_ERROR_TYPE, part->offset, part->argument, "compiled binding layout changed");
                 goto fail;
             }
-            core = fmt_render_field(&arg, part, error);
+            core = fmt_render_field(&arg, part, arguments, count, error);
             if (!core)
                 goto fail;
             bytes = string_c_str(core);

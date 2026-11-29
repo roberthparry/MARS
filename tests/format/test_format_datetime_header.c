@@ -23,10 +23,12 @@ void test_format_datetime_header(void)
     datetime_t *value = datetime_init_ymdt(datetime_alloc(), 2026, DT_June, 10, 13, 5, 6.125);
     const datetime_t *borrowed = value;
     string_t *out = fmt_string("{0:date} {1:hh:mm:ss.000}", FMT(value), FMT(borrowed));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "2026-06-10 13:05:06.125"),
                      "explicit formatting opt-in after datetime enables mutable and const interpolation");
     string_free(out);
     out = fmt_string("{when:cherokee}", FMT(when, borrowed));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "Cherokee civil Green Corn Moon, day 10, year 2026"),
                      "explicit formatting opt-in preserves named native calendar presentations");
     string_free(out);

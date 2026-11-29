@@ -1,9 +1,10 @@
 /**
- * @file format_excel_datetime.c
- * @brief Gregorian calendar and elapsed-time rendering for Excel custom codes.
+ * @file format_mask_datetime.c
+ * @brief Gregorian calendar and elapsed-time rendering for spreadsheet cell format mask custom codes.
  *
  * Provides locale-independent English calendar names, context-sensitive month/minute fields, fractional seconds,
- * name case, twelve-hour time and elapsed durations. Numeric dates use Excel's 1900 serial convention, including serial 60;
+ * name case, bounded weekday abbreviations, twelve-hour time and elapsed durations.
+ * Numeric dates use the 1900 serial convention, including serial 60;
  * native civil datetimes retain their actual Gregorian date and need no dependency on the datetime module.
  */
 #include <math.h>
@@ -14,7 +15,7 @@
 #define MARS_FORMAT_INTERNAL_ACCESS
 #include "format_internal.h"
 #define MARS_FORMAT_INTERNAL_ACCESS
-#include "format_excel_internal.h"
+#include "format_mask_internal.h"
 
 static const char *fx_day_suffix(unsigned day, bool superscript)
 {
@@ -64,10 +65,10 @@ static const fx_calendar_name_t fx_weekdays[7] = {
 };
 
 typedef struct {
-    const fmt_excel_t *plan;
-    const fmt_excel_section_t *section;
+    const fmt_mask_t *plan;
+    const fmt_mask_section_t *section;
     string_t *out;
-    fmt_excel_fill_t fill;
+    fmt_mask_fill_t fill;
     fmt_error_t *error;
     int year;
     unsigned month, day, weekday, hour, minute;
@@ -76,11 +77,11 @@ typedef struct {
     bool range_error;
 } fx_calendar_state_t;
 
-typedef bool (*fx_calendar_fn)(fx_calendar_state_t *, const fmt_excel_token_t *);
+typedef bool (*fx_calendar_fn)(fx_calendar_state_t *, const fmt_mask_token_t *);
 
-static bool fx_calendar_literal(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_literal(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
-    return fmt_excel_literal(state->out, state->plan, token, &state->fill);
+    return fmt_mask_literal(state->out, state->plan, token, &state->fill);
 }
 
 static bool fx_calendar_case(string_t *out, const char *text, size_t length, unsigned flags)
@@ -108,60 +109,65 @@ static bool fx_calendar_name(string_t *out, const fx_calendar_name_t *name, size
     return fx_calendar_case(out, name->text, length == SIZE_MAX ? name->length : length, flags);
 }
 
-static bool fx_calendar_year(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_year(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
     bool short_year = token->length <= 2u;
     unsigned value = short_year ? (unsigned)state->year % 100u : (unsigned)state->year;
-    return fmt_excel_append_unsigned(state->out, value, short_year ? 2u : 4u);
+    return fmt_mask_append_unsigned(state->out, value, short_year ? 2u : 4u);
 }
 
-static bool fx_calendar_month(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_month(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
     if (token->length <= 2u)
-        return fmt_excel_append_unsigned(state->out, state->month, token->length);
+        return fmt_mask_append_unsigned(state->out, state->month, token->length);
     return fx_calendar_name(state->out, &fx_months[state->month - 1u], token->length, token->flags);
 }
 
-static bool fx_calendar_day(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_day(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
     if (token->length <= 2u)
-        return fmt_excel_append_unsigned(state->out, state->day, token->length);
+        return fmt_mask_append_unsigned(state->out, state->day, token->length);
     return fx_calendar_name(state->out, &fx_weekdays[state->weekday], token->length, token->flags);
 }
 
-static bool fx_calendar_ordinal(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_weekday_short(fx_calendar_state_t *state, const fmt_mask_token_t *token)
+{
+    return fx_calendar_case(state->out, fx_weekdays[state->weekday].text, token->length, token->flags);
+}
+
+static bool fx_calendar_ordinal(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
     const char *suffix = fx_day_suffix(state->day, (token->flags & FX_SUPERSCRIPT) != 0u);
-    return fmt_excel_append_unsigned(state->out, state->day, token->length) &&
+    return fmt_mask_append_unsigned(state->out, state->day, token->length) &&
            fx_calendar_case(state->out, suffix, strlen(suffix), token->flags);
 }
 
-static bool fx_calendar_hour(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_hour(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
     unsigned hour = state->section->ampm ? state->hour % 12u : state->hour;
     if (state->section->ampm && !hour)
         hour = 12u;
-    return fmt_excel_append_unsigned(state->out, hour, token->length);
+    return fmt_mask_append_unsigned(state->out, hour, token->length);
 }
 
-static bool fx_calendar_minute(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_minute(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
-    return fmt_excel_append_unsigned(state->out, state->minute, token->length);
+    return fmt_mask_append_unsigned(state->out, state->minute, token->length);
 }
 
-static bool fx_calendar_second(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_second(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
-    return fmt_excel_append_unsigned(state->out, state->second, token->length);
+    return fmt_mask_append_unsigned(state->out, state->second, token->length);
 }
 
-static bool fx_calendar_period(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_period(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
     static const char *const periods[2][2] = {{"am", "pm"}, {"AM", "PM"}};
     const char *text = periods[(token->flags & FX_UPPER_PERIOD) != 0u][state->hour >= 12u];
     return string_append_bytes(state->out, text, token->length == 3u ? 1u : 2u) == 0;
 }
 
-static bool fx_calendar_elapsed(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_elapsed(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
     static const unsigned divisors[FX_KIND_COUNT] = {
         [FX_ELAPSED_HOUR]   = 3600u,
@@ -177,37 +183,38 @@ static bool fx_calendar_elapsed(fx_calendar_state_t *state, const fmt_excel_toke
             SIZE_MAX,
             "elapsed time exceeds the supported range");
     }
-    return fmt_excel_append_unsigned(state->out, (uint64_t)value, token->length);
+    return fmt_mask_append_unsigned(state->out, (uint64_t)value, token->length);
 }
 
-static bool fx_calendar_subsecond(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_subsecond(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
     return string_append_char(state->out, '.') == 0 &&
-           (!token->length || fmt_excel_append_unsigned(state->out, state->fractional, token->length));
+           (!token->length || fmt_mask_append_unsigned(state->out, state->fractional, token->length));
 }
 
-static bool fx_calendar_long_date(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_long_date(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
     const fx_calendar_name_t *weekday = &fx_weekdays[state->weekday], *month = &fx_months[state->month - 1u];
     return fx_calendar_case(state->out, weekday->text, weekday->length, token->flags) &&
            string_append_cstr(state->out, ", ") == 0 &&
            fx_calendar_case(state->out, month->text, month->length, token->flags) &&
-           string_append_char(state->out, ' ') == 0 && fmt_excel_append_unsigned(state->out, state->day, 1u) &&
-           string_append_cstr(state->out, ", ") == 0 && fmt_excel_append_unsigned(state->out, (unsigned)state->year, 4u);
+           string_append_char(state->out, ' ') == 0 && fmt_mask_append_unsigned(state->out, state->day, 1u) &&
+           string_append_cstr(state->out, ", ") == 0 && fmt_mask_append_unsigned(state->out, (unsigned)state->year, 4u);
 }
 
-static bool fx_calendar_long_time(fx_calendar_state_t *state, const fmt_excel_token_t *token)
+static bool fx_calendar_long_time(fx_calendar_state_t *state, const fmt_mask_token_t *token)
 {
     (void)token;
-    return fmt_excel_append_unsigned(state->out, state->hour, 2u) && string_append_char(state->out, ':') == 0 &&
-           fmt_excel_append_unsigned(state->out, state->minute, 2u) && string_append_char(state->out, ':') == 0 &&
-           fmt_excel_append_unsigned(state->out, state->second, 2u);
+    return fmt_mask_append_unsigned(state->out, state->hour, 2u) && string_append_char(state->out, ':') == 0 &&
+           fmt_mask_append_unsigned(state->out, state->minute, 2u) && string_append_char(state->out, ':') == 0 &&
+           fmt_mask_append_unsigned(state->out, state->second, 2u);
 }
 
 static const fx_calendar_fn fx_calendar_dispatch[FX_KIND_COUNT] = {
     [FX_YEAR]           = fx_calendar_year,
     [FX_MONTH]          = fx_calendar_month,
     [FX_DAY]            = fx_calendar_day,
+    [FX_WEEKDAY_SHORT]  = fx_calendar_weekday_short,
     [FX_DAY_ORDINAL]    = fx_calendar_ordinal,
     [FX_HOUR]           = fx_calendar_hour,
     [FX_MINUTE]         = fx_calendar_minute,
@@ -221,11 +228,11 @@ static const fx_calendar_fn fx_calendar_dispatch[FX_KIND_COUNT] = {
     [FX_SUBSECOND]      = fx_calendar_subsecond,
 };
 
-static string_t *fx_calendar_render(const fmt_options_t *options, const fmt_excel_section_t *section, int year,
+static string_t *fx_calendar_render(const fmt_options_t *options, const fmt_mask_section_t *section, int year,
                                     unsigned month, unsigned day, long double serial, unsigned weekday,
                                     unsigned hour, unsigned minute, long double second, fmt_error_t *error)
 {
-    const fmt_excel_t *plan = options->excel;
+    const fmt_mask_t *plan = options->mask;
     unsigned precision = section->second_precision;
     if (precision > 9u) {
         fmt_error_set(error, FMT_ERROR_RANGE, SIZE_MAX, SIZE_MAX, "date fractional seconds support at most nine places");
@@ -258,7 +265,7 @@ static string_t *fx_calendar_render(const fmt_options_t *options, const fmt_exce
     size_t end = section->first + section->count;
     bool ok = state.out != NULL;
     for (size_t i = section->first; ok && i < end;) {
-        const fmt_excel_token_t *token = &plan->tokens[i];
+        const fmt_mask_token_t *token = &plan->tokens[i];
         fx_calendar_fn render = fx_calendar_dispatch[token->kind];
         ok = (render ? render : fx_calendar_literal)(&state, token);
         i = token->next;
@@ -266,15 +273,16 @@ static string_t *fx_calendar_render(const fmt_options_t *options, const fmt_exce
     if (!ok) {
         string_free(state.out);
         if (!state.range_error)
-            fmt_error_set(error, FMT_ERROR_MEMORY, SIZE_MAX, SIZE_MAX, "cannot allocate Excel date output");
+            fmt_error_set(error, FMT_ERROR_MEMORY, SIZE_MAX, SIZE_MAX,
+                          "cannot allocate spreadsheet cell format mask date output");
         return NULL;
     }
-    return fmt_excel_finish(state.out, plan, section, options, state.fill);
+    return fmt_mask_finish(state.out, plan, section, options, state.fill);
 
 }
 
-string_t *fmt_excel_calendar(const fmt_options_t *options,
-    const fmt_excel_section_t *section,
+string_t *fmt_mask_calendar(const fmt_options_t *options,
+    const fmt_mask_section_t *section,
     long double serial,
     fmt_error_t *error)
 {
@@ -308,7 +316,7 @@ string_t *fmt_excel_calendar(const fmt_options_t *options,
 }
 
 /* Render a real Gregorian datetime without converting its fractional seconds through a serial-day double. */
-string_t *fmt_excel_datetime(const fmt_options_t *options,
+string_t *fmt_mask_datetime(const fmt_options_t *options,
     int year,
     unsigned month,
     unsigned day,
@@ -319,14 +327,14 @@ string_t *fmt_excel_datetime(const fmt_options_t *options,
 {
     static const unsigned month_days[12] = {31u, 28u, 31u, 30u, 31u, 30u, 31u, 31u, 30u, 31u, 30u, 31u};
     bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    if (!options || !options->excel || year < 1 || year > 9999 || month < 1u || month > 12u ||
+    if (!options || !options->mask || year < 1 || year > 9999 || month < 1u || month > 12u ||
         day < 1u || day > month_days[month - 1u] + (month == 2u && leap) ||
         hour >= 24u || minute >= 60u || !isfinite(second) || second < 0.0 || second >= 60.0) {
         fmt_error_set(error, FMT_ERROR_ARGUMENT, SIZE_MAX, SIZE_MAX, "invalid Gregorian datetime components");
         return NULL;
     }
-    const fmt_excel_t *plan = options->excel;
-    const fmt_excel_section_t *section = &plan->section[0];
+    const fmt_mask_t *plan = options->mask;
+    const fmt_mask_section_t *section = &plan->section[0];
     if (!section->date) {
         fmt_error_set(error, FMT_ERROR_TYPE, SIZE_MAX, SIZE_MAX, "datetime requires calendar or time fields");
         return NULL;

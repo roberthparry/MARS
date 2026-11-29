@@ -3927,3 +3927,7 @@ native TeX source without mathematical delimiters or evaluation. The descriptor
 borrows the immutable notation; release it with `TeX_free()` after the call.
 Precision and numeric flags are rejected. See the
 [runnable expression, equation and TeX example](format.md#expressions-equations-and-tex).
+Typed formatting can colour TeX source for terminal display, including separate expression/equation constant and
+variable bindings selected by native semantic metadata. See the
+[binding-colour conventions](format.md#colours-on-native-presentations-and-bindings).
+These are ANSI display controls; remove them before giving the source to a TeX processor.

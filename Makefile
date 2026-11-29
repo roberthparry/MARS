@@ -140,7 +140,8 @@ TEST_ALL_SRCS     := $(shell find tests -name 'test_*.c' ! -path 'tests/test_har
 TEST_SRCS         := $(shell find tests -name 'test_*.c' ! -path 'tests/test_harness/*' | \
     awk -F/ '{d=$$(NF-1); b=$$NF; if (b == "test_" d ".c" || b == d ".c") print}' | sort)
 TEST_SRCS += tests/test_test_harness/test_harness_bootstrap.c
-TEST_CORE_SRCS := tests/test_harness/test_harness_runtime.c tests/test_harness/test_harness_text.c
+TEST_CORE_SRCS := tests/test_harness/test_harness_runtime.c tests/test_harness/test_harness_text.c \
+    tests/test_harness/test_harness_diagnostics.c
 TEST_CORE_OBJS := $(TEST_CORE_SRCS:tests/%.c=$(TEST_BUILD_DIR)/%.o)
 TEST_CORE_BUILD_OBJS := $(TEST_CORE_OBJS) $(TEST_BUILD_DIR)/test_test_harness/test_harness_bootstrap.o
 TEST_CORE_BIN := $(TEST_BUILD_DIR)/test_test_harness/test_harness_bootstrap
@@ -631,6 +632,23 @@ README_EXAMPLE_CHECK = "$(CHECKS_BIN)" $(README_EXAMPLE_ARGS)
 test-readme-examples: $(STATIC_LIB) $(CHECKS_BIN) $(HTTP_FIXTURE_BIN)
 	@$(README_EXAMPLE_CHECK)
 
+$(BUILD_DIR)/tools/generate_format_colours: tools/generate_format_colours.c $(STATIC_LIB)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(INCLUDES) $(LDFLAGS) -o $@ $< $(STATIC_LIB) $(LDLIBS)
+
+.PHONY: regenerate-format-colours
+regenerate-format-colours: $(BUILD_DIR)/tools/generate_format_colours
+	@"$<" src/format/format_colour_names.csv src/format/format_colour_table.c
+
+$(BUILD_DIR)/tools/generate_jurisdiction_currency: tools/generate_jurisdiction_currency.c $(STATIC_LIB)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(INCLUDES) $(LDFLAGS) -o $@ $< $(STATIC_LIB) $(LDLIBS)
+
+.PHONY: regenerate-jurisdiction-currency
+regenerate-jurisdiction-currency: $(BUILD_DIR)/tools/generate_jurisdiction_currency
+	@"$<" compile tools/mars_config/data/currency/jurisdiction_currency.json > src/jurisdiction/jurisdiction_currency_data.c.tmp
+	@mv src/jurisdiction/jurisdiction_currency_data.c.tmp src/jurisdiction/jurisdiction_currency_data.c
+
 .PHONY: test-db test-db-sync test-db-sync-if-needed
 test-db test-db-sync: $(CHECKS_BIN)
 	@"$(CHECKS_BIN)" test-db $(if $(strip $(ARGS)),$(ARGS),sync)
@@ -674,7 +692,7 @@ memtest: $(TEST_BINS)
 define TEST_ALIAS_RULES
 .PHONY: $(1) mem$(1)
 $(1): $(2)
-	@$(if $(filter $(TEST_CORE_BIN),$(2)),$(2),"$(CHECKS_BIN)" test-suite $$(TEST_RESUME_OPTION) $(2)) $$(TEST_ARGS)
+	@$(if $(filter $(TEST_CORE_BIN),$(2)),$(2),"$(CHECKS_BIN)" test-suite --detailed $(2)) $$(TEST_ARGS)
 
 mem$(1): $(2)
 	$(VALGRIND) $(2) --test-memory $$(TEST_ARGS)
@@ -687,7 +705,7 @@ $(foreach bin,$(filter-out $(addprefix tests/build/release/almanac/,$(TEST_ALIAS
 test_almanac: tests/build/release/almanac/test_almanac $(CONFIG_PROGRAM)
 	@tmp_out=$$(mktemp); \
 	tmp_status=$$(mktemp); \
-	{ stdbuf -oL -eL "$(CHECKS_BIN)" test-suite $(TEST_RESUME_OPTION) $< $(TEST_ARGS) 2>&1; echo $$? >"$$tmp_status"; } | tee "$$tmp_out"; \
+	{ stdbuf -oL -eL "$(CHECKS_BIN)" test-suite --detailed $< $(TEST_ARGS) 2>&1; echo $$? >"$$tmp_status"; } | tee "$$tmp_out"; \
 	rc=$$(cat "$$tmp_status"); \
 	rm -f "$$tmp_status"; \
 	if [ "$$rc" -eq 0 ]; then \
@@ -697,7 +715,7 @@ test_almanac: tests/build/release/almanac/test_almanac $(CONFIG_PROGRAM)
 	if grep -q "Almanac tests require a configured almanac database." "$$tmp_out" "$<.log" 2>/dev/null; then \
 	    rm -f "$$tmp_out"; \
 	    "$(CONFIG_PROGRAM)" almanac || exit $$?; \
-	    exec stdbuf -oL -eL "$(CHECKS_BIN)" test-suite $(TEST_RESUME_OPTION) $< $(TEST_ARGS); \
+	    exec stdbuf -oL -eL "$(CHECKS_BIN)" test-suite --detailed $< $(TEST_ARGS); \
 	fi; \
 	rm -f "$$tmp_out"; \
 	exit 1
@@ -994,7 +1012,8 @@ help:
 	@printf '\n%s\n' "Tests and benchmarks"
 	@printf '  %-40s %s\n' "make test" "Resume tests; reuse unchanged passing suites (TEST_RESUME=1, default)"
 	@printf '  %-40s %s\n' "make test TEST_RESUME=0" "Run every selected test again; refresh saved passing results"
-	@printf '  %-40s %s\n' "make test_<name>" "Build and run a single test (e.g. make test_expression)"
+	@printf '  %-40s %s\n' "make test_<name>" "Run a module afresh with detailed output (e.g. make test_expression)"
+	@printf '  %-40s %s\n' "make regenerate-format-colours" "Regenerate the compact named-colour dictionary from its CSV catalogue"
 	@printf '  %-40s %s\n' "make test_lab_native" "Run native Lab tests"
 	@printf '  %-40s %s\n' "make lab-browser-test" "Run Lab browser tests"
 	@printf '  %-40s %s\n' "make test_http_live" "Test the HTTP client against the native loopback web server"

@@ -201,6 +201,30 @@ string_t *expr_to_text_unbound(const expr_t *f);
 string_t *expr_to_text_function(const expr_t *f);
 string_t *expr_to_text_function_cartesian(const expr_t *f);
 
+/**
+ * @brief Render the native expression envelope with optional structurally identified binding colours.
+ * @param expression Borrowed expression; never retained or evaluated for styling.
+ * @param colours Borrowed optional colour prefixes, valid throughout the call.
+ * @return Owned text released with string_free(), or NULL on allocation failure.
+ */
+string_t *expr_to_text_expr_coloured(const expr_t *expression, const expr_text_colours_t *colours);
+
+/**
+ * @brief Render Function source with optional semantic binding colours.
+ * @param expression Borrowed source expression.
+ * @param colours Borrowed optional prefixes, valid throughout rendering.
+ * @return Owned text released with string_free(), or NULL on allocation failure.
+ */
+string_t *expr_to_text_function_coloured(const expr_t *expression, const expr_text_colours_t *colours);
+
+/**
+ * @brief Render TeX source with optional semantic binding colours for terminal display.
+ * @param expression Borrowed source expression.
+ * @param colours Borrowed optional prefixes, valid throughout rendering.
+ * @return Owned text released with string_free(), or NULL on allocation failure. Removing SGR yields ordinary TeX source.
+ */
+string_t *expr_to_TeX_text_coloured(const expr_t *expression, const expr_text_colours_t *colours);
+
 /* Shared implementation helpers, grouped by their owning formatter. */
 
 /* common formatting. */

@@ -341,7 +341,7 @@ static char *expr_text_dup(const expr_t *expr, style_t style)
         expr_free(symbol);
         return result;
     }
-    return expr_to_string(expr, style);
+    return lab_worker_expression_text(expr, style);
 }
 
 static int is_ascii_digit(char ch)

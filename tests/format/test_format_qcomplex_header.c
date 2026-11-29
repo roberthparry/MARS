@@ -16,6 +16,7 @@ void test_format_qcomplex_header(void)
 {
     qcomplex_t value = {{1.25, 0.0}, {-2.5, 0.0}};
     string_t *out = fmt_string("{:.2f}", FMT(value));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "1.25 - 2.50i"),
                      "including only qcomplex-t.h enables native typed formatting");
     string_free(out);

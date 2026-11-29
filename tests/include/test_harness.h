@@ -26,6 +26,56 @@ typedef enum {
 typedef struct _test_text_t test_text_t;
 
 /**
+ * @brief Report a test input using the shared bold magenta INPUT label, aligned with RUN and OUTPUT.
+ * @param format Borrowed non-NULL standard printf format; MARS format extensions are not supported.
+ * @param ... Borrowed values matching format; copied synchronously and never retained.
+ * @note Writes to stderr only in detailed mode, preserving errno and programme stdout. Sequential use;
+ * takes no ownership and reports no assertion failure if the diagnostic stream cannot be written.
+ */
+void test_detail_input(const char *format, ...);
+
+/**
+ * @brief Report an observed value using the shared bold cyan OUTPUT label.
+ * @param format Borrowed non-NULL standard printf format describing the actual value and optional expectation.
+ * @param ... Borrowed values matching format; copied synchronously and never retained.
+ * @note Writes to stderr only in detailed mode and preserves errno and programme stdout. Sequential use;
+ * no ownership transfers. Reporting time is excluded from ordinary case timing.
+ */
+void test_detail_output(const char *format, ...);
+
+/**
+ * @brief Report complete UTF-8 or binary output, preserving ANSI colours and making embedded NULs visible.
+ * @param label Borrowed non-NULL description, printed after the aligned cyan OUTPUT label.
+ * @param bytes Borrowed output with length readable bytes; NULL is allowed only when length is zero.
+ * @param length Exact byte count; no truncation is applied.
+ * @note Writes to stderr only in detailed mode, preserving errno and stdout. Retains nothing, transfers no
+ * ownership and performs no module formatting. Sequential use; diagnostic time is excluded from case timing.
+ */
+void test_detail_bytes(const char *label, const char *bytes, size_t length);
+
+/**
+ * @brief Query whether this native process displays detailed assertion diagnostics.
+ * @return True by default; false when the compact runner selects MARS_TEST_DETAILS=0 before execution.
+ * @note Sequential read only; allocates nothing, transfers no ownership and cannot fail.
+ */
+bool test_details_enabled(void);
+
+/**
+ * @brief Display a C input expression, then execute it exactly once with its original type and result.
+ * @param call C expression to report and evaluate; any returned resource remains caller-owned.
+ * @return Original expression result, unchanged. Diagnostic reporting is suppressed in compact batches.
+ */
+#define TEST_CALL(call) (test_detail_input("%s", #call), (call))
+
+/**
+ * @brief Display a named input initialiser and evaluate it exactly once.
+ * @param name Binding identifier, stringified without evaluation.
+ * @param value Initialiser expression; returned resources keep their original ownership.
+ * @return Original expression result with its type unchanged. Compact batches omit the diagnostic.
+ */
+#define TEST_VALUE(name, value) (test_detail_input("%s = %s", #name, #value), (value))
+
+/**
  * @brief Copy ordinary C text into a diagnostic sink without calling a module under test.
  * @param[in,out] out Core-owned sink valid only during the formatter callback; never retained or freed by callers.
  * @param[in] text Caller-owned NUL-terminated text, copied synchronously and not consumed.
@@ -602,23 +652,30 @@ int tests_main(void);
     } while (0)
 
 #define TEST_ASSERT_TRUE(expr, detail)                                                                                 \
-    TEST_HARNESS_RETURN_UNLESS(test_assert_true((expr), __FILE__, __LINE__, (detail)))
+    TEST_HARNESS_RETURN_UNLESS((test_detail_input("%s", #expr), \
+                               test_assert_true((expr), __FILE__, __LINE__, (detail))))
 
 #define TEST_ASSERT_FALSE(expr, detail)                                                                                \
-    TEST_HARNESS_RETURN_UNLESS(test_assert_false((expr), __FILE__, __LINE__, (detail)))
+    TEST_HARNESS_RETURN_UNLESS((test_detail_input("%s", #expr), \
+                               test_assert_false((expr), __FILE__, __LINE__, (detail))))
 
 #define TEST_ASSERT_INT_EQ(got, want)                                                                           \
-    TEST_HARNESS_RETURN_UNLESS(test_assert_int_eq((got), (want), __FILE__, __LINE__))
+    TEST_HARNESS_RETURN_UNLESS((test_detail_input("%s; expected %s", #got, #want), \
+                               test_assert_int_eq((got), (want), __FILE__, __LINE__)))
 
 #define TEST_ASSERT_LONG_EQ(got, want)                                                                          \
-    TEST_HARNESS_RETURN_UNLESS(test_assert_long_eq((got), (want), __FILE__, __LINE__))
+    TEST_HARNESS_RETURN_UNLESS((test_detail_input("%s; expected %s", #got, #want), \
+                               test_assert_long_eq((got), (want), __FILE__, __LINE__)))
 
 #define TEST_ASSERT_DOUBLE_EQ(got, want, eps)                                                                   \
-    TEST_HARNESS_RETURN_UNLESS(test_assert_double_eq((got), (want), (eps), __FILE__, __LINE__))
+    TEST_HARNESS_RETURN_UNLESS((test_detail_input("%s; expected %s; tolerance %s", #got, #want, #eps), \
+                               test_assert_double_eq((got), (want), (eps), __FILE__, __LINE__)))
 
-#define TEST_ASSERT_NOT_NULL(ptr) TEST_HARNESS_RETURN_UNLESS(test_assert_not_null((ptr), __FILE__, __LINE__))
+#define TEST_ASSERT_NOT_NULL(ptr) \
+    TEST_HARNESS_RETURN_UNLESS((test_detail_input("%s", #ptr), test_assert_not_null((ptr), __FILE__, __LINE__)))
 
-#define TEST_ASSERT_NULL(ptr) TEST_HARNESS_RETURN_UNLESS(test_assert_null((ptr), __FILE__, __LINE__))
+#define TEST_ASSERT_NULL(ptr) \
+    TEST_HARNESS_RETURN_UNLESS((test_detail_input("%s", #ptr), test_assert_null((ptr), __FILE__, __LINE__)))
 
 #define TEST_VALIDITY_CONTRACT(name, equal_fn, format_fn, ctx_ptr)                                                     \
     ((test_validity_contract_t){(name), (equal_fn), (format_fn), (ctx_ptr)})
@@ -630,13 +687,16 @@ int tests_main(void);
 #define TEST_VALID_CSTR() test_validity_contract_cstr()
 
 #define TEST_ASSERT_VALID(contract_ptr, got_ptr, want_ptr)                                                      \
-    TEST_HARNESS_RETURN_UNLESS(test_assert_validity((contract_ptr), (got_ptr), (want_ptr), __FILE__, __LINE__))
+    TEST_HARNESS_RETURN_UNLESS((test_detail_input("%s; expected %s", #got_ptr, #want_ptr), \
+                               test_assert_validity((contract_ptr), (got_ptr), (want_ptr), __FILE__, __LINE__)))
 
 #define TEST_ASSERT_VALID_NAMED(name, got_ptr, want_ptr)                                                        \
-    TEST_HARNESS_RETURN_UNLESS(test_assert_validity_named((name), (got_ptr), (want_ptr), __FILE__, __LINE__))
+    TEST_HARNESS_RETURN_UNLESS((test_detail_input("%s; expected %s", #got_ptr, #want_ptr), \
+                               test_assert_validity_named((name), (got_ptr), (want_ptr), __FILE__, __LINE__)))
 
 #define TEST_ASSERT_STR_EQ(got_cstr, want_cstr)                                                                 \
-    TEST_HARNESS_RETURN_UNLESS(test_assert_cstr_eq((got_cstr), (want_cstr), __FILE__, __LINE__))
+    TEST_HARNESS_RETURN_UNLESS((test_detail_input("%s; expected %s", #got_cstr, #want_cstr), \
+                               test_assert_cstr_eq((got_cstr), (want_cstr), __FILE__, __LINE__)))
 
 #define TEST_FAIL() test_fail(__FILE__, __LINE__)
 

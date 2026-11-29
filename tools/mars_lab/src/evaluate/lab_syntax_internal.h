@@ -4,7 +4,8 @@
  *
  * Used only by the evaluation presentation adapter and its lexical implementation.
  * Input remains borrowed and unchanged; returned JSON owns exact text spans, not
- * browser offsets, and escaped HTML for direct display. Numeric display tokens
+ * browser offsets, and escaped HTML for direct display. Native binding-role
+ * records are validated and merged without recognising mathematical syntax. Numeric display tokens
  * use powers of ten without changing source spans. Matrix headings additionally carry native display labels.
  * This is highlighting, not programme validation or execution.
  * External callers use lab_presentation_adapt from lab_presentation.h.
@@ -18,6 +19,31 @@
 #endif
 
 #include "json-t.h"
+
+/**
+ * @brief Escape native lexical spans and optional structural binding roles into display markup.
+ * @param result Borrowed metadata object receiving its HTML by copy.
+ * @param spans Borrowed bounded native spans with exact text, lexical kinds and optional binding roles.
+ * @return True on success, false on allocation failure. No input source is evaluated or retained.
+ */
+bool lab_pres_syntax_html(json_t *result, const json_t *spans);
+
+/**
+ * @brief Index bounded worker binding-style records by their exact native source.
+ * @param fields Borrowed decoded worker response containing optional binding_styles JSON lines.
+ * @return Owned keyed JSON object released with json_free(), or NULL on allocation failure.
+ * Malformed, oversized and non-lossless records are ignored; no mathematics is parsed.
+ */
+json_t *lab_pres_binding_styles(const json_t *fields);
+
+/**
+ * @brief Overlay native structural binding roles on exact lexical display spans.
+ * @param entry Borrowed mutable source/spans metadata; receives split spans and escaped HTML.
+ * @param styles Borrowed exact-source index from lab_pres_binding_styles().
+ * @return True on success or absent metadata; false on allocation failure.
+ * A bounded linear merge retains original text and lexical kinds. No algebra is interpreted.
+ */
+bool lab_pres_binding_markup(json_t *entry, const json_t *styles);
 
 /**
  * @brief Format one unsigned numeric token for display without changing its digits.

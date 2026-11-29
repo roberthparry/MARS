@@ -186,9 +186,11 @@ static bool lab_browser_run(const char *directory)
     bool calculus_check = getenv("MARS_LAB_CALCULUS_CHECKS") && !strcmp(getenv("MARS_LAB_CALCULUS_CHECKS"), "1");
     bool ode_check = getenv("MARS_LAB_ODE_CHECKS") && !strcmp(getenv("MARS_LAB_ODE_CHECKS"), "1");
     bool appearance_check = getenv("MARS_LAB_APPEARANCE_CHECKS") && !strcmp(getenv("MARS_LAB_APPEARANCE_CHECKS"), "1");
+    bool syntax_check = getenv("MARS_LAB_SYNTAX_CHECKS") && !strcmp(getenv("MARS_LAB_SYNTAX_CHECKS"), "1");
     string_t *url =
         server ? string_sprintf("http://127.0.0.1:%u/%s", lab_svr_port(server),
-                                startup_check ? "?startup-check=1" : appearance_check ? "?appearance-check=1" :
+                                startup_check ? "?startup-check=1" : syntax_check ? "?syntax-check=1" :
+                                appearance_check ? "?appearance-check=1" :
                                 ode_check ? "?ode-check=1" :
                                 calculus_check ? "?calculus-check=1" :
                                 evaluation_check ? "?evaluation-check=1" :
@@ -289,9 +291,47 @@ static void test_lab_browser(void)
     TEST_ASSERT_TRUE(test_lab_isolated(lab_browser_run), "real browser loads assets and exercises the native Lab");
 }
 
+static void test_lab_browser_mode(const void *data)
+{
+    if (!*(const bool *)data)
+        TEST_SKIP("This browser mode was not requested");
+    test_lab_browser();
+}
+
 /* Run only when the browser-test target explicitly requests this optional dependency. */
 int tests_main(void)
 {
-    TEST_RUN_IN_GROUP(test_lab_browser, tests, NULL);
+    static const struct { const char *environment; const char *name; } modes[] = {
+        {NULL,                       "test_lab_browser"},
+        {"MARS_LAB_STARTUP_CHECKS",    "test_lab_browser_startup"},
+        {"MARS_LAB_SYNTAX_CHECKS",     "test_lab_browser_syntax"},
+        {"MARS_LAB_APPEARANCE_CHECKS", "test_lab_browser_appearance"},
+        {"MARS_LAB_ODE_CHECKS",        "test_lab_browser_ode"},
+        {"MARS_LAB_CALCULUS_CHECKS",   "test_lab_browser_calculus"},
+        {"MARS_LAB_EVALUATION_CHECKS", "test_lab_browser_evaluation"},
+        {"MARS_LAB_HISTORY_CHECKS",    "test_lab_browser_history"},
+        {"MARS_LAB_COUNTRY_CHECKS",    "test_lab_browser_country"},
+        {"MARS_LAB_SELECT_CHECKS",     "test_lab_browser_select"},
+        {"MARS_LAB_FLIGHT_CHECKS",     "test_lab_browser_flight"},
+        {"MARS_LAB_ATLAS_CHECKS",      "test_lab_browser_atlas"},
+        {"MARS_LAB_SURFACE_CHECKS",    "test_lab_browser_surface"},
+        {"MARS_LAB_GLOBE_CHECKS",      "test_lab_browser_globe"},
+        {"MARS_LAB_CATALOGUE_CHECKS",  "test_lab_browser_catalogue"},
+        {"MARS_LAB_PROFILE",           "test_lab_browser_profile"}
+    };
+    size_t selected = 0u;
+    /* These 15 fixed environment selectors follow URL priority; each subset needs its own timing identity. */
+    for (size_t i = 1u; i < sizeof modes / sizeof *modes; ++i) {
+        const char *enabled = getenv(modes[i].environment);
+        if (enabled && !strcmp(enabled, "1")) {
+            selected = i;
+            break;
+        }
+    }
+    /* Register every identity in every mode so discovery retains saved selections for the other modes. */
+    for (size_t i = 0u; i < sizeof modes / sizeof *modes; ++i) {
+        bool active = i == selected;
+        test_run_data_case(__FILE__, __LINE__, modes[i].name, "tests", NULL, &active, test_lab_browser_mode);
+    }
     return 0;
 }

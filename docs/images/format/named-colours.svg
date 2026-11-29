@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="167" viewBox="0 0 1100 167" role="img" aria-labelledby="title description">
+  <title id="title">Format example terminal output</title>
+  <desc id="description">Captured programme output with ANSI colours rendered on a dark terminal background. Only fields carrying colour directives are coloured. Basic terminal colours use an illustrative palette.</desc>
+  <!-- Generated from the runnable format guide example's captured ANSI output. -->
+  <rect x="0.5" y="0.5" width="1099" height="166" rx="3" fill="#232323" stroke="#303030"/>
+  <g fill="#cccccc" font-family="DejaVu Sans Mono,monospace" font-size="14">
+    <text x="16" y="30" xml:space="preserve">Grey: <tspan fill="#808080">12.50</tspan></text>
+    <text x="16" y="49" xml:space="preserve">Peach: <tspan fill="#ffcc99">12.50</tspan></text>
+    <text x="16" y="68" xml:space="preserve">Gold: <tspan fill="#ffd700">12.50</tspan></text>
+    <text x="16" y="87" xml:space="preserve">Orange: <tspan fill="#ffa500">12.50</tspan></text>
+    <text x="16" y="106" xml:space="preserve">Amber: <tspan fill="#ff7e00">12.50</tspan></text>
+    <text x="16" y="125" xml:space="preserve">LightGrey: <tspan fill="#d3d3d3">12.50</tspan></text>
+    <text x="16" y="144" xml:space="preserve">RebeccaPurple: <tspan fill="#663399">12.50</tspan></text>
+  </g>
+</svg>

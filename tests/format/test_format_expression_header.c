@@ -18,6 +18,7 @@ void test_format_expression_header(void)
     const expr_t *borrowed = value;
     string_t *expected = expr_to_text(value, style_FUNCTION);
     string_t *out = fmt_string("{:function}", FMT(borrowed));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(expected && out && !strcmp(string_c_str(out), string_c_str(expected)),
                      "including only expression-t.h enables native typed formatting");
     string_free(out);

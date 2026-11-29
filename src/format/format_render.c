@@ -5,6 +5,7 @@
  * Uses category-indexed primitive dispatch and module-owned adapter callbacks. Generated numbers use byte indexing;
  * user-visible widths and string precision use the public string module's grapheme semantics. Values never traverse an
  * unchecked heterogeneous argument list.
+ * Compiled native colour prefixes are applied after type-owned rendering and before visible-character padding.
  */
 #include <float.h>
 #include <limits.h>
@@ -15,13 +16,17 @@
 #define MARS_FORMAT_INTERNAL_ACCESS
 #include "format_internal.h"
 #define MARS_FORMAT_INTERNAL_ACCESS
-#include "format_excel_internal.h"
+#include "format_mask_internal.h"
+#define MARS_FORMAT_INTERNAL_ACCESS
+#include "format_colours_internal.h"
+#define MARS_FORMAT_INTERNAL_ACCESS
+#include "format_precision.h"
 
 typedef string_t *(*fmt_scalar_fn)(const fmt_arg_impl_t *, const fmt_options_t *);
 
 static bool fmt_is_numeric(fmt_kind_t kind, const fmt_options_t *options)
 {
-    if (options->presentation[0] == 'c')
+    if (!options->mask && options->presentation[0] == 'c' && !options->presentation[1])
         return false;
     bool boolean_number = kind == FMT_KIND_BOOL && options->presentation[0] && options->presentation[0] != 's';
     return boolean_number || kind == FMT_KIND_SIGNED || kind == FMT_KIND_UNSIGNED ||
@@ -209,7 +214,7 @@ bool fmt_render_fast(const fmt_arg_impl_t *argument, const fmt_part_t *part,
 {
     const fmt_options_t *options = &part->options;
     fmt_kind_t kind = argument->kind;
-    if (options->excel || options->width >= capacity)
+    if (options->mask || options->colours || options->width >= capacity)
         return false;
     bool numeric = fmt_is_numeric(kind, options);
     bool integer = kind == FMT_KIND_SIGNED || kind == FMT_KIND_UNSIGNED || kind == FMT_KIND_POINTER ||
@@ -312,6 +317,11 @@ bool fmt_validate(const fmt_layout_t *layout, const fmt_options_t *options, size
     fmt_kind_t kind = layout->kind;
     if (kind <= FMT_KIND_NONE || kind >= FMT_KIND_COUNT)
         return fmt_error_set(error, FMT_ERROR_TYPE, offset, argument, "unsupported argument category");
+    if (options->colours && (options->colours->selected[FMT_COLOUR_CONST] ||
+        options->colours->selected[FMT_COLOUR_VAR]) &&
+        (kind != FMT_KIND_ADAPTER || !layout->adapter->binding_colours))
+        return fmt_error_set(error, FMT_ERROR_TYPE, offset, argument,
+                             "constant and variable colours require a native binding renderer");
     if (kind == FMT_KIND_CUSTOM)
         return true;
     const char *style = options->presentation;
@@ -325,9 +335,10 @@ bool fmt_validate(const fmt_layout_t *layout, const fmt_options_t *options, size
                                  failure.message ? failure.message : "adapter rejected field options");
         return true;
     }
-    if (options->excel) {
+    if (options->mask) {
         if (kind == FMT_KIND_POINTER)
-            return fmt_error_set(error, FMT_ERROR_TYPE, offset, argument, "Excel codes do not format addresses");
+            return fmt_error_set(error, FMT_ERROR_TYPE, offset, argument,
+                                 "spreadsheet cell format mask codes do not format addresses");
         return true;
     }
     const char *allowed = fmt_dispatch[kind].presentations;
@@ -424,10 +435,20 @@ static string_t *fmt_pad(string_t *core, bool numeric, const fmt_options_t *opti
     return out;
 }
 
-string_t *fmt_render_field(const fmt_arg_impl_t *argument, const fmt_part_t *part, fmt_error_t *error)
+string_t *fmt_render_field(const fmt_arg_impl_t *argument, const fmt_part_t *part,
+                           const fmt_arg_t *arguments, size_t count, fmt_error_t *error)
 {
     fmt_error_clear(error);
-    const fmt_options_t *options = &part->options;
+    fmt_options_t resolved = part->options;
+    fmt_mask_context_t context = {arguments, count,
+        resolved.mask && resolved.mask->global_precision ? fmt_precision_digits() : 0u};
+    resolved.mask_context = &context;
+    const fmt_options_t *options = &resolved;
+    if (resolved.mask && resolved.mask->counted && !fmt_mask_check_counts(options, error)) {
+        fmt_error_t failure = *fmt_last_error();
+        fmt_error_set(error, failure.code, part->offset, failure.argument, failure.message);
+        return NULL;
+    }
     bool numeric = argument->kind == FMT_KIND_ADAPTER ? argument->value.adapter.type->numeric :
                                                      fmt_is_numeric(argument->kind, options);
     string_t *core = NULL;
@@ -458,15 +479,15 @@ string_t *fmt_render_field(const fmt_arg_impl_t *argument, const fmt_part_t *par
                 custom = *fmt_last_error();
             fmt_code_t fallback = argument->kind == FMT_KIND_ADAPTER ? FMT_ERROR_MEMORY : FMT_ERROR_ARGUMENT;
             fmt_error_set(error, custom.code == FMT_OK ? fallback : custom.code, part->offset, part->argument,
-                          custom.message ? custom.message : "argument formatter failed or is missing");
+                          custom.code != FMT_OK && custom.message ? custom.message : "argument formatter failed or is missing");
             return NULL;
         }
-    } else if (options->excel) {
+    } else if (options->mask) {
         if (argument->kind >= FMT_KIND_FLOAT && argument->kind <= FMT_KIND_LONG_DOUBLE) {
             fmt_options_t native = *options;
             native.precision = argument->kind == FMT_KIND_FLOAT ? FLT_DECIMAL_DIG :
                                argument->kind == FMT_KIND_DOUBLE ? DBL_DECIMAL_DIG : LDBL_DECIMAL_DIG;
-            core = fmt_excel_real(&native, argument->value.real, error);
+            core = fmt_mask_real(&native, argument->value.real, error);
         } else if (argument->kind == FMT_KIND_SIGNED || argument->kind == FMT_KIND_UNSIGNED ||
                    argument->kind == FMT_KIND_BOOL) {
             fmt_options_t decimal = {.presentation = "d"};
@@ -476,17 +497,18 @@ string_t *fmt_render_field(const fmt_arg_impl_t *argument, const fmt_part_t *par
             if (negative)
                 ++digits;
             if (digits)
-                core = fmt_excel_decimal(options, digits, (int)strlen(digits), negative, error);
+                core = fmt_mask_decimal(options, digits, (int)strlen(digits), negative, error);
             string_free(coefficient);
         } else {
             string_t *value = fmt_text_value(argument, options);
             if (value)
-                core = fmt_excel_text(options, value);
+                core = fmt_mask_text(options, value);
             string_free(value);
         }
     } else {
         core = fmt_dispatch[argument->kind].render(argument, options);
     }
+    core = fmt_colours_apply(core, options->colours);
     if (!core) {
         fmt_error_t failure = *fmt_last_error();
         fmt_error_set(error, failure.code == FMT_OK ? FMT_ERROR_MEMORY : failure.code,
@@ -503,7 +525,7 @@ string_t *fmt_render_field(const fmt_arg_impl_t *argument, const fmt_part_t *par
         fmt_error_set(error, FMT_ERROR_ARGUMENT, part->offset, part->argument, "rendered value is not valid UTF-8");
         return NULL;
     }
-    if (numeric && !options->excel && options->sign != '-' &&
+    if (numeric && !options->mask && options->sign != '-' &&
         string_c_str(core)[0] != '-' && string_c_str(core)[0] != '+' && string_c_str(core)[0] != ' ') {
         char sign[2] = {options->sign, '\0'};
         if (string_insert(core, 0u, sign) != 0) {

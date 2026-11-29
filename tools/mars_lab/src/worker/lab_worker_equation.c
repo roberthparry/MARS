@@ -43,16 +43,12 @@ static char *dup_string(const char *text)
 
 static char *equ_text_dup(const equation_t *equation, style_t style)
 {
-    string_t *text = equ_to_text(equation, style);
-    char *copy = text ? dup_string(string_c_str(text)) : NULL;
-
-    string_free(text);
-    return copy;
+    return lab_worker_equation_text(equation, style);
 }
 
 static char *expr_text_dup(const expr_t *expr, style_t style)
 {
-    return expr_to_string(expr, style);
+    return lab_worker_expression_text(expr, style);
 }
 
 static char *number_text_dup(number_t value)

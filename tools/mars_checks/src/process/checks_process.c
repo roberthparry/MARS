@@ -148,10 +148,9 @@ static double checks_process_monotonic_seconds(void)
     return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
 }
 
-/* Execute a child and preserve separate standard streams, with an optional synchronous observer. */
-bool checks_process_run_observed(const checks_strings_t *arguments, const string_t *cwd, double timeout,
-                                string_t **output, string_t **errors, int *status,
-                                checks_process_observer_t observer, void *context)
+static bool checks_process_run_captured(const checks_strings_t *arguments, const string_t *cwd, double timeout,
+                                        string_t **output, string_t **errors, int *status,
+                                        checks_process_observer_t observer, void *context, bool merged)
 {
     *output = *errors = NULL;
     *status = -1;
@@ -188,7 +187,9 @@ bool checks_process_run_observed(const checks_strings_t *arguments, const string
     if (!error)
         error = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, string_c_str(out_path),
                                                  O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (!error)
+    if (!error && merged)
+        error = posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
+    if (!error && !merged)
         error = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, string_c_str(err_path),
                                                  O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (!error && cwd)
@@ -251,7 +252,7 @@ bool checks_process_run_observed(const checks_strings_t *arguments, const string
         if (observer)
             observer(out_path, checks_process_monotonic_seconds() - started, context);
         *output = checks_read(out_path);
-        *errors = checks_read(err_path);
+        *errors = merged ? string_new() : checks_read(err_path);
         if ((!*output || !*errors) && !error)
             error = errno ? errno : EIO;
     }
@@ -261,6 +262,22 @@ bool checks_process_run_observed(const checks_strings_t *arguments, const string
     string_free(root);
     errno = error;
     return !error;
+}
+
+/* Execute a child with separate captured streams and synchronous output observation. */
+bool checks_process_run_observed(const checks_strings_t *arguments, const string_t *cwd, double timeout,
+                                string_t **output, string_t **errors, int *status,
+                                checks_process_observer_t observer, void *context)
+{
+    return checks_process_run_captured(arguments, cwd, timeout, output, errors, status, observer, context, false);
+}
+
+/* Observe both child streams in their shared descriptor order. */
+bool checks_process_run_merged_observed(const checks_strings_t *arguments, const string_t *cwd, double timeout,
+                                       string_t **output, string_t **errors, int *status,
+                                       checks_process_observer_t observer, void *context)
+{
+    return checks_process_run_captured(arguments, cwd, timeout, output, errors, status, observer, context, true);
 }
 
 /* The unobserved path retains the same process and ownership rules. */

@@ -10,6 +10,8 @@
   --line: rgba(233, 244, 239, 0.34);
   --accent: #cfa052;
   --accent-2: #71c6b4;
+  --binding-variable: var(--accent);
+  --binding-constant: var(--accent-2);
   --code: #f3f8f2;
   --stone: #173f32;
   --mist: #e9f4ef;

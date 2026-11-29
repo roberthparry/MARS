@@ -129,13 +129,26 @@ string_t *fmt_copy_text(const char *text);
 bool fmt_validate(const fmt_layout_t *layout, const fmt_options_t *options, size_t offset, size_t argument, fmt_error_t *error);
 
 /**
+ * @brief Compile the percent or jurisdiction-based currency presentation into an owned numeric mask.
+ * @param[in,out] part Borrowed field; receives an owned mask for a recognised presentation.
+ * @param layout Borrowed argument type used to reject non-numeric presentations.
+ * @param[out] error Optional diagnostic destination.
+ * @return True for successful compilation or an unrelated presentation; false on unsupported flags, unavailable
+ * jurisdiction, type mismatch or allocation failure. Currency metadata is captured once, with no SQL per render.
+ */
+bool fmt_numeric_style(fmt_part_t *part, const fmt_layout_t *layout, fmt_error_t *error);
+
+/**
  * @brief Render and pad one field using directly indexed native dispatch.
  * @param argument Borrowed typed value, not retained or modified.
  * @param part Borrowed compiled field metadata.
+ * @param arguments Borrowed current bindings for directly indexed mask counts.
+ * @param count Number of current bindings.
  * @param[out] error Optional diagnostic destination.
  * @return Owned string released with string_free(), or NULL on type, value, range or allocation failure.
  */
-string_t *fmt_render_field(const fmt_arg_impl_t *argument, const fmt_part_t *part, fmt_error_t *error);
+string_t *fmt_render_field(const fmt_arg_impl_t *argument, const fmt_part_t *part,
+                           const fmt_arg_t *arguments, size_t count, fmt_error_t *error);
 
 /**
  * @brief Render a common scalar without allocation, or request the general field renderer.

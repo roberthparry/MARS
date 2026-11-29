@@ -26,11 +26,13 @@ void test_format_qfloat_header(void)
 {
     qfloat_t value = qf_from_double(1.25);
     string_t *out = fmt_string("{:.3f}", FMT(value));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "1.250"),
                      "including only qfloat-t.h enables native typed formatting");
     string_free(out);
     unsigned calls = 0;
     out = fmt_string("{:.3f}", FMT(test_header_value(&calls)));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(out && calls == 1u && !strcmp(string_c_str(out), "1.250"),
                      "composed type selection evaluates a native value exactly once");
     string_free(out);

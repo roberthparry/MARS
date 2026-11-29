@@ -4,11 +4,14 @@
  *
  * Borrows equation pointers and delegates to the equation module's native renderers without evaluation,
  * substitution or mathematical rewriting. Style-name lengths form a minimal perfect hash with no empty slots.
+ * Compiled binding prefixes are passed to the owning native renderer independently of equation algebra.
  */
 #include <string.h>
 
 #include "format-t.h"
 #include "equation-t.h"
+#define MARS_EQUATION_INTERNAL_ACCESS
+#include "equation_internal.h"
 
 static int equ_fmt_style(const char *name)
 {
@@ -47,13 +50,20 @@ static string_t *equ_fmt_render(const void *data, const fmt_options_t *options, 
             *error = (fmt_error_t){FMT_ERROR_ARGUMENT, SIZE_MAX, SIZE_MAX, "equation pointer is NULL"};
         return NULL;
     }
-    return equ_to_text(equation, (style_t)equ_fmt_style(options->presentation));
+    expr_text_colours_t colours = {
+        .constant = fmt_colours_begin(options, FMT_COLOUR_CONST),
+        .variable = fmt_colours_begin(options, FMT_COLOUR_VAR),
+        .restore = fmt_colours_restore(options),
+    };
+    return equ_to_text_coloured(equation, (style_t)equ_fmt_style(options->presentation),
+                                colours.constant || colours.variable ? &colours : NULL);
 }
 
 static const fmt_adapter_t equ_fmt_adapter = {
     .validate = equ_fmt_validate,
     .render = equ_fmt_render,
     .numeric = false,
+    .binding_colours = true,
 };
 
 /* Borrow an equation with its native symbolic rendering adapter, retaining no equation nodes. */

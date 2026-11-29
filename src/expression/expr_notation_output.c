@@ -84,7 +84,7 @@ char *expr_to_TeX_operation_body(const expr_t *expression)
 }
 
 static int expr_to_TeX_parts_mode(const expr_t *expression, char **body_out, char **bindings_out,
-                                  bool preserve_root_symbol)
+                                  bool preserve_root_symbol, const expr_text_colours_t *colours)
 {
     expr_init_singletons();
     if (!body_out || !bindings_out)
@@ -116,7 +116,8 @@ static int expr_to_TeX_parts_mode(const expr_t *expression, char **body_out, cha
         body = expr_notation_append_primitive(body, initial);
         TeX_context_t *binding_context = NULL;
         bool ready = body && expr_notation_bindings_context(expression, &binding_context);
-        TeX_t *bindings = binding_context ? TeX_from_context(binding_context) : NULL;
+        TeX_t *bindings = binding_context ? (colours ? TeX_from_context_coloured(binding_context,
+            colours->constant, colours->variable, colours->restore) : TeX_from_context(binding_context)) : NULL;
         if (ready && (!binding_context || bindings)) {
             *body_out = strdup(TeX_source(body));
             *bindings_out = strdup(bindings ? TeX_source(bindings) : "");
@@ -141,20 +142,20 @@ static int expr_to_TeX_parts_mode(const expr_t *expression, char **body_out, cha
 /* Select the ordinary expression body and its independently owned binding notation. */
 int expr_to_TeX_parts(const expr_t *expression, char **body_out, char **bindings_out)
 {
-    return expr_to_TeX_parts_mode(expression, body_out, bindings_out, false);
+    return expr_to_TeX_parts_mode(expression, body_out, bindings_out, false, NULL);
 }
 
 /* Preserve a bound root variable when another mathematical object requests its notation. */
 int expr_to_TeX_symbolic_parts(const expr_t *expression, char **body_out, char **bindings_out)
 {
-    return expr_to_TeX_parts_mode(expression, body_out, bindings_out, true);
+    return expr_to_TeX_parts_mode(expression, body_out, bindings_out, true, NULL);
 }
 
 /* Preserve the native output entry point while delegating envelope syntax to TeX. */
-string_t *expr_to_TeX_text(const expr_t *expression)
+string_t *expr_to_TeX_text_coloured(const expr_t *expression, const expr_text_colours_t *colours)
 {
     char *body_text = NULL, *binding_text = NULL;
-    if (expr_to_TeX_parts(expression, &body_text, &binding_text) != 0)
+    if (expr_to_TeX_parts_mode(expression, &body_text, &binding_text, false, colours) != 0)
         return NULL;
     bool bound = binding_text && *binding_text;
     TeX_builder_t *builder = TeX_builder_new();
@@ -172,4 +173,10 @@ string_t *expr_to_TeX_text(const expr_t *expression)
     free(binding_text);
     free(body_text);
     return result;
+}
+
+/* Preserve ordinary TeX source output without terminal colour controls. */
+string_t *expr_to_TeX_text(const expr_t *expression)
+{
+    return expr_to_TeX_text_coloured(expression, NULL);
 }

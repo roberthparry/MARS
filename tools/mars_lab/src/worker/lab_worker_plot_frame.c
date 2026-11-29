@@ -2,9 +2,9 @@
  * @file lab_worker_plot_frame.c
  * @brief Sampler-guided horizontal framing of representative solution families.
  *
- * Uses one sample per horizontal bin to avoid overweighting adaptive clusters.
+ * Uses a fixed 129-point pass, one sample per horizontal bin, rather than drawing each full curve twice.
  * Winsorised ordinate changes locate the central activity of each curve without
- * letting poles dominate the frame. Located stationary points are retained. This
+ * letting poles dominate the frame. Located stationary points and sampled slope-change brackets are retained. This
  * bounded viewing heuristic refines only entirely automatic horizontal bounds;
  * it is not a complete domain or feature search and never changes the solutions.
  */
@@ -29,21 +29,37 @@ void lab_worker_plot_frame(char *const *sources, size_t count, const char *axis,
     double activity[128] = {0}, stationary_lo = hi, stationary_hi = lo;
     for (size_t s = 0; s < count; ++s) {
         size_t precision = 53;
-        sampler_t *samples = lab_worker_plot_samples(sources[s], axis, bounds[0], bounds[1],
-                                                      NUM_NAN, NUM_NAN, &precision);
+        sampler_t *samples = lab_worker_plot_frame_samples(sources[s], axis, bounds[0], bounds[1], &precision);
         if (!samples)
             return; /* Optional framing must not replace the normal sampling diagnostic. */
         const sampler_point_t *bins[129] = {0};
         double distances[129] = {0}, values[129], weights[128] = {0};
         size_t used = 0;
+        const sampler_point_t *previous_slope = NULL;
+        bool previous_positive = false;
         for (size_t i = 0; i < sampler_count(samples); ++i) {
             const sampler_point_t *p = sampler_point(samples, i);
             double x = num_to_double(p->x), y = num_to_double(p->y);
-            if (!p->valid || !isfinite(x) || !isfinite(y))
+            if (!p->valid || !isfinite(x) || !isfinite(y)) {
+                previous_slope = NULL;
                 continue;
+            }
             if (p->stationary) {
                 stationary_lo = fmin(stationary_lo, x);
                 stationary_hi = fmax(stationary_hi, x);
+            }
+            /* Preserve the complete bracket around a turning point, including exact zero-slope grid points.
+             * Flat tails do not become stationary extrema merely because their slopes round to zero. */
+            if (!num_is_real(p->dy) || !num_is_finite(p->dy)) {
+                previous_slope = NULL;
+            } else if (!num_is_zero(p->dy)) {
+                bool positive = num_gt(p->dy, NUM_ZERO);
+                if (previous_slope && positive != previous_positive) {
+                    stationary_lo = fmin(stationary_lo, num_to_double(previous_slope->x));
+                    stationary_hi = fmax(stationary_hi, x);
+                }
+                previous_slope = p;
+                previous_positive = positive;
             }
             double position = (x - lo) / span * 128;
             if (position < 0 || position > 128)

@@ -139,6 +139,9 @@ void test_lab_forms_cases(void);
 /** @brief Run native Function lexical metadata regressions. @return No value. */
 void test_lab_syntax_cases(void);
 
+/** @brief Register database-backed structural binding-colour presentation cases for sequential execution. */
+void test_lab_binding_colour_cases(void);
+
 /** @brief Run native almanac display and clipboard regressions. @return No value. */
 void test_lab_almanac_presentation_cases(void);
 

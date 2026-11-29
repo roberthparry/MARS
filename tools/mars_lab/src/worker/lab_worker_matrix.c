@@ -159,7 +159,7 @@ cleanup:
 
 static char *expr_text_dup(const expr_t *expr, style_t style)
 {
-    return expr_to_string(expr, style);
+    return lab_worker_expression_text(expr, style);
 }
 
 static char *number_text_dup(number_t value)

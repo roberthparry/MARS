@@ -7,6 +7,7 @@
  * Every pass reparses the authored formula: rounding an existing graph cannot
  * recover constants already evaluated at the wrong precision. This policy is
  * local to the Lab worker, not a change to sampler_t's precision-preserving API.
+ * Framing uses a fixed 129-point exploratory pass; final curves retain the full adaptive callback budget.
  */
 #include <ctype.h>
 #include <errno.h>
@@ -174,9 +175,27 @@ static sampler_status_t evaluate_plot_derivatives(number_t parameter, number_t *
     return SAMPLER_VALUE;
 }
 
+typedef enum { PLOT_CHECK, PLOT_PREVIEW, PLOT_FRAME, PLOT_FULL } plot_sampling_mode_t;
+
+typedef struct {
+    size_t intervals, evaluations;
+    unsigned depth;
+    sampler_method_t method;
+    double relative_tolerance;
+    bool derivatives;
+} plot_sampling_options_t;
+
+static const plot_sampling_options_t plot_sampling_options[] = {
+    [PLOT_CHECK]   = {16u,   17u,  0u, SAMPLER_UNIFORM,  0.002, false},
+    [PLOT_PREVIEW] = {16u,  513u,  4u, SAMPLER_ADAPTIVE, 0.01,  false},
+    [PLOT_FRAME]   = {64u,  129u,  0u, SAMPLER_ADAPTIVE, 0.002, true },
+    [PLOT_FULL]    = {64u, 8193u, 24u, SAMPLER_ADAPTIVE, 0.002, true },
+};
+
 static sampler_t *sample_at(const char *source, const char *variable, number_t lower, number_t upper,
-                             size_t bits, bool probes, bool preview, double absolute_tolerance)
+                             size_t bits, plot_sampling_mode_t mode, double absolute_tolerance)
 {
+    const plot_sampling_options_t *settings = &plot_sampling_options[mode];
     num_set_default_prec_bits(bits);
     expr_bindings_t *bindings = NULL;
     expr_t *expression = expr_from_string(source, &bindings);
@@ -186,39 +205,39 @@ static sampler_t *sample_at(const char *source, const char *variable, number_t l
     if (detached_axis)
         axis = expr_new_named_var(NUM_NAN, variable);
     const expr_t *axes[] = {axis};
-    expr_t *reduced = !probes && !preview && bits > 53 ? expr_finite_progression_sample_form(expression, axes, 1) : NULL;
+    expr_t *reduced = settings->derivatives && bits > 53 ? expr_finite_progression_sample_form(expression, axes, 1) : NULL;
     /* Differentiate authored finite sums before reducing them. Their derivatives
      * are weighted moments with their own stable guard, rather than large nested
      * quotient derivatives with increasingly ill-conditioned cancellations. */
     const expr_t *derivative_source = expression;
-    bool regular_progression = !probes && !preview &&
+    bool regular_progression = settings->derivatives &&
                                expr_finite_circular_progression_sample_regular(expression, axis, lower, upper);
     number_t inverse_lower = NUM_NAN, inverse_upper = NUM_NAN;
-    if (!probes && !preview && !regular_progression)
+    if (settings->derivatives && !regular_progression)
         regular_progression = expr_finite_atan_derivative_sample_bounds(expression, axis,
                                                                          &inverse_lower, &inverse_upper);
-    bool pole_progression = !probes && !preview && !regular_progression &&
+    bool pole_progression = settings->derivatives && !regular_progression &&
                             expr_finite_circular_progression_sample_bounds(expression, axis,
                                                                              &inverse_lower, &inverse_upper);
     num_destroy(&inverse_upper);
     num_destroy(&inverse_lower);
     number_t lo = lab_worker_sample_coordinate(lower, bits), hi = lab_worker_sample_coordinate(upper, bits);
     sampler_options_t options = sampler_options_default();
-    options.intervals = probes || preview ? 16 : 64;
-    options.max_evaluations = probes ? 17 : preview ? 513 : 8193;
-    options.method = probes ? SAMPLER_UNIFORM : SAMPLER_ADAPTIVE;
+    options.intervals = settings->intervals;
+    options.max_evaluations = settings->evaluations;
+    options.method = settings->method;
     /* Full curves may spend their unused evaluation budget on a narrow local feature.
      * A complete-tree depth allowance gives every interval the same tiny share,
      * disconnecting steep finite arcs even when most of the budget remains unused.
      * Dense circular poles outside a proved regular window retain their balanced
      * allowance; chasing each singularity would consume the whole work budget.
      * The sampler still enforces the unchanged total callback limit. */
-    options.max_depth = preview || pole_progression ?
-        lab_worker_plot_depth(options.intervals, options.max_evaluations, preview ? 4u : 8u) : 24u;
+    options.max_depth = mode == PLOT_FULL && pole_progression ?
+        lab_worker_plot_depth(options.intervals, options.max_evaluations, 8u) : settings->depth;
     options.absolute_tolerance = absolute_tolerance;
-    options.relative_tolerance = preview ? 0.01 : 0.002;
+    options.relative_tolerance = settings->relative_tolerance;
     plot_evaluation_t evaluation = {.expression = derivative_source, .axis = axis};
-    if (!probes && !preview && !regular_progression && expression && axis) {
+    if (settings->derivatives && !regular_progression && expression && axis) {
         evaluation.first_derivative = expr_finite_sum_sample_derivative(derivative_source, axis);
         if (evaluation.first_derivative)
             evaluation.second_derivative = expr_finite_sum_sample_derivative(evaluation.first_derivative, axis);
@@ -232,7 +251,7 @@ static sampler_t *sample_at(const char *source, const char *variable, number_t l
     evaluation.second = lab_worker_sample_new(evaluation.second_derivative, &axis, 1, bits);
     sampler_t *samples = NULL;
     if (expression && axis && evaluation.value)
-        samples = probes || preview || regular_progression ? sampler_new(evaluate_plot, &evaluation, lo, hi, &options) :
+        samples = !settings->derivatives || regular_progression ? sampler_new(evaluate_plot, &evaluation, lo, hi, &options) :
             sampler_new_with_derivatives(evaluate_plot_derivatives, &evaluation, lo, hi, &options);
     int saved_error = samples ? 0 : (errno ? errno : EINVAL);
     lab_worker_sample_free(evaluation.second);
@@ -313,9 +332,8 @@ static bool probes_agree(const sampler_t *low, const sampler_t *high, number_t y
     return true;
 }
 
-/* Only this isolated worker temporarily changes the numerical default; every exit restores it. */
-sampler_t *lab_worker_plot_samples_quality(const char *source, const char *variable, number_t lower, number_t upper,
-                                          number_t ymin, number_t ymax, size_t *precision_bits, bool preview)
+static sampler_t *sample_quality(const char *source, const char *variable, number_t lower, number_t upper,
+                                  number_t ymin, number_t ymax, size_t *precision_bits, plot_sampling_mode_t mode)
 {
     size_t saved_precision = num_get_default_prec_bits();
     size_t bits = lab_worker_plot_range_precision(lower, upper);
@@ -352,8 +370,8 @@ sampler_t *lab_worker_plot_samples_quality(const char *source, const char *varia
         if (reference_bits < check_bits)
             reference_bits = check_bits;
         double absolute_tolerance = 1e-5;
-        sampler_t *low = sample_at(source, variable, probe_lower, probe_upper, bits, true, preview, absolute_tolerance);
-        sampler_t *high = low ? sample_at(source, variable, probe_lower, probe_upper, reference_bits, true, preview,
+        sampler_t *low = sample_at(source, variable, probe_lower, probe_upper, bits, PLOT_CHECK, absolute_tolerance);
+        sampler_t *high = low ? sample_at(source, variable, probe_lower, probe_upper, reference_bits, PLOT_CHECK,
                                           absolute_tolerance) : NULL;
         bool agree = low && high && probes_agree(low, high, ymin, ymax, &absolute_tolerance);
         bool failed = !low || !high;
@@ -362,8 +380,8 @@ sampler_t *lab_worker_plot_samples_quality(const char *source, const char *varia
         if (failed)
             break;
         if (agree) {
-            result = sample_at(source, variable, lower, upper, bits, false, preview, absolute_tolerance);
-            int error = result ? sample_resolution_error(result) : 0;
+            result = sample_at(source, variable, lower, upper, bits, mode, absolute_tolerance);
+            int error = result && mode != PLOT_FRAME ? sample_resolution_error(result) : 0;
             if (error) {
                 sampler_free(result);
                 result = NULL;
@@ -387,9 +405,24 @@ sampler_t *lab_worker_plot_samples_quality(const char *source, const char *varia
     return result;
 }
 
-/* Range selection and stationary-point discovery always use full sampling quality. */
+/* Final curves and equation features retain their full adaptive sampling budget. */
 sampler_t *lab_worker_plot_samples(const char *source, const char *variable, number_t lower, number_t upper,
                                   number_t ymin, number_t ymax, size_t *precision_bits)
 {
     return lab_worker_plot_samples_quality(source, variable, lower, upper, ymin, ymax, precision_bits, false);
+}
+
+/* Preview and final drawing share the unchanged precision checks and distinct callback budgets. */
+sampler_t *lab_worker_plot_samples_quality(const char *source, const char *variable, number_t lower, number_t upper,
+                                          number_t ymin, number_t ymax, size_t *precision_bits, bool preview)
+{
+    return sample_quality(source, variable, lower, upper, ymin, ymax, precision_bits,
+                          preview ? PLOT_PREVIEW : PLOT_FULL);
+}
+
+/* Framing uses equally distributed evidence without spending a complete final drawing pass. */
+sampler_t *lab_worker_plot_frame_samples(const char *source, const char *variable, number_t lower, number_t upper,
+                                        size_t *precision_bits)
+{
+    return sample_quality(source, variable, lower, upper, NUM_NAN, NUM_NAN, precision_bits, PLOT_FRAME);
 }

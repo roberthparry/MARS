@@ -17,6 +17,37 @@
 #include "test_harness.h"
 
 /**
+ * @brief Select detailed diagnostic reporting for the independent core.
+ * @param enabled True enables aligned inputs and results; false bypasses their formatting and output.
+ * @note Sequential initialisation only; retains nothing and cannot fail.
+ */
+void test_diagnostics_configure(bool enabled);
+
+/**
+ * @brief Close the independent diagnostic descriptor after suite reporting.
+ * @note Sequential shutdown only, after all workers finish. Does not close stdout or stderr; accepts partial
+ * initialisation, retains no resources after return and transfers no ownership to callers.
+ */
+void test_diagnostics_release(void);
+
+/**
+ * @brief Read cumulative time spent preparing and writing shared diagnostics.
+ * @return Non-negative elapsed milliseconds for the process; nested cases use differences of snapshots.
+ * @note Sequential read only; no allocation, ownership transfer or failure.
+ */
+double test_diagnostics_elapsed_ms(void);
+
+/**
+ * @brief Describe both actual and expected domain values through their registered formatter.
+ * @param contract Borrowed validated comparison contract, retained only during the call.
+ * @param got Borrowed observed value, valid throughout the formatter callback.
+ * @param want Borrowed expected value, valid throughout the formatter callback.
+ * @note Detailed mode only. Uses an independent text sink and stderr; frees every temporary, preserves errno
+ * and excludes formatting/reporting time from case timings. Formatters must not modify values or retain sinks.
+ */
+void test_diagnostics_validity(const test_validity_contract_t *contract, const void *got, const void *want);
+
+/**
  * @brief Allocate an empty owned buffer; return NULL on allocation failure. Release with test_text_free.
  * @return Owned buffer released with test_text_free, or NULL on failure.
  * @note Private sequential core facility; never calls a MARS module.

@@ -161,7 +161,8 @@ static string_t *expr_trim_trailing_display_space(string_t *text)
     return trimmed;
 }
 
-string_t *expr_to_text(const expr_t *expr, style_t style)
+/* Share ordinary and coloured native dispatch without substituting or reinterpreting expression text. */
+string_t *expr_to_text_coloured(const expr_t *expr, style_t style, const expr_text_colours_t *colours)
 {
     string_t *text;
 
@@ -170,16 +171,22 @@ string_t *expr_to_text(const expr_t *expr, style_t style)
         return string_new_with("NULL");
 
     if (style == style_LATEX) {
-        text = expr_to_TeX_text(expr);
+        text = colours ? expr_to_TeX_text_coloured(expr, colours) : expr_to_TeX_text(expr);
     } else if (style == style_FUNCTION) {
-        text = expr_to_text_function(expr);
+        text = colours ? expr_to_text_function_coloured(expr, colours) : expr_to_text_function(expr);
     } else if (style == style_UNBOUND) {
         text = expr_to_text_unbound(expr);
     } else {
-        text = expr_to_text_expr(expr);
+        text = colours ? expr_to_text_expr_coloured(expr, colours) : expr_to_text_expr(expr);
     }
 
     return expr_trim_trailing_display_space(text);
+}
+
+/* Render ordinary native expression text with the existing presentation and ownership rules. */
+string_t *expr_to_text(const expr_t *expr, style_t style)
+{
+    return expr_to_text_coloured(expr, style, NULL);
 }
 
 char *expr_to_string(const expr_t *expr, style_t style)

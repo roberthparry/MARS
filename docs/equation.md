@@ -645,6 +645,9 @@ replacing its binding.
 
 For display code, it is often useful to show the original input on one side and
 derived solutions or residuals on the other.
+Typed formatting supports whole-equation colours and independent constant/variable binding colours, for example
+`{equation:[Gold][const Amber][var Cyan]expression}`. The same roles apply in Function and terminal TeX source
+presentations. See the [colour conventions and runnable expression example](format.md#colours-on-native-presentations-and-bindings).
 
 ```c
 #include "format-t.h"

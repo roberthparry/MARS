@@ -7,6 +7,7 @@
  * the worker fixture arena is reset by that source between cases.
  */
 #include "test_lab_support.h"
+#include "test_lab_math_support.h"
 
 void test_lab_math_cylindrical_bessel_i_cases(void);
 void test_lab_math_cylindrical_bessel_i_readme_cases(void);
@@ -70,6 +71,7 @@ void test_lab_math_style_readme_cases(void);
 /* Register every ordinary mathematical worker case before README examples. */
 void test_lab_math_cases(void)
 {
+    test_lab_math_support_cases();
     test_lab_math_imaginary_cases();
     test_lab_math_cylindrical_bessel_i_cases();
     test_lab_math_cylindrical_bessel_y_cases();

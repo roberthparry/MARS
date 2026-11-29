@@ -6,6 +6,41 @@ CREATE TABLE IF NOT EXISTS mars_lab_cases (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS mars_lab_cases_operation ON mars_lab_cases(operation, name);
 
+INSERT INTO mars_lab_cases(name, operation, input, expected, precision) VALUES
+    ('progression_sample_rational_pretty_real_negative', 'progression_sample',
+     '{"expression":"{ Σ_(k=1)^1000 k/(k²x² + 1) | x = ? }","point":"-1/170","real":"yes","reference":"{sum(k,1,1000,k/(1+k^2*x^2))|x=-1/170}"}', '0', 128),
+    ('progression_sample_rational_pretty_real_positive', 'progression_sample',
+     '{"expression":"{ Σ_(k=1)^1000 k/(k²x² + 1) | x = ? }","point":"2/425","real":"yes","reference":"{sum(k,1,1000,k/(1+k^2*x^2))|x=2/425}"}', '0', 128),
+    ('progression_sample_rational_pretty_complex', 'progression_sample',
+     '{"expression":"{ Σ_(k=1)^1000 k/(k²x² + 1) | x = ? }","point":"(1+i)/170","complex":"yes","reference":"{sum(k,1,1000,k/(1+k^2*x^2))|x=(1+i)/170}"}', '0', 128)
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected, precision=excluded.precision;
+
+INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES (
+    'mars_lab.binding_colours', 'tools/mars_lab/tests/test_lab_binding_colours.c',
+    'tests.test_lab_binding_colours', 'mars_lab_cases', 'binding_colour')
+ON CONFLICT(module) DO UPDATE SET source=excluded.source, parent=excluded.parent,
+    table_name=excluded.table_name, operation=excluded.operation;
+INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
+    ('binding_colours_scalar', 'binding_colour',
+     '{"route":"/eval","payload":{"expression":"{x+c|x=3;c=4}"}}',
+     '{"constant":"c = 4","variable":"x = 3"}'),
+    ('binding_colours_array', 'binding_colour',
+     '{"route":"/eval","payload":{"expression":"{x^2+c|x=[1,2,3];c=4}"}}',
+     '{"constant":"c = 4","variable":"x = [1, 2, 3]"}'),
+    ('binding_colours_unset', 'binding_colour',
+     '{"route":"/eval","payload":{"expression":"{x+c|x=?;c=?}"}}',
+     '{"constant":"c = ?","variable":"x = ?"}'),
+    ('binding_colours_unicode', 'binding_colour',
+     '{"route":"/eval","payload":{"expression":"{α^2+β|α=3;β=4}"}}',
+     '{"constant":"β = 4","variable":"α = 3","function":{"constant":"@beta = 4","variable":"@alpha = 3"}}'),
+    ('binding_colours_exact', 'binding_colour',
+     '{"route":"/eval","payload":{"expression":"{x+c|x=-1/3;c=2/7}"}}',
+     '{"constant":"c = ²⁄₇","variable":"x = -⅓","function":{"constant":"c = 2/7","variable":"x = -1/3"}}'),
+    ('binding_colours_equation', 'binding_colour',
+     '{"route":"/equation-eval","payload":{"equation":"{x+c=0|x=?;c=4}"}}',
+     '{"constant":"c = 4","variable":"x = ?","function":{"constant":"const c","variable":"x = ?"}}')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
+
 INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
     ('progression_plot_sinh_1000', 'progression_plot', '{"expression":"@Z_(k=1)^1000 sinh(kx)","action":"plot","wrt":"x","precision":101}',
      '{"segments":"20","lower":"-0.002","upper":"0.002"}'),
@@ -685,6 +720,12 @@ INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
 ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
 
 INSERT OR IGNORE INTO mars_lab_cases(name, operation, input, expected) VALUES
+    ('progression_plot_atan_reused_pretty', 'progression_plot',
+     '{"expression":"{ Σ_(k=1)^1000 k/(k²x² + 1) | x = ? }","action":"plot","wrt":"x","precision":32}',
+     '{"segments":"20","lower":"-0.01","upper":"0.01","real":"yes","peak":"500500"}'),
+    ('progression_plot_atan_reused_pretty_precise', 'progression_plot',
+     '{"expression":"{ Σ_(k=1)^1000 k/(k²x² + 1) | x = ? }","action":"plot","wrt":"x","precision":97}',
+     '{"segments":"20","lower":"-0.01","upper":"0.01","real":"yes","peak":"500500"}'),
     ('progression_plot_atan_derivative', 'progression_plot',
      '{"expression":"(digamma(1001+i/x)-digamma(1+i/x)+digamma(1001-i/x)-digamma(1-i/x))/(2*x^2)","action":"plot","wrt":"x","precision":97}',
      '{"segments":"20","lower":"-0.01","upper":"0.01","real":"yes","peak":"500500"}'),
@@ -733,3 +774,35 @@ INSERT INTO mars_lab_cases(name, operation, input, expected, precision) VALUES
     ('progression_sample_atan_fourth_negative', 'progression_sample',
      '{"expression":"Dxxxx(sum(k,1,1000,atan(k*x)))","point":"-1","reference":"{sum(k,1,1000,24*k^5*x*(1-k^2*x^2)/(1+k^2*x^2)^4)|x=-1}","closed_fragment":"polygamma(","relative_tolerance":"1e-90"}', '0', 384)
 ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected, precision=excluded.precision;
+
+-- Native numerical text is decoded before independent double-component assertions.
+INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES (
+    'mars_lab.math_number_parsing', 'tools/mars_lab/tests/test_lab_math_support.c',
+    'tests.test_lab_math_number_parsing', 'mars_lab_cases', 'math_number_parse')
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name, operation=excluded.operation;
+INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
+    ('math_number_stacked_imaginary', 'math_number_parse', '-²⁄₇₇i', '["0","-0.025974025974025976"]'),
+    ('math_number_vulgar_complex', 'math_number_parse', '⅓ + ⅖i', '["0.3333333333333333","0.4"]'),
+    ('math_number_ascii_complex', 'math_number_parse', '1/3+2/5i', '["0.3333333333333333","0.4"]'),
+    ('math_number_unicode_minus', 'math_number_parse', '−⅓ − ⅖i', '["-0.3333333333333333","-0.4"]'),
+    ('math_number_positive_fraction', 'math_number_parse', '+⅓', '["0.3333333333333333","0"]'),
+    ('math_number_scientific_complex', 'math_number_parse', '1.25e-3 - 2.5E+2i', '["0.00125","-250"]'),
+    ('math_number_tiny_imaginary', 'math_number_parse', '1 + 1e-80i', '["1","1e-80"]'),
+    ('math_number_unit_imaginary', 'math_number_parse', 'i', '["0","1"]'),
+    ('math_number_negative_unit', 'math_number_parse', '-i', '["0","-1"]'),
+    ('math_number_real_plus_unit', 'math_number_parse', '2+i', '["2","1"]'),
+    ('math_number_real_minus_unit', 'math_number_parse', '2-i', '["2","-1"]'),
+    ('math_number_negative_zero', 'math_number_parse', '-0.0', '["-0.0","0"]'),
+    ('math_number_nan', 'math_number_parse', 'NAN', '["nan","0"]'),
+    ('math_number_signed_nan', 'math_number_parse', '-nan', '["nan","0"]'),
+    ('math_number_infinity', 'math_number_parse', 'INF', '["inf","0"]'),
+    ('math_number_positive_infinity', 'math_number_parse', '+INF', '["inf","0"]'),
+    ('math_number_negative_infinity', 'math_number_parse', '−INF', '["-inf","0"]'),
+    ('math_number_imaginary_infinity', 'math_number_parse', '1+INFi', '["1","inf"]'),
+    ('math_number_imaginary_nan', 'math_number_parse', '1+NANi', '["1","nan"]'),
+    ('math_number_empty', 'math_number_parse', '', 'null'),
+    ('math_number_complex_trailing_text', 'math_number_parse', '1+2ijunk', 'null'),
+    ('math_number_fraction_trailing_text', 'math_number_parse', '1/3junk', 'null'),
+    ('math_number_double_sign', 'math_number_parse', '++1/3', 'null'),
+    ('math_number_zero_denominator', 'math_number_parse', '1/0', 'null')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;

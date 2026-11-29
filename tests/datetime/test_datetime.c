@@ -459,7 +459,8 @@ void test_datetime_init_chinese_new_year_known_dates(void)
     };
 
     for (int i = 0; i < 6; i++) {
-        datetime_t *dt = datetime_init_chinese_new_year(datetime_alloc(), cases[i].year);
+        test_detail_input("year = %d", cases[i].year);
+        datetime_t *dt = TEST_CALL(datetime_init_chinese_new_year(datetime_alloc(), cases[i].year));
 
         ASSERT_EQ_INT(datetime_year(dt), cases[i].year);
         ASSERT_EQ_INT(datetime_month(dt), cases[i].month);
@@ -996,14 +997,15 @@ static void example_chinese_new_years(void)
 
     for (int i = 0; i < 6; i++) {
         /* Compute Chinese New Year for the given year */
-        datetime_t *dt = datetime_init_chinese_new_year(datetime_alloc(), cases[i].year);
+        test_detail_input("year = %d", cases[i].year);
+        datetime_t *dt = TEST_CALL(datetime_init_chinese_new_year(datetime_alloc(), cases[i].year));
 
         if (!dt) {
             fmt_print("Year {year} is outside the supported range.\n", FMT(year, cases[i].year));
             continue;
         }
 
-        fmt_print("Chinese New Year {dt:yyyy: yyyy-MM-dd}\n", FMT(dt));
+        TEST_CALL(fmt_print("Chinese New Year {dt:yyyy: yyyy-MM-dd}\n", FMT(dt)));
 
         datetime_dealloc(dt);
     }

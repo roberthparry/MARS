@@ -3,8 +3,8 @@
  * @brief Civil datetime interpolation with jurisdiction-owned Lingua integration.
  *
  * Borrows native datetime values. The default uses the installed Lingua presentation, while explicit ISO, date
- * and time modes remain independent of configuration. Case-sensitive codes use M for months and m for minutes; excel: selects
- * Excel's contextual month/minute interpretation. Calendar presentations dispatch to their owning native renderers.
+ * and time modes remain independent of configuration. Case-sensitive codes use M for months and m for minutes; mask: selects
+ * contextual spreadsheet cell month/minute interpretation. Calendar presentations dispatch to their owning native renderers.
  * A minimal perfect hash stores twenty-one native names in twenty-one slots. A bounded per-thread locale cache
  * owns immutable jurisdiction snapshots and closes database handles after loading; warm rendering uses no SQL.
  * Accessors may materialise the datetime's lazy calendar caches, so shared mutable values require synchronisation.
@@ -218,7 +218,7 @@ static bool datetime_fmt_locale_name(const char *name)
 
 static bool datetime_fmt_validate(const fmt_options_t *options, fmt_error_t *error)
 {
-    if ((!options->excel && !datetime_fmt_find(options->presentation) &&
+    if ((!options->mask && !datetime_fmt_find(options->presentation) &&
          !datetime_fmt_locale_name(options->presentation)) || options->precision >= 0) {
         if (error)
             *error = (fmt_error_t){FMT_ERROR_TYPE, SIZE_MAX, SIZE_MAX, "unsupported datetime presentation or precision"};
@@ -244,8 +244,8 @@ static string_t *datetime_fmt_render(const void *data, const fmt_options_t *opti
             *error = (fmt_error_t){FMT_ERROR_ARGUMENT, SIZE_MAX, SIZE_MAX, "datetime is not initialised"};
         return NULL;
     }
-    if (options->excel)
-        return fmt_excel_datetime(options,
+    if (options->mask)
+        return fmt_mask_datetime(options,
             datetime_year(value),
             (unsigned)datetime_month(value),
             datetime_day(value),

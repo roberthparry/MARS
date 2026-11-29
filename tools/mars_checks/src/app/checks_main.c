@@ -29,7 +29,7 @@ static void checks_app_usage(void)
          "       mars_checks release-evidence [--library FILE] [--output FILE] [--allow-dirty]\n"
          "       mars_checks source-policy\n"
          "       mars_checks test-db help\n"
-         "       mars_checks test-suite [--resume] EXECUTABLE [TEST_ARGUMENTS...]\n"
+         "       mars_checks test-suite [--resume] [--detailed] EXECUTABLE [TEST_ARGUMENTS...]\n"
          "       mars_checks public-distribution [--staged]\n"
          "       mars_checks readme-examples --libs LIBS [--cc CC] [--cflags FLAGS]\n"
          "           [--archive FILE] [--compile-only] [--timeout SECONDS] [--output DIRECTORY] [--resume]");

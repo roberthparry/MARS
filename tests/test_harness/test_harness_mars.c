@@ -40,6 +40,22 @@ typedef struct _test_mars_adapter_state_t {
 
 static test_mars_adapter_state_t test_mars_state;
 
+typedef struct {
+    const test_database_case_t *row;
+    void (*check)(const void *data);
+} test_mars_case_t;
+
+static void test_adapter_check_case(const void *data)
+{
+    const test_mars_case_t *fixture = data;
+    const test_database_case_t *row = fixture->row;
+    if (test_details_enabled())
+        test_detail_input("operation=%s; precision=%u; input=%s; expected=%s",
+                          string_c_str(row->operation), row->precision, string_c_str(row->input),
+                          string_c_str(row->expected));
+    fixture->check(row);
+}
+
 static bool test_database_selected(const string_t *file, const string_t *path, bool fallback)
 {
     if (!test_mars_state.profile)
@@ -54,6 +70,10 @@ static bool test_database_selected(const string_t *file, const string_t *path, b
 static void test_adapter_run_cases(const char *file, int line, const char *module, const char *parent,
                               void (*check)(const void *data))
 {
+    if (!check) {
+        test_mark_failure(file, line, "A database case requires a checking callback.");
+        return;
+    }
     string_t *memory = test_mars_state.database_disabled || test_mars_state.database_selection_disabled ?
         string_new_with(":memory:") : NULL, *error = NULL;
     size_t count = 0u;
@@ -64,8 +84,11 @@ static void test_adapter_run_cases(const char *file, int line, const char *modul
     else if (!count)
         test_mark_skip(file, line, "The module table has no enabled data cases.");
     const char *group = parent;
-    for (size_t i = 0u; cases && i < count; ++i)
-        test_run_data_case(file, line, string_c_str(cases[i].name), group, "database-case", &cases[i], check);
+    for (size_t i = 0u; cases && i < count; ++i) {
+        test_mars_case_t fixture = {&cases[i], check};
+        test_run_data_case(file, line, string_c_str(cases[i].name), group, "database-case", &fixture,
+                           test_adapter_check_case);
+    }
     test_database_cases_free(cases, count);
     string_free(error);
     string_free(memory);

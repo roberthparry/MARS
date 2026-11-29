@@ -1,5 +1,5 @@
 /**
- * @file format_excel_detect.c
+ * @file format_mask_detect.c
  * @brief Classify bounded field spans without temporary strings or repeated whole-string searches.
  *
  * Native option syntax retains precedence over custom numeric/date masks. A byte-property table accumulates
@@ -9,7 +9,7 @@
 
 #include "format-t.h"
 #define MARS_FORMAT_INTERNAL_ACCESS
-#include "format_excel_internal.h"
+#include "format_mask_internal.h"
 
 enum {
     FX_NUMBER = 1u, FX_FIXED = 2u, FX_DATE = 4u, FX_TRIGGER = 8u, FX_ALIGNMENT = 16u,
@@ -95,10 +95,10 @@ static const unsigned fx_byte_properties[128] = {
     ['z' ] = FX_LETTER,
 };
 
-int fmt_excel_ascii_compare(const char *a, const char *b, size_t length)
+int fmt_mask_ascii_compare(const char *a, const char *b, size_t length)
 {
     for (size_t i = 0u; i < length; ++i) {
-        unsigned char left = fmt_excel_lower((unsigned char)a[i]), right = fmt_excel_lower((unsigned char)b[i]);
+        unsigned char left = fmt_mask_lower((unsigned char)a[i]), right = fmt_mask_lower((unsigned char)b[i]);
         if (left != right)
             return (int)left - (int)right;
         if (!left)
@@ -138,20 +138,22 @@ static bool fx_native_options(const char *code, size_t length)
             ++at;
     }
     const char *word = at;
-    while (at < end && ((*at >= 'a' && *at <= 'z') || (*at >= 'A' && *at <= 'Z') || *at == '_'))
+    bool currency = end - word >= 9 && !memcmp(word, "currency_", 9u);
+    while (at < end && ((*at >= 'a' && *at <= 'z') || (*at >= 'A' && *at <= 'Z') || *at == '_' ||
+                        (currency && *at >= '0' && *at <= '9')))
         ++at;
     if (at != end)
         return false;
     return (word != code && at != word) || (aligned && at == word) || (code[0] == '.' && at == word);
 }
 
-bool fmt_excel_detect(const char *code, size_t length)
+bool fmt_mask_detect(const char *code, size_t length)
 {
     if (!code || !length)
         return false;
-    if (length == 7u && !fmt_excel_ascii_compare(code, "General", 7u))
+    if (length == 7u && !fmt_mask_ascii_compare(code, "General", 7u))
         return true;
-    if (length >= 6u && !fmt_excel_ascii_compare(code, "excel:", 6u))
+    if (length >= sizeof("mask:") - 1u && !fmt_mask_ascii_compare(code, "mask:", sizeof("mask:") - 1u))
         return true;
     if (fx_native_options(code, length))
         return false;

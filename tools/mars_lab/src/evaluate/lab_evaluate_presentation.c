@@ -475,6 +475,8 @@ bool lab_presentation_adapt(json_t *fields)
     }
     if (!lab_eval_put(metadata, "editors", editors))
         ok = false;
+    json_t *binding_styles = lab_pres_binding_styles(fields);
+    ok = ok && binding_styles;
     json_t *syntax = json_new_array();
     static const char *const function_fields[] = {
         "display_function", "full_display_function", "function",
@@ -490,7 +492,11 @@ bool lab_presentation_adapt(json_t *fields)
             const string_t *earlier = json_string_value(lab_eval_get(fields, function_fields[j]));
             if (earlier && !string_compare(source, earlier)) duplicate = true;
         }
-        if (!duplicate && !lab_pres_append(syntax, lab_pres_function_syntax(source))) ok = false;
+        if (!duplicate) {
+            json_t *entry = lab_pres_function_syntax(source);
+            if (!entry || !lab_pres_binding_markup(entry, binding_styles)) ok = false;
+            if (!lab_pres_append(syntax, entry)) ok = false;
+        }
     }
     if (!lab_eval_put(metadata, "function_syntax", syntax)) ok = false;
     json_t *headings = json_new_array(), *seen_headings = json_new_object();
@@ -519,6 +525,9 @@ bool lab_presentation_adapt(json_t *fields)
     for (size_t i = 0; ok && i < json_array_size(editor_entries); ++i)
         ok = lab_pres_card_markup(headings, seen_headings, json_array_get(editor_entries, i), "display");
     json_free(seen_headings);
+    for (size_t i = 0u; ok && i < json_array_size(headings); ++i)
+        ok = lab_pres_binding_markup((json_t *)json_array_get(headings, i), binding_styles);
+    json_free(binding_styles);
     if (!lab_eval_put(metadata, "matrix_headings", headings)) ok = false;
     ok = ok && lab_pres_expansions(metadata, fields);
     if (ok)

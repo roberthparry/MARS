@@ -16,11 +16,17 @@
  * to their representations. Each participating type header enables its own FMT() selection without an aggregate
  * integration header.
  *
- * Excel custom codes provide positive/negative/zero/text sections, conditions, terminal colours, decimal,
+ * Spreadsheet cell format masks provide positive/negative/zero/text sections, conditions, terminal colours and text
+ * effects (bold, dim, italic, underline, strikethrough, superscript and subscript), decimal,
  * scientific and fraction fields, and Gregorian date/time presentations. Codes are compiled once with the
  * enclosing template. English calendar names and explicit decimal/grouping conventions do not depend on the
- * host locale; locale tags retain their currency symbols without importing external locale data.
- * Native date codes use M for months and m for minutes; an explicit excel: prefix selects Excel's contextual rules.
+ * host locale; literal mask tags retain their explicit currency symbols. Named percent and currency presentations
+ * reuse the exact mask engine; jurisdiction currency metadata supplies offline monetary punctuation and placement.
+ * Numeric placeholders accept compact literal or named repetition counts; #(*) consumes the remaining global
+ * significant-digit budget. Commas and unquoted spaces between integer placeholders repeat as grouping separators.
+ * Native date codes use M for months and m for minutes; an explicit mask: prefix selects contextual spreadsheet cell rules.
+ * Leading colour brackets also decorate native and default presentations. Binding-aware adapters may colour
+ * constant and variable bindings independently through compiled const/var overrides, without reparsing display text.
  */
 #ifndef MARS_FORMAT_H
 #define MARS_FORMAT_H
@@ -56,8 +62,22 @@ typedef struct {
     const char *message; /**< Static diagnostic text; never free or modify it. */
 } fmt_error_t;
 
-/** @brief Immutable compiled Excel custom format, owned by its enclosing template. */
-typedef struct _fmt_excel_t fmt_excel_t;
+/** @brief Immutable compiled spreadsheet cell format mask, owned by its enclosing template. */
+typedef struct _fmt_mask_t fmt_mask_t;
+
+/** @brief Borrowed call-local mask bindings; interpreted only by the formatter's coefficient helpers. */
+typedef struct _fmt_mask_context_t fmt_mask_context_t;
+
+/** @brief Immutable compiled colour and binding-style overrides, borrowed from the enclosing template. */
+typedef struct _fmt_colours_t fmt_colours_t;
+
+/** @brief Type-independent display roles for native presentations and their bindings. */
+typedef enum {
+    FMT_COLOUR_VALUE, /**< The complete native presentation and default binding colour. */
+    FMT_COLOUR_CONST, /**< An explicit constant-binding override. */
+    FMT_COLOUR_VAR, /**< An explicit variable-binding override. */
+    FMT_COLOUR_ROLE_COUNT /**< Role count; never passed as a renderable role. */
+} fmt_colour_role_t;
 
 /** @brief Parsed field options supplied to native and custom renderers; all pointers are borrowed. */
 typedef struct {
@@ -69,8 +89,29 @@ typedef struct {
     size_t width; /**< Minimum width in user-visible string characters, at most INT_MAX. */
     int precision; /**< Precision from zero through 10000, or -1 for the type's default. */
     const char *presentation; /**< NUL-terminated presentation name, or an empty string for the default. */
-    const fmt_excel_t *excel; /**< Borrowed compiled Excel custom code, or NULL for ordinary presentation. */
+    const fmt_mask_t *mask; /**< Borrowed compiled spreadsheet cell format mask, or NULL for ordinary presentation. */
+    const fmt_mask_context_t *mask_context; /**< Borrowed run counts and precision, valid only during rendering. */
+    const fmt_colours_t *colours; /**< Borrowed colour prefixes for native presentations, or NULL. */
 } fmt_options_t;
+
+/**
+ * @brief Borrow the opening ANSI sequence for an explicitly styled binding role.
+ * @param options Borrowed current field options, possibly NULL; not retained or modified.
+ * @param role FMT_COLOUR_CONST or FMT_COLOUR_VAR; other values return NULL.
+ * @return Borrowed prefix, or NULL when no override was supplied; never free it and use it only during rendering.
+ * @note Prefixes already contain a reset and the selected colour/effects. No allocation, lookup or failure occurs.
+ * A binding-aware adapter emits the prefix before the complete binding and fmt_colours_restore() afterwards.
+ */
+const char *fmt_colours_begin(const fmt_options_t *options, fmt_colour_role_t role);
+
+/**
+ * @brief Borrow the ANSI sequence restoring the containing field after a binding colour override.
+ * @param options Borrowed current field options, possibly NULL; not retained or modified.
+ * @return Borrowed reset/default-style sequence, or an empty string without a style plan; never free it.
+ * The pointer remains valid only during rendering. Reentrant, allocates nothing and cannot fail.
+ * @note Emit this only after a non-NULL fmt_colours_begin() result. The engine applies the outer default style.
+ */
+const char *fmt_colours_restore(const fmt_options_t *options);
 
 /**
  * @brief Produce the unpadded core representation of a custom argument.
@@ -105,11 +146,12 @@ typedef struct {
     bool (*validate)(const fmt_options_t *options, fmt_error_t *error);
     fmt_custom_fn render; /**< Required core renderer; returns owned text released by the engine with string_free(). */
     bool numeric; /**< Apply numerical default alignment, sign insertion and sign-aware zero padding. */
+    bool binding_colours; /**< Native renderer supports independent constant and variable binding colours. */
 } fmt_adapter_t;
 
 /**
- * @brief Render a decimal coefficient using a field's compiled Excel custom code.
- * @param options Borrowed options with non-NULL excel, valid throughout this call.
+ * @brief Render a decimal coefficient using a field's compiled spreadsheet cell format mask.
+ * @param options Borrowed options with non-NULL mask, valid throughout this call.
  * @param digits Required unsigned decimal coefficient, containing only ASCII digits and at least one digit.
  * @param point Decimal point position relative to the first coefficient digit; 123 with point 1 means 1.23.
  * @param negative Sign bit, retained for signed zero in a single numeric section.
@@ -117,20 +159,20 @@ typedef struct {
  * @return Owned text released with string_free(), or NULL for invalid input, unsupported range or allocation failure.
  * @note No numeric value is parsed or narrowed. Local scratch is released; independent calls are reentrant.
  */
-string_t *fmt_excel_decimal(const fmt_options_t *options, const char *digits, int point, bool negative, fmt_error_t *error);
+string_t *fmt_mask_decimal(const fmt_options_t *options, const char *digits, int point, bool negative, fmt_error_t *error);
 
 /**
- * @brief Render a C real using a compiled Excel custom code without narrowing its precision.
- * @param options Borrowed options with non-NULL excel.
+ * @brief Render a C real using a compiled spreadsheet cell format mask without narrowing its precision.
+ * @param options Borrowed options with non-NULL mask.
  * @param value Copied native real, including signed zero and non-finite values.
  * @param[out] error Optional diagnostic destination.
  * @return Owned string released with string_free(), or NULL on range or allocation failure. Reentrant.
  */
-string_t *fmt_excel_real(const fmt_options_t *options, long double value, fmt_error_t *error);
+string_t *fmt_mask_real(const fmt_options_t *options, long double value, fmt_error_t *error);
 
 /**
- * @brief Render Gregorian civil components using a field's Excel date or time code.
- * @param options Borrowed options with non-NULL excel.
+ * @brief Render Gregorian civil components using a field's spreadsheet cell format mask date or time code.
+ * @param options Borrowed options with non-NULL mask.
  * @param year Gregorian year from 1 through 9999.
  * @param month Month from 1 through 12.
  * @param day Valid day within the month.
@@ -141,16 +183,18 @@ string_t *fmt_excel_real(const fmt_options_t *options, long double value, fmt_er
  * @return Owned string released with string_free(), or NULL for invalid components or allocation failure.
  * @note Uses English calendar names and MARS conventions independently of process locale. No inputs are retained.
  */
-string_t *fmt_excel_datetime(const fmt_options_t *options, int year, unsigned month, unsigned day,
+string_t *fmt_mask_datetime(const fmt_options_t *options, int year, unsigned month, unsigned day,
                              unsigned hour, unsigned minute, double second, fmt_error_t *error);
 
 /**
- * @brief Find the coefficient precision needed by a compiled Excel field.
- * @param options Borrowed options, possibly NULL or without an Excel plan.
- * @return Decimal digit budget including guard digits, between 64 and 10064; 64 without a plan.
- * @note This is an adapter conversion budget, not a limit on exact integer input. Allocates nothing and is reentrant.
+ * @brief Find the coefficient precision needed by a compiled spreadsheet cell format mask field.
+ * @param options Borrowed options, possibly NULL or without a spreadsheet cell format mask plan.
+ * @return Decimal digit budget including guard digits, between 64 and 10064; 64 without a plan. Returns zero and
+ * publishes a diagnostic for invalid dynamic mask counts or an unsupported precision budget.
+ * @note Uses current named counts and global precision. This is an adapter conversion budget, not a limit on
+ * exact integer input. Allocates nothing and is reentrant with independent arguments.
  */
-size_t fmt_excel_precision(const fmt_options_t *options);
+size_t fmt_mask_precision(const fmt_options_t *options);
 
 /**
  * @brief Opaque by-value binding; construct with FMT() or fmt_arg_*() and rename with fmt_named().
@@ -326,6 +370,7 @@ fmt_arg_t fmt_named(const char *name, fmt_arg_t value);
  * @return Owned immutable template released with fmt_free(), or NULL on syntax, layout, range or allocation failure.
  * @note Copies referenced binding names and types. Automatic {} fields cannot mix with explicit numeric indices.
  * Named fields may accompany either mode. Width and precision are literal numbers, not nested replacement fields.
+ * Numeric mask repetition counts may reference named integral bindings; their current values are read per render.
  */
 fmt_t *fmt_compile(const char *pattern, const fmt_arg_t *arguments, size_t count, fmt_error_t *error);
 
@@ -334,6 +379,15 @@ fmt_t *fmt_compile(const char *pattern, const fmt_arg_t *arguments, size_t count
  * @param format Owned template, invalid after return; NULL is accepted. Never release during another thread's render.
  */
 void fmt_free(fmt_t *format);
+
+/**
+ * @brief Discard the calling thread's unused cached stream templates after configuration changes.
+ * @note Call after changing the configured jurisdiction to refresh default currency snapshots used by fmt_print()
+ * and fmt_fprint(). Explicit fmt_t objects remain immutable and must be recompiled. Active recursive stream calls
+ * retain their pinned templates until they finish. Allocates nothing, transfers no ownership and cannot fail;
+ * other threads manage their own caches. Does not change date-locale snapshots or the last formatting diagnostic.
+ */
+void fmt_cache_clear(void);
 
 /**
  * @brief Render a compiled template using direct argument indices.

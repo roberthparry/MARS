@@ -11,6 +11,8 @@
  * into their finite sum, rather than re-recognised at every numerical sample. Higher-precision passes
  * always use the native evaluator, making reference probes independent of the fast
  * path. Graphs and bindings must remain private to the calling worker.
+ * A proved real rational sum falls back to its authored finite sum when complex
+ * closed-form round-off would otherwise turn a finite real point into a gap.
  */
 #include <math.h>
 #include <stdlib.h>
@@ -26,6 +28,7 @@ typedef struct _lab_worker_sample_t {
     expr_t *expression, *reduced, *guard, *axes[3];
     size_t count;
     unsigned guard_power;
+    bool real_rational;
     expr_real_sample_t *fast;
 } lab_worker_sample_t;
 
@@ -61,6 +64,12 @@ lab_worker_sample_t *lab_worker_sample_new(expr_t *expression, expr_t *const *ax
     }
     if (sample->reduced)
         sample->guard = expr_finite_progression_sample_guard(expression, &sample->guard_power);
+    if (sample->reduced && count == 1u) {
+        number_t lower = NUM_NAN, upper = NUM_NAN;
+        sample->real_rational = expr_finite_atan_derivative_sample_bounds(expression, inputs[0], &lower, &upper);
+        num_destroy(&upper);
+        num_destroy(&lower);
+    }
     if (bits <= 53) {
         sample->fast = expr_real_sample_new(sample->reduced ? sample->reduced : expression, inputs, count);
         /* A special-function identity may be unavailable to the real compiler while its finite body is supported. */
@@ -119,7 +128,8 @@ number_t lab_worker_sample_eval(lab_worker_sample_t *sample, const number_t *coo
             for (size_t i = 0; i < sample->count; ++i)
                 expr_set_val(sample->axes[i], coordinates[i]);
         }
-        if (num_is_finite(value))
+        if (num_is_finite(value) &&
+            (!sample->real_rational || !num_is_real(coordinates[0]) || num_is_real(value)))
             return value;
         num_destroy(&value);
     }

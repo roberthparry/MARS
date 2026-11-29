@@ -22,6 +22,8 @@
 #include "number-t.h"
 #include "dictionary-t.h"
 #include "string-t.h"
+#define MARS_SHARED_FORMAT_PRECISION_INTERNAL_ACCESS
+#include "internal/format_precision_internal.h"
 #define MARS_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
 #undef complex
@@ -194,7 +196,7 @@ const number_kind_t number_math_family_target_kind_table[] = {[NUMBER_MATH_INVAL
                                                               [NUMBER_MATH_MPFR] = NUMBER_MPFR,
                                                               [NUMBER_MATH_COMPLEX] = NUMBER_COMPLEX};
 
-size_t number_default_precision_bits = 1024u;
+size_t number_default_precision_bits = FMT_DEFAULT_PRECISION_BITS;
 
 _Static_assert(sizeof(number_private_t) <= sizeof(number_t),
                "number_t public storage is too small for internal representation");
@@ -443,6 +445,14 @@ static bool number_constant_value_view(string_view_t view, number_t *out)
     if (len == 0u)
         return false;
 
+    unsigned char sign = 0u;
+    if (string_view_peek_ascii(view, 0u, &sign) && sign == '+') {
+        --len;
+        view = string_view_slice(view, 1u, len);
+        if (!len || (string_view_peek_ascii(view, 0u, &sign) && (sign == '+' || sign == '-')))
+            return false;
+    }
+
     index = number_constant_hash_index(view);
     entry = &number_constant_names[index];
 
@@ -454,11 +464,13 @@ static bool number_constant_value_view(string_view_t view, number_t *out)
     return false;
 }
 
+/* Resolve a borrowed constant spelling with one optional positive sign. */
 bool num_constant_value_text(const string_t *text, number_t *out)
 {
     return text ? number_constant_value_view(string_view_all(text), out) : false;
 }
 
+/* Resolve a borrowed C spelling through the same native constant lookup. */
 bool num_constant_value(const char *text, number_t *out)
 {
     string_t *owned;
@@ -3590,11 +3602,13 @@ number_t num_create_from_long(long value)
     return number_take(number_wrap_mpz(number_mpz_from_long(value)));
 }
 
+/* Update subsequent arithmetic precision and the type-independent wildcard mask budget together. */
 int num_set_default_prec_bits(size_t precision_bits)
 {
     if (precision_bits == 0u)
         return -1;
     number_default_precision_bits = precision_bits;
+    fmt_precision_set_bits(precision_bits);
     return 0;
 }
 

@@ -162,6 +162,60 @@ static void test_checks_checkpoint_readme(void)
     TEST_ASSERT_TRUE(ok, "README checkpoints retain earlier successes, retry failed examples and label reused evidence");
 }
 
+static bool test_checkpoint_detailed(const string_t *root, bool detailed, bool pass, size_t count)
+{
+    checks_strings_t *arguments = checks_strings_new();
+    checks_strings_add(arguments, checks_text("env"));
+    checks_strings_add(arguments, string_sprintf("MARS_ROOT=%s", string_c_str(root)));
+    checks_strings_add(arguments, checks_text(MARS_CHECKS_PROGRAM_PATH));
+    checks_strings_add(arguments, checks_text("test-suite"));
+    checks_strings_add(arguments, checks_text("--resume"));
+    if (detailed)
+        checks_strings_add(arguments, checks_text("--detailed"));
+    checks_strings_add(arguments, checks_path(root, "suite"));
+    string_t *output = NULL, *errors = NULL;
+    int status = -1;
+    bool ok = checks_process_run(arguments, root, 10, &output, &errors, &status) &&
+              status == (pass ? 0 : 7) && test_checkpoint_count(root, "calls", count);
+    if (detailed)
+        ok = ok && output && string_find(output, "RUN: fixture\n") >= 0 &&
+             string_find(output, "fixture diagnostic\n") >= 0 && string_find(output, "reused;") < 0 &&
+             string_find(output, "⠋") < 0 && string_find(output, "details=1\n") >= 0;
+    else
+        ok = ok && output && string_find(output, "details=0\n") < 0;
+    if (!ok)
+        fprintf(stderr, "Detailed checkpoint: detailed=%d pass=%d count=%zu status=%d\n%s\n%s\n",
+                detailed, pass, count, status, output ? string_c_str(output) : "", errors ? string_c_str(errors) : "");
+    string_free(errors);
+    string_free(output);
+    checks_strings_free(arguments);
+    return ok;
+}
+
+static void test_checks_checkpoint_detailed(void)
+{
+    string_t *root = test_checks_root();
+    const char *programme = "#!/bin/sh\nprintf 'run\\n' >> calls\nprintf 'RUN: fixture\\n'\n"
+                            "printf 'details=%s\\n' \"$MARS_TEST_DETAILS\"\n"
+                            "printf 'fixture diagnostic\\n' >&2\n"
+                            "if [ -e fail ]; then printf 'FAIL: fixture\\nCOUNTS: 0 passed, 1 failed\\n'; exit 7; fi\n"
+                            "printf 'PASS: fixture\\nCOUNTS: 1 passed, 0 failed\\n'\n";
+    bool ok = test_checkpoint_repository(root) && test_checkpoint_executable(root, "suite", programme) &&
+              test_checkpoint_detailed(root, false, true, 1) && test_checkpoint_detailed(root, true, true, 2) &&
+              test_checkpoint_detailed(root, true, true, 3) && test_checkpoint_detailed(root, false, true, 3) &&
+              test_checks_write(root, "fail", "") && test_checkpoint_detailed(root, true, false, 4) &&
+              test_checkpoint_detailed(root, false, false, 5);
+    string_t *path = checks_path(root, "fail");
+    file_t *flag = file_new(path);
+    ok = flag && file_delete(flag) && ok;
+    file_free(flag);
+    string_free(path);
+    ok = ok && test_checkpoint_detailed(root, true, true, 6) && test_checkpoint_detailed(root, false, true, 6);
+    ok = test_checks_finish(root) && ok;
+    TEST_ASSERT_TRUE(ok, "detailed requests always execute and stream diagnostics, refresh shared successes, "
+                         "and invalidate earlier cached passes before a failing fresh run");
+}
+
 static void test_checks_checkpoint_help(void)
 {
     string_t *root = test_checks_root(), *programme = checks_path(root, "suite");
@@ -197,5 +251,6 @@ void test_checks_checkpoint_cases(void)
 {
     TEST_RUN_IN_GROUP(test_checks_checkpoint_suites, tests, "build,process,checkpoint");
     TEST_RUN_IN_GROUP(test_checks_checkpoint_readme, tests, "build,readme,checkpoint");
+    TEST_RUN_IN_GROUP(test_checks_checkpoint_detailed, tests, "build,process,checkpoint,output");
     TEST_RUN_IN_GROUP(test_checks_checkpoint_help, tests, "build,process,checkpoint");
 }

@@ -244,6 +244,55 @@ static void test_lab_syntax_mode_numbers(void)
     TEST_ASSERT_TRUE(ok && matched >= 7u, "all numerical, symbolic, calculus and solver card sources receive native markup");
 }
 
+static void test_lab_syntax_binding_records(void)
+{
+    static const char *const invalid[] = {
+        "not JSON", "{}",
+        "{\"source\":\"x<y\",\"spans\":[{\"text\":\"x>y\",\"binding\":\"constant\"}]}",
+        "{\"source\":\"x<y\",\"spans\":[{\"text\":\"x<y\",\"binding\":\"<img src=x>\"}]}"
+    };
+    string_t *source = string_new_with("x<y");
+    bool ok = source != NULL;
+    for (size_t i = 0u; ok && i < sizeof(invalid) / sizeof(*invalid); ++i) {
+        json_t *fields = json_new_object();
+        string_t *record = string_new_with(invalid[i]);
+        ok = fields && record && lab_syntax_test_set(fields, "expression", source) &&
+             lab_syntax_test_set(fields, "binding_styles", record) && lab_presentation_adapt(fields);
+        const json_t *entry = json_array_get(test_lab_member(test_lab_member(fields, "presentation"),
+                                                          "matrix_headings"), 0u);
+        ok = ok && lab_syntax_test_lossless(entry, source) &&
+             !strcmp(test_lab_text(entry, "html"), "x&lt;y");
+        string_free(record);
+        json_free(fields);
+    }
+    json_t *fields = json_new_object();
+    string_t *record = string_new_with("{\"source\":\"x<y\",\"spans\":[{\"text\":\"x<y\","
+                                      "\"binding\":\"constant\"}]}");
+    ok = ok && fields && record && lab_syntax_test_set(fields, "expression", source) &&
+         lab_syntax_test_set(fields, "binding_styles", record) && lab_presentation_adapt(fields);
+    const json_t *entry = json_array_get(test_lab_member(test_lab_member(fields, "presentation"), "matrix_headings"), 0u);
+    ok = ok && lab_syntax_test_lossless(entry, source) &&
+         !strcmp(test_lab_text(entry, "html"), "<span class=\"binding-token-constant\">x&lt;y</span>");
+    string_free(record);
+    string_free(source);
+    json_free(fields);
+    source = string_new_with("const c = 4.");
+    record = string_new_with("{\"source\":\"const c = 4.\",\"spans\":[{\"text\":\"const c = 4.\","
+                             "\"binding\":\"constant\"}]}");
+    fields = json_new_object();
+    ok = ok && source && record && fields && lab_syntax_test_set(fields, "function", source) &&
+         lab_syntax_test_set(fields, "binding_styles", record) && lab_presentation_adapt(fields);
+    entry = lab_syntax_test_entry(fields, 0u);
+    const char *wrapper = strstr(test_lab_text(entry, "html"), "binding-token-constant");
+    ok = ok && lab_syntax_test_lossless(entry, source) && wrapper &&
+         !strstr(wrapper + 1u, "binding-token-constant") &&
+         strstr(test_lab_text(entry, "html"), "function-token-number");
+    string_free(record);
+    string_free(source);
+    json_free(fields);
+    TEST_ASSERT_TRUE(ok, "native binding metadata must be lossless and escaped; malformed records keep plain source");
+}
+
 /* Register lexical metadata regressions before the suite's README examples. */
 void test_lab_syntax_cases(void)
 {
@@ -255,4 +304,5 @@ void test_lab_syntax_cases(void)
     TEST_RUN_IN_GROUP(test_lab_syntax_matrix_heading_bound, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_syntax_number_display, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_syntax_mode_numbers, tests, NULL);
+    TEST_RUN_IN_GROUP(test_lab_syntax_binding_records, tests, NULL);
 }

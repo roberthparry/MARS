@@ -185,6 +185,19 @@ typedef struct {
 TeX_t *TeX_from_context(const TeX_context_t *context);
 
 /**
+ * @brief Render semantic binding lists with optional terminal colour prefixes in their TeX source.
+ * @param context Borrowed immutable context, kept alive throughout the call; never consumed or modified.
+ * @param constant Borrowed constant-binding prefix, or NULL to retain the containing presentation.
+ * @param variable Borrowed variable-binding prefix, or NULL to retain the containing presentation.
+ * @param restore Borrowed sequence emitted after an explicitly styled binding; required when either prefix is set.
+ * @return Owned notation released with TeX_free(), or NULL under the same failure rules as TeX_from_context().
+ * Prefixes are applied at semantic BINDINGS child boundaries, never by parsing source. State and traversal caches
+ * belong to the call; no prefix or native object is retained. Removing the controls preserves ordinary TeX source.
+ */
+TeX_t *TeX_from_context_coloured(const TeX_context_t *context, const char *constant, const char *variable,
+                                 const char *restore);
+
+/**
  * @brief Native-owned selection of the mathematical terms available for multiline display.
  * @details Callbacks run sequentially during TeX_wrap_sum. The caller owns state and keeps it alive throughout
  * the call. Count may prepare a selection; term returns an owned context which TeX renders and frees, and sets

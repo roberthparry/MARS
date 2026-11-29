@@ -9,6 +9,8 @@
  * existing process owner handles interruption, descendants and reaping; no monitor thread enters a test process.
  * Final summaries share the executable-label width supplied by Make and right-align suite numbers to the total.
  * Failed output is retained beside the executable, while successful runs remove their previous log.
+ * Explicit module runs stream both child descriptors in detailed mode, preserving the same checkpoint invalidation
+ * and process cleanup without replacing test output with progress bars.
  */
 #include <errno.h>
 #include <math.h>
@@ -29,7 +31,7 @@ typedef struct _checks_suite_progress_t {
     size_t length, passed, failed, completed, total;
     size_t suite_index, suite_total;
     unsigned escape;
-    bool discard, terminal, total_known, native_progress;
+    bool discard, terminal, total_known, native_progress, detailed;
     unsigned drawn_rows;
     double elapsed, next_display, case_started;
     unsigned frame;
@@ -78,8 +80,10 @@ static void checks_suite_line(checks_suite_progress_t *progress)
                                      &passed_count, &failed_count) == 2) {
         progress->passed = passed_count;
         progress->failed = failed_count;
-    } else if (!progress->discard && !strncmp(progress->line, "RUN: ", 5)) {
-        snprintf(progress->current, sizeof progress->current, "%s", progress->line + 5);
+    } else if (!progress->discard && (!strncmp(progress->line, "   RUN: ", 8) ||
+                                     !strncmp(progress->line, "RUN: ", 5))) {
+        const char *current = progress->line + (progress->line[0] == ' ' ? 8 : 5);
+        snprintf(progress->current, sizeof progress->current, "%s", current);
         progress->case_started = progress->elapsed;
     } else if (!progress->discard && !strncmp(progress->line, "PASS: ", 6)) {
         ++progress->passed;
@@ -91,7 +95,8 @@ static void checks_suite_line(checks_suite_progress_t *progress)
     } else if (!progress->discard && !strncmp(progress->line, "OUTPUT PASS: ", 13)) {
         ++progress->passed;
         name = progress->line + 13;
-    } else if (!progress->discard && !strncmp(progress->line, "OUTPUT: ", 8)) {
+    } else if (!progress->discard && !strncmp(progress->line, "OUTPUT: ", 8) &&
+               strncmp(progress->line + 8, "actual = ", 9)) {
         ++progress->passed;
         name = progress->line + 8;
     } else if (!progress->discard && !strncmp(progress->line, "OUTPUT FAIL: ", 13)) {
@@ -105,7 +110,7 @@ static void checks_suite_line(checks_suite_progress_t *progress)
         memcpy(progress->last, name, length);
         progress->last[length] = '\0';
         progress->current[0] = '\0';
-        if (failed) {
+        if (failed && !progress->detailed) {
             checks_suite_clear(progress);
             printf("  \033[1;31mFAIL\033[0m: %s (%s; ", progress->last, progress->name);
             checks_suite_duration(progress->elapsed);
@@ -160,6 +165,8 @@ static void checks_suite_read(checks_suite_progress_t *progress, size_t limit)
         size_t count = 0;
         if (!file_read(progress->capture, bytes, sizeof bytes, &count) || !count)
             break;
+        if (progress->detailed)
+            fwrite(bytes, 1, count, stdout);
         checks_suite_bytes(progress, bytes, count);
     }
 }
@@ -177,6 +184,10 @@ static void checks_suite_observe(const string_t *path, double elapsed, void *con
     }
     /* Bound live observation so a noisy child cannot hold up status polling or cancellation. */
     checks_suite_read(progress, 16);
+    if (progress->detailed) {
+        fflush(stdout);
+        return;
+    }
     if (elapsed < progress->next_display)
         return;
     progress->next_display = elapsed + (progress->terminal ? .25 : 10);
@@ -244,6 +255,12 @@ int checks_test_suite(const string_t *root, int argc, char **argv)
     int summary_width = 0;
     bool resume = argc > 0 && argv && argv[0] && !strcmp(argv[0], "--resume");
     if (resume) { --argc; ++argv; }
+    bool detailed = argc > 0 && argv && argv[0] && !strcmp(argv[0], "--detailed");
+    if (detailed) {
+        --argc;
+        ++argv;
+        resume = false;
+    }
     if (argc > 0 && argv && argv[0] && !strcmp(argv[0], "--suite-progress")) {
         char *index_end = NULL, *total_end = NULL;
         errno = 0;
@@ -303,12 +320,25 @@ int checks_test_suite(const string_t *root, int argc, char **argv)
         return 0;
     }
     checks_suite_progress_t progress = {.name = argv[0], .terminal = isatty(STDOUT_FILENO),
-                                        .suite_index = suite_index, .suite_total = suite_total};
+                                        .suite_index = suite_index, .suite_total = suite_total, .detailed = detailed};
     string_t *output = NULL, *errors = NULL;
     int status = -1;
-    bool ran = checks_process_run_observed(arguments, root, 0, &output, &errors, &status,
-                                           checks_suite_observe, &progress);
+    const char *previous_details = getenv("MARS_TEST_DETAILS");
+    char *saved_details = previous_details ? strdup(previous_details) : NULL;
+    bool environment_ready = (!previous_details || saved_details) &&
+                             setenv("MARS_TEST_DETAILS", detailed ? "1" : "0", 1) == 0;
+    bool ran = environment_ready && (detailed ? checks_process_run_merged_observed(arguments, root, 0, &output, &errors, &status,
+                                                            checks_suite_observe, &progress) :
+                          checks_process_run_observed(arguments, root, 0, &output, &errors, &status,
+                                                       checks_suite_observe, &progress));
     int process_error = errno;
+    if (environment_ready) {
+        if (saved_details)
+            (void)setenv("MARS_TEST_DETAILS", saved_details, 1);
+        else
+            (void)unsetenv("MARS_TEST_DETAILS");
+    }
+    free(saved_details);
     /* The child has stopped: consume any final burst without rescanning bytes already observed. */
     checks_suite_read(&progress, SIZE_MAX);
     file_free(progress.capture);
@@ -331,7 +361,7 @@ int checks_test_suite(const string_t *root, int argc, char **argv)
         logged = path && output && checks_write(path, output);
     }
     checks_suite_clear(&progress);
-    if (show_help) {
+    if (show_help && !detailed) {
         if (output) fwrite(string_c_str(output), 1, string_byte_length(output), stdout);
         if (errors) fwrite(string_c_str(errors), 1, string_byte_length(errors), stderr);
     }

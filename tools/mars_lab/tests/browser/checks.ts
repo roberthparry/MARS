@@ -1700,7 +1700,10 @@
             await waitForAutomaticPlot();
             check(!document.getElementById('plotCard')!.classList.contains('hidden') &&
                   plot.querySelectorAll('[data-series] path').length > 20 && !plot.classList.contains('error'),
-                  'A calculus result automatically produces a visible native curve: ' + plot.textContent);
+                  'A calculus result automatically produces a visible native curve: ' + plot.textContent + ' ' +
+                  JSON.stringify({source: inputs.at(-1), editor: WorksheetBindings.editor.currentExpressionText(),
+                      lower: (document.getElementById('plotLower') as HTMLInputElement).value,
+                      upper: (document.getElementById('plotUpper') as HTMLInputElement).value}));
         }
         try {
             await WorksheetWorkspace.mode.selectWorksheetMode('expression');
@@ -4025,6 +4028,11 @@
                 return;
             }
             initialiseLabTestAdapters();
+            if (new URLSearchParams(location.search).get('syntax-check') === '1') {
+                await runBrowserGroup('checkLabSyntax', window.checkLabSyntax);
+                await report('PASS: native syntax, binding colours in every theme and lossless result source');
+                return;
+            }
             if (new URLSearchParams(location.search).get('appearance-check') === '1') {
                 await runBrowserGroup('checkLabWorkspaceDom', window.checkLabWorkspaceDom);
                 await runBrowserGroup('mode-entry result reuse', check_mode_entry_results);

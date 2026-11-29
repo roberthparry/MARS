@@ -1,6 +1,6 @@
 /**
- * @file format_excel_number.c
- * @brief Decimal-coefficient rendering for compiled Excel numeric and text sections.
+ * @file format_mask_number.c
+ * @brief Decimal-coefficient rendering for compiled spreadsheet cell format mask numeric and text sections.
  *
  * Keeps exact integer and native real coefficients in decimal storage rather than narrowing them to double.
  * Implements section selection, scaling, decimal and scientific placeholders, fractions and terminal colours.
@@ -17,7 +17,7 @@
 #define MARS_FORMAT_INTERNAL_ACCESS
 #include "format_internal.h"
 #define MARS_FORMAT_INTERNAL_ACCESS
-#include "format_excel_internal.h"
+#include "format_mask_internal.h"
 
 static string_t *fx_failure(fmt_error_t *error, fmt_code_t code, const char *message)
 {
@@ -25,7 +25,7 @@ static string_t *fx_failure(fmt_error_t *error, fmt_code_t code, const char *mes
     return NULL;
 }
 
-bool fmt_excel_literal(string_t *out, const fmt_excel_t *plan, const fmt_excel_token_t *token, fmt_excel_fill_t *fill)
+bool fmt_mask_literal(string_t *out, const fmt_mask_t *plan, const fmt_mask_token_t *token, fmt_mask_fill_t *fill)
 {
     if (token->kind == FX_SPACE)
         return string_append_char(out, ' ') == 0;
@@ -37,11 +37,11 @@ bool fmt_excel_literal(string_t *out, const fmt_excel_t *plan, const fmt_excel_t
     return string_append_bytes(out, plan->code + token->start, token->length) == 0;
 }
 
-string_t *fmt_excel_finish(string_t *text,
-    const fmt_excel_t *plan,
-    const fmt_excel_section_t *section,
+string_t *fmt_mask_finish(string_t *text,
+    const fmt_mask_t *plan,
+    const fmt_mask_section_t *section,
     const fmt_options_t *options,
-    fmt_excel_fill_t fill)
+    fmt_mask_fill_t fill)
 {
     if (text && fill.token && options->width > string_length(text)) {
         size_t count = options->width - string_length(text);
@@ -59,15 +59,7 @@ string_t *fmt_excel_finish(string_t *text,
             return NULL;
         }
     }
-    if (!text || !*section->colour)
-        return text;
-    string_t *out = string_new_with(section->colour);
-    if (out && (string_append_string(out, text) != 0 || string_append_cstr(out, "\033[0m") != 0)) {
-        string_free(out);
-        out = NULL;
-    }
-    string_free(text);
-    return out;
+    return fmt_colour_apply(text, &section->decoration, section->colour);
 }
 
 static bool fx_zero(const char *digits)
@@ -103,7 +95,7 @@ static int fx_compare(const char *a, int ap, bool an, const char *b, int bp, boo
     return an ? -comparison : comparison;
 }
 
-static bool fx_condition_matches(const fmt_excel_section_t *section, const char *digits, int point, bool negative)
+static bool fx_condition_matches(const fmt_mask_section_t *section, const char *digits, int point, bool negative)
 {
     int comparison = fx_compare(digits, point, negative, section->threshold, section->threshold_point,
                                 section->threshold_negative);
@@ -111,7 +103,7 @@ static bool fx_condition_matches(const fmt_excel_section_t *section, const char 
     return (mask[section->condition] & (1u << (comparison + 1))) != 0u;
 }
 
-static const fmt_excel_section_t *fx_select(const fmt_excel_t *plan, const char *digits, int point,
+static const fmt_mask_section_t *fx_select(const fmt_mask_t *plan, const char *digits, int point,
                                            bool negative, bool *automatic_sign)
 {
     bool zero = fx_zero(digits);
@@ -120,7 +112,7 @@ static const fmt_excel_section_t *fx_select(const fmt_excel_t *plan, const char 
     if (conditions) {
         unsigned count = plan->sections > 3u ? 3u : plan->sections;
         for (unsigned i = 0u; i < count; ++i) {
-            const fmt_excel_section_t *section = &plan->section[i];
+            const fmt_mask_section_t *section = &plan->section[i];
             if (section->condition ? fx_condition_matches(section, digits, point, negative) : true) {
                 *automatic_sign = negative && !zero && (i == 0u || plan->sections == 1u);
                 return section;
@@ -128,7 +120,8 @@ static const fmt_excel_section_t *fx_select(const fmt_excel_t *plan, const char 
         }
         return NULL;
     }
-    unsigned index = zero && plan->sections >= 3u ? 2u : negative && !zero && plan->sections >= 2u ? 1u : 0u;
+    unsigned index = zero && plan->sections >= 3u ? 2u :
+                     negative && (!zero || plan->numeric_style) && plan->sections >= 2u ? 1u : 0u;
     *automatic_sign = negative && index == 0u && (plan->sections == 1u || !zero);
     return &plan->section[index];
 }
@@ -184,7 +177,7 @@ static void fx_best_fraction(long double value, uint64_t limit, uint64_t *numera
     *denominator = q1;
 }
 
-static bool fx_fraction_digits(string_t *out, uint64_t value, const fmt_excel_t *plan, size_t first, size_t end)
+static bool fx_fraction_digits(string_t *out, uint64_t value, const fmt_mask_t *plan, size_t first, size_t end)
 {
     char digits[32];
     unsigned count = 0u;
@@ -205,8 +198,8 @@ static bool fx_fraction_digits(string_t *out, uint64_t value, const fmt_excel_t 
     return true;
 }
 
-static bool fx_fraction(string_t *out, const fmt_excel_t *plan, const fmt_excel_section_t *section,
-                        const char *digits, int point, fmt_error_t *error, fmt_excel_fill_t *fill)
+static bool fx_fraction(string_t *out, const fmt_mask_t *plan, const fmt_mask_section_t *section,
+                        const char *digits, int point, fmt_error_t *error, fmt_mask_fill_t *fill)
 {
     size_t slash = section->slash, end = section->first + section->count;
     size_t first = slash, last = slash + 1u;
@@ -217,7 +210,7 @@ static bool fx_fraction(string_t *out, const fmt_excel_t *plan, const fmt_excel_
     bool fixed = false;
     size_t denominator_end = slash + 1u;
     while (denominator_end < end) {
-        const fmt_excel_token_t *token = &plan->tokens[denominator_end];
+        const fmt_mask_token_t *token = &plan->tokens[denominator_end];
         char ch = plan->code[token->start];
         if (token->kind == FX_DIGIT || (token->kind == FX_LITERAL && ch >= '1' && ch <= '9')) {
             fixed = fixed || (ch >= '1' && ch <= '9');
@@ -227,7 +220,7 @@ static bool fx_fraction(string_t *out, const fmt_excel_t *plan, const fmt_excel_
         }
     }
     while (last < end) {
-        const fmt_excel_token_t *token = &plan->tokens[last];
+        const fmt_mask_token_t *token = &plan->tokens[last];
         char ch = plan->code[token->start];
         if (token->kind == FX_DIGIT && !fixed) {
             ++denominator_slots;
@@ -276,14 +269,14 @@ static bool fx_fraction(string_t *out, const fmt_excel_t *plan, const fmt_excel_
         numerator %= denominator;
     }
     for (size_t i = section->first; i < end; ++i) {
-        const fmt_excel_token_t *token = &plan->tokens[i];
+        const fmt_mask_token_t *token = &plan->tokens[i];
         if (i == first) {
             bool mandatory = false;
             for (size_t j = first; j < slash; ++j)
                 mandatory = mandatory || (plan->tokens[j].flags & FX_REQUIRED);
             if (!numerator && !mandatory) {
                 for (size_t j = first; j < last; ++j) {
-                    const fmt_excel_token_t *part = &plan->tokens[j];
+                    const fmt_mask_token_t *part = &plan->tokens[j];
                     if ((part->kind != FX_DIGIT || (part->flags & (FX_REQUIRED | FX_RESERVED))) &&
                         string_append_char(out, ' ') != 0)
                         return false;
@@ -296,7 +289,7 @@ static bool fx_fraction(string_t *out, const fmt_excel_t *plan, const fmt_excel_
             if (denominator_slots) {
                 if (!fx_fraction_digits(out, denominator, plan, slash + 1u, last))
                     return false;
-            } else if (!fmt_excel_append_unsigned(out, denominator, 1u)) {
+            } else if (!fmt_mask_append_unsigned(out, denominator, 1u)) {
                 return false;
             }
             i = last - 1u;
@@ -307,7 +300,7 @@ static bool fx_fraction(string_t *out, const fmt_excel_t *plan, const fmt_excel_
             if ((whole || (token->flags & FX_REQUIRED)) && !fx_fraction_digits(out, whole, plan, i, next))
                 return false;
             i = next - 1u;
-        } else if (!fmt_excel_literal(out, plan, token, fill)) {
+        } else if (!fmt_mask_literal(out, plan, token, fill)) {
             return false;
         }
     }
@@ -325,7 +318,7 @@ static bool fx_general(string_t *out, const char *digits, int point)
         if (length > 1u && (string_append_char(out, '.') != 0 || string_append_bytes(out, digits + 1u, length - 1u) != 0))
             return false;
         return string_append_cstr(out, point <= 0 ? "E-" : "E+") == 0 &&
-               fmt_excel_append_unsigned(out, (uint64_t)(point <= 0 ? 1 - point : point - 1), 2u);
+               fmt_mask_append_unsigned(out, (uint64_t)(point <= 0 ? 1 - point : point - 1), 2u);
     }
     if (point <= 0) {
         if (string_append_cstr(out, "0.") != 0)
@@ -339,37 +332,38 @@ static bool fx_general(string_t *out, const char *digits, int point)
     for (int i = 0; i < end; ++i) {
         if (i > 0 && i == point && string_append_char(out, '.') != 0)
             return false;
-        if (string_append_char(out, fmt_excel_digit_at(digits, length, i)) != 0)
+        if (string_append_char(out, fmt_mask_digit_at(digits, length, i)) != 0)
             return false;
     }
     return true;
 }
 
 /* Render a native or exact decimal coefficient without a numeric string round trip. */
-string_t *fmt_excel_decimal(const fmt_options_t *options,
+string_t *fmt_mask_decimal(const fmt_options_t *options,
     const char *digits,
     int point,
     bool negative,
     fmt_error_t *error)
 {
-    if (!options || !options->excel || !digits || !*digits || strspn(digits, "0123456789") != strlen(digits))
-        return fx_failure(error, FMT_ERROR_ARGUMENT, "Excel rendering requires an unsigned decimal coefficient");
+    if (!options || !options->mask || !digits || !*digits || strspn(digits, "0123456789") != strlen(digits))
+        return fx_failure(error, FMT_ERROR_ARGUMENT,
+                          "spreadsheet cell format mask rendering requires an unsigned decimal coefficient");
     if (point < -100000 || point > 100000 || strlen(digits) > 100000u)
-        return fx_failure(error, FMT_ERROR_RANGE, "Excel decimal coefficient exceeds the supported range");
+        return fx_failure(error, FMT_ERROR_RANGE, "spreadsheet cell format mask decimal coefficient exceeds the supported range");
     while (digits[0] == '0' && digits[1]) {
         ++digits;
         --point;
     }
     bool automatic_sign;
-    const fmt_excel_t *plan = options->excel;
-    const fmt_excel_section_t *section = fx_select(plan, digits, point, negative, &automatic_sign);
+    const fmt_mask_t *plan = options->mask;
+    const fmt_mask_section_t *section = fx_select(plan, digits, point, negative, &automatic_sign);
     if (!section)
         return string_new_with("########");
     if (section->date) {
         long double serial = fx_approximate(digits, point);
-        return fmt_excel_calendar(options, section, negative ? -serial : serial, error);
+        return fmt_mask_calendar(options, section, negative ? -serial : serial, error);
     }
-    fmt_excel_fill_t fill = {0};
+    fmt_mask_fill_t fill = {0};
     string_t *out = string_new();
     char *rounded = strdup(digits);
     if (!out || !rounded)
@@ -384,43 +378,43 @@ string_t *fmt_excel_decimal(const fmt_options_t *options,
             goto memory;
         size_t length = strlen(rounded);
         if (options->precision > 0)
-            fmt_excel_round(rounded, &length, &point, options->precision);
+            fmt_mask_round(rounded, &length, &point, options->precision);
         ok = true;
         for (size_t i = section->first; ok && i < section->first + section->count; ++i) {
-            const fmt_excel_token_t *token = &plan->tokens[i];
+            const fmt_mask_token_t *token = &plan->tokens[i];
             ok = token->kind == FX_GENERAL ? fx_general(out, rounded, point + section->shift) :
-                                            fmt_excel_literal(out, plan, token, &fill);
+                                            fmt_mask_literal(out, plan, token, &fill);
         }
     } else {
-        ok = fmt_excel_fixed(out, plan, section, rounded, strlen(rounded), point, &fill);
+        ok = fmt_mask_fixed(out, options, section, rounded, strlen(rounded), point, &fill, error);
     }
     free(rounded);
     if (!ok) {
         string_free(out);
-        if (!error || error->code == FMT_OK)
-            return fx_failure(error, FMT_ERROR_MEMORY, "cannot render Excel numeric section");
+        if ((error ? error : fmt_last_error())->code == FMT_OK)
+            return fx_failure(error, FMT_ERROR_MEMORY, "cannot render spreadsheet cell format mask numeric section");
         return NULL;
     }
-    return fmt_excel_finish(out, plan, section, options, fill);
+    return fmt_mask_finish(out, plan, section, options, fill);
 
 memory:
     string_free(out);
     free(rounded);
-    return fx_failure(error, FMT_ERROR_MEMORY, "cannot allocate Excel numeric output");
+    return fx_failure(error, FMT_ERROR_MEMORY, "cannot allocate spreadsheet cell format mask numeric output");
 }
 
-string_t *fmt_excel_text(const fmt_options_t *options, const string_t *value)
+string_t *fmt_mask_text(const fmt_options_t *options, const string_t *value)
 {
-    const fmt_excel_t *plan = options->excel;
-    const fmt_excel_section_t *section = plan->sections == 4u ? &plan->section[3] : &plan->section[0];
+    const fmt_mask_t *plan = options->mask;
+    const fmt_mask_section_t *section = plan->sections == 4u ? &plan->section[3] : &plan->section[0];
     if (plan->sections < 4u && !section->text)
         return string_clone(value);
     string_t *out = string_new();
-    fmt_excel_fill_t fill = {0};
+    fmt_mask_fill_t fill = {0};
     for (size_t i = section->first; out && i < section->first + section->count; ++i) {
-        const fmt_excel_token_t *token = &plan->tokens[i];
+        const fmt_mask_token_t *token = &plan->tokens[i];
         bool ok = token->kind == FX_TEXT || token->kind == FX_GENERAL ? string_append_string(out, value) == 0 :
-                                                                                   fmt_excel_literal(out,
+                                                                                   fmt_mask_literal(out,
                                                                                        plan,
                                                                                        token,
                                                                                        &fill);
@@ -429,7 +423,7 @@ string_t *fmt_excel_text(const fmt_options_t *options, const string_t *value)
             out = NULL;
         }
     }
-    return fmt_excel_finish(out, plan, section, options, fill);
+    return fmt_mask_finish(out, plan, section, options, fill);
 }
 
 static bool fx_multiply(uint32_t *limbs, size_t *count, size_t capacity, unsigned multiplier, unsigned add)
@@ -449,14 +443,14 @@ static bool fx_multiply(uint32_t *limbs, size_t *count, size_t capacity, unsigne
 }
 
 /* Decompose the native long double exactly, preserving its complete binary significand and sign bit. */
-string_t *fmt_excel_real(const fmt_options_t *options, long double value, fmt_error_t *error)
+string_t *fmt_mask_real(const fmt_options_t *options, long double value, fmt_error_t *error)
 {
-    if (!options || !options->excel)
-        return fx_failure(error, FMT_ERROR_ARGUMENT, "Excel rendering requires compiled field options");
+    if (!options || !options->mask)
+        return fx_failure(error, FMT_ERROR_ARGUMENT, "spreadsheet cell format mask rendering requires compiled field options");
     if (!isfinite(value))
         return string_new_with(isnan(value) ? "#NUM!" : signbit(value) ? "-∞" : "∞");
     if (value == 0.0L)
-        return fmt_excel_decimal(options, "0", 1, signbit(value) != 0, error);
+        return fmt_mask_decimal(options, "0", 1, signbit(value) != 0, error);
     int exponent;
     long double fraction = frexpl(fabsl(value), &exponent);
     size_t capacity = (size_t)(LDBL_MANT_DIG + (exponent < 0 ? -exponent : exponent) + 32) / 9u + 4u;
@@ -501,7 +495,7 @@ string_t *fmt_excel_real(const fmt_options_t *options, long double value, fmt_er
     fmt_options_t native = *options;
     if (native.precision < 0)
         native.precision = LDBL_DECIMAL_DIG;
-    string_t *out = fmt_excel_decimal(&native, digits, point, signbit(value) != 0, error);
+    string_t *out = fmt_mask_decimal(&native, digits, point, signbit(value) != 0, error);
     free(digits);
     free(limbs);
     return out;

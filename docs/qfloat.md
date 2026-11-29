@@ -1050,7 +1050,10 @@ body p:has(> .katex) {
 }
 </style>
 
-Typed interpolation also accepts [Excel custom codes](format.md#excel-custom-codes).
+Typed interpolation also accepts [spreadsheet cell format masks](format.md#spreadsheet-cell-format-masks).
+Their [counted placeholders](format.md#counted-placeholders-and-global-precision) support literal or named repeat
+counts and a final `#(*)` run using the global numerical significant-digit budget. Explicit extra places expose
+the stored binary approximation; they do not increase qfloat accuracy.
 Its decimal and scientific fields use the exact sum of the stored components,
 with halves rounded away from zero. This does not change native `q`/`Q` output
 or the ties-to-even rule for ordinary typed `f`/`e`/`g` presentations. Custom codes

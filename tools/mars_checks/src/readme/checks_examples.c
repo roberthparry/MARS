@@ -5,6 +5,8 @@
  * Follows the original fence-index identifiers and output association rules.
  * Headings and later C blocks end the search for expected output. This scanner
  * intentionally recognises the original triple-backtick grammar, not all CommonMark.
+ * Output comparison preserves Unicode spelling and indentation while ignoring ANSI SGR styling and trailing
+ * line whitespace; module tests remain responsible for checking the exact colour bytes.
  */
 #include <ctype.h>
 #include <stdlib.h>
@@ -298,9 +300,32 @@ bool checks_example_has_main(const checks_example_t *example)
     return example->has_main;
 }
 
-/* Match Python's line-wise trailing-whitespace output comparison. */
+static string_t *checks_output_visible(const string_t *text)
+{
+    string_t *visible = checks_text("");
+    size_t length = string_byte_length(text), start = 0;
+    for (size_t i = 0; i < length; ++i) {
+        if (checks_byte(text, i) != '\033' || checks_byte(text, i + 1u) != '[')
+            continue;
+        size_t end = i + 2u;
+        unsigned char code;
+        while (((code = checks_byte(text, end)) >= '0' && code <= '9') || code == ';' || code == ':')
+            ++end;
+        if (code != 'm')
+            continue;
+        string_append_bytes(visible, string_c_str(text) + start, i - start);
+        start = end + 1u;
+        i = end;
+    }
+    string_append_bytes(visible, string_c_str(text) + start, length - start);
+    return visible;
+}
+
+/* Compare visible README text independently of terminal styling and trailing line whitespace. */
 string_t *checks_output_normalise(const string_t *text)
 {
+    string_t *visible = checks_output_visible(text);
+    text = visible;
     string_t *result = checks_text("");
     size_t length = string_byte_length(text), start = 0, pending = 0;
     for (size_t i = 0; i <= length; ++i) {
@@ -325,5 +350,6 @@ string_t *checks_output_normalise(const string_t *text)
             ++i;
         start = i + 1;
     }
+    string_free(visible);
     return result;
 }

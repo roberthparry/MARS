@@ -2,7 +2,7 @@
  * @file equation_internal.h
  * @brief Controlled cross-module equation interface.
  *
- * Exposes the limited equation parsing, construction and solution facilities required by other native MARS
+ * Exposes the limited equation parsing, construction, solution and semantic presentation facilities used by native MARS
  * modules. Use equation_t first; this guarded interface is for implementation collaboration, not application or
  * installed public use.
  *
@@ -24,6 +24,18 @@
 #include "equation-t.h"
 #include "number-t.h"
 #include "TeX-t.h"
+
+/** @brief Borrowed semantic binding prefixes, defined by the shared expression presentation interface. */
+typedef struct _expr_text_colours_t expr_text_colours_t;
+
+/**
+ * @brief Render native equation text with structurally identified binding colour prefixes.
+ * @param equation Borrowed equation; neither algebra nor binding values are changed for display.
+ * @param style Native expression, Function, unbound or TeX presentation.
+ * @param colours Borrowed optional prefixes, retained only during rendering.
+ * @return Owned text released with string_free(), or NULL on allocation failure. Uses normal equation threading rules.
+ */
+string_t *equ_to_text_coloured(const equation_t *equation, style_t style, const expr_text_colours_t *colours);
 
 /** @brief Mathematical relations recognised by the shared native input scanner. */
 typedef enum {

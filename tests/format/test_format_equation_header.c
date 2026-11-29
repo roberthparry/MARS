@@ -18,6 +18,7 @@ void test_format_equation_header(void)
     const equation_t *borrowed = value;
     string_t *expected = equ_to_text(value, style_LATEX);
     string_t *out = fmt_string("{:latex}", FMT(borrowed));
+    test_format_text(__func__, out);
     TEST_ASSERT_TRUE(expected && out && !strcmp(string_c_str(out), string_c_str(expected)),
                      "equation header enables native typed TeX formatting");
     string_free(out);

@@ -3,11 +3,12 @@
  * @brief Shell-free subprocesses and compiler argument parsing for check tools.
  *
  * Argument strings follow POSIX shlex quoting without expansion or execution.
- * Children receive independent output files, optional working directories and a
+ * Children receive owned capture files, optional working directories and a
  * monotonic deadline. Captured text belongs to the caller. This Linux tools API
  * is synchronous and intended for sequential repository checks. Owned process
  * groups are terminated on completion and failure, preventing retained background
  * writers from outliving a README programme or compiler invocation.
+ * Detailed test execution can merge both descriptors into one capture for ordered live output.
  */
 #ifndef MARS_CHECKS_PROCESS_H
 #define MARS_CHECKS_PROCESS_H
@@ -90,12 +91,33 @@ bool checks_process_run_observed(const checks_strings_t *arguments, const string
                                 checks_process_observer_t observer, void *context);
 
 /**
- * @brief Run one test executable with live elapsed-time progress and a coloured final summary.
+ * @brief Run a programme with standard output and error sharing one observed capture file.
+ * @param[in] arguments Borrowed non-empty argument vector; strings are not retained after return.
+ * @param[in] cwd Borrowed child working directory, or NULL to inherit it.
+ * @param[in] timeout Monotonic execution deadline in seconds; zero disables it.
+ * @param[out] output Owned combined standard streams; release with string_free, including partial output on failure.
+ * @param[out] errors Owned empty string after collection; release with string_free. NULL when collection cannot start.
+ * @param[out] status Child exit code, negative terminating signal, or -1 when unavailable.
+ * @param[in] observer Optional synchronous callback receiving the combined capture, also called after completion.
+ * @param[in,out] context Borrowed observer state whose lifetime must cover this synchronous call.
+ * @return True after collection and reaping, including non-zero child exits; false on infrastructure failure,
+ * interruption or timeout, with errno set. The process-group cleanup rules of checks_process_run_observed() apply.
+ * @note Both descriptors share their file offset. The observer must return promptly and must not modify the capture
+ * or reap the child. No observer thread is created and no caller-owned arguments or context are retained.
+ */
+bool checks_process_run_merged_observed(const checks_strings_t *arguments, const string_t *cwd, double timeout,
+                                       string_t **output, string_t **errors, int *status,
+                                       checks_process_observer_t observer, void *context);
+
+/**
+ * @brief Run one test executable with compact progress or detailed live output and a coloured final summary.
  * @param[in] root Borrowed working directory used for execution and relative log paths.
  * @param[in] argc Number of arguments; at least the executable is required.
  * @param[in] argv Borrowed executable followed by literal test arguments, forwarded without a shell. Optional
  * leading --resume reuses a successful suite for the identical build, input contents and selection; failed or
  * interrupted suites run again from their setup. Reuse creates no test report or timing sample. An optional
+ * --detailed after --resume (or before the executable alone) streams both descriptors without progress bars and
+ * forces fresh execution, invalidating the old success before running and refreshing it only after success. Optional
  * leading --suite-progress INDEX TOTAL reports the overall suite count; these three arguments are not forwarded.
  * INDEX and TOTAL are positive decimal integers with INDEX no greater than TOTAL. Optional --summary-width WIDTH
  * follows that prefix (or precedes the executable alone) and pads executable labels to WIDTH columns, from 1 to
@@ -103,7 +125,7 @@ bool checks_process_run_observed(const checks_strings_t *arguments, const string
  * @return Zero on success; a non-zero child status or 1 on execution/logging failure; 2 on invalid arguments.
  * @note Execution remains sequential. Failure output is retained beside the executable as a .log file;
  * successful runs remove a previous log. The caller retains all arguments for this call's duration. Terminal
- * output uses separate suite and module progress bars plus the current case, with bold result colours.
+ * output in compact mode uses separate suite and module progress bars plus the current case, with bold result colours.
  * Native PLAN/PROGRESS records provide enabled-case totals, excluding disabled cases and group wrappers.
  * Missing/new configuration uses discovery activity; legacy executables without plans remain supported.
  * No test database or installed resource is created by this observer.

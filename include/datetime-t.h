@@ -27,7 +27,7 @@
  * Default typed output uses the configured Jurisdiction Lingua date; catalogue locale codes such as fr_FR and
  * el_GR override it. Explicit iso, date, time and date-code masks do not depend on the locale catalogue.
  * Without a usable installed Lingua catalogue, default output falls back to ISO civil datetime.
- * Typed native date codes distinguish M (month) from m (minute); excel: selects contextual Excel date codes.
+ * Typed native date codes distinguish M (month) from m (minute); mask: selects contextual spreadsheet cell date codes.
  * Calendar presentations select Christian, Chinese, Hindu, Buddhist, Muslim, Jewish, Cherokee, Mayan, Aztec
  * and Ethiopian native renderers without requiring intermediate strings in display code.
  */

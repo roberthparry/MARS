@@ -751,7 +751,7 @@ module boundary, not independence from transitive multiprecision dependencies:
 make check-native-numeric-boundaries
 ```
 
-Run a single test binary:
+Run a single module's selected tests afresh, with detailed per-test output:
 
 ```sh
 make test_expression

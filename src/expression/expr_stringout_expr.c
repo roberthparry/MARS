@@ -29,7 +29,8 @@ static string_t *expr_text_from_owned_c_string(char *raw)
     return text;
 }
 
-static string_t *expr_to_text_expr_mode(const expr_t *f, bool preserve_root_symbol)
+static string_t *expr_to_text_expr_mode(const expr_t *f, bool preserve_root_symbol, bool bindings_only,
+                                       const expr_text_colours_t *colours)
 {
     sbuf_t b;
     autoname_table_t vnames;
@@ -41,7 +42,7 @@ static string_t *expr_to_text_expr_mode(const expr_t *f, bool preserve_root_symb
 
     if (f && f->binding_expr && !expr_is_const(f) && !(preserve_root_symbol && expr_is_var(f)) &&
         !expr_binding_expr_is_array(f->binding_expr))
-        return expr_text_from_owned_c_string(expr_binding_expr_to_string(f->binding_expr));
+        return bindings_only ? NULL : expr_text_from_owned_c_string(expr_binding_expr_to_string(f->binding_expr));
 
     if (expr_is_integral_transform(f)) {
         resolved = expr_transform_result(f);
@@ -70,17 +71,23 @@ static string_t *expr_to_text_expr_mode(const expr_t *f, bool preserve_root_symb
         sbuf_putc(&b, ' ');
         sbuf_putc(&b, '|');
         sbuf_putc(&b, ' ');
+        if (bindings_only) {
+            sbuf_free(&b);
+            sbuf_init(&b);
+        }
 
         for (size_t i = 0u; i < vl.count; ++i) {
             expr_t *v = vl.vars[i];
             char *valbuf = binding_rhs_expr_string_local(v);
 
+            expr_colour_begin(&b, colours, false);
             emit_name(&b, expr_name_or_default(v, "x"));
             sbuf_puts(&b, " = ");
             if (valbuf) {
                 sbuf_puts(&b, valbuf);
                 free(valbuf);
             }
+            expr_colour_end(&b, colours, false);
             if (i + 1u < vl.count)
                 sbuf_puts(&b, ", ");
         }
@@ -91,12 +98,14 @@ static string_t *expr_to_text_expr_mode(const expr_t *f, bool preserve_root_symb
                 expr_t *c = cl.vars[i];
                 char *valbuf = binding_rhs_expr_string_local(c);
 
+                expr_colour_begin(&b, colours, true);
                 emit_name(&b, c->name);
                 sbuf_puts(&b, " = ");
                 if (valbuf) {
                     sbuf_puts(&b, valbuf);
                     free(valbuf);
                 }
+                expr_colour_end(&b, colours, true);
                 if (i + 1u < cl.count)
                     sbuf_puts(&b, ", ");
             }
@@ -134,11 +143,13 @@ static string_t *expr_to_text_expr_mode(const expr_t *f, bool preserve_root_symb
                 sbuf_puts(&b, "; ");
             expr_distribution_expr_caption(qualified, &b);
         }
-        sbuf_putc(&b, ' ');
-        sbuf_putc(&b, '}');
+        if (!bindings_only) {
+            sbuf_putc(&b, ' ');
+            sbuf_putc(&b, '}');
+        }
     }
 
-    out = sbuf_to_string(&b);
+    out = bindings_only && !vl.count && !cl.count && !conditioned ? NULL : sbuf_to_string(&b);
     sbuf_free(&b);
     free(vl.vars);
     free(cl.vars);
@@ -150,13 +161,25 @@ static string_t *expr_to_text_expr_mode(const expr_t *f, bool preserve_root_symb
 /* Render a standalone expression using its normal binding-value semantics. */
 string_t *expr_to_text_expr(const expr_t *expr)
 {
-    return expr_to_text_expr_mode(expr, false);
+    return expr_to_text_expr_mode(expr, false, false, NULL);
 }
 
 /* Retain a bound root variable when rendering an entry of a larger mathematical object. */
 string_t *expr_to_text_symbolic(const expr_t *expr)
 {
-    return expr_to_text_expr_mode(expr, true);
+    return expr_to_text_expr_mode(expr, true, false, NULL);
+}
+
+/* Render an expression envelope with semantic binding prefixes selected by its caller. */
+string_t *expr_to_text_expr_coloured(const expr_t *expr, const expr_text_colours_t *colours)
+{
+    return expr_to_text_expr_mode(expr, false, false, colours);
+}
+
+/* Share the owning native binding and condition renderer with equation output. */
+string_t *expr_binding_section_coloured(const expr_t *expr, const expr_text_colours_t *colours)
+{
+    return expr_to_text_expr_mode(expr, false, true, colours);
 }
 
 static void emit_conditioned_bindings(sbuf_t *buffer, const varlist_t *bindings)

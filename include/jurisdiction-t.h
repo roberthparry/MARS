@@ -13,6 +13,8 @@
  * Optional local cultural display codes supply regional/parent flag sequences without changing jurisdiction rules.
  * Immutable Lingua date snapshots reuse catalogue names, grammatical month forms and compiled date order,
  * supporting native datetime interpolation without SQL during repeated rendering or an ICU dependency.
+ * Offline monetary profiles supply currency symbols, standard fractional places and native punctuation separately
+ * from date language; the formatting module compiles these once for its named currency presentation.
  * Geographic country identification belongs to globe_t; choosing a jurisdiction does not establish a point's country.
  * A geographic adapter opens independent globe_t readers on the same catalogue;
  * river geometry remains separate from calendar policy and shoreline classification.
@@ -43,6 +45,30 @@
  * behaviour, and dated exceptions for a requested jurisdiction.
  */
 typedef struct _jurisdiction_t jurisdiction_t;
+
+/** @brief Borrowed immutable monetary presentation metadata, using ASCII decimal digits. */
+typedef struct {
+    const char *code; /**< ISO currency code; no conversion or exchange rate is implied. */
+    const char *symbol; /**< Local symbol, or the ISO code when no symbol is available. */
+    const char *pattern; /**< Unicode currency pattern; intended for format adapters, not a MARS mask. */
+    const char *decimal; /**< UTF-8 monetary decimal separator. */
+    const char *group; /**< UTF-8 monetary grouping separator. */
+    const char *minus; /**< Local minus sign, including any direction marks. */
+    unsigned digits; /**< Standard fractional places; no cash-rounding increment is applied. */
+} jurisdict_currency_t;
+
+/**
+ * @brief Resolve an offline monetary presentation by country or subdivision, or the configured jurisdiction.
+ * @param engine Borrowed engine, required only when code is NULL or empty; not retained or modified.
+ * @param code Optional uppercase ISO country/subdivision code; subdivisions inherit their country by default.
+ * @param[out] result Required metadata destination; cleared on failure. All returned strings have static lifetime.
+ * @return True for a supported current monetary profile, false for invalid arguments or unavailable metadata.
+ * @note Uses pinned Unicode CLDR 49 data as at 29 November 2026, with the first listed current tender selected
+ * where several coexist. No network, host locale or ICU dependency is involved. The configured calendar origin
+ * supplies the default jurisdiction, independently of its display language. Safe for concurrent explicit-code calls;
+ * callers sharing an engine must observe its normal threading rules. No ownership transfers or release is needed.
+ */
+bool jurisdict_currency_info(jurisdiction_t *engine, const char *code, jurisdict_currency_t *result);
 
 /**
  * @brief Open an owned globe controller borrowing this engine's configured jurisdiction connection.

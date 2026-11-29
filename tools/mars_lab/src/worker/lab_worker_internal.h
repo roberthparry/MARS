@@ -23,6 +23,25 @@
 #include "sampler-t.h"
 #include "plot-t.h"
 
+/**
+ * @brief Render expression source and emit optional native binding-role metadata to the worker protocol.
+ * @param expression Borrowed expression, never evaluated or modified for styling.
+ * @param style Native presentation; only Expression and Function receive binding metadata.
+ * @return Owned plain UTF-8 source released with free(), or NULL on rendering/allocation failure.
+ * Metadata uses the same rendering pass and contains no terminal colours or browser-dependent state.
+ * Calls obey the worker's sequential execution rule; emitted records are local to the current calculation.
+ */
+char *lab_worker_expression_text(const expr_t *expression, style_t style);
+
+/**
+ * @brief Render equation source and emit optional native binding-role metadata to the worker protocol.
+ * @param equation Borrowed equation, never evaluated or modified for styling.
+ * @param style Native presentation; only Expression and Function receive binding metadata.
+ * @return Owned plain UTF-8 source released with free(), or NULL on rendering/allocation failure.
+ * Metadata shares the rendered source and the worker's sequential calculation lifetime.
+ */
+char *lab_worker_equation_text(const equation_t *equation, style_t style);
+
 /** @brief Shared soft source-width budget for complete equation captions and solution rows. */
 enum {
     LAB_WORKER_EQUATION_LINE_LIMIT_LATEX = 280 /**< Keep compact equations together before native TeX wrapping. */
@@ -349,6 +368,21 @@ sampler_t *lab_worker_plot_samples(const char *source, const char *variable, num
 /** @brief Sample with range-aware precision; previews reduce subdivision work and omit derivative construction. */
 sampler_t *lab_worker_plot_samples_quality(const char *source, const char *variable, number_t lower, number_t upper,
                                           number_t ymin, number_t ymax, size_t *precision_bits, bool preview);
+
+/**
+ * @brief Obtain 129 evenly distributed family-framing samples with independently checked working precision.
+ * @param source Borrowed parseable expression and bindings; copied into a private graph for sampling.
+ * @param variable Borrowed name of the independent coordinate.
+ * @param lower Borrowed finite real lower endpoint, strictly below upper.
+ * @param upper Borrowed finite real upper endpoint.
+ * @param[out] precision_bits Required destination for the selected precision on success; unchanged on failure.
+ * @return Owned sampler released with sampler_free(), or NULL on parsing, precision, allocation or computation
+ * failure. The returned pass uses at most 129 callbacks, in addition to independent 17-point precision checks.
+ * Coarse intervals may be disconnected: this is framing evidence, not the final plotted curve. Retains no inputs
+ * and restores the numerical default on every exit. Call only in an isolated native calculation worker.
+ */
+sampler_t *lab_worker_plot_frame_samples(const char *source, const char *variable, number_t lower, number_t upper,
+                                        size_t *precision_bits);
 
 /** Try a native distribution plot; return -1 when this path is not applicable. */
 int lab_worker_distribution_plot(const char *source, const expr_t *expression, const expr_t *variable,

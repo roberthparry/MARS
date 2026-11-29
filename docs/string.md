@@ -740,6 +740,6 @@ pa'ss word
 
 `FMT()` directly accepts mutable and const `string_t *` values, views and runes;
 no conversion through `string_c_str()` is required. A binding borrows its input.
-Excel custom codes support `@` insertion and a fourth text section, including
+Spreadsheet cell format masks support `@` insertion and a fourth text section, including
 explicit ANSI colour directives. See the [owned-string example](format.md#native-strings)
-and [custom-code conventions](format.md#excel-custom-codes).
+and [custom-code conventions](format.md#spreadsheet-cell-format-masks).

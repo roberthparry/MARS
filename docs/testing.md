@@ -1,16 +1,28 @@
 # Testing MARS
 
-The project provides per-module test targets.
+The project provides per-module test targets. `make -j1 test_format`, `make -j1 test_expression` and other
+`test_<module>` targets run every selected case afresh and show its detailed output, including diagnostics and
+module README examples. The aggregate `make -j1 test` uses shortened progress for its module suites.
+
+The format suite prints the actual result of every rendering check, including successful string, stream,
+compiled-template and append cases. Database-backed cases show their inputs; error cases show the actual
+diagnostic and expected category. ANSI colours are preserved, empty output is marked explicitly, and embedded
+NUL bytes appear as `\0`. README comparisons ignore ANSI SGR styling when checking visible documented text;
+format-module assertions separately check the exact colour and reset bytes.
 
 ## Continuing an unchanged build
 
-`make -j1 test` and ordinary per-module targets reuse completed, passing suites
+`make -j1 test` reuses completed, passing suites
 when their executable, checker, arguments, test inputs and selection are unchanged.
 The next invocation shows a green `PASS` with the saved passing-test count and a reuse note,
 for example `PASS (19 passed, 0 failed; reused; unchanged build and selection)`.
 It continues with failed, interrupted or unstarted suites. An unfinished suite
 starts again from its setup; individual cases within it are not skipped because
 they can share fixture state. The independent bootstrap target always runs fresh.
+
+Explicit module targets use the runner's `--detailed` mode. They execute even when a matching success is cached,
+invalidate that earlier success before running, and refresh it only after the selected tests pass. A later
+`make -j1 test` can reuse that fresh success; a failed module run cannot leave an older cached pass valid.
 
 Standalone README examples resume individually after the ordinary suites. Their
 programme source, documented output, archive, compiler options and selection must
@@ -46,6 +58,24 @@ The native harness prints individual case results, group totals, a final
 summary and the slowest cases to the terminal. It does not currently emit
 JUnit XML. Optional SQLite run reports are described below. Capture both standard output and standard error when preserving
 verification evidence, and keep a separate log for every isolated batch.
+
+Every module target, including `make test_datetime` and `make test_format`, shows input expressions and the
+observed and expected values for successful and failed assertions. Registered domain formatters display native
+values such as complete datetimes; database-backed cases also show their stored input, operation, precision and
+expectation. The shared `RUN:`, `INPUT:` and `OUTPUT:` labels are right-aligned with their colons in column seven.
+`RUN:` is bold yellow, `INPUT:` bold magenta and `OUTPUT:` bold cyan; label colours reset before the value.
+
+Native README cases have the same labels and retain their complete stdout output blocks. `TEST_CALL(expression)`
+and `TEST_VALUE(name, initialiser)` show executable calls and binding initialisers while evaluating each value
+exactly once. All suites can also use `test_detail_input()`, `test_detail_output()` and `test_detail_bytes()` for
+additional domain-specific detail. Inputs and assertion diagnostics go to stderr, preserving captured programme
+stdout, byte counts, Unicode and terminal colours. The helpers preserve errno and use the independent harness
+rather than the library formatter. They are test support and do not appear in standalone README programmes.
+
+The compact `make test` runner sets `MARS_TEST_DETAILS=0` for each child to bypass assertion diagnostic formatting;
+module targets select detailed reporting automatically. Direct native executables are detailed by default.
+The harness excludes time spent preparing and writing shared diagnostics from recorded test-work timings.
+Nested cases account for that time once. Existing timing history and outlier flags remain unchanged.
 `make test` retains a failing suite's standard output and standard error beside
 its executable, with a `.log` suffix, and prints that pathname beside `FAIL`.
 Successful suites' temporary logs are removed.
@@ -79,8 +109,9 @@ threads to the test process. Counts include successful README examples and exclu
 summaries. Final harness counters reconcile the live counts even when a diagnostic did
 not end with a newline. If configuration is absent, a module is new, or an unconfigured
 case is discovered, the module bar shows discovery activity instead of inventing a
-total. The configuration is regenerated normally for the next run. Individual-suite
-runs show the module bar and running case on two rows; local configuration fixtures
+total. The configuration is regenerated normally for the next run. Direct compact-runner
+invocations show the module bar and running case on two rows; detailed module targets stream the harness output
+without these bars. Local configuration fixtures
 also use discovery so counting cannot interfere with their configuration setup.
 Native test executables accept `--test-plan` to print the current configured count
 without running fixtures, writing configuration or recording a test run.
