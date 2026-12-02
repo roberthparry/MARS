@@ -37,13 +37,14 @@ static void test_preferences_case(const void *data)
     calc_preferences_t preferences;
     ok = calc_preferences_load(path, &preferences) && ok;
     unsigned mode = 0, precision = 0, skin = 0;
-    unsigned angles = 0;
-    int count = sscanf(string_c_str(row->expected), "%u %u %u %u", &mode, &precision, &skin, &angles);
-    ok = (count == 3 || count == 4) && ok;
-    test_detail_output("mode=%u; precision=%u; skin=%u; angles=%u", (unsigned)preferences.mode,
-                        preferences.precision, preferences.skin, (unsigned)preferences.angles);
+    unsigned angles = 0, width = 640, height = 720;
+    int count = sscanf(string_c_str(row->expected), "%u %u %u %u %u %u", &mode, &precision, &skin, &angles, &width, &height);
+    ok = (count == 3 || count == 4 || count == 6) && ok;
+    test_detail_output("mode=%u; precision=%u; skin=%u; angles=%u; width=%u; height=%u", (unsigned)preferences.mode,
+                        preferences.precision, preferences.skin, (unsigned)preferences.angles,
+                        preferences.width, preferences.height);
     ok = (unsigned)preferences.mode == mode && preferences.precision == precision && preferences.skin == skin &&
-         (unsigned)preferences.angles == angles && ok;
+         (unsigned)preferences.angles == angles && preferences.width == width && preferences.height == height && ok;
     if (file)
         ok = file_delete(file) && ok;
     if (root)
@@ -71,15 +72,24 @@ static void test_calculator_preference_persistence(void)
               loaded.skin == 0 && !file_exists(directory);
     for (unsigned i = 0; i < 8 && ok; ++i) {
         expected = (calc_preferences_t){.mode = i % 2 ? CALC_RPN : CALC_INFIX, .precision = 1000 + i, .skin = i,
-                                        .angles = i % 2 ? CALC_DEGREES : CALC_RADIANS};
+                                        .angles = i % 2 ? CALC_DEGREES : CALC_RADIANS,
+                                        .width = 700 + i * 13, .height = 800 + i * 17};
         ok = calc_preferences_save(path, &expected) && calc_preferences_load(path, &loaded) &&
              loaded.mode == expected.mode && loaded.precision == expected.precision && loaded.skin == expected.skin &&
-             loaded.angles == expected.angles;
+             loaded.angles == expected.angles && loaded.width == expected.width && loaded.height == expected.height;
     }
     calc_preferences_t invalid = expected;
     invalid.precision = 52;
     ok = !calc_preferences_save(path, &invalid) && calc_preferences_load(path, &loaded) &&
          loaded.mode == expected.mode && loaded.precision == expected.precision && loaded.skin == expected.skin && ok;
+    invalid = expected;
+    invalid.width = CALC_WINDOW_SIZE_LIMIT + 1;
+    ok = !calc_preferences_save(path, &invalid) && calc_preferences_load(path, &loaded) &&
+         loaded.width == expected.width && loaded.height == expected.height && ok;
+    invalid = expected;
+    invalid.height = CALC_WINDOW_SIZE_LIMIT + 1;
+    ok = !calc_preferences_save(path, &invalid) && calc_preferences_load(path, &loaded) &&
+         loaded.width == expected.width && loaded.height == expected.height && ok;
     array_t *entries = directory ? file_list_directory(directory) : NULL;
     string_t *record = file ? file_read_all_text(file) : NULL;
     ok = entries && array_size(entries) == 1 && record && string_byte_length(record) < 128 &&

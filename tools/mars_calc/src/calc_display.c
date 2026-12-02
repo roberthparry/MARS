@@ -6,7 +6,8 @@
  * input implicitly: new typing starts an entry, while Infix operator continuation inserts ans. Native text
  * buffer signals enforce the input bound and keep mouse, keyboard, paste and keypad edits consistent.
  * Diagnostics retain the preceding view for Escape recovery and never enter the numerical parser.
- * A corner toggle expands the same scrollable surface; stack inspection uses compact type and a visible scrollbar.
+ * A rounded toggle sits flush with the scrolling frame's bottom-right corner. It expands the same surface;
+ * stack inspection uses compact type and a visible scrollbar that leaves the corner control clear.
  */
 #include <string.h>
 
@@ -95,12 +96,26 @@ static void calc_display_replace(calc_display_t *display, const char *text)
     display->updating = false;
 }
 
+static void calc_display_grip(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data)
+{
+    (void)data;
+    GdkRGBA colour;
+    gtk_widget_get_color(GTK_WIDGET(area), &colour);
+    gdk_cairo_set_source_rgba(cr, &colour);
+    cairo_set_line_width(cr, 1.25);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    for (int offset = 3; offset <= 11; offset += 4) {
+        cairo_move_to(cr, width - 4 - offset, height - 4);
+        cairo_line_to(cr, width - 4, height - 4 - offset);
+    }
+    cairo_stroke(cr);
+}
+
 static void calc_display_expansion_changed(GtkToggleButton *button, gpointer data)
 {
     calc_display_t *display = data;
     bool expanded = gtk_toggle_button_get_active(button);
     gtk_widget_set_vexpand(display->root, expanded);
-    gtk_button_set_icon_name(GTK_BUTTON(button), expanded ? "view-restore-symbolic" : "view-fullscreen-symbolic");
     const char *label = expanded ? "Restore compact display" : "Expand display";
     gtk_widget_set_tooltip_text(GTK_WIDGET(button), label);
     gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, label, -1);
@@ -154,6 +169,8 @@ calc_display_t *calc_display_new(void)
     display->root = gtk_overlay_new();
     g_object_ref_sink(display->root);
     display->scroll = gtk_scrolled_window_new();
+    gtk_widget_add_css_class(display->scroll, "display-frame");
+    gtk_widget_set_overflow(display->scroll, GTK_OVERFLOW_HIDDEN);
     gtk_scrolled_window_set_overlay_scrolling(GTK_SCROLLED_WINDOW(display->scroll), false);
     display->view = gtk_text_view_new();
     display->buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(display->view));
@@ -165,10 +182,14 @@ calc_display_t *calc_display_new(void)
     gtk_overlay_set_child(GTK_OVERLAY(display->root), display->scroll);
     display->expander = gtk_toggle_button_new();
     gtk_widget_add_css_class(display->expander, "display-expander");
+    GtkWidget *grip = gtk_drawing_area_new();
+    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(grip), 22);
+    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(grip), 22);
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(grip), calc_display_grip, NULL, NULL);
+    gtk_button_set_child(GTK_BUTTON(display->expander), grip);
     gtk_widget_set_halign(display->expander, GTK_ALIGN_END);
-    gtk_widget_set_valign(display->expander, GTK_ALIGN_START);
-    gtk_widget_set_margin_top(display->expander, 6);
-    gtk_widget_set_margin_end(display->expander, 18);
+    gtk_widget_set_valign(display->expander, GTK_ALIGN_END);
+    gtk_widget_set_cursor_from_name(display->expander, "pointer");
     gtk_overlay_add_overlay(GTK_OVERLAY(display->root), display->expander);
     gtk_overlay_set_measure_overlay(GTK_OVERLAY(display->root), display->expander, false);
     g_signal_connect(display->expander, "toggled", G_CALLBACK(calc_display_expansion_changed), display);

@@ -26,11 +26,19 @@
 typedef void (*calc_function_selected_fn)(void *context, const calc_function_t *function, unsigned argument_count);
 
 /**
+ * @brief Receive an explicit named-constant choice on the GTK main thread.
+ * @param context Borrowed application context. @param name Immutable calculator constant name, never released here.
+ * @note The callback owns nothing and must copy any state needed by asynchronous work.
+ */
+typedef void (*calc_constant_selected_fn)(void *context, const char *name);
+
+/**
  * @brief Create a searchable menu of functions unavailable on the keypad, with signatures and argument counts.
- * @param selected Required selection callback. @param context Borrowed callback context, never released here.
+ * @param selected Required function callback. @param constant_selected Required named-constant callback.
+ * @param context Borrowed callback context, never released here.
  * @return Floating GTK menu button for parenting; its owned chooser state is freed with the widget.
  */
-GtkWidget *calc_chooser_new(calc_function_selected_fn selected, void *context);
+GtkWidget *calc_chooser_new(calc_function_selected_fn selected, calc_constant_selected_fn constant_selected, void *context);
 
 /**
  * @brief Check whether a catalogue name belongs to this chooser after keypad exclusions.
@@ -40,6 +48,16 @@ GtkWidget *calc_chooser_new(calc_function_selected_fn selected, void *context);
 bool calc_chooser_contains(GtkWidget *widget, const char *name);
 
 /**
+ * @brief Exclude functions accessible in visible optional keypad groups, including their aliases.
+ * @param widget Borrowed menu button created by calc_chooser_new().
+ * @param groups Number of visible optional buttons, from zero to 24, whether arranged as rows or columns.
+ * Invalid widgets or counts are ignored.
+ * @note Invalidates the bounded menu filter and clears a selection that has moved onto the keypad.
+ * No numerical state changes or ownership transfers occur; use only on the GTK main thread.
+ */
+void calc_chooser_set_shortcuts(GtkWidget *widget, unsigned groups);
+
+/**
  * @brief Select and activate a catalogue entry through the chooser's normal Apply button.
  * @param widget Borrowed menu button created by calc_chooser_new(). @param name Borrowed exact function name.
  * @param argument_count Requested count; invalid names/counts leave the selection unchanged.
@@ -47,5 +65,20 @@ bool calc_chooser_contains(GtkWidget *widget, const char *name);
  * @note Used by native widget verification and keyboard integrations; no mathematical evaluation occurs here.
  */
 bool calc_chooser_select(GtkWidget *widget, const char *name, unsigned argument_count);
+
+/**
+ * @brief Inspect whether an additional constant remains available in the discovery menu.
+ * @param widget Borrowed chooser. @param index Zero-based calc_constant_at() position.
+ * @return True for a valid constant whose button is hidden; false otherwise. No ownership or state changes occur.
+ */
+bool calc_chooser_contains_constant(GtkWidget *widget, unsigned index);
+
+/**
+ * @brief Select a named constant through the chooser's normal activation route.
+ * @param widget Borrowed chooser. @param index Zero-based calc_constant_at() position.
+ * @return True after the callback is invoked; false for an invalid index or a constant already on the keypad.
+ * @note Use on the GTK main thread; numerical work belongs to the callback and no ownership transfers here.
+ */
+bool calc_chooser_select_constant(GtkWidget *widget, unsigned index);
 
 #endif

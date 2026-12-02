@@ -60,7 +60,12 @@
         "limits": true,
         "overflow": true,
         "rpn_custom": true,
-        "unknown_and_space": true
+        "unknown_and_space": true,
+        "window_size": true,
+        "window_size_duplicate": true,
+        "window_size_invalid": true,
+        "window_size_overflow": true,
+        "window_size_partial": true
       },
       "test_calculator_preference_bounds": true,
       "test_calculator_preference_paths": true,
@@ -537,6 +542,33 @@
         "subtraction": true
       },
       "test_calculator_keypad_modes": true,
+      "test_calculator_layout": {
+        "balanced_initial": true,
+        "balanced_retained": true,
+        "bottom": true,
+        "compact": true,
+        "constants_below": true,
+        "constants_mixed_tall": true,
+        "constants_mixed_wide": true,
+        "constants_side": true,
+        "empty": true,
+        "enabled": true,
+        "expanded_display": true,
+        "invalid_previous": true,
+        "just_below": true,
+        "large_area": true,
+        "minimum_mixed": true,
+        "minimum_two_bottom": true,
+        "minimum_two_side": true,
+        "mixed": true,
+        "more_functions_first": true,
+        "old_plan_no_longer_fits": true,
+        "shrink": true,
+        "side": true,
+        "two_bottom": true,
+        "two_side": true
+      },
+      "test_calculator_named_constants": true,
       "test_calculator_operation_precision": true,
       "test_calculator_precision": true,
       "test_calculator_precision_policy": true,
@@ -564,6 +596,7 @@
         "percent_zero": true
       },
       "test_calculator_roll_state": true,
+      "test_calculator_shortcut_catalogue": true,
       "test_calculator_transactions": true
     }
   },

@@ -11,14 +11,20 @@
 #include "calc_chooser_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_keypad_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_constants_internal.h"
 
 typedef struct {
     GtkWidget *button, *popover, *search, *list, *arguments, *apply, *signature;
     calc_function_selected_fn selected;
+    calc_constant_selected_fn constant_selected;
     void *context;
     const calc_function_t *function;
+    const calc_named_constant_t *constant;
     char *query;
     GtkListBoxRow **rows;
+    GtkListBoxRow *constants[CALC_NAMED_CONSTANTS];
+    unsigned shortcut_count;
 } calc_chooser_t;
 
 static void calc_chooser_free(gpointer data)
@@ -33,10 +39,16 @@ static gboolean calc_chooser_filter(GtkListBoxRow *row, gpointer data)
 {
     calc_chooser_t *chooser = data;
     const calc_function_t *function = g_object_get_data(G_OBJECT(row), "calc-function");
+    unsigned index = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(row), "calc-constant-index"));
+    const calc_named_constant_t *constant = index ? calc_constant_at(index - 1) : NULL;
+    unsigned level = function ? calc_keypad_shortcut_rank(function->name) : 12 + index;
+    if (level && level <= chooser->shortcut_count)
+        return false;
     if (!chooser->query || !*chooser->query)
         return true;
-    char *family = g_utf8_casefold(function->category, -1);
-    bool match = strstr(function->name, chooser->query) || strstr(family, chooser->query);
+    char *family = g_utf8_casefold(function ? function->category : constant->description, -1);
+    bool match = strstr(function ? function->name : constant->name, chooser->query) || strstr(family, chooser->query) ||
+                 (!function && strstr("mathematical constants", chooser->query));
     g_free(family);
     return match;
 }
@@ -59,6 +71,7 @@ static void calc_chooser_stop_search(GtkSearchEntry *entry, gpointer data)
 static void calc_chooser_stage(calc_chooser_t *chooser, const calc_function_t *function, unsigned count)
 {
     chooser->function = function;
+    chooser->constant = NULL;
     gtk_label_set_text(GTK_LABEL(chooser->signature), function->signature);
     gtk_spin_button_set_range(GTK_SPIN_BUTTON(chooser->arguments), function->minimum_arity, function->maximum_arity);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(chooser->arguments), count);
@@ -72,14 +85,34 @@ static void calc_chooser_row(GtkListBox *list, GtkListBoxRow *row, gpointer data
     if (!row)
         return;
     const calc_function_t *function = g_object_get_data(G_OBJECT(row), "calc-function");
-    calc_chooser_stage(data, function, function->minimum_arity);
+    calc_chooser_t *chooser = data;
+    if (function) {
+        calc_chooser_stage(chooser, function, function->minimum_arity);
+        return;
+    }
+    unsigned index = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(row), "calc-constant-index"));
+    chooser->constant = calc_constant_at(index - 1);
+    chooser->function = NULL;
+    gtk_label_set_text(GTK_LABEL(chooser->signature), chooser->constant->description);
+    gtk_spin_button_set_range(GTK_SPIN_BUTTON(chooser->arguments), 0, 0);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(chooser->arguments), 0);
+    gtk_widget_set_sensitive(chooser->arguments, false);
+    gtk_widget_set_sensitive(chooser->apply, true);
 }
 
 static void calc_chooser_apply(GtkButton *button, gpointer data)
 {
     (void)button;
     calc_chooser_t *chooser = data;
-    if (!chooser->function)
+    if (chooser->constant) {
+        unsigned index = (unsigned)(chooser->constant - calc_constant_at(0));
+        if (calc_chooser_contains_constant(chooser->button, index)) {
+            gtk_popover_popdown(GTK_POPOVER(chooser->popover));
+            chooser->constant_selected(chooser->context, chooser->constant->name);
+        }
+        return;
+    }
+    if (!chooser->function || !calc_chooser_contains(chooser->button, chooser->function->name))
         return;
     unsigned count = (unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(chooser->arguments));
     gtk_popover_popdown(GTK_POPOVER(chooser->popover));
@@ -87,11 +120,12 @@ static void calc_chooser_apply(GtkButton *button, gpointer data)
 }
 
 /* Parent one bounded menu and attach its state to the owning button. */
-GtkWidget *calc_chooser_new(calc_function_selected_fn selected, void *context)
+GtkWidget *calc_chooser_new(calc_function_selected_fn selected, calc_constant_selected_fn constant_selected, void *context)
 {
-    g_return_val_if_fail(selected, NULL);
+    g_return_val_if_fail(selected && constant_selected, NULL);
     calc_chooser_t *chooser = g_new0(calc_chooser_t, 1);
     chooser->selected = selected;
+    chooser->constant_selected = constant_selected;
     chooser->context = context;
     chooser->rows = g_new0(GtkListBoxRow *, calc_function_count());
     chooser->button = gtk_menu_button_new();
@@ -129,6 +163,20 @@ GtkWidget *calc_chooser_new(calc_function_selected_fn selected, void *context)
         gtk_list_box_append(GTK_LIST_BOX(chooser->list), row);
     }
     gtk_list_box_set_filter_func(GTK_LIST_BOX(chooser->list), calc_chooser_filter, chooser, NULL);
+    for (unsigned i = 0; i < CALC_NAMED_CONSTANTS; ++i) {
+        const calc_named_constant_t *constant = calc_constant_at(i);
+        GtkWidget *row = gtk_list_box_row_new(), *labels = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+        GtkWidget *name = gtk_label_new(constant->description), *family = gtk_label_new("Mathematical constants");
+        gtk_label_set_xalign(GTK_LABEL(name), 0);
+        gtk_label_set_xalign(GTK_LABEL(family), 0);
+        gtk_widget_add_css_class(family, "caption");
+        gtk_box_append(GTK_BOX(labels), name);
+        gtk_box_append(GTK_BOX(labels), family);
+        gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), labels);
+        g_object_set_data(G_OBJECT(row), "calc-constant-index", GUINT_TO_POINTER(i + 1));
+        chooser->constants[i] = GTK_LIST_BOX_ROW(row);
+        gtk_list_box_append(GTK_LIST_BOX(chooser->list), row);
+    }
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), chooser->list);
     gtk_box_append(GTK_BOX(box), scroll);
     chooser->signature = gtk_label_new("Choose a function; RPN consumes arguments in the shown order.");
@@ -159,7 +207,28 @@ bool calc_chooser_contains(GtkWidget *widget, const char *name)
 {
     calc_chooser_t *chooser = widget ? g_object_get_data(G_OBJECT(widget), "calc-chooser") : NULL;
     size_t index = calc_function_index(name);
-    return chooser && index != SIZE_MAX && chooser->rows[index];
+    unsigned level = calc_keypad_shortcut_rank(name);
+    return chooser && index != SIZE_MAX && chooser->rows[index] && (!level || level > chooser->shortcut_count);
+}
+
+/* Refilter only when group visibility changes; the generated hash covers aliases without runtime sets. */
+void calc_chooser_set_shortcuts(GtkWidget *widget, unsigned groups)
+{
+    calc_chooser_t *chooser = widget ? g_object_get_data(G_OBJECT(widget), "calc-chooser") : NULL;
+    if (!chooser || groups > 24 || groups == chooser->shortcut_count)
+        return;
+    chooser->shortcut_count = groups;
+    gtk_list_box_invalidate_filter(GTK_LIST_BOX(chooser->list));
+    if ((chooser->function && !calc_chooser_contains(widget, chooser->function->name)) ||
+        (chooser->constant && !calc_chooser_contains_constant(widget,
+                                 (unsigned)(chooser->constant - calc_constant_at(0))))) {
+        chooser->function = NULL;
+        chooser->constant = NULL;
+        gtk_list_box_unselect_all(GTK_LIST_BOX(chooser->list));
+        gtk_label_set_text(GTK_LABEL(chooser->signature), "Choose a function; RPN consumes arguments in the shown order.");
+        gtk_widget_set_sensitive(chooser->arguments, false);
+        gtk_widget_set_sensitive(chooser->apply, false);
+    }
 }
 
 /* Stage and activate through the same callback as a user-selected catalogue row. */
@@ -171,12 +240,33 @@ bool calc_chooser_select(GtkWidget *widget, const char *name, unsigned argument_
     if (!chooser || !function || argument_count < function->minimum_arity || argument_count > function->maximum_arity)
         return false;
     GtkListBoxRow *row = chooser->rows[index];
-    if (!row)
+    if (!row || !calc_chooser_contains(widget, name))
         return false;
     gtk_editable_set_text(GTK_EDITABLE(chooser->search), function->name);
     calc_chooser_search(GTK_SEARCH_ENTRY(chooser->search), chooser);
     gtk_list_box_select_row(GTK_LIST_BOX(chooser->list), row);
     calc_chooser_stage(chooser, function, argument_count);
+    g_signal_emit_by_name(chooser->apply, "clicked");
+    return true;
+}
+
+/* Constant positions are direct catalogue indices, independent of function-name aliases. */
+bool calc_chooser_contains_constant(GtkWidget *widget, unsigned index)
+{
+    calc_chooser_t *chooser = widget ? g_object_get_data(G_OBJECT(widget), "calc-chooser") : NULL;
+    return chooser && index < CALC_NAMED_CONSTANTS && chooser->shortcut_count < 13 + index;
+}
+
+/* Exercise the same row-selection and activation callbacks as the native menu. */
+bool calc_chooser_select_constant(GtkWidget *widget, unsigned index)
+{
+    if (!calc_chooser_contains_constant(widget, index))
+        return false;
+    calc_chooser_t *chooser = g_object_get_data(G_OBJECT(widget), "calc-chooser");
+    gtk_editable_set_text(GTK_EDITABLE(chooser->search), "");
+    calc_chooser_search(GTK_SEARCH_ENTRY(chooser->search), chooser);
+    gtk_list_box_select_row(GTK_LIST_BOX(chooser->list), chooser->constants[index]);
+    calc_chooser_row(GTK_LIST_BOX(chooser->list), chooser->constants[index], chooser);
     g_signal_emit_by_name(chooser->apply, "clicked");
     return true;
 }

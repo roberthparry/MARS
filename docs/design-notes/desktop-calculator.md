@@ -128,17 +128,51 @@ keyboard-focus states. Visual depth and decorative backgrounds must not reduce
 label contrast, obscure mathematical symbols or make the calculator difficult
 to use. Provide comfortable mouse targets, a usable numeric keypad, visible
 shortcuts and sensible resizing and desktop scaling.
-The action and function controls use the same six-column grid, button shape,
-spacing and depth as the mathematical keys. Copy sits with Inv, Hyp, angle conversion
-and stack inspection; the **ƒ(x)** menu occupies one column, or two when Stack is hidden
-in Infix mode, keeping the rows filled and aligned.
+The action and function controls share the mathematical keys' grid, button shape,
+spacing and depth. Every button occupies one cell, including **ƒ(x)** in both
+entry modes. Infix provides backspace beside the chooser; RPN groups its stack
+controls along the top, with memory and clear/copy controls kept in pairs.
 Normally all keypad rows share extra window height evenly, enlarging the buttons
-while the display retains its compact height. A corner toggle expands the display
+while the display retains its compact height. A small toggle fits flush into the
+display's rounded bottom-right corner, with the scrollbar ending above it. It expands the display
 instead, assigning spare height to it while keeping the complete keypad visible.
 Toggling again restores the compact display and expanding keypad. This changes
 layout only: the current input, answer, stack and numerical precision are retained.
 The complete control layout determines the minimum window size, keeping every
 key visible when shrinking the window. Long results scroll inside the display.
+
+Optional buttons use a fixed priority: twelve common functions, four named
+constants (φ, γ, Catalan G and Apéry ζ(3)), then eight further functions.
+Consider eleven layouts with up to three added columns on the left or four rows
+above the mathematical keys, using only rectangles with at most 24 extra cells.
+Use the actual allocated keypad area after display expansion. Add cells only when they
+can remain at least 92 by 54 logical pixels, allowing eight-pixel column gaps
+and six-pixel row gaps. These targets govern optional keys; the permanent keypad
+retains its ordinary GTK minimum.
+
+Prioritise the number of visible shortcuts, then maximise the smaller of the
+normalised cell width and height. Retain a fitting existing arrangement unless
+another exposes more functions or improves that score by at least eight percent.
+This hysteresis avoids repeated direction changes during small resizes. Every
+button shares one homogeneous grid cell, including utilities and constants.
+When extra constants appear, group them with π, e and i in a compact block.
+Use the lower left of added columns, or part of the added rows when no column
+fits, and move function shortcuts into the original three constant cells.
+Insert additional rows before the modifier row, keeping Inv immediately above
+sin and Hyp immediately above cos at every size. The other modifier-row controls
+move together with them.
+Digits and arithmetic operators retain their relative positions, with Enter anchored at the
+bottom right. RPN puts Swap, Drop, both rolls, Stack and Dup together along the
+top; memory store/recall and clear/copy remain pairs. Visible root shortcuts touch
+the square-root key, and base-ten and natural exponentials touch each other.
+Reserve connected two/three-cell patterns nearest the permanent function, moving
+that function with its family where needed; fill the remaining cells afterwards.
+Infix has a backspace key in the original Stack position, keeping the
+function chooser one cell wide in both modes. Optional widgets never
+raise the window's permanent minimum. Visibility filters the chooser through the
+catalogue's static perfect hash, including aliases; no function becomes inaccessible.
+Measure the permanent minimum directly from the fixed keys, independently of
+their current grouping, so an expanded layout cannot prevent later shrinking.
 
 The prototype uses GTK 4 directly. It reads the maintained Lab palette
 declarations, adapts their colours to native GTK CSS, and reuses their SVG
@@ -182,7 +216,9 @@ this library target does not decide the desktop toolkit or repository placement.
 Use public MARS APIs and shared assets; do not copy mathematical code or depend
 on private implementation headers to achieve a smaller application.
 
-Saved preferences cover entry mode, angular convention, skin and exact working precision.
+Saved preferences cover entry mode, angular convention, skin, exact working precision
+and window width and height. Capture GTK's remembered size on normal close and
+restore it at startup; retain the natural minimum that keeps every keypad row visible.
 Session recovery and calculation history should be optional and bounded, with
 explicit clearing controls. Ordinary use must not create an indefinitely
 growing history store.
@@ -301,9 +337,11 @@ answer after evaluation. Typing a number starts a new entry; an Infix operator
 continues from the stored answer through `ans`. In RPN mode, **Stack** temporarily
 uses this same display to inspect all operands, then restores the previous input
 or result. Escape closes stack inspection or discards the pending entry.
-**Cancel** overlays the display while a calculation is running, without taking
+**Cancel** overlays the display once a calculation has run for 500 milliseconds, without taking
 space from the keypad or changing its button positions. It requests cooperative
-cancellation, as does Escape. Error messages
+cancellation; Escape is available immediately. Remove the pending reveal on
+completion or close, and give queued completions priority over the reveal to
+avoid flashing a button for finished work. Error messages
 appear in the main display when an operation fails. Escape restores its previous
 entry or answer; typing starts a fresh entry without treating the diagnostic as mathematics.
 

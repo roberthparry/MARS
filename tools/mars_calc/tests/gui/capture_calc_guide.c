@@ -233,7 +233,7 @@ static bool close_calculator(Display *display, Window window, pid_t child)
     return false;
 }
 
-/* Capture five documented scenes on a disposable display, preserving only the requested PNG files. */
+/* Capture documented scenes on a disposable display, preserving only the requested PNG files. */
 int main(int argc, char **argv)
 {
     if (argc != 4)
@@ -253,21 +253,25 @@ int main(int argc, char **argv)
     }
     static const struct {
         const char *name, *mode, *angle;
-        unsigned skin;
+        unsigned skin, width, height;
         bool popup;
         void (*prepare)(Display *, const XWindowAttributes *);
     } scenes[] = {
-        {"infix-earth",       "infix", "radians", 0, false, prepare_infix    },
-        {"rpn-neptune",       "rpn",   "radians", 6, false, prepare_percent  },
-        {"angles-mars",       "infix", "degrees", 1, false, prepare_dms      },
-        {"settings-mars",     "infix", "degrees", 1, true,  prepare_settings },
-        {"functions-neptune", "infix", "radians", 6, true,  prepare_functions}
+        {"infix-earth",       "infix", "radians", 0,  640,  720, false, prepare_infix    },
+        {"rpn-neptune",       "rpn",   "radians", 6,  640,  720, false, prepare_percent  },
+        {"angles-mars",       "infix", "degrees", 1,  640,  720, false, prepare_dms      },
+        {"settings-mars",     "infix", "degrees", 1,  640,  720, true,  prepare_settings },
+        {"functions-neptune", "infix", "radians", 6,  640,  720, true,  prepare_functions},
+        {"wide-earth",        "infix", "radians", 0, 1000,  720, false, prepare_infix    },
+        {"tall-neptune",      "infix", "radians", 6,  640, 1000, false, prepare_infix    }
     };
     bool ok = true;
     for (unsigned i = 0; ok && i < sizeof scenes / sizeof *scenes; ++i) {
         string_t *path = fmt_string("{work}/preferences.conf", FMT(work, argv[3]));
-        string_t *record = fmt_string("mode={mode}\nprecision=256\nskin={skin}\nangle={angle}\n",
-                                      FMT(mode, scenes[i].mode), FMT(skin, scenes[i].skin), FMT(angle, scenes[i].angle));
+        string_t *record = fmt_string("mode={mode}\nprecision=256\nskin={skin}\nangle={angle}\n"
+                                      "width={width}\nheight={height}\n",
+                                      FMT(mode, scenes[i].mode), FMT(skin, scenes[i].skin), FMT(angle, scenes[i].angle),
+                                      FMT(width, scenes[i].width), FMT(height, scenes[i].height));
         file_t *preferences = path ? file_new(path) : NULL;
         ok = preferences && record && file_write_all_text(preferences, record) &&
              !setenv("MARS_CALCULATOR_CONFIG", string_c_str(path), 1);

@@ -12,6 +12,8 @@
 #include "computation-t.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_constants_internal.h"
 
 enum { CALC_TOKEN_NUMBER = 256, CALC_TOKEN_NAME, CALC_TOKEN_BAD, CALC_TOKEN_FRACTION, CALC_TOKEN_FRACTION_LITERAL };
 
@@ -157,11 +159,9 @@ static number_t calc_parse_name(calc_parser_t *parser)
     }
     number_t constant = NUM_NAN;
     const calc_operation_t *operation = calc_operation_find(name);
-    if ((!operation || parser->token != '(') && num_constant_value(name, &constant)) {
-        number_t result = num_const(constant);
-        num_destroy(&constant);
-        return result;
-    }
+    if ((!operation || parser->token != '(') &&
+        calc_constant_value(name, (unsigned)num_get_default_prec_bits(), &constant))
+        return constant;
     if (!operation || parser->token != '(') {
         parser->error = "Unknown name or missing function parentheses";
         return NUM_NAN;

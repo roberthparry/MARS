@@ -241,15 +241,29 @@ static string_t *function_source(const function_t *functions, size_t count, uint
     return out;
 }
 
+static size_t keypad_function_index(const function_t *functions, size_t count, const char *name)
+{
+    size_t low = 0, high = count;
+    while (low < high) {
+        size_t middle = low + (high - low) / 2;
+        int order = strcmp(functions[middle].name, name);
+        if (!order)
+            return middle;
+        if (order < 0)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return SIZE_MAX;
+}
+
 static bool mark_keypad_function(const function_t *functions, size_t count, const char *name, bool *reachable)
 {
-    for (size_t i = 0; i < count; ++i) {
-        if (!strcmp(functions[i].name, name)) {
-            reachable[canonical_index(functions, i)] = true;
-            return true;
-        }
-    }
-    return false;
+    size_t index = keypad_function_index(functions, count, name);
+    if (index == SIZE_MAX)
+        return false;
+    reachable[canonical_index(functions, index)] = true;
+    return true;
 }
 
 static string_t *keypad_source(const char *path, const function_t *functions, size_t count)
@@ -273,9 +287,12 @@ static string_t *keypad_source(const char *path, const function_t *functions, si
     string_t *trig = string_new_with("static const calc_trig_key_t calc_trig_modes[4][CALC_TRIG_KEYS] = {\n");
     string_t *rpn = string_new_with("static const calc_key_t calc_rpn_keys[3] = {\n");
     string_t *answers = string_new_with("static const calc_key_t calc_answer_keys[2] = {\n");
+    string_t *shortcuts = string_new_with("static const calc_key_t calc_shortcut_keys[CALC_SHORTCUT_KEYS] = {\n");
     bool reachable[function_limit] = {false}, seen[4][3] = {{false}};
     bool seen_rpn[3] = {false}, seen_answer[2] = {false}, key_operations[64] = {false};
-    bool ok = out && trig && rpn && answers;
+    bool seen_shortcut[20] = {false};
+    unsigned shortcut_levels[function_limit] = {0};
+    bool ok = out && trig && rpn && answers && shortcuts;
     size_t keys = 0;
     const char *cursor = string_c_str(input);
     const char *const kinds[] = {"input", "operation", "control", "enter", "constant", "fraction", "percent", "exponent"};
@@ -297,6 +314,20 @@ static string_t *keypad_source(const char *path, const function_t *functions, si
                     seen[mode][position] = true;
                     string_append_format(trig, "    [%u][%u] = {\"%s\", \"%s\"},\n", mode, position, label, operation);
                     ok = mark_keypad_function(functions, count, operation, reachable);
+                }
+            } else if (fields == 4 && !strcmp(kind, "shortcut")) {
+                used = 0;
+                ok = sscanf(string_c_str(line), "%31[^|]|%47[^|]|%15[^|]|%u%n", label, operation, kind, &mode,
+                            &used) == 4 && used == (int)length && mode < 20 && !seen_shortcut[mode];
+                size_t index = ok ? keypad_function_index(functions, count, operation) : SIZE_MAX;
+                ok = ok && index != SIZE_MAX;
+                if (ok) {
+                    size_t canonical = canonical_index(functions, index);
+                    ok = !reachable[canonical] && !shortcut_levels[canonical];
+                    seen_shortcut[mode] = true;
+                    shortcut_levels[canonical] = mode < 12 ? mode + 1 : mode + 5;
+                    string_append_format(shortcuts, "    [%2u] = {\"%s\", \"%s\", CALC_KEY_OPERATION},\n",
+                                         mode, label, operation);
                 }
             } else if (fields == 4 && (!strcmp(kind, "rpn") || !strcmp(kind, "answer"))) {
                 bool variant = !strcmp(kind, "rpn");
@@ -341,6 +372,8 @@ static string_t *keypad_source(const char *path, const function_t *functions, si
         ok = seen_rpn[i] && ok;
     for (unsigned i = 0; i < 2; ++i)
         ok = seen_answer[i] && ok;
+    for (unsigned i = 0; i < 20; ++i)
+        ok = seen_shortcut[i] && ok;
     ok = keys && keys % 6 == 0 && ok;
     string_append_cstr(out, "};\n\n");
     string_append_cstr(trig, "};\n\n");
@@ -349,6 +382,15 @@ static string_t *keypad_source(const char *path, const function_t *functions, si
     string_append_cstr(answers, "};\n\n");
     string_append_cstr(out, string_c_str(rpn));
     string_append_cstr(out, string_c_str(answers));
+    string_append_cstr(shortcuts, "};\n\n");
+    string_append_cstr(out, string_c_str(shortcuts));
+    string_append_format(out, "static const uint8_t calc_shortcut_levels[%zu] = {\n", count);
+    for (size_t i = 0; i < count; ++i) {
+        unsigned level = shortcut_levels[canonical_index(functions, i)];
+        if (level)
+            string_append_format(out, "    [%3zu] = %u, /* %s */\n", i, level, functions[i].name);
+    }
+    string_append_cstr(out, "};\n\n");
     string_append_cstr(out, "static const uint64_t calc_keypad_membership[] = {\n");
     for (size_t word = 0; word < (count + 63) / 64; ++word) {
         uint64_t bits = 0;
@@ -374,10 +416,18 @@ static string_t *keypad_source(const char *path, const function_t *functions, si
         "/* Reuse the catalogue's static perfect hash and test one generated alias membership bit. */\n"
         "bool calc_keypad_has_function(const char *name)\n{\n"
         "    size_t index = calc_function_index(name);\n"
-        "    return index != SIZE_MAX && ((calc_keypad_membership[index / 64] >> (index % 64)) & UINT64_C(1));\n}\n");
+        "    return index != SIZE_MAX && ((calc_keypad_membership[index / 64] >> (index % 64)) & UINT64_C(1));\n}\n\n"
+        "/* Borrow optional functions in fixed visibility priority order. */\n"
+        "const calc_key_t *calc_keypad_shortcut(size_t index)\n{\n"
+        "    return index < CALC_SHORTCUT_KEYS ? &calc_shortcut_keys[index] : NULL;\n}\n\n"
+        "/* Aliases share the catalogue index and button visibility priority. */\n"
+        "unsigned calc_keypad_shortcut_rank(const char *name)\n{\n"
+        "    size_t index = calc_function_index(name);\n"
+        "    return index != SIZE_MAX ? calc_shortcut_levels[index] : 0;\n}\n");
     string_free(trig);
     string_free(rpn);
     string_free(answers);
+    string_free(shortcuts);
     string_free(input);
     if (!ok) {
         string_free(out);

@@ -45,6 +45,8 @@ static void readme_calculator_user_guide(void)
     ok = guide_result("RPN division", calc_result_text(calculator), "0.5") && ok;
     ok = guide_result("RPN percentage", calc_result_present(calculator, CALC_PERCENT), "50%") && ok;
     ok = guide_result("Restored decimal", calc_result_text(calculator), "0.5") && ok;
+    ok = calc_enter(calculator, "27") && calc_apply(calculator, "root", "3") && ok;
+    ok = guide_result("RPN nth root", calc_result_text(calculator), "3") && ok;
     ok = calc_set_mode(calculator, CALC_INFIX) && calc_enter(calculator, "50%") && ok;
     ok = guide_result("Pasted percentage", calc_result_text(calculator), "0.5") && ok;
     ok = calc_set_mode(calculator, CALC_INFIX) && calc_enter(calculator, "0.355") && ok;

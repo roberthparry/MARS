@@ -3,8 +3,9 @@
  * @brief Small native preference records with validated fields and atomic replacement.
  *
  * Calculator startup reads an existing bounded file and creates nothing. User preference changes explicitly
- * save mode, angle settings, precision and skin through the file module. Private staging directories keep overlapping
- * calculator instances from sharing temporary files, and normal success/failure always cleans staging resources.
+ * save mode, angle settings, precision, skin and window dimensions through the file module. Private staging
+ * directories keep overlapping calculator instances from sharing temporary files, and normal success/failure
+ * always cleans staging resources.
  */
 #include <errno.h>
 #include <stdint.h>
@@ -19,7 +20,8 @@
 void calc_preferences_defaults(calc_preferences_t *preferences)
 {
     if (preferences)
-        *preferences = (calc_preferences_t){.mode = CALC_INFIX, .precision = 256};
+        *preferences = (calc_preferences_t){.mode = CALC_INFIX, .precision = 256,
+                                           .width = CALC_WINDOW_DEFAULT_WIDTH, .height = CALC_WINDOW_DEFAULT_HEIGHT};
 }
 
 /* Honour the desktop configuration root without creating a locator or database. */
@@ -81,16 +83,32 @@ static void calc_preference_angle(calc_preferences_t *preferences, const char *v
         preferences->angles = CALC_RADIANS;
 }
 
+static void calc_preference_width(calc_preferences_t *preferences, const char *value)
+{
+    unsigned width;
+    if (calc_preference_unsigned(value, CALC_WINDOW_SIZE_LIMIT, &width) && width)
+        preferences->width = width;
+}
+
+static void calc_preference_height(calc_preferences_t *preferences, const char *value)
+{
+    unsigned height;
+    if (calc_preference_unsigned(value, CALC_WINDOW_SIZE_LIMIT, &height) && height)
+        preferences->height = height;
+}
+
 static bool calc_preferences_parse(const string_t *text, calc_preferences_t *preferences)
 {
     static const struct {
         const char *name;
         void (*read)(calc_preferences_t *, const char *);
     } fields[] = {
-        [0] = {"mode", calc_preference_mode},
-        [1] = {"precision", calc_preference_precision},
-        [2] = {"angle", calc_preference_angle},
-        [3] = {"skin", calc_preference_skin},
+        [0] = {"angle",     calc_preference_angle},
+        [1] = {"height",    calc_preference_height},
+        [2] = {"skin",      calc_preference_skin},
+        [3] = {"mode",      calc_preference_mode},
+        [4] = {"width",     calc_preference_width},
+        [5] = {"precision", calc_preference_precision},
     };
     const char *bytes = string_c_str(text), *cursor = bytes;
     while (*cursor) {
@@ -106,11 +124,11 @@ static bool calc_preferences_parse(const string_t *text, calc_preferences_t *pre
             if (name && value) {
                 string_trim(name);
                 string_trim(value);
-                /* Four names occupy four slots; compare the final candidate to reject unknown fields. */
-                uint32_t hash = UINT32_C(2166136261) ^ UINT32_C(3);
+                /* Six names occupy six slots; compare the final candidate to reject unknown fields. */
+                uint32_t hash = UINT32_C(2166136261) ^ UINT32_C(87);
                 for (const unsigned char *p = (const unsigned char *)string_c_str(name); *p; ++p)
                     hash = (hash ^ *p) * UINT32_C(16777619);
-                unsigned slot = (hash ^ (hash >> 16)) % 4;
+                unsigned slot = (hash ^ (hash >> 16)) % 6;
                 if (slot < sizeof fields / sizeof *fields && !strcmp(string_c_str(name), fields[slot].name))
                     fields[slot].read(preferences, string_c_str(value));
             }
@@ -167,7 +185,8 @@ bool calc_preferences_load(const string_t *path, calc_preferences_t *preferences
 bool calc_preferences_save(const string_t *path, const calc_preferences_t *preferences)
 {
     if (!path || !preferences || (unsigned)preferences->mode > CALC_RPN || preferences->precision < 53 ||
-        preferences->precision > 262144 || preferences->skin > 63 || (unsigned)preferences->angles > CALC_DEGREES)
+        preferences->precision > 262144 || preferences->skin > 63 || (unsigned)preferences->angles > CALC_DEGREES ||
+        preferences->width > CALC_WINDOW_SIZE_LIMIT || preferences->height > CALC_WINDOW_SIZE_LIMIT)
         return false;
     const char *separator = strrchr(string_c_str(path), '/');
     if (!separator || string_c_str(path)[0] != '/' || !separator[1])
@@ -179,10 +198,13 @@ bool calc_preferences_save(const string_t *path, const calc_preferences_t *prefe
     file_t *stage = ok ? file_create_temp_directory(parent) : NULL;
     string_t *temporary = stage ? fmt_string("{directory}/preferences", FMT(directory, file_path(stage))) : NULL;
     file_t *output = temporary ? file_new(temporary) : NULL, *destination = file_new(path);
-    string_t *text = fmt_string("mode={mode}\nprecision={precision}\nskin={skin}\nangle={angle}\n",
+    string_t *text = fmt_string("mode={mode}\nprecision={precision}\nskin={skin}\nangle={angle}\n"
+                               "width={width}\nheight={height}\n",
                                FMT(mode, preferences->mode == CALC_RPN ? "rpn" : "infix"),
                                FMT(precision, preferences->precision), FMT(skin, preferences->skin),
-                               FMT(angle, preferences->angles == CALC_DEGREES ? "degrees" : "radians"));
+                               FMT(angle, preferences->angles == CALC_DEGREES ? "degrees" : "radians"),
+                               FMT(width, preferences->width ? preferences->width : CALC_WINDOW_DEFAULT_WIDTH),
+                               FMT(height, preferences->height ? preferences->height : CALC_WINDOW_DEFAULT_HEIGHT));
     ok = stage && output && destination && text && file_open(output, FILE_MODE_CREATE_NEW, FILE_ACCESS_WRITE);
     size_t written = 0;
     while (ok && written < string_byte_length(text)) {

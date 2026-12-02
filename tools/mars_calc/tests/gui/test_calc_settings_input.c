@@ -4,7 +4,9 @@
  *
  * Runs against one disposable calculator on an isolated Xvfb display at scale one. Pointer and keyboard
  * events exercise the cog after actual selector activation, rather than calling close callbacks directly.
- * The Make target owns temporary preferences; this fixture owns its calculator child process. No user
+ * A resize, normal close and independent relaunch verify that window dimensions survive between launches.
+ * A separate private D-Bus session verifies that repeat launches share one desktop process and window.
+ * The Make target owns temporary preferences; this fixture owns its calculator child processes. No user
  * settings or test database are read or written. XTEST is loaded dynamically so ordinary calculator builds and
  * controller tests need neither the XTEST library nor its development headers.
  */
@@ -84,6 +86,13 @@ static void click(Display *display, int x, int y)
     observe_desktop();
 }
 
+static void click_settings(Display *display, Window window)
+{
+    XWindowAttributes geometry = {0};
+    if (XGetWindowAttributes(display, window, &geometry))
+        click(display, geometry.x + geometry.width - 170, geometry.y + 27);
+}
+
 static void escape(Display *display)
 {
     unsigned code = XKeysymToKeycode(display, XK_Escape);
@@ -104,10 +113,126 @@ static void key(Display *display, KeySym symbol)
     observe_desktop();
 }
 
-/* Check actual popup mapping after input and close only the fixture's own calculator window. */
+static Window wait_window(Display *display, XWindowAttributes *main)
+{
+    Window found = 0;
+    for (unsigned attempt = 0; attempt < 500 && !found; ++attempt) {
+        Window root, parent, *children = NULL;
+        unsigned count = 0;
+        XQueryTree(display, DefaultRootWindow(display), &root, &parent, &children, &count);
+        for (unsigned i = 0; i < count && !found; ++i) {
+            char *name = NULL;
+            if (XFetchName(display, children[i], &name) && name &&
+                !strcmp(name, "Mars Desktop Calculator") && XGetWindowAttributes(display, children[i], main) &&
+                main->map_state == IsViewable)
+                found = children[i];
+            if (name)
+                XFree(name);
+        }
+        if (children)
+            XFree(children);
+        if (!found)
+            usleep(10000);
+    }
+    return found;
+}
+
+static bool close_calculator(Display *display, Window window, pid_t child)
+{
+    if (window) {
+        XEvent event = {0};
+        event.xclient.type = ClientMessage;
+        event.xclient.window = window;
+        event.xclient.message_type = XInternAtom(display, "WM_PROTOCOLS", False);
+        event.xclient.format = 32;
+        event.xclient.data.l[0] = (long)XInternAtom(display, "WM_DELETE_WINDOW", False);
+        XSendEvent(display, window, False, NoEventMask, &event);
+        XFlush(display);
+    }
+    int status = 0;
+    for (unsigned attempt = 0; attempt < 200; ++attempt) {
+        pid_t result = waitpid(child, &status, WNOHANG);
+        if (result == child)
+            return WIFEXITED(status) && !WEXITSTATUS(status);
+        if (result < 0)
+            return false;
+        usleep(10000);
+    }
+    kill(child, SIGTERM);
+    waitpid(child, &status, 0);
+    return false;
+}
+
+static bool restore_size(Display *display, const char *executable, unsigned width, unsigned height)
+{
+    pid_t child = fork();
+    if (!child) {
+        execl(executable, executable, (char *)NULL);
+        _exit(127);
+    }
+    if (child < 0)
+        return false;
+    XWindowAttributes main = {0};
+    Window window = wait_window(display, &main);
+    bool ok = window && main.width == (int)width && main.height == (int)height;
+    printf("Window size after reopening: %d x %d; expected %u x %u: %s\n", main.width, main.height,
+            width, height, ok ? "passed" : "failed");
+    return close_calculator(display, window, child) && ok;
+}
+
+static bool single_instance(Display *display, const char *executable)
+{
+    pid_t primary = fork();
+    if (!primary) {
+        execl(executable, executable, (char *)NULL);
+        _exit(127);
+    }
+    if (primary < 0)
+        return false;
+    XWindowAttributes geometry = {0};
+    Window window = wait_window(display, &geometry);
+    bool ok = window != 0;
+    pid_t remote = ok ? fork() : -1;
+    if (!remote) {
+        execl(executable, executable, (char *)NULL);
+        _exit(127);
+    }
+    bool exited = false;
+    int status = 0;
+    for (unsigned attempt = 0; remote > 0 && attempt < 500; ++attempt) {
+        if (waitpid(remote, &status, WNOHANG) == remote) {
+            exited = true;
+            break;
+        }
+        usleep(10000);
+    }
+    if (remote > 0 && !exited) {
+        kill(remote, SIGTERM);
+        waitpid(remote, &status, 0);
+    }
+    ok = exited && WIFEXITED(status) && !WEXITSTATUS(status) && waitpid(primary, NULL, WNOHANG) == 0 && ok;
+    Window root, parent, *children = NULL;
+    unsigned count = 0, calculators = 0;
+    XQueryTree(display, DefaultRootWindow(display), &root, &parent, &children, &count);
+    for (unsigned i = 0; i < count; ++i) {
+        char *name = NULL;
+        if (XFetchName(display, children[i], &name) && name && !strcmp(name, "Mars Desktop Calculator"))
+            ++calculators;
+        if (name)
+            XFree(name);
+    }
+    if (children)
+        XFree(children);
+    ok = calculators == 1 && ok;
+    printf("Repeated desktop launch: %s (remote exits; one calculator window remains)\n", ok ? "passed" : "failed");
+    return close_calculator(display, window, primary) && ok;
+}
+
+/* Check actual popup mapping and resize persistence, closing only the fixture's own calculator windows. */
 int main(int argc, char **argv)
 {
-    if (argc != 2)
+    bool single = argc == 3 && !strcmp(argv[2], "--single-instance");
+    if (argc != 2 && !single)
         return 2;
     void *xtest = dlopen("libXtst.so.6", RTLD_NOW | RTLD_LOCAL);
     if (!xtest) {
@@ -126,6 +251,12 @@ int main(int argc, char **argv)
         dlclose(xtest);
         return 1;
     }
+    if (single) {
+        bool ok = single_instance(display, argv[1]);
+        XCloseDisplay(display);
+        dlclose(xtest);
+        return !ok;
+    }
     GAppInfoMonitor *monitor = g_app_info_monitor_get();
     g_signal_connect(monitor, "changed", G_CALLBACK(desktop_changed), NULL);
     GList *applications = g_app_info_get_all();
@@ -141,26 +272,8 @@ int main(int argc, char **argv)
         dlclose(xtest);
         return 1;
     }
-    Window found = 0;
     XWindowAttributes main = {0};
-    for (unsigned attempt = 0; attempt < 500 && !found; ++attempt) {
-        Window root, parent, *children = NULL;
-        unsigned count = 0;
-        XQueryTree(display, DefaultRootWindow(display), &root, &parent, &children, &count);
-        for (unsigned i = 0; i < count && !found; ++i) {
-            char *name = NULL;
-            if (XFetchName(display, children[i], &name) && name &&
-                !strcmp(name, "Mars Desktop Calculator") && XGetWindowAttributes(display, children[i], &main) &&
-                main.map_state == IsViewable)
-                found = children[i];
-            if (name)
-                XFree(name);
-        }
-        if (children)
-            XFree(children);
-        if (!found)
-            usleep(10000);
-    }
+    Window found = wait_window(display, &main);
     if (!found) {
         kill(child, SIGTERM);
         waitpid(child, NULL, 0);
@@ -170,33 +283,32 @@ int main(int argc, char **argv)
         return 1;
     }
     usleep(200000);
-    int gear_x = main.x + main.width - 170, gear_y = main.y + 27;
     bool ok = expect(display, "Initially closed", 0);
-    click(display, gear_x, gear_y);
+    click_settings(display, found);
     ok = expect(display, "Cog opens", 1) && ok;
     escape(display);
     ok = expect(display, "Escape closes", 0) && ok;
-    click(display, gear_x, gear_y);
+    click_settings(display, found);
     ok = expect(display, "Cog reopens", 1) && ok;
-    click(display, gear_x, gear_y);
+    click_settings(display, found);
     ok = expect(display, "Second cog click closes", 0) && ok;
-    click(display, gear_x, gear_y);
+    click_settings(display, found);
     ok = expect(display, "Cog opens before outside click", 1) && ok;
     click(display, main.x + 30, main.y + 180);
     ok = expect(display, "Outside click closes", 0) && ok;
     if (popup_count(display, NULL))
         escape(display);
-    click(display, gear_x, gear_y);
+    click_settings(display, found);
     XWindowAttributes popup = {0};
     ok = popup_count(display, &popup) == 1 && ok;
     click(display, popup.x + popup.width - 35, popup.y + 45);
     ok = expect(display, "Close button closes", 0) && ok;
-    click(display, gear_x, gear_y);
+    click_settings(display, found);
     ok = popup_count(display, &popup) == 1 && ok;
     click(display, popup.x + 75, popup.y + popup.height - 35);
     escape(display);
     ok = expect(display, "Escape from custom precision closes", 0) && ok;
-    click(display, gear_x, gear_y);
+    click_settings(display, found);
     ok = popup_count(display, &popup) == 1 && ok;
     click(display, popup.x + popup.width - 100, popup.y + 160);
     ok = expect(display, "Nested angle selector opens", 2) && ok;
@@ -212,7 +324,7 @@ int main(int argc, char **argv)
         if (setting == 2)
             before_skin = desktop_changes;
         for (unsigned selection = 0; selection < 2; ++selection) {
-            click(display, gear_x, gear_y);
+            click_settings(display, found);
             ok = expect(display, "Settings opens before selection", 1) && ok;
             popup_count(display, &popup);
             int control_x = setting == 3 ? popup.x + 235 : popup.x + popup.width - 100;
@@ -221,7 +333,7 @@ int main(int argc, char **argv)
             key(display, selection ? XK_Up : XK_Down);
             key(display, XK_Return);
             ok = expect(display, "Selection closes its selector", 1) && ok;
-            click(display, gear_x, gear_y);
+            click_settings(display, found);
             ok = expect(display, "Cog closes Settings after selection", 0) && ok;
             if (popup_count(display, NULL))
                 escape(display);
@@ -231,41 +343,32 @@ int main(int argc, char **argv)
     printf("Desktop launcher icon change notifications: %s\n", refreshed ? "passed" : "failed");
     ok = refreshed && ok;
     for (unsigned custom = 0; custom < 2; ++custom) {
-        click(display, gear_x, gear_y);
+        click_settings(display, found);
         popup_count(display, &popup);
         if (custom) {
             click(display, popup.x + 170, popup.y + 385);
             click(display, popup.x + 310, popup.y + 385);
         } else
             click(display, popup.x + 230, popup.y + 330);
-        click(display, gear_x, gear_y);
+        click_settings(display, found);
         ok = expect(display, "Cog closes Settings after changing precision", 0) && ok;
     }
-    click(display, main.x + 365, main.y + 293);
+    XGetWindowAttributes(display, found, &main);
+    click(display, main.x + 14 + (main.width - 28) * 7 / 12, main.y + 290);
     ok = expect(display, "Functions opens", 1) && ok;
     escape(display);
     ok = expect(display, "Escape closes Functions", 0) && ok;
-    XEvent event = {0};
-    event.xclient.type = ClientMessage;
-    event.xclient.window = found;
-    event.xclient.message_type = XInternAtom(display, "WM_PROTOCOLS", False);
-    event.xclient.format = 32;
-    event.xclient.data.l[0] = (long)XInternAtom(display, "WM_DELETE_WINDOW", False);
-    XSendEvent(display, found, False, NoEventMask, &event);
+    unsigned width = 820, height = 930;
+    XResizeWindow(display, found, width, height);
     XFlush(display);
+    usleep(300000);
+    bool resized = XGetWindowAttributes(display, found, &main) && main.width == (int)width && main.height == (int)height;
+    ok = resized && ok;
+    bool closed = close_calculator(display, found, child);
+    if (closed && resized)
+        ok = restore_size(display, argv[1], width, height) && ok;
     XCloseDisplay(display);
     g_object_unref(monitor);
     dlclose(xtest);
-    int status = 0;
-    for (unsigned attempt = 0; attempt < 200; ++attempt) {
-        pid_t result = waitpid(child, &status, WNOHANG);
-        if (result == child)
-            return !(ok && WIFEXITED(status) && !WEXITSTATUS(status));
-        if (result < 0)
-            return 1;
-        usleep(10000);
-    }
-    kill(child, SIGTERM);
-    waitpid(child, &status, 0);
-    return 1;
+    return !(ok && closed);
 }

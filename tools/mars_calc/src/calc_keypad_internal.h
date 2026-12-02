@@ -44,6 +44,12 @@ typedef struct {
 /** @brief Number of trig keys shared by every modifier state. */
 enum { CALC_TRIG_KEYS = 3 };
 
+/** @brief Optional function count and the mode-sensitive root position. */
+enum {
+    CALC_SHORTCUT_KEYS = 20, /**< Optional function buttons, with four constants after the first twelve. */
+    CALC_SHORTCUT_ROOT = 2 /**< Position whose root label follows the Infix or RPN operand names. */
+};
+
 /** @brief Inverse modifier bit; combine with CALC_TRIG_HYPERBOLIC for inverse hyperbolic functions. */
 enum { CALC_TRIG_INVERSE = 1 };
 
@@ -88,5 +94,20 @@ const calc_trig_key_t *calc_keypad_trig(unsigned mode, unsigned index);
  * @note Angle display conversion and control actions are not scalar-function aliases and are excluded.
  */
 bool calc_keypad_has_function(const char *name);
+
+/**
+ * @brief Borrow one optional shortcut description in fixed priority order.
+ * @param index Zero-based position, from zero to CALC_SHORTCUT_KEYS minus one.
+ * @return Immutable process-lifetime description, or NULL outside the range. No ownership transfers.
+ */
+const calc_key_t *calc_keypad_shortcut(size_t index);
+
+/**
+ * @brief Find a function's button priority through the shared perfect-hash index, including aliases.
+ * @param name Borrowed exact catalogue name; NULL is accepted.
+ * @return One to 24 for a shortcut, or zero for an unknown or non-shortcut function. Ranks 13 to 16 are constants.
+ * No allocation occurs.
+ */
+unsigned calc_keypad_shortcut_rank(const char *name);
 
 #endif

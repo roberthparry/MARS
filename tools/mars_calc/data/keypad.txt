@@ -52,3 +52,24 @@ tanh|tanh|trig|2|2
 sinh⁻¹|asinh|trig|3|0
 cosh⁻¹|acosh|trig|3|1
 tanh⁻¹|atanh|trig|3|2
+# Optional functions in visibility priority order; responsive placement groups related operations.
+10ˣ|pow10|shortcut|0
+∛x|cbrt|shortcut|1
+ⁿ√x|root|shortcut|2
+abs|abs|shortcut|3
+nCr|binomial|shortcut|4
+mod|mod|shortcut|5
+round|round|shortcut|6
+atan2|atan2|shortcut|7
+Re|re|shortcut|8
+Im|im|shortcut|9
+conj|conj|shortcut|10
+arg|arg|shortcut|11
+ceil|ceil|shortcut|12
+floor|floor|shortcut|13
+hypot|hypot|shortcut|14
+sgn|sgn|shortcut|15
+gcd|gcd|shortcut|16
+lcm|lcm|shortcut|17
+sinc|sinc|shortcut|18
+erf|erf|shortcut|19

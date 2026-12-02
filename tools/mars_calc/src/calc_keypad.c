@@ -79,6 +79,57 @@ static const calc_key_t calc_answer_keys[2] = {
     [1] = {"Dup", "dup", CALC_KEY_CONTROL},
 };
 
+static const calc_key_t calc_shortcut_keys[CALC_SHORTCUT_KEYS] = {
+    [ 0] = {"10ˣ", "pow10", CALC_KEY_OPERATION},
+    [ 1] = {"∛x", "cbrt", CALC_KEY_OPERATION},
+    [ 2] = {"ⁿ√x", "root", CALC_KEY_OPERATION},
+    [ 3] = {"abs", "abs", CALC_KEY_OPERATION},
+    [ 4] = {"nCr", "binomial", CALC_KEY_OPERATION},
+    [ 5] = {"mod", "mod", CALC_KEY_OPERATION},
+    [ 6] = {"round", "round", CALC_KEY_OPERATION},
+    [ 7] = {"atan2", "atan2", CALC_KEY_OPERATION},
+    [ 8] = {"Re", "re", CALC_KEY_OPERATION},
+    [ 9] = {"Im", "im", CALC_KEY_OPERATION},
+    [10] = {"conj", "conj", CALC_KEY_OPERATION},
+    [11] = {"arg", "arg", CALC_KEY_OPERATION},
+    [12] = {"ceil", "ceil", CALC_KEY_OPERATION},
+    [13] = {"floor", "floor", CALC_KEY_OPERATION},
+    [14] = {"hypot", "hypot", CALC_KEY_OPERATION},
+    [15] = {"sgn", "sgn", CALC_KEY_OPERATION},
+    [16] = {"gcd", "gcd", CALC_KEY_OPERATION},
+    [17] = {"lcm", "lcm", CALC_KEY_OPERATION},
+    [18] = {"sinc", "sinc", CALC_KEY_OPERATION},
+    [19] = {"erf", "erf", CALC_KEY_OPERATION},
+};
+
+static const uint8_t calc_shortcut_levels[188] = {
+    [  6] = 4, /* abs */
+    [ 31] = 12, /* arg */
+    [ 37] = 8, /* atan2 */
+    [ 45] = 5, /* binomial */
+    [ 51] = 2, /* cbrt */
+    [ 52] = 17, /* ceil */
+    [ 61] = 11, /* conj */
+    [ 72] = 2, /* cubrt */
+    [ 80] = 24, /* erf */
+    [ 89] = 18, /* floor */
+    [ 96] = 21, /* gcd */
+    [106] = 19, /* hypot */
+    [107] = 10, /* im */
+    [108] = 10, /* imag */
+    [117] = 22, /* lcm */
+    [130] = 6, /* mod */
+    [144] = 1, /* pow10 */
+    [151] = 9, /* re */
+    [152] = 9, /* real */
+    [154] = 6, /* remainder */
+    [155] = 3, /* root */
+    [156] = 7, /* round */
+    [162] = 20, /* sgn */
+    [165] = 20, /* sign */
+    [167] = 23, /* sinc */
+};
+
 static const uint64_t calc_keypad_membership[] = {
     [0] = UINT64_C(0x4000005c181084bf),
     [1] = UINT64_C(0x7200200000701002),
@@ -118,4 +169,17 @@ bool calc_keypad_has_function(const char *name)
 {
     size_t index = calc_function_index(name);
     return index != SIZE_MAX && ((calc_keypad_membership[index / 64] >> (index % 64)) & UINT64_C(1));
+}
+
+/* Borrow optional functions in fixed visibility priority order. */
+const calc_key_t *calc_keypad_shortcut(size_t index)
+{
+    return index < CALC_SHORTCUT_KEYS ? &calc_shortcut_keys[index] : NULL;
+}
+
+/* Aliases share the catalogue index and button visibility priority. */
+unsigned calc_keypad_shortcut_rank(const char *name)
+{
+    size_t index = calc_function_index(name);
+    return index != SIZE_MAX ? calc_shortcut_levels[index] : 0;
 }

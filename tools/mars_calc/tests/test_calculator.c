@@ -7,6 +7,7 @@
  * The shared harness records inputs, expectations and timing, with the documented README example last.
  */
 #include <math.h>
+#include <mpfr.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,10 @@
 #include "calc_functions.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "../src/calc_keypad_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "../src/calc_layout_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "../src/calc_constants_internal.h"
 #include "test_harness.h"
 #include "test_database.h"
 #include "test_calc_preferences.h"
@@ -285,6 +290,104 @@ static void test_calculator_keypad_modes(void)
     ok = infix->kind == CALC_KEY_CONSTANT && !strcmp(infix->operation, "ans") &&
          rpn->kind == CALC_KEY_CONTROL && !strcmp(rpn->operation, "dup") && !strcmp(rpn->label, "Dup") && ok;
     TEST_ASSERT_TRUE(ok, "entry modes select stack controls, power labels and Infix syntax with matching operand order");
+}
+
+static void test_calculator_layout_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    unsigned width, height;
+    calc_keypad_plan_t previous, expected;
+    bool parsed = sscanf(string_c_str(row->input), "%u %u %u %u", &width, &height,
+                          &previous.left_columns, &previous.top_rows) == 4 &&
+                  sscanf(string_c_str(row->expected), "%u %u", &expected.left_columns, &expected.top_rows) == 2;
+    calc_keypad_plan_t plan = parsed ? calc_keypad_plan(width, height, previous) : (calc_keypad_plan_t){0};
+    test_detail_output("left columns=%u; upper rows=%u", plan.left_columns, plan.top_rows);
+    TEST_ASSERT_TRUE(parsed && plan.left_columns == expected.left_columns && plan.top_rows == expected.top_rows,
+                     "layout fits both dimensions, prioritises functions and retains stable arrangements near boundaries");
+}
+
+static void test_calculator_layout(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "calculator.layout", "tests.test_calculator_layout",
+                            test_calculator_layout_case);
+}
+
+static void test_calculator_shortcut_catalogue(void)
+{
+    static const char *const functions[] = {
+        "pow10", "cbrt", "root", "abs", "binomial", "mod",
+        "round", "atan2", "re", "im", "conj", "arg",
+        "ceil", "floor", "hypot", "sgn", "gcd", "lcm", "sinc", "erf"
+    };
+    bool ok = !calc_keypad_shortcut(CALC_SHORTCUT_KEYS) && !calc_keypad_shortcut_rank(NULL) &&
+              !calc_keypad_shortcut_rank("not_a_function");
+    for (unsigned i = 0; i < CALC_SHORTCUT_KEYS; ++i) {
+        const calc_key_t *key = calc_keypad_shortcut(i);
+        const calc_function_t *function = key ? calc_function_find(key->operation) : NULL;
+        ok = key && function && !strcmp(key->operation, functions[i]) && key->kind == CALC_KEY_OPERATION &&
+             calc_keypad_shortcut_rank(key->operation) == (i < 12 ? i + 1 : i + 5) &&
+             !calc_keypad_has_function(key->operation) && ok;
+    }
+    ok = calc_keypad_shortcut_rank("cubrt") == 2 && calc_keypad_shortcut_rank("remainder") == 6 &&
+         calc_keypad_shortcut_rank("real") == 9 && calc_keypad_shortcut_rank("imag") == 10 && ok;
+    TEST_ASSERT_TRUE(ok, "fixed shortcut priorities and aliases share the static catalogue hash without hiding unused functions");
+}
+
+static void test_calculator_named_constants(void)
+{
+    static const unsigned precisions[] = {53, 256, 1024};
+    size_t saved = num_get_default_prec_bits();
+    calc_t *calculator = calc_new();
+    bool ok = calculator && !calc_constant_at(CALC_NAMED_CONSTANTS);
+    for (unsigned mode = CALC_INFIX; mode <= CALC_RPN; ++mode) {
+        ok = calc_set_mode(calculator, mode) && ok;
+        for (unsigned p = 0; p < sizeof precisions / sizeof *precisions; ++p) {
+            unsigned bits = precisions[p];
+            ok = calc_set_precision(calculator, bits) && ok;
+            mpfr_t reference[CALC_NAMED_CONSTANTS], parsed, guard;
+            mpfr_init2(parsed, bits);
+            mpfr_init2(guard, bits + 64);
+            for (unsigned i = 0; i < CALC_NAMED_CONSTANTS; ++i)
+                mpfr_init2(reference[i], bits);
+            mpfr_sqrt_ui(guard, 5, MPFR_RNDN);
+            mpfr_add_ui(guard, guard, 1, MPFR_RNDN);
+            mpfr_div_2ui(guard, guard, 1, MPFR_RNDN);
+            mpfr_set(reference[0], guard, MPFR_RNDN);
+            mpfr_const_euler(reference[1], MPFR_RNDN);
+            mpfr_const_catalan(reference[2], MPFR_RNDN);
+            mpfr_zeta_ui(reference[3], 3, MPFR_RNDN);
+            for (unsigned i = 0; i < CALC_NAMED_CONSTANTS; ++i) {
+                const calc_named_constant_t *constant = calc_constant_at(i);
+                bool valid = calc_enter(calculator, constant->name);
+                number_t value = calc_result(calculator);
+                unsigned digits = (unsigned)num_get_prec_digits(value) + 3;
+                string_t *mask = fmt_string("{{value:.{digits}n}}", FMT(digits));
+                string_t *text = mask ? fmt_string(string_c_str(mask), FMT(value)) : NULL;
+                valid = text && mpfr_set_str(parsed, string_c_str(text), 10, MPFR_RNDN) == 0 &&
+                        mpfr_equal_p(parsed, reference[i]) && num_get_prec_bits(value) == bits && valid;
+                test_detail_output("constant=%s; mode=%u; precision=%u bits; agrees with MPFR=%s",
+                                    constant->symbol, mode, bits, valid ? "yes" : "no");
+                ok = valid && num_get_default_prec_bits() == saved && ok;
+                string_free(mask);
+                string_free(text);
+                num_destroy(&value);
+            }
+            for (unsigned i = 0; i < CALC_NAMED_CONSTANTS; ++i)
+                mpfr_clear(reference[i]);
+            mpfr_clear(guard);
+            mpfr_clear(parsed);
+        }
+    }
+    number_t invalid = NUM_NAN;
+    ok = !calc_constant_value("unknown", 256, &invalid) && !num_is_finite(invalid) &&
+         !calc_constant_value("catalan", 52, &invalid) && calc_set_mode(calculator, CALC_INFIX) &&
+         calc_enter(calculator, "gamma(5)") && ok;
+    number_t gamma = calc_result(calculator), twenty_four = num_create_from_long(24);
+    TEST_ASSERT_TRUE(ok && num_eq(gamma, twenty_four) && num_get_default_prec_bits() == saved,
+                     "symbolic constants match independent MPFR references in both modes without shadowing Gamma");
+    num_destroy(&twenty_four);
+    num_destroy(&gamma);
+    calc_free(calculator);
 }
 
 static void test_calculator_roll_state(void)
@@ -778,6 +881,9 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_calculator_catalogue, tests, "calculator,catalogue");
     TEST_RUN_IN_GROUP(test_calculator_function_aliases, tests, "calculator,catalogue,aliases");
     TEST_RUN_IN_GROUP(test_calculator_keypad_modes, tests, "calculator,keypad,modes");
+    TEST_RUN_IN_GROUP(test_calculator_shortcut_catalogue, tests, "calculator,keypad,shortcuts");
+    TEST_RUN_IN_GROUP(test_calculator_layout, tests, "calculator,keypad,layout");
+    TEST_RUN_IN_GROUP(test_calculator_named_constants, tests, "calculator,constants,precision");
     TEST_RUN_IN_GROUP(test_calculator_roll_state, tests, "calculator,stack,precision,undo");
     TEST_RUN_IN_GROUP(test_calculator_counted_transactions, tests, "calculator,state");
     TEST_RUN_IN_GROUP(test_calculator_transactions, tests, "calculator,state");

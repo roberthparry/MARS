@@ -2,7 +2,7 @@
  * @file calc_preferences.h
  * @brief Bounded per-user calculator preferences independent of GTK and calculation history.
  *
- * Stores entry mode, angular convention, working precision and skin in one small text file.
+ * Stores entry mode, angular convention, working precision, skin and window dimensions in one small text file.
  * The native file API owns reads, directory creation and atomic replacement. Missing or invalid fields use
  * defaults; ordinary saves replace existing preferences rather than appending history. Calls are synchronous
  * and must be serialised by their caller. No numerical values, credentials or database files are stored.
@@ -12,16 +12,25 @@
 
 #include "calc_engine.h"
 
+/** @brief Default window dimensions and the supported per-dimension bound, in logical pixels. */
+enum {
+    CALC_WINDOW_DEFAULT_WIDTH = 640, /**< Initial width when no valid saved width is available. */
+    CALC_WINDOW_DEFAULT_HEIGHT = 720, /**< Initial height when no valid saved height is available. */
+    CALC_WINDOW_SIZE_LIMIT = 32768 /**< Largest accepted saved width or height. */
+};
+
 /** @brief Copyable preferences; skin identifiers follow the contiguous shared Lab catalogue. */
 typedef struct {
     calc_mode_t mode; /**< Infix or RPN entry convention. */
     unsigned precision; /**< Working precision in bits, from 53 to 262144. */
     unsigned skin; /**< Shared skin identifier from 0 to 63; unavailable skins fall back to Earth in the GUI. */
     calc_angle_mode_t angles; /**< Circular angle convention; radians by default. */
+    unsigned width; /**< Window width in logical pixels; zero requests the default width when saving. */
+    unsigned height; /**< Window height in logical pixels; zero requests the default height when saving. */
 } calc_preferences_t;
 
 /**
- * @brief Set the initial Infix, 256-bit, Earth and radians preferences.
+ * @brief Set the initial Infix, 256-bit, Earth, radians and 640 by 720 window preferences.
  * @param preferences Required destination; NULL is accepted without action.
  */
 void calc_preferences_defaults(calc_preferences_t *preferences);
@@ -50,6 +59,7 @@ bool calc_preferences_load(const string_t *path, calc_preferences_t *preferences
  * @return True after publication; false on invalid values, allocation or filesystem failure. Normal failure
  * removes owned staging files and preserves the previous destination when replacement has not succeeded.
  * @note Concurrent instances use last-successful-save semantics. Each save writes a fixed-size record, not a log.
+ * Width and height must not exceed CALC_WINDOW_SIZE_LIMIT; zero saves the corresponding default dimension.
  */
 bool calc_preferences_save(const string_t *path, const calc_preferences_t *preferences);
 

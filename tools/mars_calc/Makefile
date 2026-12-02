@@ -21,14 +21,17 @@ CALC_MEMORY_BUILD_DIR := tools/mars_calc/build/asan
 CALC_MEMORY_FLAGS := -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined
 CALC_MEMORY_FONTCONFIG_DEBUG ?=
 CALC_BIN := $(CALC_BUILD_DIR)/marscalc
-CALC_CORE_SRCS := tools/mars_calc/src/calc_angles.c tools/mars_calc/src/calc_catalog.c tools/mars_calc/src/calc_engine.c \
-    tools/mars_calc/src/calc_format.c tools/mars_calc/src/calc_keypad.c tools/mars_calc/src/calc_math.c \
+CALC_CORE_SRCS := tools/mars_calc/src/calc_angles.c tools/mars_calc/src/calc_catalog.c tools/mars_calc/src/calc_constants.c \
+    tools/mars_calc/src/calc_engine.c \
+    tools/mars_calc/src/calc_format.c tools/mars_calc/src/calc_keypad.c tools/mars_calc/src/calc_layout.c \
+    tools/mars_calc/src/calc_math.c \
     tools/mars_calc/src/calc_operations.c \
     tools/mars_calc/src/calc_parse.c tools/mars_calc/src/calc_preferences.c
 CALC_GUI_SRCS := tools/mars_calc/src/calc_chooser.c tools/mars_calc/src/calc_desktop.c \
     tools/mars_calc/src/calc_display.c tools/mars_calc/src/calc_icon.c \
+    tools/mars_calc/src/calc_key_groups.c \
     tools/mars_calc/src/calc_main.c \
-    tools/mars_calc/src/calc_runtime.c tools/mars_calc/src/calc_settings.c \
+    tools/mars_calc/src/calc_runtime.c tools/mars_calc/src/calc_settings.c tools/mars_calc/src/calc_shortcuts.c \
     tools/mars_calc/src/calc_skin.c tools/mars_calc/src/calc_window.c
 CALC_CORE_OBJS := $(patsubst tools/mars_calc/src/%.c,$(CALC_BUILD_DIR)/%.o,$(CALC_CORE_SRCS))
 CALC_GUI_OBJS := $(patsubst tools/mars_calc/src/%.c,$(CALC_BUILD_DIR)/%.o,$(CALC_GUI_SRCS))
@@ -135,7 +138,12 @@ test_calculator_gui: calculator $(CALC_GUI_INPUT_TEST)
 	    PATH="$(abspath $(CALC_BUILD_DIR)):$$PATH" \
 	    MARS_CALCULATOR_CONFIG="$$calc_gui_dir/preferences.conf" \
 	    $(CALC_XVFB_RUN) -a -s '-screen 0 1024x1200x24 -nolisten tcp' \
-	    "$(CALC_GUI_INPUT_TEST)" "$(abspath $(CALC_BIN))"
+	    "$(CALC_GUI_INPUT_TEST)" "$(abspath $(CALC_BIN))"; \
+	    $(CALC_VERIFY_ENV) -u MARS_CALCULATOR_CONFIG GDK_BACKEND=x11 GTK_A11Y=none \
+	    XDG_CONFIG_HOME="$$calc_gui_dir/single-instance" \
+	    XDG_DATA_HOME="$$calc_gui_dir/share" PATH="$(abspath $(CALC_BUILD_DIR)):$$PATH" \
+	    dbus-run-session -- $(CALC_XVFB_RUN) -a -s '-screen 0 1024x1200x24 -nolisten tcp' \
+	    "$(CALC_GUI_INPUT_TEST)" "$(abspath $(CALC_BIN))" --single-instance
 
 .PHONY: memtest_calculator_gui
 # Keep instrumentation separate from the installed release and retain only the latest reports.

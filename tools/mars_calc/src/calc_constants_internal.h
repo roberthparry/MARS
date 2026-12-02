@@ -1,0 +1,46 @@
+/**
+ * @file calc_constants_internal.h
+ * @brief Private symbolic constant descriptions and precision-aware calculator materialisation.
+ *
+ * Shares the additional named constants between the parser, numeric constant buttons and discovery menu.
+ * Native number_t operations provide all digits; no fixed decimal approximations or mathematical text
+ * evaluation is used. Calls follow the calculator's serialised numeric-context convention.
+ */
+#if !defined(MARS_CALC_INTERNAL_ACCESS) && \
+    (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)
+#error "Define MARS_CALC_INTERNAL_ACCESS immediately before including calc_constants_internal.h"
+#endif
+#ifndef MARS_CALC_CONSTANTS_INTERNAL_H
+#define MARS_CALC_CONSTANTS_INTERNAL_H
+
+#include "calc_engine.h"
+
+/** @brief Additional symbolic constants displayed after the two function groups. */
+enum { CALC_NAMED_CONSTANTS = 4 };
+
+/** @brief Immutable description of a mathematical constant, not a function call. */
+typedef struct {
+    const char *symbol; /**< Compact button caption. */
+    const char *name; /**< Parseable calculator constant name. */
+    const char *description; /**< Full name for discovery, tooltips and accessibility. */
+} calc_named_constant_t;
+
+/**
+ * @brief Borrow an additional constant in fixed priority order.
+ * @param index Zero-based position, less than CALC_NAMED_CONSTANTS.
+ * @return Immutable process-lifetime description, or NULL outside the range. No ownership transfers.
+ */
+const calc_named_constant_t *calc_constant_at(unsigned index);
+
+/**
+ * @brief Materialise a native named constant, including calculator-specific Catalan and Apery constants.
+ * @param name Borrowed exact name. @param bits Precision from 53 to 262144 bits.
+ * @param value Required output receiving an owned number, released with num_destroy().
+ * @return True for a recognised name; numerical failure/cancellation then yields NUM_NAN. False for an unknown
+ * name, invalid precision or NULL output, with NUM_NAN stored when an output is available.
+ * @note Includes every constant supported by num_constant_value(). Extra names use a two-slot perfect hash;
+ * calculations use guard precision and restore the caller's default. No text is parsed as mathematics.
+ */
+bool calc_constant_value(const char *name, unsigned bits, number_t *value);
+
+#endif

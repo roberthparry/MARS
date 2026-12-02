@@ -29,7 +29,9 @@ From the project root:
 | `make uninstall-marscalc PREFIX="$HOME/.local"` | Removes the per-user installation. |
 
 After installation, open **Mars Desktop Calculator** from Applications and pin
-it to the dock if desired. The installed copy needs updating after a rebuild;
+it to the dock if desired. Normal launches bring the existing calculator window
+forward. An explicit `MARS_CALCULATOR_CONFIG` profile permits a separate instance.
+The installed copy needs updating after a rebuild;
 the project copy launched by `make calculator-run` needs no installation.
 Close and reopen a running calculator to load application or stylesheet changes.
 
@@ -99,6 +101,53 @@ each mode retains its unfinished entry.
 
 ## Functions
 
+Increasing the window's width or height reveals additional function buttons
+when the keypad has enough space. Digits and arithmetic operators keep their familiar order.
+Shortcuts appear in this priority order:
+
+| First six | Next six |
+| --- | --- |
+| 10ˣ | round |
+| Cube root | atan2 |
+| nth root | Real part |
+| Absolute value | Imaginary part |
+| nCr — combinations | Complex conjugate |
+| mod — remainder | Complex argument |
+
+Extra columns appear on the **left**, and extra rows **above the mathematical
+keys**. Every button occupies one cell of the same grid, including utility keys
+and constants. **Enter stays at the bottom-right corner**. The layout shows as
+many shortcuts as fit comfortably, then favours balanced button sizes. A small
+tolerance keeps the arrangement steady while dragging a window edge.
+Expanding the display leaves less space for shortcut rows. Functions move back
+into **ƒ(x)** whenever their buttons are hidden; aliases follow the same rule.
+The nth-root button reads **ⁿ√x** in Infix and **ˣ√y** in RPN, where Y is the
+radicand and X is the root order. For example, **27 → Enter → 3 → ˣ√y** gives **3**.
+
+The next four shortcuts provide **φ** (golden ratio), **γ**
+(Euler–Mascheroni), **G** (Catalan) and **ζ(3)** (Apéry). Each inserts a numerical
+value at the selected precision. They form one compact group with **π**, **e**
+and **i**, using the same button size as the rest of the keypad.
+The same constants remain available through
+**ƒ(x)** when their buttons are hidden. They are calculated natively; no fixed
+decimal strings limit their precision.
+
+Larger layouts then add **ceil**, **floor**, **hypot**, **sgn**, **gcd**, **lcm**,
+**sinc** and **erf**, in that order. Infix provides **⌫** beside **ƒ(x)**;
+the chooser remains one cell wide in both modes.
+
+Related scientific keys stay together: **10ˣ** touches **exp**, and both **∛x**
+and **ⁿ√x** touch **√x** whenever their shortcuts are visible. The layout keeps
+the original function in place where possible, otherwise moving its family
+together into the available space.
+
+In RPN mode, **Swap**, **Drop**, **Roll ↓**, **Roll ↑**, **Stack** and **Dup**
+occupy six adjacent cells along the top row. **MS/MR** and **AC/Copy** remain adjacent pairs.
+
+[![A wider Earth calculator with shortcut columns and named constants](images/marscalc/wide-earth.png)](images/marscalc/wide-earth.png)
+
+[![A taller Neptune calculator with shortcut rows and named constants](images/marscalc/tall-neptune.png)](images/marscalc/tall-neptune.png)
+
 The keypad includes circular trigonometry, logarithms, the exponential,
 powers, roots, reciprocal and factorial. **ln** is the natural logarithm;
 **log** is base ten. The power key reads **xʸ** in Infix mode and **yˣ** in RPN:
@@ -115,6 +164,8 @@ values. Negative integers are poles and report an error. `fact(x)` and
 **Inv** changes sin, cos and tan to their inverse functions. **Hyp** changes
 them to the hyperbolic functions; select both toggles for inverse hyperbolic
 functions. The toggles stay active until pressed again during that session.
+**Inv** stays directly above **sin**, and **Hyp** above **cos**, in every window
+size. Additional shortcut rows appear above this control row.
 
 Open **ƒ(x)** to search the remaining functions by name or mathematical family.
 Functions already available through the keypad, including its Inv/Hyp modes,
@@ -210,6 +261,7 @@ answers or explicitly selected presentations.
 | RPN | 1, Enter, 2, ÷ | `0.5` |
 | RPN | Continue the preceding example with % | `50%` |
 | RPN | Press the same key, now labelled Dec | `0.5` |
+| RPN, with the root shortcut visible | 27, Enter, 3, ˣ√y | `3` |
 | Infix, pasted literal | Paste `50%`, Enter | `0.5` |
 | Either | Enter `0.355`, then % | `35.5%` |
 | Infix | `1/2+1/3`, Enter, Frac | `⅚` |
@@ -262,14 +314,15 @@ The skins are **Earth, Mars, Mercury, Venus, Jupiter, Saturn, Neptune, Moon,
 Exoplanet, Asteroids, Galaxy, Nebula, Andromeda and Quasar**. Search fields,
 numeric editors, dropdowns and their open lists follow the selected palette,
 including hover, selection and keyboard-focus colours. Taller windows normally
-expand the keypad buttons to use the available space. Click the **Expand display**
-icon in the display's upper-right corner to give that space to the display
+expand the keypad buttons to use the available space. Click the small diagonal
+grip, rounded to fit flush into the display's bottom-right corner, to give that space to the display
 instead, especially when inspecting the stack. Every keypad row remains visible.
-Click the icon again to restore the compact display and expanding buttons.
+Click the grip again to restore the compact display and expanding buttons.
 Long entries and answers scroll vertically when needed; their precision is unchanged.
-All keypad rows have six equal-width buttons. Copy is on the top row,
-ans (Dup in RPN) sits beside Stack, and EE is
-beside i and e on the bottom row. **Ctrl+Z** provides Undo.
+The compact keypad has six equal-width buttons per row; expanded layouts add
+matching rows or columns. Infix keeps ans at the right of the modifier row;
+RPN groups its stack controls along the top. EE stays on the bottom row.
+**Ctrl+Z** provides Undo.
 
 The dock and application-menu icon also follow the selected skin, and the saved
 skin restores those colours at the next launch. Existing dock pins are retained.
@@ -293,7 +346,10 @@ the most recently selected skin.
 | Ctrl+/ | Enters a fraction separator. |
 | Escape | Closes a menu or stack view, dismisses an error to restore the preceding entry or answer, discards a pending entry, or cancels a running calculation. |
 
-**Cancel** appears inside the display only while a calculation is running.
+**Cancel** appears inside the display only after a calculation has run for
+half a second. Quick operations finish without flashing the button; **Escape**
+can cancel immediately, even before it appears. Completion or closing the window
+removes the pending reveal, so it cannot appear over a later result.
 It overlays the display without moving or resizing the keypad when Enter
 is pressed. Cancellation is cooperative. Errors preserve the previous committed
 values and report the
@@ -304,14 +360,16 @@ message beneath the keypad. Copy copies the diagnostic while it is displayed.
 
 ## What is remembered
 
-Entry mode, angle unit, exact working precision and skin are saved between
-launches. The file is `$XDG_CONFIG_HOME/marscalc/preferences.conf`, or
+Entry mode, angle unit, exact working precision, skin and window size are saved
+between launches. Resize the calculator and close it normally; the next launch
+restores that width and height. GTK keeps the keypad's minimum size so buttons
+remain visible. The file is `$XDG_CONFIG_HOME/marscalc/preferences.conf`, or
 `~/.config/marscalc/preferences.conf` when no configuration root is set.
 `MARS_CALCULATOR_CONFIG` can select an absolute alternative filename.
 
 The answer, RPN stack, memory and Undo history belong to the current session.
 Inv/Hyp and temporary percentage, fraction and DMS presentations are not saved.
-Missing settings use Infix, radians, 256 bits and the Earth skin.
+Missing settings use Infix, radians, 256 bits, the Earth skin and a 640 × 720 window.
 
 The coloured dock icon and per-user launcher override use `$XDG_DATA_HOME`,
 defaulting to `~/.local/share`. Generated icons are replaced rather than
@@ -348,7 +406,8 @@ operators and special Infix forms use static perfect hashes with no empty slots;
 these tables live in C source and require no runtime construction. GUI checks cover
 the keyboard actions, modifier/focus guards and ordinary text entry alongside the keypad.
 They also check header toggles, retained mode drafts, stack registers and scrolling,
-display expansion, stable layout while working, and immediate precision reductions. Controller checks verify
+display expansion, equal key sizes, Enter's corner position across responsive layouts,
+stable layout while working, and immediate precision reductions. Controller checks verify
 that a new operation on an older operand uses the selected higher precision.
 
 The normal calculator uses GTK's Cairo renderer for its two-dimensional
@@ -375,7 +434,7 @@ system GTK/image-loader libraries, and a glibc `LOCPATH` allocation leak that
 also occurs in a standalone `newlocale()`/`freelocale()` programme. The normal
 calculator launch environment is unaffected.
 
-`make -j1 calculator-screenshots` regenerates the five PNGs in
+`make -j1 calculator-screenshots` regenerates the seven PNGs in
 `docs/images/marscalc/`. Window captures retain the title bar and controls while
 excluding outer resize borders and shadows. The command uses an isolated display, preferences and
 desktop data directory, leaving your own settings untouched. The output lists
@@ -387,6 +446,8 @@ Screenshot: …/docs/images/marscalc/rpn-neptune.png
 Screenshot: …/docs/images/marscalc/angles-mars.png
 Screenshot: …/docs/images/marscalc/settings-mars.png
 Screenshot: …/docs/images/marscalc/functions-neptune.png
+Screenshot: …/docs/images/marscalc/wide-earth.png
+Screenshot: …/docs/images/marscalc/tall-neptune.png
 ```
 
 Set `CALC_SCREENSHOT_DIR` to write a separate screenshot set. The calculator's

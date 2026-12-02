@@ -255,6 +255,22 @@ future=anything
  precision = 512
  skin = 1
 ','1 512 1'),
+    ('window_size','width=900
+height=1000
+','0 256 0 0 900 1000'),
+    ('window_size_partial','width=840
+','0 256 0 0 840 720'),
+    ('window_size_invalid','width=0
+height=-1
+','0 256 0 0 640 720'),
+    ('window_size_overflow','width=32769
+height=999999999999999999999999999
+','0 256 0 0 640 720'),
+    ('window_size_duplicate','width=800
+height=900
+width=920
+height=bad
+','0 256 0 0 920 900'),
     ('duplicates','mode=rpn
 mode=infix
 precision=512
@@ -640,3 +656,42 @@ INSERT INTO calculator_cases(name,operation,input,expected) VALUES
     ('factorial_infinity','reject','factorial(inf)',''),
     ('factorial_nan','reject','factorial(nan)','')
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
+-- Actual keypad area, previous left/upper arrangement, and expected responsive placement.
+CREATE TABLE IF NOT EXISTS calculator_layout_cases (
+    name TEXT PRIMARY KEY,
+    operation TEXT NOT NULL DEFAULT 'layout',
+    input TEXT NOT NULL,
+    expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 77 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.layout','tools/mars_calc/tests/test_calculator.c','tests.test_calculator_layout',
+     'calculator_layout_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_layout_cases(name,input,expected) VALUES
+    ('empty','0 0 0 0','0 0'),
+    ('compact','612 480 0 0','0 0'),
+    ('side','760 480 0 0','1 0'),
+    ('bottom','612 550 0 0','0 1'),
+    ('two_side','840 480 0 0','2 0'),
+    ('two_bottom','616 620 0 0','0 2'),
+    ('mixed','740 570 0 0','1 1'),
+    ('minimum_mixed','692 534 0 0','1 1'),
+    ('just_below','691 533 0 0','0 0'),
+    ('minimum_two_side','792 474 0 0','2 0'),
+    ('minimum_two_bottom','592 594 0 0','0 2'),
+    ('balanced_initial','830 760 0 0','0 4'),
+    ('balanced_retained','830 760 2 1','2 1'),
+    ('old_plan_no_longer_fits','616 620 2 0','0 2'),
+    ('shrink','604 474 2 0','0 0'),
+    ('more_functions_first','840 480 0 1','2 0'),
+    ('expanded_display','840 362 2 0','0 0'),
+    ('invalid_previous','740 570 4 4','1 1'),
+    ('large_area','4294967295 4294967295 0 0','0 4'),
+    ('constants_side','960 480 0 0','3 0'),
+    ('constants_below','612 680 0 0','0 3'),
+    ('constants_mixed_tall','740 620 0 0','1 2'),
+    ('constants_mixed_wide','840 560 0 0','2 1')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
