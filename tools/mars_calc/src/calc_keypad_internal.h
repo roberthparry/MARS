@@ -46,8 +46,35 @@ enum { CALC_TRIG_KEYS = 3 };
 
 /** @brief Optional function count and the mode-sensitive root position. */
 enum {
-    CALC_SHORTCUT_KEYS = 20, /**< Optional function buttons, with four constants after the first twelve. */
-    CALC_SHORTCUT_ROOT = 2 /**< Position whose root label follows the Infix or RPN operand names. */
+    CALC_SHORTCUT_KEYS = 28, /**< Optional function buttons, with four constants after the first twelve. */
+    CALC_SHORTCUT_POW10 = 0, /**< Base-ten exponential, paired with exp. */
+    CALC_SHORTCUT_CBRT = 1, /**< Cube root, placed near square root. */
+    CALC_SHORTCUT_ROOT = 2, /**< Position whose root label follows the Infix or RPN operand names. */
+    CALC_SHORTCUT_ABS = 3, /**< Real absolute value or complex magnitude. */
+    CALC_SHORTCUT_BINOMIAL = 4, /**< Binomial coefficient. */
+    CALC_SHORTCUT_MOD = 5, /**< Integer and real remainder. */
+    CALC_SHORTCUT_GAMMA = 6, /**< Gamma function, with Copy taking its former upper utility position. */
+    CALC_SHORTCUT_ATAN2 = 7, /**< Two-argument inverse tangent. */
+    CALC_SHORTCUT_REAL = 8, /**< Real component of a complex value. */
+    CALC_SHORTCUT_IMAG = 9, /**< Imaginary component of a complex value. */
+    CALC_SHORTCUT_CONJ = 10, /**< Complex conjugation. */
+    CALC_SHORTCUT_ARG = 11, /**< Complex argument. */
+    CALC_SHORTCUT_GAMMAINV = 12, /**< Principal inverse gamma function, grouped with gamma. */
+    CALC_SHORTCUT_BETA = 13, /**< Beta function, grouped with gamma. */
+    CALC_SHORTCUT_HYPOT = 14, /**< Euclidean magnitude of two real components. */
+    CALC_SHORTCUT_SGN = 15, /**< Sign of a value. */
+    CALC_SHORTCUT_GCD = 16, /**< Greatest common divisor. */
+    CALC_SHORTCUT_LCM = 17, /**< Least common multiple. */
+    CALC_SHORTCUT_SINC = 18, /**< Unnormalised sine cardinal. */
+    CALC_SHORTCUT_ERF = 19, /**< Gaussian error function. */
+    CALC_SHORTCUT_NORMAL_CDF = 20, /**< Standard normal cumulative probability. */
+    CALC_SHORTCUT_NORMAL_INV = 21, /**< Standard normal inverse cumulative probability. */
+    CALC_SHORTCUT_XEXP = 22, /**< Forward Lambert map x exp(x). */
+    CALC_SHORTCUT_W0 = 23, /**< Principal Lambert W branch. */
+    CALC_SHORTCUT_WM1 = 24, /**< Lower real Lambert W branch. */
+    CALC_SHORTCUT_ERFC = 25, /**< Complementary Gaussian error function. */
+    CALC_SHORTCUT_ERFINV = 26, /**< Inverse Gaussian error function. */
+    CALC_SHORTCUT_ERFCINV = 27 /**< Inverse complementary Gaussian error function. */
 };
 
 /** @brief Inverse modifier bit; combine with CALC_TRIG_HYPERBOLIC for inverse hyperbolic functions. */
@@ -105,7 +132,7 @@ const calc_key_t *calc_keypad_shortcut(size_t index);
 /**
  * @brief Find a function's button priority through the shared perfect-hash index, including aliases.
  * @param name Borrowed exact catalogue name; NULL is accepted.
- * @return One to 24 for a shortcut, or zero for an unknown or non-shortcut function. Ranks 13 to 16 are constants.
+ * @return One to 32 for a shortcut, or zero for an unknown or non-shortcut function. Ranks 13 to 16 are constants.
  * No allocation occurs.
  */
 unsigned calc_keypad_shortcut_rank(const char *name);

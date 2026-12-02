@@ -1,13 +1,44 @@
 /**
  * @file calc_math.c
- * @brief Adapt scalar calculator arguments for factorial, integer and parameter-array numerical APIs.
+ * @brief Compose calculator operations and adapt scalar arguments for native numerical APIs.
  *
  * Factorial preserves exact integer results and uses Gamma continuation elsewhere. Exact integer/range checks
  * precede every narrowing conversion. Array-valued special-function parameters
  * use bounded scalar sequences so both entry modes share native functions without a symbolic or matrix engine.
+ * The forward Lambert map and normal quantile compose native numerical operations at the selected precision.
  */
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_math_internal.h"
+
+/* Compose the forward Lambert map without converting through text or a machine floating-point type. */
+number_t calc_xexp(number_t x)
+{
+    number_t exponential = num_exp(x), result = num_mul(x, exponential);
+    num_destroy(&exponential);
+    return result;
+}
+
+/* Invert the smaller standard-normal tail without subtracting its probability from one unnecessarily. */
+number_t calc_normal_inv(number_t p)
+{
+    NUM_SCOPE(scope);
+    if (!num_is_real(p) || !num_is_finite(p) || num_lt(p, NUM_ZERO) || num_gt(p, NUM_ONE))
+        return NUM_NAN;
+    if (num_is_zero(p))
+        return NUM_NINF;
+    if (num_eq(p, NUM_ONE))
+        return NUM_INF;
+    number_t half = num_create_from_frac(1, 2);
+    if (num_eq(p, half))
+        return NUM_ZERO;
+    bool upper = num_gt(p, half);
+    number_t tail = upper ? num_sub(NUM_ONE, p) : num_clone(p);
+    number_t inverse = num_erfcinv(num_mul(num_create_from_long(2), tail));
+    size_t bits = num_get_effective_prec_bits(p), selected = num_get_default_prec_bits();
+    number_t root = num_const_prec(NUM_SQRT2, bits > selected ? bits : selected);
+    number_t magnitude = num_mul(root, inverse);
+    return num_scope_detach(upper ? num_clone(magnitude) : num_neg(magnitude));
+}
 
 /* Every caller supplies limits within the exactly representable integer range of double. */
 static bool calc_integer(number_t value, long minimum, long maximum, long *out)

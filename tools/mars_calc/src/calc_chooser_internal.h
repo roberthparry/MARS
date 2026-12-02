@@ -50,7 +50,7 @@ bool calc_chooser_contains(GtkWidget *widget, const char *name);
 /**
  * @brief Exclude functions accessible in visible optional keypad groups, including their aliases.
  * @param widget Borrowed menu button created by calc_chooser_new().
- * @param groups Number of visible optional buttons, from zero to 24, whether arranged as rows or columns.
+ * @param groups Number of visible optional buttons, from zero to 32, whether arranged as rows or columns.
  * Invalid widgets or counts are ignored.
  * @note Invalidates the bounded menu filter and clears a selection that has moved onto the keypad.
  * No numerical state changes or ownership transfers occur; use only on the GTK main thread.

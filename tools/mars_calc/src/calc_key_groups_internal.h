@@ -1,6 +1,6 @@
 /**
  * @file calc_key_groups_internal.h
- * @brief Private native keypad groups for stack controls, roots and exponentials.
+ * @brief Private native keypad groups for stack controls and related scientific functions.
  *
  * Shares borrowed widget roles with the responsive keypad. Stack placement uses fixed relative coordinates;
  * mathematical groups choose connected free cells near their original function. These helpers change only
@@ -47,19 +47,36 @@ void calc_key_groups_init(GtkGrid *grid, GtkWidget *stack_inspect, calc_key_grou
 void calc_key_groups_stack(GtkGrid *grid, const calc_key_groups_t *groups, calc_keypad_plan_t plan, bool rpn);
 
 /**
- * @brief Place root and exponential families in adjacent free cells, preferring their permanent anchors.
+ * @brief Place initial root and exponential families in adjacent free cells, preferring their permanent anchors.
  * @param grid Borrowed calculator grid. @param groups Borrowed permanent roles.
  * @param shortcuts Borrowed array containing pow10, cbrt and root buttons at indices zero, one and two.
  * @param available Input cell mask covering extra cells and vacated permanent function/constant cells.
  * @param occupied Input/output reservation mask; the five placed keys reserve their cells on return.
- * @param columns Active grid columns, at most nine. @param rows Active rows, at most twelve.
+ * @param columns Active grid columns, at most ten. @param rows Active rows, at most thirteen.
  * @note Call only for an expanded supported layout after reserving the constants group. Supported layouts must
  * contain connected free cells for these families; violation is an internal assertion failure. No allocation,
  * callbacks, ownership transfer or mathematical evaluation occurs. Use on the GTK main thread.
  */
 void calc_key_groups_functions(GtkGrid *grid, const calc_key_groups_t *groups, GtkWidget *const shortcuts[],
-                               const bool available[CALC_KEYPAD_ROWS + 4][CALC_KEYPAD_COLUMNS + 3],
-                               bool occupied[CALC_KEYPAD_ROWS + 4][CALC_KEYPAD_COLUMNS + 3],
+                               const bool available[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS],
+                               bool occupied[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS],
                                unsigned columns, unsigned rows);
+
+/**
+ * @brief Fix the nth-root position and arrange remaining scientific keys in ordered mathematical families.
+ * @param grid Borrowed fully populated calculator grid with all current keys already positioned.
+ * @param groups Borrowed permanent roles. @param shortcuts Borrowed function-only array indexed by
+ * calc_keypad_shortcut(), including hidden keys. No constant buttons occur in this array.
+ * @param plan Current left-column and upper-row additions.
+ * @note The nth-root key takes the original square-root cell below the power key. Remaining exchanges affect
+ * scientific keys only, preserving constants, stack controls, numeric/arithmetic keys and the exponential pair.
+ * Cube root remains within two cells of square root. When the expanded utility position fits, Copy moves beside
+ * the stack controls and its former position becomes a scientific cell. A bounded geometry planner groups all
+ * other visible scientific keys. If no family plan fits, the pre-existing scientific
+ * positions are retained with a diagnostic. No widgets are allocated and no callbacks or ownership changes occur.
+ * Use on the GTK thread; successful family plans are cached by geometry and cell mask.
+ */
+void calc_key_groups_order(GtkGrid *grid, const calc_key_groups_t *groups, GtkWidget *const shortcuts[],
+                           calc_keypad_plan_t plan);
 
 #endif

@@ -3,19 +3,27 @@
  * @brief Connected calculator key families within the native responsive grid.
  *
  * RPN stack controls use one fixed six-key row. Exponential and root families use a bounded set of connected
- * two/three-cell patterns, selecting the nearest placement to the permanent function. The square-root key
- * touches both root shortcuts; the exponential touches its base-ten counterpart. Placement visits at most
- * 108 cells and eight patterns on a layout transition, without heap allocation or function-name searches.
+ * two/three-cell patterns, selecting the nearest placement to the permanent function. Final ordering fixes
+ * nth root below the power key. The geometry-only family planner then packs the remaining scientific keys
+ * into ordered blocks, preserving roots, exponentials, constants and all fixed controls. Repositioning uses
+ * a direct cell map, without reparenting widgets, parsing function names or changing numerical state.
  */
 #include <limits.h>
 #include <stdint.h>
 
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_key_groups_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_key_families_internal.h"
 
 typedef struct {
     unsigned column, row;
 } calc_group_cell_t;
+
+typedef struct {
+    GtkWidget *cells[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS];
+    unsigned columns, rows;
+} calc_group_grid_t;
 
 static void calc_group_position(GtkGrid *grid, GtkWidget *button, unsigned column, unsigned row)
 {
@@ -66,8 +74,8 @@ static unsigned calc_group_distance(unsigned column, unsigned row, int anchor_co
            (unsigned)ABS((int)row - anchor_row) * CALC_KEYPAD_COMFORT_HEIGHT;
 }
 
-static bool calc_group_find(const bool available[CALC_KEYPAD_ROWS + 4][CALC_KEYPAD_COLUMNS + 3],
-                            const bool occupied[CALC_KEYPAD_ROWS + 4][CALC_KEYPAD_COLUMNS + 3],
+static bool calc_group_find(const bool available[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS],
+                            const bool occupied[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS],
                             unsigned columns, unsigned rows, unsigned count, int anchor_column, int anchor_row,
                             calc_group_cell_t result[3])
 {
@@ -126,7 +134,7 @@ static bool calc_group_find(const bool available[CALC_KEYPAD_ROWS + 4][CALC_KEYP
 
 static void calc_group_apply(GtkGrid *grid, GtkWidget *const buttons[], unsigned count,
                              const calc_group_cell_t cells[3],
-                             bool occupied[CALC_KEYPAD_ROWS + 4][CALC_KEYPAD_COLUMNS + 3])
+                             bool occupied[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS])
 {
     for (unsigned i = 0; i < count; ++i) {
         calc_group_position(grid, buttons[i], cells[i].column, cells[i].row);
@@ -136,8 +144,8 @@ static void calc_group_apply(GtkGrid *grid, GtkWidget *const buttons[], unsigned
 
 /* Preserve the original anchors where adjacency permits, otherwise move the family together. */
 void calc_key_groups_functions(GtkGrid *grid, const calc_key_groups_t *groups, GtkWidget *const shortcuts[],
-                               const bool available[CALC_KEYPAD_ROWS + 4][CALC_KEYPAD_COLUMNS + 3],
-                               bool occupied[CALC_KEYPAD_ROWS + 4][CALC_KEYPAD_COLUMNS + 3],
+                               const bool available[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS],
+                               bool occupied[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS],
                                unsigned columns, unsigned rows)
 {
     calc_group_cell_t cells[3];
@@ -152,4 +160,66 @@ void calc_key_groups_functions(GtkGrid *grid, const calc_key_groups_t *groups, G
     g_assert(found);
     GtkWidget *roots[] = {groups->square_root, shortcuts[1], shortcuts[2]};
     calc_group_apply(grid, roots, G_N_ELEMENTS(roots), cells, occupied);
+}
+
+static void calc_group_swap(GtkGrid *grid, calc_group_grid_t *cells, GtkWidget *button, unsigned column, unsigned row)
+{
+    GtkWidget *other = cells->cells[row][column];
+    g_assert(other);
+    if (other == button)
+        return;
+    int old_column, old_row;
+    gtk_grid_query_child(grid, button, &old_column, &old_row, NULL, NULL);
+    calc_group_position(grid, button, column, row);
+    calc_group_position(grid, other, (unsigned)old_column, (unsigned)old_row);
+    cells->cells[row][column] = button;
+    cells->cells[old_row][old_column] = other;
+}
+
+/* Apply explicit key positions after grouping, without disturbing fixed controls or arithmetic. */
+void calc_key_groups_order(GtkGrid *grid, const calc_key_groups_t *groups, GtkWidget *const shortcuts[],
+                           calc_keypad_plan_t plan)
+{
+    calc_group_grid_t cells = {.columns = CALC_KEYPAD_COLUMNS + plan.left_columns,
+                              .rows = CALC_KEYPAD_ROWS + plan.top_rows};
+    /* Snapshot visible positions once: hidden widgets may share cells. */
+    for (GtkWidget *child = gtk_widget_get_first_child(GTK_WIDGET(grid)); child;
+         child = gtk_widget_get_next_sibling(child)) {
+        if (!gtk_widget_get_visible(child))
+            continue;
+        int column, row;
+        gtk_grid_query_child(grid, child, &column, &row, NULL, NULL);
+        g_assert(column >= 0 && (unsigned)column < cells.columns && row >= 0 && (unsigned)row < cells.rows);
+        cells.cells[row][column] = child;
+    }
+    if (gtk_widget_get_visible(shortcuts[CALC_SHORTCUT_GAMMA])) {
+        unsigned column = plan.left_columns ? plan.left_columns - 1 : 0;
+        unsigned row = plan.left_columns ? 0 : 1;
+        GtkWidget *target = cells.cells[row][column];
+        if (target == groups->square_root || target == groups->exponential ||
+            target == shortcuts[0] || target == shortcuts[1] || target == shortcuts[2]) {
+            int gamma_column, gamma_row;
+            gtk_grid_query_child(grid, shortcuts[CALC_SHORTCUT_GAMMA], &gamma_column, &gamma_row, NULL, NULL);
+            column = (unsigned)gamma_column;
+            row = (unsigned)gamma_row;
+        }
+        calc_group_swap(grid, &cells, groups->copy, column, row);
+    }
+    calc_group_swap(grid, &cells, shortcuts[2], plan.left_columns + 5, plan.top_rows + 3);
+    bool movable[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS] = {{false}};
+    for (unsigned row = 0; row < cells.rows; ++row)
+        for (unsigned column = 0; column < cells.columns; ++column) {
+            GtkWidget *button = cells.cells[row][column];
+            movable[row][column] = button && button != groups->square_root && button != groups->exponential &&
+                                   button != shortcuts[0] && button != shortcuts[1] && button != shortcuts[2] &&
+                                   g_object_get_data(G_OBJECT(button), "calc-function");
+        }
+    calc_key_cell_t placement[CALC_SHORTCUT_KEYS];
+    if (!calc_key_families_plan(plan, movable, placement)) {
+        g_printerr("Calculator family layout could not fit %u left, %u above\n", plan.left_columns, plan.top_rows);
+        return;
+    }
+    for (unsigned i = 3; i < CALC_SHORTCUT_KEYS; ++i)
+        if (placement[i].column != UINT8_MAX)
+            calc_group_swap(grid, &cells, shortcuts[i], placement[i].column, placement[i].row);
 }

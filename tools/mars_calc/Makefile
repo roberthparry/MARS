@@ -23,7 +23,8 @@ CALC_MEMORY_FONTCONFIG_DEBUG ?=
 CALC_BIN := $(CALC_BUILD_DIR)/marscalc
 CALC_CORE_SRCS := tools/mars_calc/src/calc_angles.c tools/mars_calc/src/calc_catalog.c tools/mars_calc/src/calc_constants.c \
     tools/mars_calc/src/calc_engine.c \
-    tools/mars_calc/src/calc_format.c tools/mars_calc/src/calc_keypad.c tools/mars_calc/src/calc_layout.c \
+    tools/mars_calc/src/calc_format.c tools/mars_calc/src/calc_key_families.c \
+    tools/mars_calc/src/calc_keypad.c tools/mars_calc/src/calc_layout.c \
     tools/mars_calc/src/calc_math.c \
     tools/mars_calc/src/calc_operations.c \
     tools/mars_calc/src/calc_parse.c tools/mars_calc/src/calc_preferences.c
@@ -58,7 +59,7 @@ CALC_XVFB_RUN ?= xvfb-run
 CALC_VERIFY_ENV := env -u LOCPATH -u GIO_MODULE_DIR -u GIO_EXTRA_MODULES -u GTK_PATH -u GTK_EXE_PREFIX \
     -u GTK_DATA_PREFIX -u GDK_PIXBUF_MODULE_FILE -u GDK_PIXBUF_MODULEDIR -u GSK_RENDERER -u GDK_DISABLE
 
-$(CALC_BUILD_DIR)/generate_calc_functions: tools/generate_calc_functions.c $(MARSCALC_STATIC_LIB)
+$(CALC_BUILD_DIR)/generate_calc_functions: tools/generate_calc_functions.c tools/mars_calc/src/calc_keypad_internal.h $(MARSCALC_STATIC_LIB)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(INCLUDES) $< $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) -o $@
 
@@ -215,7 +216,7 @@ calculator-screenshots: calculator $(CALC_GUIDE_CAPTURE)
 	    $(INSTALL) -m 644 $(CALC_DESKTOP) "$$calc_guide_dir/share/applications/"; \
 	    $(CALC_VERIFY_ENV) GDK_BACKEND=x11 GTK_A11Y=none GDK_SCALE=1 GDK_DPI_SCALE=1 \
 	    XDG_DATA_HOME="$$calc_guide_dir/share" PATH="$(abspath $(CALC_BUILD_DIR)):$$PATH" \
-	    $(CALC_XVFB_RUN) -a -s '-screen 0 1024x1200x24 -nolisten tcp' \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 1400x1400x24 -nolisten tcp' \
 	    "$(CALC_GUIDE_CAPTURE)" "$(abspath $(CALC_BIN))" "$(abspath $(CALC_SCREENSHOT_DIR))" "$$calc_guide_dir"
 
 install-marscalc: install-calculator

@@ -18,7 +18,7 @@
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_angles_internal.h"
 
-enum { CALC_CATALOG_COUNT = 188 };
+enum { CALC_CATALOG_COUNT = 191 };
 
 static const char family_0[] = "Arithmetic";
 static const char signature_0[] = "%(x)";
@@ -295,109 +295,115 @@ static const char signature_135[] = "next_prime(x)";
 static const char family_136[] = "Probability and error functions";
 static const char signature_136[] = "normal_cdf(x)";
 static const char family_137[] = "Probability and error functions";
-static const char signature_137[] = "normal_logpdf(x)";
+static const char signature_137[] = "normal_inv(p)";
 static const char family_138[] = "Probability and error functions";
-static const char signature_138[] = "normal_pdf(x)";
-static const char family_139[] = "Integer and bit operations";
-static const char signature_139[] = "partition(x)";
-static const char family_140[] = "Gamma and beta";
-static const char signature_140[] = "polygamma(order, x)";
-static const char family_141[] = "Zeta and polylogarithms";
-static const char signature_141[] = "polylog(x, y)";
-static const char family_142[] = "Zeta and polylogarithms";
-static const char signature_142[] = "polylog1(x)";
-static const char family_143[] = "Arithmetic";
-static const char signature_143[] = "pow(x, y)";
-static const char family_144[] = "Arithmetic";
-static const char signature_144[] = "pow10(exponent10)";
-static const char family_145[] = "Integer and bit operations";
-static const char signature_145[] = "powmod(base, exponent, modulus)";
-static const char family_146[] = "Integer and bit operations";
-static const char signature_146[] = "prev_prime(x)";
-static const char family_147[] = "Lambert functions";
-static const char signature_147[] = "productlog(x)";
-static const char family_148[] = "Gamma and beta";
-static const char signature_148[] = "qdigamma(x, y)";
-static const char family_149[] = "Angles";
-static const char signature_149[] = "radians(degrees)";
-static const char family_150[] = "Arithmetic";
-static const char signature_150[] = "rand()";
-static const char family_151[] = "Arithmetic";
-static const char signature_151[] = "re(x)";
+static const char signature_138[] = "normal_logpdf(x)";
+static const char family_139[] = "Probability and error functions";
+static const char signature_139[] = "normal_pdf(x)";
+static const char family_140[] = "Probability and error functions";
+static const char signature_140[] = "normal_quantile(p)";
+static const char family_141[] = "Integer and bit operations";
+static const char signature_141[] = "partition(x)";
+static const char family_142[] = "Gamma and beta";
+static const char signature_142[] = "polygamma(order, x)";
+static const char family_143[] = "Zeta and polylogarithms";
+static const char signature_143[] = "polylog(x, y)";
+static const char family_144[] = "Zeta and polylogarithms";
+static const char signature_144[] = "polylog1(x)";
+static const char family_145[] = "Arithmetic";
+static const char signature_145[] = "pow(x, y)";
+static const char family_146[] = "Arithmetic";
+static const char signature_146[] = "pow10(exponent10)";
+static const char family_147[] = "Integer and bit operations";
+static const char signature_147[] = "powmod(base, exponent, modulus)";
+static const char family_148[] = "Integer and bit operations";
+static const char signature_148[] = "prev_prime(x)";
+static const char family_149[] = "Lambert functions";
+static const char signature_149[] = "productlog(x)";
+static const char family_150[] = "Gamma and beta";
+static const char signature_150[] = "qdigamma(x, y)";
+static const char family_151[] = "Angles";
+static const char signature_151[] = "radians(degrees)";
 static const char family_152[] = "Arithmetic";
-static const char signature_152[] = "real(x)";
+static const char signature_152[] = "rand()";
 static const char family_153[] = "Arithmetic";
-static const char signature_153[] = "rect(x)";
+static const char signature_153[] = "re(x)";
 static const char family_154[] = "Arithmetic";
-static const char signature_154[] = "remainder(x, y)";
+static const char signature_154[] = "real(x)";
 static const char family_155[] = "Arithmetic";
-static const char signature_155[] = "root(x, y)";
+static const char signature_155[] = "rect(x)";
 static const char family_156[] = "Arithmetic";
-static const char signature_156[] = "round(x)";
+static const char signature_156[] = "remainder(x, y)";
 static const char family_157[] = "Arithmetic";
-static const char signature_157[] = "roundn(x, decimal_places)";
+static const char signature_157[] = "root(x, y)";
 static const char family_158[] = "Arithmetic";
-static const char signature_158[] = "rounds(x, significant_digits)";
-static const char family_159[] = "Trigonometric";
-static const char signature_159[] = "sec(x)";
-static const char family_160[] = "Hyperbolic";
-static const char signature_160[] = "sech(x)";
-static const char family_161[] = "Integer and bit operations";
-static const char signature_161[] = "set_bit(n, bit)";
-static const char family_162[] = "Arithmetic";
-static const char signature_162[] = "sgn(x)";
+static const char signature_158[] = "round(x)";
+static const char family_159[] = "Arithmetic";
+static const char signature_159[] = "roundn(x, decimal_places)";
+static const char family_160[] = "Arithmetic";
+static const char signature_160[] = "rounds(x, significant_digits)";
+static const char family_161[] = "Trigonometric";
+static const char signature_161[] = "sec(x)";
+static const char family_162[] = "Hyperbolic";
+static const char signature_162[] = "sech(x)";
 static const char family_163[] = "Integer and bit operations";
-static const char signature_163[] = "shl(n, bits)";
-static const char family_164[] = "Integer and bit operations";
-static const char signature_164[] = "shr(n, bits)";
-static const char family_165[] = "Arithmetic";
-static const char signature_165[] = "sign(x)";
-static const char family_166[] = "Trigonometric";
-static const char signature_166[] = "sin(x)";
+static const char signature_163[] = "set_bit(n, bit)";
+static const char family_164[] = "Arithmetic";
+static const char signature_164[] = "sgn(x)";
+static const char family_165[] = "Integer and bit operations";
+static const char signature_165[] = "shl(n, bits)";
+static const char family_166[] = "Integer and bit operations";
+static const char signature_166[] = "shr(n, bits)";
 static const char family_167[] = "Arithmetic";
-static const char signature_167[] = "sinc(x)";
-static const char family_168[] = "Hyperbolic";
-static const char signature_168[] = "sinh(x)";
+static const char signature_167[] = "sign(x)";
+static const char family_168[] = "Trigonometric";
+static const char signature_168[] = "sin(x)";
 static const char family_169[] = "Arithmetic";
-static const char signature_169[] = "sqr(x)";
-static const char family_170[] = "Arithmetic";
-static const char signature_170[] = "sqrt(x)";
+static const char signature_169[] = "sinc(x)";
+static const char family_170[] = "Hyperbolic";
+static const char signature_170[] = "sinh(x)";
 static const char family_171[] = "Arithmetic";
-static const char signature_171[] = "square(x)";
+static const char signature_171[] = "sqr(x)";
 static const char family_172[] = "Arithmetic";
-static const char signature_172[] = "step(x)";
-static const char family_173[] = "Bessel and Struve";
-static const char signature_173[] = "struve_h(order, x)";
-static const char family_174[] = "Bessel and Struve";
-static const char signature_174[] = "struve_l(order, x)";
-static const char family_175[] = "Arithmetic";
-static const char signature_175[] = "sub(x, y)";
-static const char family_176[] = "Trigonometric";
-static const char signature_176[] = "tan(x)";
-static const char family_177[] = "Hyperbolic";
-static const char signature_177[] = "tanh(x)";
-static const char family_178[] = "Integer and bit operations";
-static const char signature_178[] = "test_bit(n, bit)";
-static const char family_179[] = "Gamma and beta";
-static const char signature_179[] = "tetragamma(x)";
-static const char family_180[] = "Arithmetic";
-static const char signature_180[] = "tri(x)";
+static const char signature_172[] = "sqrt(x)";
+static const char family_173[] = "Arithmetic";
+static const char signature_173[] = "square(x)";
+static const char family_174[] = "Arithmetic";
+static const char signature_174[] = "step(x)";
+static const char family_175[] = "Bessel and Struve";
+static const char signature_175[] = "struve_h(order, x)";
+static const char family_176[] = "Bessel and Struve";
+static const char signature_176[] = "struve_l(order, x)";
+static const char family_177[] = "Arithmetic";
+static const char signature_177[] = "sub(x, y)";
+static const char family_178[] = "Trigonometric";
+static const char signature_178[] = "tan(x)";
+static const char family_179[] = "Hyperbolic";
+static const char signature_179[] = "tanh(x)";
+static const char family_180[] = "Integer and bit operations";
+static const char signature_180[] = "test_bit(n, bit)";
 static const char family_181[] = "Gamma and beta";
-static const char signature_181[] = "trigamma(x)";
-static const char family_182[] = "Trigonometric";
-static const char signature_182[] = "vercos(x)";
-static const char family_183[] = "Trigonometric";
-static const char signature_183[] = "versin(x)";
-static const char family_184[] = "Zeta and polylogarithms";
-static const char signature_184[] = "zatahp(x, y)";
-static const char family_185[] = "Zeta and polylogarithms";
-static const char signature_185[] = "zeta(x)";
-static const char family_186[] = "Zeta and polylogarithms";
-static const char signature_186[] = "zetah(x, y)";
+static const char signature_181[] = "tetragamma(x)";
+static const char family_182[] = "Arithmetic";
+static const char signature_182[] = "tri(x)";
+static const char family_183[] = "Gamma and beta";
+static const char signature_183[] = "trigamma(x)";
+static const char family_184[] = "Trigonometric";
+static const char signature_184[] = "vercos(x)";
+static const char family_185[] = "Trigonometric";
+static const char signature_185[] = "versin(x)";
+static const char family_186[] = "Lambert functions";
+static const char signature_186[] = "xexp(x)";
 static const char family_187[] = "Zeta and polylogarithms";
-static const char signature_187[] = "zetap(x)";
+static const char signature_187[] = "zatahp(x, y)";
+static const char family_188[] = "Zeta and polylogarithms";
+static const char signature_188[] = "zeta(x)";
+static const char family_189[] = "Zeta and polylogarithms";
+static const char signature_189[] = "zetah(x, y)";
+static const char family_190[] = "Zeta and polylogarithms";
+static const char signature_190[] = "zetap(x)";
 
-static const calc_operation_t calc_catalog[188] = {
+static const calc_operation_t calc_catalog[191] = {
     [  0] = {{"%", family_0, signature_0, 1, 1}, 1, 0, {.f1 = calc_percent}},
     [  1] = {{"*", family_1, signature_1, 2, 2}, 2, 0, {.f2 = num_mul}},
     [  2] = {{"+", family_2, signature_2, 2, 2}, 2, 0, {.f2 = num_add}},
@@ -535,286 +541,292 @@ static const calc_operation_t calc_catalog[188] = {
     [134] = {{"neg", family_134, signature_134, 1, 1}, 1, 0, {.f1 = num_neg}},
     [135] = {{"next_prime", family_135, signature_135, 1, 1}, 1, 0, {.f1 = num_next_prime}},
     [136] = {{"normal_cdf", family_136, signature_136, 1, 1}, 1, 0, {.f1 = num_normal_cdf}},
-    [137] = {{"normal_logpdf", family_137, signature_137, 1, 1}, 1, 0, {.f1 = num_normal_logpdf}},
-    [138] = {{"normal_pdf", family_138, signature_138, 1, 1}, 1, 0, {.f1 = num_normal_pdf}},
-    [139] = {{"partition", family_139, signature_139, 1, 1}, 1, 0, {.f1 = num_partition}},
-    [140] = {{"polygamma", family_140, signature_140, 2, 2}, 2, 0, {.f2 = calc_polygamma}},
-    [141] = {{"polylog", family_141, signature_141, 2, 2}, 2, 0, {.f2 = num_polylog}},
-    [142] = {{"polylog1", family_142, signature_142, 1, 1}, 1, 0, {.f1 = num_polylog1}},
-    [143] = {{"pow", family_143, signature_143, 2, 2}, 2, 0, {.f2 = num_pow}},
-    [144] = {{"pow10", family_144, signature_144, 1, 1}, 1, 0, {.f1 = calc_pow10}},
-    [145] = {{"powmod", family_145, signature_145, 3, 3}, 3, 0, {.f3 = num_powmod}},
-    [146] = {{"prev_prime", family_146, signature_146, 1, 1}, 1, 0, {.f1 = num_prev_prime}},
-    [147] = {{"productlog", family_147, signature_147, 1, 1}, 1, 0, {.f1 = num_lambert_W0}},
-    [148] = {{"qdigamma", family_148, signature_148, 2, 2}, 2, 0, {.f2 = num_qdigamma}},
-    [149] = {{"radians", family_149, signature_149, 1, 1}, 1, 0, {.f1 = calc_radians}},
-    [150] = {{"rand", family_150, signature_150, 0, 0}, 0, 0, {.f0 = num_rand}},
-    [151] = {{"re", family_151, signature_151, 1, 1}, 1, 0, {.f1 = num_real_part}},
-    [152] = {{"real", family_152, signature_152, 1, 1}, 1, 0, {.f1 = num_real_part}},
-    [153] = {{"rect", family_153, signature_153, 1, 1}, 1, 0, {.f1 = num_rect}},
-    [154] = {{"remainder", family_154, signature_154, 2, 2}, 2, 0, {.f2 = num_mod}},
-    [155] = {{"root", family_155, signature_155, 2, 2}, 2, 0, {.f2 = num_root}},
-    [156] = {{"round", family_156, signature_156, 1, 1}, 1, 0, {.f1 = num_round}},
-    [157] = {{"roundn", family_157, signature_157, 2, 2}, 2, 0, {.f2 = calc_roundn}},
-    [158] = {{"rounds", family_158, signature_158, 2, 2}, 2, 0, {.f2 = calc_rounds}},
-    [159] = {{"sec", family_159, signature_159, 1, 1}, 1, 8, {.f1 = num_sec}},
-    [160] = {{"sech", family_160, signature_160, 1, 1}, 1, 0, {.f1 = num_sech}},
-    [161] = {{"set_bit", family_161, signature_161, 2, 2}, 2, 0, {.f2 = calc_set_bit}},
-    [162] = {{"sgn", family_162, signature_162, 1, 1}, 1, 0, {.f1 = num_sgn}},
-    [163] = {{"shl", family_163, signature_163, 2, 2}, 2, 0, {.f2 = calc_shl}},
-    [164] = {{"shr", family_164, signature_164, 2, 2}, 2, 0, {.f2 = calc_shr}},
-    [165] = {{"sign", family_165, signature_165, 1, 1}, 1, 0, {.f1 = num_sgn}},
-    [166] = {{"sin", family_166, signature_166, 1, 1}, 1, 5, {.f1 = num_sin}},
-    [167] = {{"sinc", family_167, signature_167, 1, 1}, 1, 0, {.f1 = num_sinc}},
-    [168] = {{"sinh", family_168, signature_168, 1, 1}, 1, 0, {.f1 = num_sinh}},
-    [169] = {{"sqr", family_169, signature_169, 1, 1}, 1, 0, {.f1 = num_sqr}},
-    [170] = {{"sqrt", family_170, signature_170, 1, 1}, 1, 0, {.f1 = num_sqrt}},
-    [171] = {{"square", family_171, signature_171, 1, 1}, 1, 0, {.f1 = num_sqr}},
-    [172] = {{"step", family_172, signature_172, 1, 1}, 1, 0, {.f1 = num_step}},
-    [173] = {{"struve_h", family_173, signature_173, 2, 2}, 2, 0, {.f2 = num_struve_H}},
-    [174] = {{"struve_l", family_174, signature_174, 2, 2}, 2, 0, {.f2 = num_struve_L}},
-    [175] = {{"sub", family_175, signature_175, 2, 2}, 2, 0, {.f2 = num_sub}},
-    [176] = {{"tan", family_176, signature_176, 1, 1}, 1, 7, {.f1 = num_tan}},
-    [177] = {{"tanh", family_177, signature_177, 1, 1}, 1, 0, {.f1 = num_tanh}},
-    [178] = {{"test_bit", family_178, signature_178, 2, 2}, 2, 0, {.f2 = calc_test_bit}},
-    [179] = {{"tetragamma", family_179, signature_179, 1, 1}, 1, 0, {.f1 = num_tetragamma}},
-    [180] = {{"tri", family_180, signature_180, 1, 1}, 1, 0, {.f1 = num_tri}},
-    [181] = {{"trigamma", family_181, signature_181, 1, 1}, 1, 0, {.f1 = num_trigamma}},
-    [182] = {{"vercos", family_182, signature_182, 1, 1}, 1, 12, {.f1 = num_vercos}},
-    [183] = {{"versin", family_183, signature_183, 1, 1}, 1, 11, {.f1 = num_versin}},
-    [184] = {{"zatahp", family_184, signature_184, 2, 2}, 2, 0, {.f2 = num_zatahp}},
-    [185] = {{"zeta", family_185, signature_185, 1, 1}, 1, 0, {.f1 = num_zeta}},
-    [186] = {{"zetah", family_186, signature_186, 2, 2}, 2, 0, {.f2 = num_zetah}},
-    [187] = {{"zetap", family_187, signature_187, 1, 1}, 1, 0, {.f1 = num_zetap}},
+    [137] = {{"normal_inv", family_137, signature_137, 1, 1}, 1, 0, {.f1 = calc_normal_inv}},
+    [138] = {{"normal_logpdf", family_138, signature_138, 1, 1}, 1, 0, {.f1 = num_normal_logpdf}},
+    [139] = {{"normal_pdf", family_139, signature_139, 1, 1}, 1, 0, {.f1 = num_normal_pdf}},
+    [140] = {{"normal_quantile", family_140, signature_140, 1, 1}, 1, 0, {.f1 = calc_normal_inv}},
+    [141] = {{"partition", family_141, signature_141, 1, 1}, 1, 0, {.f1 = num_partition}},
+    [142] = {{"polygamma", family_142, signature_142, 2, 2}, 2, 0, {.f2 = calc_polygamma}},
+    [143] = {{"polylog", family_143, signature_143, 2, 2}, 2, 0, {.f2 = num_polylog}},
+    [144] = {{"polylog1", family_144, signature_144, 1, 1}, 1, 0, {.f1 = num_polylog1}},
+    [145] = {{"pow", family_145, signature_145, 2, 2}, 2, 0, {.f2 = num_pow}},
+    [146] = {{"pow10", family_146, signature_146, 1, 1}, 1, 0, {.f1 = calc_pow10}},
+    [147] = {{"powmod", family_147, signature_147, 3, 3}, 3, 0, {.f3 = num_powmod}},
+    [148] = {{"prev_prime", family_148, signature_148, 1, 1}, 1, 0, {.f1 = num_prev_prime}},
+    [149] = {{"productlog", family_149, signature_149, 1, 1}, 1, 0, {.f1 = num_lambert_W0}},
+    [150] = {{"qdigamma", family_150, signature_150, 2, 2}, 2, 0, {.f2 = num_qdigamma}},
+    [151] = {{"radians", family_151, signature_151, 1, 1}, 1, 0, {.f1 = calc_radians}},
+    [152] = {{"rand", family_152, signature_152, 0, 0}, 0, 0, {.f0 = num_rand}},
+    [153] = {{"re", family_153, signature_153, 1, 1}, 1, 0, {.f1 = num_real_part}},
+    [154] = {{"real", family_154, signature_154, 1, 1}, 1, 0, {.f1 = num_real_part}},
+    [155] = {{"rect", family_155, signature_155, 1, 1}, 1, 0, {.f1 = num_rect}},
+    [156] = {{"remainder", family_156, signature_156, 2, 2}, 2, 0, {.f2 = num_mod}},
+    [157] = {{"root", family_157, signature_157, 2, 2}, 2, 0, {.f2 = num_root}},
+    [158] = {{"round", family_158, signature_158, 1, 1}, 1, 0, {.f1 = num_round}},
+    [159] = {{"roundn", family_159, signature_159, 2, 2}, 2, 0, {.f2 = calc_roundn}},
+    [160] = {{"rounds", family_160, signature_160, 2, 2}, 2, 0, {.f2 = calc_rounds}},
+    [161] = {{"sec", family_161, signature_161, 1, 1}, 1, 8, {.f1 = num_sec}},
+    [162] = {{"sech", family_162, signature_162, 1, 1}, 1, 0, {.f1 = num_sech}},
+    [163] = {{"set_bit", family_163, signature_163, 2, 2}, 2, 0, {.f2 = calc_set_bit}},
+    [164] = {{"sgn", family_164, signature_164, 1, 1}, 1, 0, {.f1 = num_sgn}},
+    [165] = {{"shl", family_165, signature_165, 2, 2}, 2, 0, {.f2 = calc_shl}},
+    [166] = {{"shr", family_166, signature_166, 2, 2}, 2, 0, {.f2 = calc_shr}},
+    [167] = {{"sign", family_167, signature_167, 1, 1}, 1, 0, {.f1 = num_sgn}},
+    [168] = {{"sin", family_168, signature_168, 1, 1}, 1, 5, {.f1 = num_sin}},
+    [169] = {{"sinc", family_169, signature_169, 1, 1}, 1, 0, {.f1 = num_sinc}},
+    [170] = {{"sinh", family_170, signature_170, 1, 1}, 1, 0, {.f1 = num_sinh}},
+    [171] = {{"sqr", family_171, signature_171, 1, 1}, 1, 0, {.f1 = num_sqr}},
+    [172] = {{"sqrt", family_172, signature_172, 1, 1}, 1, 0, {.f1 = num_sqrt}},
+    [173] = {{"square", family_173, signature_173, 1, 1}, 1, 0, {.f1 = num_sqr}},
+    [174] = {{"step", family_174, signature_174, 1, 1}, 1, 0, {.f1 = num_step}},
+    [175] = {{"struve_h", family_175, signature_175, 2, 2}, 2, 0, {.f2 = num_struve_H}},
+    [176] = {{"struve_l", family_176, signature_176, 2, 2}, 2, 0, {.f2 = num_struve_L}},
+    [177] = {{"sub", family_177, signature_177, 2, 2}, 2, 0, {.f2 = num_sub}},
+    [178] = {{"tan", family_178, signature_178, 1, 1}, 1, 7, {.f1 = num_tan}},
+    [179] = {{"tanh", family_179, signature_179, 1, 1}, 1, 0, {.f1 = num_tanh}},
+    [180] = {{"test_bit", family_180, signature_180, 2, 2}, 2, 0, {.f2 = calc_test_bit}},
+    [181] = {{"tetragamma", family_181, signature_181, 1, 1}, 1, 0, {.f1 = num_tetragamma}},
+    [182] = {{"tri", family_182, signature_182, 1, 1}, 1, 0, {.f1 = num_tri}},
+    [183] = {{"trigamma", family_183, signature_183, 1, 1}, 1, 0, {.f1 = num_trigamma}},
+    [184] = {{"vercos", family_184, signature_184, 1, 1}, 1, 12, {.f1 = num_vercos}},
+    [185] = {{"versin", family_185, signature_185, 1, 1}, 1, 11, {.f1 = num_versin}},
+    [186] = {{"xexp", family_186, signature_186, 1, 1}, 1, 0, {.f1 = calc_xexp}},
+    [187] = {{"zatahp", family_187, signature_187, 2, 2}, 2, 0, {.f2 = num_zatahp}},
+    [188] = {{"zeta", family_188, signature_188, 1, 1}, 1, 0, {.f1 = num_zeta}},
+    [189] = {{"zetah", family_189, signature_189, 2, 2}, 2, 0, {.f2 = num_zetah}},
+    [190] = {{"zetap", family_190, signature_190, 1, 1}, 1, 0, {.f1 = num_zetap}},
 };
 
 static const int16_t calc_displacements[32] = {
-    [ 0] =    649,
-    [ 1] =    407,
-    [ 2] =    539,
-    [ 3] =      3,
-    [ 4] =   3707,
-    [ 5] =    780,
-    [ 6] =    933,
-    [ 7] =   1029,
-    [ 8] =   7287,
-    [ 9] =   1701,
-    [10] =    424,
-    [11] =     15,
-    [12] =    265,
-    [13] =      5,
-    [14] =      1,
-    [15] =   4711,
-    [16] =    149,
-    [17] =    871,
+    [ 0] =    135,
+    [ 1] =    149,
+    [ 2] =   2073,
+    [ 3] =     31,
+    [ 4] =   1992,
+    [ 5] =    756,
+    [ 6] =    551,
+    [ 7] =    275,
+    [ 8] =   3037,
+    [ 9] =  29024,
+    [10] =   1085,
+    [11] =     85,
+    [12] =   2182,
+    [13] =      1,
+    [14] =      4,
+    [15] =  10421,
+    [16] =     15,
+    [17] =   1854,
     [18] =      1,
-    [19] =      1,
-    [20] =      6,
-    [21] =    120,
-    [22] =   1261,
-    [23] =     16,
-    [24] =      3,
-    [25] =   1278,
-    [26] =   -183,
-    [27] =    175,
-    [28] =  28676,
-    [29] =      6,
-    [30] =    287,
-    [31] =   2005,
+    [19] =      4,
+    [20] =     27,
+    [21] =    256,
+    [22] =   2425,
+    [23] =      6,
+    [24] =      1,
+    [25] =  28796,
+    [26] =    -79,
+    [27] =    981,
+    [28] =  10495,
+    [29] =     16,
+    [30] =     70,
+    [31] =    215,
 };
 
-static const uint16_t calc_slots[188] = {
-    [  0] = 149,
-    [  1] =  26,
-    [  2] =  99,
-    [  3] = 165,
-    [  4] =   7,
-    [  5] = 115,
-    [  6] = 145,
-    [  7] = 144,
-    [  8] =  23,
-    [  9] =   5,
-    [ 10] =  12,
-    [ 11] = 175,
-    [ 12] =  49,
-    [ 13] = 107,
-    [ 14] = 137,
-    [ 15] = 161,
-    [ 16] =  87,
-    [ 17] =  80,
-    [ 18] = 111,
+static const uint16_t calc_slots[191] = {
+    [  0] =  75,
+    [  1] = 160,
+    [  2] = 103,
+    [  3] =  72,
+    [  4] = 169,
+    [  5] =  39,
+    [  6] = 106,
+    [  7] =  82,
+    [  8] = 165,
+    [  9] =  98,
+    [ 10] = 110,
+    [ 11] = 148,
+    [ 12] = 113,
+    [ 13] =  21,
+    [ 14] = 104,
+    [ 15] = 137,
+    [ 16] = 127,
+    [ 17] =  26,
+    [ 18] = 168,
     [ 19] =  14,
-    [ 20] = 166,
-    [ 21] =  35,
-    [ 22] = 169,
-    [ 23] = 106,
-    [ 24] = 114,
-    [ 25] =  13,
-    [ 26] = 123,
-    [ 27] =   3,
-    [ 28] = 174,
-    [ 29] =  98,
-    [ 30] =  92,
-    [ 31] =  19,
-    [ 32] =   4,
-    [ 33] = 130,
-    [ 34] = 122,
-    [ 35] = 179,
-    [ 36] =  28,
-    [ 37] = 136,
-    [ 38] =  25,
-    [ 39] =  83,
-    [ 40] =  21,
-    [ 41] = 118,
-    [ 42] = 133,
-    [ 43] =  37,
-    [ 44] =  41,
-    [ 45] =  43,
-    [ 46] =  32,
-    [ 47] = 120,
-    [ 48] = 147,
-    [ 49] = 150,
-    [ 50] =  86,
-    [ 51] =   2,
-    [ 52] = 124,
-    [ 53] = 104,
-    [ 54] = 127,
-    [ 55] =  84,
-    [ 56] =  18,
-    [ 57] = 159,
-    [ 58] = 183,
-    [ 59] =  57,
-    [ 60] = 164,
-    [ 61] = 138,
-    [ 62] = 105,
-    [ 63] =  66,
-    [ 64] = 168,
-    [ 65] = 156,
-    [ 66] = 176,
-    [ 67] =  22,
-    [ 68] =  16,
-    [ 69] = 157,
-    [ 70] =  47,
-    [ 71] = 128,
-    [ 72] = 181,
-    [ 73] =  52,
-    [ 74] =  31,
-    [ 75] = 172,
-    [ 76] =   9,
-    [ 77] =  73,
-    [ 78] =  74,
-    [ 79] = 113,
-    [ 80] = 170,
-    [ 81] = 109,
-    [ 82] = 154,
-    [ 83] =  38,
-    [ 84] =  17,
-    [ 85] =  85,
-    [ 86] = 185,
-    [ 87] =  20,
-    [ 88] = 152,
-    [ 89] = 119,
-    [ 90] =  33,
-    [ 91] = 117,
-    [ 92] = 177,
-    [ 93] =  51,
-    [ 94] =  77,
-    [ 95] = 129,
-    [ 96] = 155,
-    [ 97] =  76,
-    [ 98] = 187,
-    [ 99] =  63,
-    [100] =  71,
-    [101] = 167,
-    [102] = 186,
-    [103] =  90,
-    [104] = 143,
-    [105] = 146,
-    [106] = 173,
-    [107] = 142,
-    [108] = 108,
-    [109] =  82,
-    [110] = 100,
-    [111] =  48,
-    [112] = 140,
-    [113] = 178,
-    [114] =  36,
-    [115] = 132,
-    [116] = 101,
-    [117] = 153,
-    [118] =  50,
-    [119] =  70,
-    [120] = 171,
-    [121] =  95,
-    [122] =  91,
-    [123] = 158,
-    [124] =  69,
-    [125] = 180,
-    [126] =  39,
-    [127] = 134,
-    [128] =  75,
-    [129] =  88,
-    [130] =  11,
-    [131] =  65,
-    [132] =  15,
-    [133] =  29,
+    [ 20] = 133,
+    [ 21] =  88,
+    [ 22] = 132,
+    [ 23] =  55,
+    [ 24] =  29,
+    [ 25] =  73,
+    [ 26] =  42,
+    [ 27] =  12,
+    [ 28] = 185,
+    [ 29] = 114,
+    [ 30] =  60,
+    [ 31] =  37,
+    [ 32] = 155,
+    [ 33] =  41,
+    [ 34] =  97,
+    [ 35] =  83,
+    [ 36] = 117,
+    [ 37] =  77,
+    [ 38] = 101,
+    [ 39] =  40,
+    [ 40] =  70,
+    [ 41] =  51,
+    [ 42] =  56,
+    [ 43] =  38,
+    [ 44] =  96,
+    [ 45] = 123,
+    [ 46] = 163,
+    [ 47] = 162,
+    [ 48] =  22,
+    [ 49] = 149,
+    [ 50] = 189,
+    [ 51] = 147,
+    [ 52] =  57,
+    [ 53] = 109,
+    [ 54] = 166,
+    [ 55] = 151,
+    [ 56] =  59,
+    [ 57] = 135,
+    [ 58] = 146,
+    [ 59] = 116,
+    [ 60] =  48,
+    [ 61] =  61,
+    [ 62] =  30,
+    [ 63] =  89,
+    [ 64] =  69,
+    [ 65] =  17,
+    [ 66] = 182,
+    [ 67] = 173,
+    [ 68] = 150,
+    [ 69] = 129,
+    [ 70] =  74,
+    [ 71] = 188,
+    [ 72] =  92,
+    [ 73] =   3,
+    [ 74] = 184,
+    [ 75] =  28,
+    [ 76] = 186,
+    [ 77] = 180,
+    [ 78] =  64,
+    [ 79] = 172,
+    [ 80] = 158,
+    [ 81] =  84,
+    [ 82] =  91,
+    [ 83] = 130,
+    [ 84] = 156,
+    [ 85] =  78,
+    [ 86] =  46,
+    [ 87] = 125,
+    [ 88] =  99,
+    [ 89] = 120,
+    [ 90] =  35,
+    [ 91] =  43,
+    [ 92] =  49,
+    [ 93] =   6,
+    [ 94] = 178,
+    [ 95] =  81,
+    [ 96] = 112,
+    [ 97] = 167,
+    [ 98] =  85,
+    [ 99] =  65,
+    [100] =   0,
+    [101] =  18,
+    [102] = 119,
+    [103] =  95,
+    [104] =  16,
+    [105] = 174,
+    [106] = 164,
+    [107] = 153,
+    [108] =  52,
+    [109] = 134,
+    [110] = 175,
+    [111] = 118,
+    [112] =   4,
+    [113] = 176,
+    [114] =  32,
+    [115] = 124,
+    [116] =  11,
+    [117] =   1,
+    [118] =  66,
+    [119] =  87,
+    [120] = 152,
+    [121] =   7,
+    [122] = 181,
+    [123] =  15,
+    [124] = 102,
+    [125] =  76,
+    [126] = 157,
+    [127] = 143,
+    [128] =  47,
+    [129] = 107,
+    [130] = 138,
+    [131] = 115,
+    [132] = 128,
+    [133] = 126,
     [134] =  93,
-    [135] =  96,
-    [136] =  45,
-    [137] =  59,
-    [138] =  44,
-    [139] =  55,
-    [140] = 160,
-    [141] = 139,
-    [142] =  78,
-    [143] =  97,
-    [144] =  30,
-    [145] = 116,
-    [146] =  42,
-    [147] =  24,
-    [148] =  46,
-    [149] =  94,
-    [150] =  40,
-    [151] =  53,
-    [152] =  68,
-    [153] = 110,
-    [154] =  89,
-    [155] = 163,
-    [156] =  56,
-    [157] =  58,
-    [158] =   0,
-    [159] = 182,
-    [160] =  27,
-    [161] = 102,
-    [162] =  72,
-    [163] =  10,
-    [164] = 125,
-    [165] =  62,
-    [166] = 135,
-    [167] =   8,
-    [168] =  60,
-    [169] = 121,
-    [170] = 162,
-    [171] =  54,
-    [172] = 184,
-    [173] = 131,
-    [174] = 151,
-    [175] =   6,
-    [176] = 148,
-    [177] =  67,
-    [178] = 112,
-    [179] =  81,
-    [180] =  79,
-    [181] =  61,
-    [182] =  64,
-    [183] =   1,
-    [184] = 141,
-    [185] = 103,
-    [186] =  34,
-    [187] = 126,
+    [135] =  86,
+    [136] =  23,
+    [137] = 144,
+    [138] = 140,
+    [139] = 122,
+    [140] =  45,
+    [141] = 177,
+    [142] = 121,
+    [143] =  71,
+    [144] = 131,
+    [145] = 108,
+    [146] = 161,
+    [147] = 145,
+    [148] = 136,
+    [149] = 190,
+    [150] = 187,
+    [151] =  36,
+    [152] =  27,
+    [153] = 170,
+    [154] =  13,
+    [155] =  24,
+    [156] =  10,
+    [157] =  90,
+    [158] =  67,
+    [159] =   8,
+    [160] = 171,
+    [161] =  44,
+    [162] =   5,
+    [163] =   2,
+    [164] = 141,
+    [165] =  33,
+    [166] =  68,
+    [167] =  58,
+    [168] =  53,
+    [169] =  20,
+    [170] =  50,
+    [171] =  31,
+    [172] =  79,
+    [173] = 105,
+    [174] = 142,
+    [175] = 100,
+    [176] =  54,
+    [177] =  34,
+    [178] = 183,
+    [179] = 154,
+    [180] =  19,
+    [181] =  63,
+    [182] =   9,
+    [183] = 139,
+    [184] = 179,
+    [185] =  80,
+    [186] = 159,
+    [187] =  25,
+    [188] =  62,
+    [189] =  94,
+    [190] = 111,
 };
 
-static const uint16_t calc_canonical[188] = {
+static const uint16_t calc_canonical[191] = {
     [  0] =   0,
     [  1] =   1,
     [  2] =   2,
@@ -955,23 +967,23 @@ static const uint16_t calc_canonical[188] = {
     [137] = 137,
     [138] = 138,
     [139] = 139,
-    [140] = 140,
+    [140] = 137,
     [141] = 141,
     [142] = 142,
-    [143] =   5,
+    [143] = 143,
     [144] = 144,
-    [145] = 145,
+    [145] =   5,
     [146] = 146,
-    [147] = 113,
+    [147] = 147,
     [148] = 148,
-    [149] = 149,
+    [149] = 113,
     [150] = 150,
     [151] = 151,
-    [152] = 151,
+    [152] = 152,
     [153] = 153,
-    [154] = 130,
+    [154] = 153,
     [155] = 155,
-    [156] = 156,
+    [156] = 130,
     [157] = 157,
     [158] = 158,
     [159] = 159,
@@ -980,19 +992,19 @@ static const uint16_t calc_canonical[188] = {
     [162] = 162,
     [163] = 163,
     [164] = 164,
-    [165] = 162,
+    [165] = 165,
     [166] = 166,
-    [167] = 167,
+    [167] = 164,
     [168] = 168,
     [169] = 169,
     [170] = 170,
-    [171] = 169,
+    [171] = 171,
     [172] = 172,
-    [173] = 173,
+    [173] = 171,
     [174] = 174,
-    [175] =   3,
+    [175] = 175,
     [176] = 176,
-    [177] = 177,
+    [177] =   3,
     [178] = 178,
     [179] = 179,
     [180] = 180,
@@ -1003,6 +1015,9 @@ static const uint16_t calc_canonical[188] = {
     [185] = 185,
     [186] = 186,
     [187] = 187,
+    [188] = 188,
+    [189] = 189,
+    [190] = 190,
 };
 
 static uint32_t calc_catalog_hash(const char *name, uint32_t seed)

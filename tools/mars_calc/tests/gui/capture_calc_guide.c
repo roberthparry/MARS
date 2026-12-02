@@ -262,8 +262,9 @@ int main(int argc, char **argv)
         {"angles-mars",       "infix", "degrees", 1,  640,  720, false, prepare_dms      },
         {"settings-mars",     "infix", "degrees", 1,  640,  720, true,  prepare_settings },
         {"functions-neptune", "infix", "radians", 6,  640,  720, true,  prepare_functions},
-        {"wide-earth",        "infix", "radians", 0, 1000,  720, false, prepare_infix    },
-        {"tall-neptune",      "infix", "radians", 6,  640, 1000, false, prepare_infix    }
+        {"wide-earth",        "infix", "radians", 0, 1100,  720, false, prepare_infix    },
+        {"tall-neptune",      "infix", "radians", 6,  640, 1080, false, prepare_infix    },
+        {"numeric-saturn",    "rpn",   "degrees", 5, 1280,  900, false, prepare_percent  }
     };
     bool ok = true;
     for (unsigned i = 0; ok && i < sizeof scenes / sizeof *scenes; ++i) {

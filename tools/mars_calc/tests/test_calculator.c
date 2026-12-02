@@ -22,6 +22,8 @@
 #define MARS_CALC_INTERNAL_ACCESS
 #include "../src/calc_layout_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
+#include "../src/calc_key_families_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
 #include "../src/calc_constants_internal.h"
 #include "test_harness.h"
 #include "test_database.h"
@@ -312,12 +314,66 @@ static void test_calculator_layout(void)
                             test_calculator_layout_case);
 }
 
+static void test_calculator_family_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    calc_keypad_plan_t plan = {0};
+    unsigned long long low = 0, high = 0;
+    bool parsed = sscanf(string_c_str(row->input), "%u %u %llx %llx", &plan.left_columns, &plan.top_rows,
+                          &low, &high) == 4;
+    parsed = parsed && plan.left_columns <= CALC_KEYPAD_LEFT_LIMIT && plan.top_rows <= CALC_KEYPAD_TOP_LIMIT;
+    TEST_ASSERT_TRUE(parsed, "family fixture supplies bounded geometry and two cell-mask words");
+    if (!parsed)
+        return;
+    unsigned columns = CALC_KEYPAD_COLUMNS + plan.left_columns, rows = CALC_KEYPAD_ROWS + plan.top_rows;
+    bool movable[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS] = {{false}};
+    bool occupied[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS] = {{false}};
+    for (unsigned y = 0; y < rows; ++y)
+        for (unsigned x = 0; x < columns; ++x) {
+            unsigned cell = y * columns + x;
+            movable[y][x] = (cell < 64 ? low >> cell : high >> (cell - 64)) & 1;
+        }
+    calc_key_cell_t placement[CALC_SHORTCUT_KEYS], cached[CALC_SHORTCUT_KEYS];
+    memset(placement, 0xa5, sizeof placement);
+    memcpy(cached, placement, sizeof cached);
+    bool expected = !strcmp(string_c_str(row->expected), "1");
+    bool packed = parsed && calc_key_families_plan(plan, movable, placement), ok = parsed && packed == expected;
+    if (packed) {
+        unsigned extra = calc_keypad_extra_keys(plan);
+        for (unsigned i = 0; i < CALC_SHORTCUT_KEYS; ++i) {
+            bool visible = i >= 3 && calc_keypad_shortcut_rank(calc_keypad_shortcut(i)->operation) <= extra;
+            unsigned x = placement[i].column, y = placement[i].row;
+            if (!visible) {
+                ok = x == UINT8_MAX && y == UINT8_MAX && ok;
+                continue;
+            }
+            bool valid = x < columns && y < rows && movable[y][x] && !occupied[y][x];
+            ok = valid && ok;
+            if (valid)
+                occupied[y][x] = true;
+        }
+        ok = !memcmp(movable, occupied, sizeof movable) &&
+             calc_key_families_plan(plan, movable, cached) && !memcmp(cached, placement, sizeof cached) && ok;
+    } else {
+        ok = !memcmp(cached, placement, sizeof cached) && ok;
+    }
+    test_detail_output("left=%u; above=%u; packed=%s", plan.left_columns, plan.top_rows, packed ? "yes" : "no");
+    TEST_ASSERT_TRUE(ok, "every visible family key occupies one scientific cell and cached plans retain the same geometry");
+}
+
+static void test_calculator_families(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "calculator.families", "tests.test_calculator_families",
+                            test_calculator_family_case);
+}
+
 static void test_calculator_shortcut_catalogue(void)
 {
     static const char *const functions[] = {
         "pow10", "cbrt", "root", "abs", "binomial", "mod",
-        "round", "atan2", "re", "im", "conj", "arg",
-        "ceil", "floor", "hypot", "sgn", "gcd", "lcm", "sinc", "erf"
+        "gamma", "atan2", "re", "im", "conj", "arg",
+        "gammainv", "beta", "hypot", "sgn", "gcd", "lcm", "sinc", "erf",
+        "normal_cdf", "normal_inv", "xexp", "lambert_w0", "lambert_wm1", "erfc", "erfinv", "erfcinv"
     };
     bool ok = !calc_keypad_shortcut(CALC_SHORTCUT_KEYS) && !calc_keypad_shortcut_rank(NULL) &&
               !calc_keypad_shortcut_rank("not_a_function");
@@ -609,7 +665,7 @@ static void test_calculator_precision_rpn(void)
 
 static void test_calculator_operation_precision(void)
 {
-    static const char *const operations[] = {"sin", "sqrt", "square", "neg", "factorial"};
+    static const char *const operations[] = {"sin", "sqrt", "square", "neg", "factorial", "xexp"};
     size_t saved = num_get_default_prec_bits();
     bool ok = true;
     for (unsigned mode = CALC_INFIX; mode <= CALC_RPN; ++mode) {
@@ -883,6 +939,7 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_calculator_keypad_modes, tests, "calculator,keypad,modes");
     TEST_RUN_IN_GROUP(test_calculator_shortcut_catalogue, tests, "calculator,keypad,shortcuts");
     TEST_RUN_IN_GROUP(test_calculator_layout, tests, "calculator,keypad,layout");
+    TEST_RUN_IN_GROUP(test_calculator_families, tests, "calculator,keypad,families");
     TEST_RUN_IN_GROUP(test_calculator_named_constants, tests, "calculator,constants,precision");
     TEST_RUN_IN_GROUP(test_calculator_roll_state, tests, "calculator,stack,precision,undo");
     TEST_RUN_IN_GROUP(test_calculator_counted_transactions, tests, "calculator,state");

@@ -41,6 +41,12 @@ There is one display. It shows your entry while you type and the answer after
 evaluation. Use either the keypad or the keyboard. You can enter parentheses,
 function calls, complex numbers and scientific notation directly.
 
+**0–9**, the decimal point and **±** form a brighter number-entry block with
+larger, heavier labels. Its background uses the selected skin's secondary accent;
+constants and function buttons keep their own styling.
+
+[![The Saturn skin with a distinct number-entry block and the expanded scientific shortcuts](images/marscalc/numeric-saturn.png)](images/marscalc/numeric-saturn.png)
+
 To enter **1 × 10⁻¹²²** using the keypad, press **1**, **EE**, **1**, **2**, **2**,
 then **±**. The editable display shows **`1e-122`**. Press **Enter** or **=** to
 use the number. You can also type **`1.0e-122`** using the keyboard.
@@ -107,7 +113,7 @@ Shortcuts appear in this priority order:
 
 | First six | Next six |
 | --- | --- |
-| 10ˣ | round |
+| 10ˣ | Γ |
 | Cube root | atan2 |
 | nth root | Real part |
 | Absolute value | Imaginary part |
@@ -132,17 +138,63 @@ The same constants remain available through
 **ƒ(x)** when their buttons are hidden. They are calculated natively; no fixed
 decimal strings limit their precision.
 
-Larger layouts then add **ceil**, **floor**, **hypot**, **sgn**, **gcd**, **lcm**,
+Larger layouts then add **Γ⁻¹**, **B**, **hypot**, **sgn**, **gcd**, **lcm**,
 **sinc** and **erf**, in that order. Infix provides **⌫** beside **ƒ(x)**;
 the chooser remains one cell wide in both modes.
+When the expanded utility position fits, **Copy** moves beside the stack
+controls, and **nCr** can use its former position near the power key.
+**round**, **floor** and **ceil** remain available through **ƒ(x)** and typed input.
 
-Related scientific keys stay together: **10ˣ** touches **exp**, and both **∛x**
-and **ⁿ√x** touch **√x** whenever their shortcuts are visible. The layout keeps
-the original function in place where possible, otherwise moving its family
-together into the available space.
+Further expansion adds **Φ(z)**, **Φ⁻¹(p)**, **xeˣ**, **W₀**, **W₋₁**, **erfc**,
+**erf⁻¹** and **erfc⁻¹**. Up to 32 shortcuts fit in added columns, rows or a mixture
+of both. Related functions occupy compact blocks, retaining their mathematical
+order as the window changes shape:
+
+| Family | Arrangement |
+| --- | --- |
+| Error and probability | `erf`, `erfc` above `erf⁻¹`, `erfc⁻¹` where space permits; **Φ** and **Φ⁻¹** alongside |
+| Gamma and beta | **Γ**, **Γ⁻¹**, **B** together |
+| Lambert | **xeˣ**, **W₀**, **W₋₁** in that order |
+| Complex components | **Re**, **Im**, **conj** together |
+| Magnitude | **abs**, **arg**, **hypot** together; **sgn** uses nearby spare space |
+| Integer operations | **mod**, **gcd**, **lcm** together |
+| Angular functions | **atan2**, **sinc** together |
+
+Narrow spaces use an ordered row, column or compact corner. Keys that do not
+fit remain in **ƒ(x)**. Γ⁻¹ uses MARS's principal inverse-gamma branch;
+log-gamma remains available as `lgamma` in **ƒ(x)**.
+
+| Button | Typed function | Meaning |
+| --- | --- | --- |
+| Γ | `gamma(x)` | Gamma function, extending factorial: Γ(x) = (x−1)! for positive integers |
+| Γ⁻¹ | `gammainv(x)` | Principal inverse-gamma branch |
+| B | `beta(x, y)` | Euler beta function |
+| Φ(z) | `normal_cdf(z)` | Area under the standard normal curve from −∞ up to z; Φ(0) = 0.5 |
+| Φ⁻¹(p) | `normal_inv(p)` | z-score whose cumulative area is p; Φ⁻¹(0.5) = 0 |
+| xeˣ | `xexp(x)` | x multiplied by exp(x) |
+| W₀ | `lambert_w0(x)` | Principal inverse of xeˣ; real for x ≥ −1/e |
+| W₋₁ | `lambert_wm1(x)` | Lower real inverse branch for −1/e ≤ x < 0, with results ≤ −1 |
+| erfc | `erfc(x)` | Complementary error function, retaining small upper tails |
+| erf⁻¹ | `erfinv(x)` | Inverse error function |
+| erfc⁻¹ | `erfcinv(x)` | Inverse complementary error function |
+
+Both distribution keys use mean zero and standard deviation one. The inverse
+accepts probabilities strictly between zero and one; zero and one have infinite
+z-scores, which the calculator reports as non-finite results. `normal_quantile(p)`
+is an alias for `normal_inv(p)`. Density remains available as `normal_pdf(z)` in **ƒ(x)**.
+For a normal distribution with mean μ and standard deviation σ > 0, use
+`normal_cdf((x-mu)/sigma)`, `mu+sigma*normal_inv(p)` or `normal_pdf((x-mu)/sigma)/sigma`.
+These functions use the selected precision and do not depend on DEG/RAD.
+The inverse normal requires a real probability. Error and Lambert functions
+follow the native complex continuations and work limits; outside the stated
+real intervals, Lambert W can return a complex value.
+
+Related scientific keys stay together: **10ˣ** touches **exp**, and **∛x** stays
+near **√x**. The nth-root shortcut sits below the power key at the right edge.
 
 In RPN mode, **Swap**, **Drop**, **Roll ↓**, **Roll ↑**, **Stack** and **Dup**
-occupy six adjacent cells along the top row. **MS/MR** and **AC/Copy** remain adjacent pairs.
+occupy six adjacent cells along the top row. **MS/MR** remain adjacent; Copy
+joins the top controls as the window grows, while AC stays near the main keys.
 
 [![A wider Earth calculator with shortcut columns and named constants](images/marscalc/wide-earth.png)](images/marscalc/wide-earth.png)
 
@@ -243,8 +295,8 @@ mutually exclusive and do not change stored precision.
 
 ## Worked examples
 
-These examples are exercised by the calculator's README tests. The fractional
-factorial and inverse sine results are shown approximately; the other result strings are the displayed
+These examples are exercised by the calculator's README tests. Results marked
+**≈** are rounded to twelve decimal places; the other strings are the displayed
 answers or explicitly selected presentations.
 
 | Mode or setting | Input and action | Result |
@@ -256,6 +308,8 @@ answers or explicitly selected presentations.
 | Infix | `0.5!`, Enter | `≈0.886226925453` |
 | Infix | `binomial(5,2)`, Enter | `10` |
 | Infix | `abs(3+4i)`, Enter | `5` |
+| Infix | `gamma(5)`, Enter | `24` |
+| Infix | `gammainv(24)`, Enter | `5` |
 | Either | Type `1.0e-122`, Enter | `1e-122` |
 | Either | 1, EE, 122, ± | Editable entry: `1e-122` |
 | RPN | 1, Enter, 2, ÷ | `0.5` |
@@ -269,6 +323,15 @@ answers or explicitly selected presentations.
 | DEG | `12.5`, Enter, ° ′ ″ | `12°30′00″` |
 | RAD | `pi/2`, Enter, ° ′ ″ | `90°00′00″` |
 | RAD | Continue the preceding example with sin | `1` |
+| Infix | `normal_pdf(0)`, Enter | `≈0.398942280401` |
+| Infix | `normal_cdf(1)`, Enter | `≈0.841344746069` |
+| Infix | `normal_cdf(0)`, Enter | `0.5` |
+| Infix | `normal_inv(0.5)`, Enter | `0` |
+| Infix | `normal_inv(0.975)`, Enter | `≈1.959963984540` |
+| Infix | `erfinv(erf(0.375))`, Enter | `≈0.375000000000` |
+| Infix | `xexp(1)`, Enter | `≈2.718281828459` |
+| Infix | `lambert_w0(xexp(2))`, Enter | `≈2.000000000000` |
+| Infix | `lambert_wm1(xexp(-2))`, Enter | `≈-2.000000000000` |
 
 ## Settings, precision and skins
 
@@ -340,6 +403,7 @@ the most recently selected skin.
 | MR | Recalls memory. |
 | AC | Clears the working answer and RPN stack while retaining memory. |
 | Copy | Copies the complete value in parseable calculator syntax, retaining exact fractions and complex components. |
+| Ctrl+C | Copies selected text; with no selection, performs the same complete-entry or exact-value copy as Copy. |
 | Stack | Toggles RPN stack inspection in the single display. |
 | Expand display / Restore compact display | Toggles whether spare window height enlarges the display or keypad. |
 | Enter | Evaluates Infix input, or pushes/duplicates an RPN operand. |

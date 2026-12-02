@@ -13,6 +13,8 @@
 #include "calc_keypad_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_constants_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_layout_internal.h"
 
 typedef struct {
     GtkWidget *button, *popover, *search, *list, *arguments, *apply, *signature;
@@ -215,7 +217,7 @@ bool calc_chooser_contains(GtkWidget *widget, const char *name)
 void calc_chooser_set_shortcuts(GtkWidget *widget, unsigned groups)
 {
     calc_chooser_t *chooser = widget ? g_object_get_data(G_OBJECT(widget), "calc-chooser") : NULL;
-    if (!chooser || groups > 24 || groups == chooser->shortcut_count)
+    if (!chooser || groups > CALC_KEYPAD_EXTRA_KEYS || groups == chooser->shortcut_count)
         return;
     chooser->shortcut_count = groups;
     gtk_list_box_invalidate_filter(GTK_LIST_BOX(chooser->list));

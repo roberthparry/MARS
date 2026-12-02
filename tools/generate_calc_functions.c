@@ -15,6 +15,8 @@
 
 #include "file-t.h"
 #include "string-t.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "mars_calc/src/calc_keypad_internal.h"
 
 enum { function_limit = 512, bucket_count = 32, displacement_limit = 32767 };
 
@@ -290,7 +292,7 @@ static string_t *keypad_source(const char *path, const function_t *functions, si
     string_t *shortcuts = string_new_with("static const calc_key_t calc_shortcut_keys[CALC_SHORTCUT_KEYS] = {\n");
     bool reachable[function_limit] = {false}, seen[4][3] = {{false}};
     bool seen_rpn[3] = {false}, seen_answer[2] = {false}, key_operations[64] = {false};
-    bool seen_shortcut[20] = {false};
+    bool seen_shortcut[CALC_SHORTCUT_KEYS] = {false};
     unsigned shortcut_levels[function_limit] = {0};
     bool ok = out && trig && rpn && answers && shortcuts;
     size_t keys = 0;
@@ -318,7 +320,7 @@ static string_t *keypad_source(const char *path, const function_t *functions, si
             } else if (fields == 4 && !strcmp(kind, "shortcut")) {
                 used = 0;
                 ok = sscanf(string_c_str(line), "%31[^|]|%47[^|]|%15[^|]|%u%n", label, operation, kind, &mode,
-                            &used) == 4 && used == (int)length && mode < 20 && !seen_shortcut[mode];
+                            &used) == 4 && used == (int)length && mode < CALC_SHORTCUT_KEYS && !seen_shortcut[mode];
                 size_t index = ok ? keypad_function_index(functions, count, operation) : SIZE_MAX;
                 ok = ok && index != SIZE_MAX;
                 if (ok) {
@@ -372,7 +374,7 @@ static string_t *keypad_source(const char *path, const function_t *functions, si
         ok = seen_rpn[i] && ok;
     for (unsigned i = 0; i < 2; ++i)
         ok = seen_answer[i] && ok;
-    for (unsigned i = 0; i < 20; ++i)
+    for (unsigned i = 0; i < CALC_SHORTCUT_KEYS; ++i)
         ok = seen_shortcut[i] && ok;
     ok = keys && keys % 6 == 0 && ok;
     string_append_cstr(out, "};\n\n");

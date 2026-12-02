@@ -58,7 +58,7 @@ static void calc_shortcuts_position(calc_shortcuts_t *shortcuts, GtkWidget *butt
 }
 
 static void calc_shortcuts_constants(calc_shortcuts_t *shortcuts, calc_keypad_plan_t plan, unsigned count,
-                                     bool occupied[CALC_KEYPAD_ROWS + 4][CALC_KEYPAD_COLUMNS + 3])
+                                     bool occupied[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS])
 {
     unsigned total = 3 + MIN(CALC_NAMED_CONSTANTS, count - 12);
     unsigned columns = plan.left_columns ? MIN(2, plan.left_columns) : 4;
@@ -90,8 +90,8 @@ static void calc_shortcuts_place(calc_shortcuts_t *shortcuts, unsigned width, un
     unsigned used = 3, columns = CALC_KEYPAD_COLUMNS + next.left_columns, rows = CALC_KEYPAD_ROWS + next.top_rows;
     unsigned count = calc_keypad_extra_keys(next);
     bool grouped = count > 12;
-    bool occupied[CALC_KEYPAD_ROWS + 4][CALC_KEYPAD_COLUMNS + 3] = {{false}};
-    bool available[CALC_KEYPAD_ROWS + 4][CALC_KEYPAD_COLUMNS + 3] = {{false}};
+    bool occupied[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS] = {{false}};
+    bool available[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS] = {{false}};
     if (grouped)
         calc_shortcuts_constants(shortcuts, next, count, occupied);
     for (unsigned i = 0; i < CALC_KEYPAD_EXTRA_KEYS; ++i)
@@ -119,6 +119,12 @@ static void calc_shortcuts_place(calc_shortcuts_t *shortcuts, unsigned width, un
             GtkWidget *button = shortcuts->buttons[used++];
             calc_shortcuts_position(shortcuts, button, column, row);
         }
+    }
+    if (count) {
+        GtkWidget *functions[CALC_SHORTCUT_KEYS];
+        for (unsigned i = 0; i < CALC_SHORTCUT_KEYS; ++i)
+            functions[i] = calc_shortcuts_button(shortcuts->keypad, i);
+        calc_key_groups_order(shortcuts->keypad, &shortcuts->groups, functions, next);
     }
     shortcuts->plan = next;
     shortcuts->layout_dirty = false;

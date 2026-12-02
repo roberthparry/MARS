@@ -37,6 +37,10 @@ static void readme_calculator_user_guide(void)
     ok = guide_result("Binomial", calc_result_text(calculator), "10") && ok;
     ok = calc_enter(calculator, "abs(3+4i)") && ok;
     ok = guide_result("Complex magnitude", calc_result_text(calculator), "5") && ok;
+    ok = calc_enter(calculator, "gamma(5)") && ok;
+    ok = guide_result("Gamma", calc_result_text(calculator), "24") && ok;
+    ok = calc_enter(calculator, "gammainv(24)") && ok;
+    ok = guide_result("Inverse gamma", calc_result_text(calculator), "5") && ok;
     ok = calc_enter(calculator, "1.0e-122") && ok;
     ok = guide_result("Scientific notation", calc_result_text(calculator), "1e-122") && ok;
     ok = calc_enter(calculator, "1e-122") && ok;
@@ -70,6 +74,27 @@ static void readme_calculator_user_guide(void)
     ok = guide_result("DMS in RAD", calc_result_dms_text(calculator, 6), "90°00′00″") && ok;
     ok = calc_apply_answer(calculator, "sin", 1) && ok;
     ok = guide_result("Sine after DMS", calc_result_text(calculator), "1") && ok;
+    static const struct { const char *input, *expected; } probability[] = {
+        {"normal_pdf(0)", "≈0.398942280401"},
+        {"normal_cdf(1)", "≈0.841344746069"},
+        {"normal_inv(0.975)", "≈1.959963984540"},
+        {"erfinv(erf(0.375))", "≈0.375000000000"},
+        {"xexp(1)", "≈2.718281828459"},
+        {"lambert_w0(xexp(2))", "≈2.000000000000"},
+        {"lambert_wm1(xexp(-2))", "≈-2.000000000000"}
+    };
+    ok = calc_set_mode(calculator, CALC_INFIX) && ok;
+    ok = calc_enter(calculator, "normal_cdf(0)") && ok;
+    ok = guide_result("normal_cdf(0)", calc_result_text(calculator), "0.5") && ok;
+    ok = calc_enter(calculator, "normal_inv(0.5)") && ok;
+    ok = guide_result("normal_inv(0.5)", calc_result_text(calculator), "0") && ok;
+    for (unsigned i = 0; i < sizeof probability / sizeof *probability; ++i) {
+        ok = calc_enter(calculator, probability[i].input) && ok;
+        number_t result = calc_result(calculator);
+        ok = guide_result(probability[i].input, fmt_string("≈{result:0.000000000000}", FMT(result)),
+                           probability[i].expected) && ok;
+        num_destroy(&result);
+    }
     calc_free(calculator);
     TEST_ASSERT_TRUE(ok, "Marscalc user guide inputs and display conversions produce the documented results");
 }

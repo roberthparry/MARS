@@ -35,7 +35,7 @@
 
 typedef struct {
     GtkApplication *application;
-    GtkWidget *window, *body, *footer, *cancel, *enter, *stack_toggle, *backspace, *functions, *keypad;
+    GtkWidget *window, *body, *footer, *cancel, *enter, *copy, *stack_toggle, *backspace, *functions, *keypad;
     calc_display_t *display;
     GtkWidget *mode, *skin, *precision, *precision_label, *custom, *custom_units, *custom_apply;
     GtkWidget *settings, *settings_close, *mode_indicator, *angle_indicator, *app_icon;
@@ -87,6 +87,7 @@ static void calc_smoke_next(calc_window_t *window, bool completed);
 static void calc_stack_close(calc_window_t *window);
 static void calc_stack_changed(GtkToggleButton *button, gpointer data);
 static void calc_preferences_changed(calc_window_t *window);
+static void calc_copy(GtkButton *button, gpointer data);
 static gboolean calc_key_pressed(GtkEventControllerKey *controller, guint keyval, guint keycode,
                                   GdkModifierType modifiers, gpointer data);
 
@@ -452,6 +453,16 @@ static gboolean calc_keyboard_factorial(calc_window_t *window, gunichar key)
     return true;
 }
 
+static gboolean calc_keyboard_copy(calc_window_t *window, gunichar key)
+{
+    (void)key;
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(calc_display_editor(window->display)));
+    if (gtk_text_buffer_get_has_selection(buffer))
+        return false;
+    calc_copy(NULL, window);
+    return true;
+}
+
 static gboolean calc_keyboard_binary(calc_window_t *window, gunichar key)
 {
     if (calc_mode(window->calculator) == CALC_INFIX) {
@@ -486,11 +497,12 @@ typedef struct {
 } calc_shortcut_t;
 
 static const calc_shortcut_t calc_shortcuts[] = {
-    [0] = {GDK_KEY_Escape,   0,                0,                        CALC_SHORTCUT_BUSY,   calc_keyboard_escape},
-    [1] = {GDK_KEY_slash,    GDK_CONTROL_MASK, CALC_ALTERNATE_MODIFIERS, CALC_SHORTCUT_EDITOR, calc_keyboard_fraction},
+    [0] = {GDK_KEY_c,        GDK_CONTROL_MASK, CALC_UNDO_FORBIDDEN,      CALC_SHORTCUT_BUSY,   calc_keyboard_copy},
+    [1] = {GDK_KEY_z,        GDK_CONTROL_MASK, CALC_UNDO_FORBIDDEN,      0,                    calc_keyboard_undo},
     [2] = {GDK_KEY_Return,   0,                CALC_COMMAND_MODIFIERS,   CALC_SHORTCUT_EDITOR, calc_keyboard_enter},
-    [3] = {GDK_KEY_z,        GDK_CONTROL_MASK, CALC_UNDO_FORBIDDEN,      0,                    calc_keyboard_undo},
+    [3] = {GDK_KEY_slash,    GDK_CONTROL_MASK, CALC_ALTERNATE_MODIFIERS, CALC_SHORTCUT_EDITOR, calc_keyboard_fraction},
     [4] = {GDK_KEY_KP_Enter, 0,                CALC_COMMAND_MODIFIERS,   CALC_SHORTCUT_EDITOR, calc_keyboard_enter},
+    [5] = {GDK_KEY_Escape,   0,                0,                        CALC_SHORTCUT_BUSY,   calc_keyboard_escape},
 };
 
 typedef struct {
@@ -520,8 +532,8 @@ static gboolean calc_key_pressed(GtkEventControllerKey *controller, guint keyval
         return false;
     GtkWidget *editor = calc_display_editor(window->display);
     bool entry_focus = focus && (focus == editor || gtk_widget_is_ancestor(focus, editor));
-    /* Five fixed keyvals occupy all five slots; compare the complete key before accepting a collision. */
-    unsigned slot = ((keyval * 9u) >> 4) % (sizeof calc_shortcuts / sizeof *calc_shortcuts);
+    /* Six fixed keyvals occupy all six slots; compare the complete key before accepting a collision. */
+    unsigned slot = ((keyval * 35u) >> 5) % (sizeof calc_shortcuts / sizeof *calc_shortcuts);
     const calc_shortcut_t *shortcut = &calc_shortcuts[slot];
     if (shortcut->keyval == keyval && (modifiers & shortcut->required) == shortcut->required &&
         !(modifiers & shortcut->forbidden) && (entry_focus || !(shortcut->flags & CALC_SHORTCUT_EDITOR)) &&
@@ -1754,6 +1766,10 @@ static GtkWidget *calc_button(calc_window_t *window, const char *label, const ch
 {
     GtkWidget *button = gtk_button_new_with_label(label);
     gtk_widget_add_css_class(button, "key");
+    bool numeric = kind == CALC_KEY_INPUT && key[0] && !key[1] &&
+                   ((key[0] >= '0' && key[0] <= '9') || key[0] == '.');
+    if (numeric || !strcmp(key, "neg"))
+        gtk_widget_add_css_class(button, "numeric");
     g_object_set_data(G_OBJECT(button), "calc-key", (gpointer)key);
     g_object_set_data(G_OBJECT(button), "calc-kind", GUINT_TO_POINTER(kind));
     g_signal_connect(button, "clicked", G_CALLBACK(calc_key_clicked), window);
@@ -2028,7 +2044,7 @@ static bool calc_smoke_keyboard_guards(calc_window_t *window)
         [4] = {GDK_KEY_z,        GDK_CONTROL_MASK | GDK_SHIFT_MASK},
         [5] = {GDK_KEY_slash,    GDK_CONTROL_MASK | GDK_ALT_MASK},
         [6] = {GDK_KEY_percent,  GDK_CONTROL_MASK},
-        [7] = {GDK_KEY_c,        GDK_CONTROL_MASK},
+        [7] = {GDK_KEY_c,        GDK_CONTROL_MASK | GDK_ALT_MASK},
     };
     string_t *input = string_new_with(calc_display_input(window->display));
     size_t depth = calc_depth(window->calculator);
@@ -2046,6 +2062,57 @@ static bool calc_smoke_keyboard_guards(calc_window_t *window)
          calc_depth(window->calculator) == depth && !window->busy && ok;
     string_free(input);
     g_print("Calculator keyboard guards: %s (ordinary text, modifiers, focus and busy state)\n", ok ? "passed" : "failed");
+    return ok;
+}
+
+static bool calc_smoke_clipboard_text(calc_window_t *window, const char *expected)
+{
+    GdkContentProvider *content = gdk_clipboard_get_content(gtk_widget_get_clipboard(window->window));
+    GValue value = G_VALUE_INIT;
+    g_value_init(&value, G_TYPE_STRING);
+    bool ok = content && gdk_content_provider_get_value(content, &value, NULL) &&
+              !g_strcmp0(g_value_get_string(&value), expected);
+    g_value_unset(&value);
+    return ok;
+}
+
+static bool calc_smoke_copy(calc_window_t *window)
+{
+    bool was_result = calc_display_showing_result(window->display);
+    calc_presentation_t view = calc_display_presentation(window->display);
+    string_t *saved = string_new_with(calc_display_text(window->display));
+    string_t *input = string_new_with(calc_display_input(window->display));
+    bool ok = saved && input && calc_display_set_input(window->display, "12345");
+    gtk_widget_grab_focus(calc_display_editor(window->display));
+    ok = calc_key_pressed(NULL, GDK_KEY_c, 0, GDK_CONTROL_MASK, window) &&
+         calc_smoke_clipboard_text(window, "12345") && ok;
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(calc_display_editor(window->display)));
+    GtkTextIter start, end;
+    gtk_text_buffer_get_iter_at_offset(buffer, &start, 1);
+    gtk_text_buffer_get_iter_at_offset(buffer, &end, 3);
+    gtk_text_buffer_select_range(buffer, &start, &end);
+    ok = !calc_key_pressed(NULL, GDK_KEY_c, 0, GDK_CONTROL_MASK, window) && ok;
+    gtk_text_buffer_get_end_iter(buffer, &end);
+    gtk_text_buffer_place_cursor(buffer, &end);
+    calc_window_show_answer(window);
+    string_t *exact = calc_result_input_text(window->calculator);
+    window->busy = true;
+    ok = exact && calc_key_pressed(NULL, GDK_KEY_c, 0, GDK_CONTROL_MASK, window) &&
+         calc_smoke_clipboard_text(window, string_c_str(exact)) && ok;
+    window->busy = false;
+    calc_display_show_stack(window->display, "Y: 2\nX: 1");
+    ok = calc_key_pressed(NULL, GDK_KEY_c, 0, GDK_CONTROL_MASK, window) &&
+         calc_smoke_clipboard_text(window, "Y: 2\nX: 1") && ok;
+    calc_display_hide_stack(window->display);
+    if (was_result)
+        calc_display_show_presentation(window->display, string_c_str(saved), view);
+    else if (input)
+        ok = calc_display_set_input(window->display, string_c_str(input)) && ok;
+    string_free(exact);
+    string_free(input);
+    string_free(saved);
+    g_print("Calculator Ctrl+C: %s (whole entry, exact answer, stack and native text selection)\n",
+            ok ? "passed" : "failed");
     return ok;
 }
 
@@ -2209,12 +2276,52 @@ static bool calc_smoke_shortcut_input(calc_window_t *window, bool menu)
     return ok;
 }
 
-static bool calc_smoke_adjacent(GtkGrid *grid, GtkWidget *first, GtkWidget *second)
+static unsigned calc_smoke_cell_distance(GtkGrid *grid, GtkWidget *first, GtkWidget *second)
 {
     int x1, y1, x2, y2;
     gtk_grid_query_child(grid, first, &x1, &y1, NULL, NULL);
     gtk_grid_query_child(grid, second, &x2, &y2, NULL, NULL);
-    return ABS(x1 - x2) + ABS(y1 - y2) == 1;
+    return (unsigned)(ABS(x1 - x2) + ABS(y1 - y2));
+}
+
+static bool calc_smoke_family_order(GtkGrid *grid)
+{
+    static const struct { unsigned first, second, distance; } related[] = {
+        {CALC_SHORTCUT_ERF, CALC_SHORTCUT_ERFC, 1},
+        {CALC_SHORTCUT_ERF, CALC_SHORTCUT_ERFINV, 2},
+        {CALC_SHORTCUT_ERFC, CALC_SHORTCUT_ERFCINV, 2},
+        {CALC_SHORTCUT_ERFINV, CALC_SHORTCUT_ERFCINV, 1},
+        {CALC_SHORTCUT_NORMAL_CDF, CALC_SHORTCUT_NORMAL_INV, 1},
+        {CALC_SHORTCUT_XEXP, CALC_SHORTCUT_W0, 2},
+        {CALC_SHORTCUT_XEXP, CALC_SHORTCUT_WM1, 2},
+        {CALC_SHORTCUT_W0, CALC_SHORTCUT_WM1, 1},
+        {CALC_SHORTCUT_GAMMA, CALC_SHORTCUT_GAMMAINV, 1},
+        {CALC_SHORTCUT_GAMMA, CALC_SHORTCUT_BETA, 2},
+        {CALC_SHORTCUT_REAL, CALC_SHORTCUT_IMAG, 1},
+        {CALC_SHORTCUT_REAL, CALC_SHORTCUT_CONJ, 2},
+        {CALC_SHORTCUT_ABS, CALC_SHORTCUT_ARG, 1},
+        {CALC_SHORTCUT_ABS, CALC_SHORTCUT_HYPOT, 2},
+        {CALC_SHORTCUT_GCD, CALC_SHORTCUT_LCM, 1},
+        {CALC_SHORTCUT_ATAN2, CALC_SHORTCUT_SINC, 1}
+    };
+    bool ok = true;
+    for (unsigned i = 0; i < G_N_ELEMENTS(related); ++i) {
+        GtkWidget *first = calc_shortcuts_button(grid, related[i].first);
+        GtkWidget *second = calc_shortcuts_button(grid, related[i].second);
+        if (!gtk_widget_get_visible(first) || !gtk_widget_get_visible(second))
+            continue;
+        int x1, y1, x2, y2;
+        gtk_grid_query_child(grid, first, &x1, &y1, NULL, NULL);
+        gtk_grid_query_child(grid, second, &x2, &y2, NULL, NULL);
+        bool ordered = y1 < y2 || (y1 == y2 && x1 < x2);
+        bool near = calc_smoke_cell_distance(grid, first, second) <= related[i].distance;
+        if (!ordered || !near)
+            g_printerr("Disordered family: %s (%d,%d), %s (%d,%d)\n",
+                        calc_keypad_shortcut(related[i].first)->operation, x1, y1,
+                        calc_keypad_shortcut(related[i].second)->operation, x2, y2);
+        ok = ordered && near && ok;
+    }
+    return ok;
 }
 
 static bool calc_smoke_shortcut_layout(calc_window_t *window)
@@ -2234,7 +2341,15 @@ static bool calc_smoke_shortcut_layout(calc_window_t *window)
         [11] = { 640,  720, 0, 0, false},
         [12] = { 640, 1000, 0, 4, false},
         [13] = {1000,  720, 3, 0, false},
-        [14] = { 640,  720, 0, 0, true },
+        [14] = {1100,  720, 4, 0, true },
+        [15] = { 780,  920, 1, 3, true },
+        [16] = { 640, 1080, 0, 5, true },
+        [17] = { 900,  860, 2, 2, true },
+        [18] = {1100,  720, 4, 0, false},
+        [19] = { 780,  920, 1, 3, false},
+        [20] = { 640, 1080, 0, 5, false},
+        [21] = { 900,  860, 2, 2, false},
+        [22] = { 640,  720, 0, 0, true },
     };
     unsigned phase = window->smoke_shortcut_phase;
     if (phase > G_N_ELEMENTS(sizes))
@@ -2243,6 +2358,21 @@ static bool calc_smoke_shortcut_layout(calc_window_t *window)
         unsigned index = phase - 1;
         calc_keypad_plan_t plan = {sizes[index].side, sizes[index].bottom};
         unsigned groups = calc_keypad_extra_keys(plan);
+        uint64_t family_low = 0, family_high = 0;
+        for (unsigned i = 3; i < CALC_SHORTCUT_KEYS; ++i) {
+            GtkWidget *button = calc_shortcuts_button(GTK_GRID(window->keypad), i);
+            if (!gtk_widget_get_visible(button))
+                continue;
+            int column, row;
+            gtk_grid_query_child(GTK_GRID(window->keypad), button, &column, &row, NULL, NULL);
+            unsigned cell = (unsigned)row * (CALC_KEYPAD_COLUMNS + plan.left_columns) + (unsigned)column;
+            if (cell < 64)
+                family_low |= UINT64_C(1) << cell;
+            else
+                family_high |= UINT64_C(1) << (cell - 64);
+        }
+        fmt_print("Family mask: {left} {top} {family_low:016x} {family_high:016x}\n",
+                   FMT(left, plan.left_columns), FMT(top, plan.top_rows), FMT(family_low), FMT(family_high));
         int enter_column = 0, enter_row = 0;
         gtk_grid_query_child(GTK_GRID(window->keypad), window->enter, &enter_column, &enter_row, NULL, NULL);
         g_print("Keypad allocation %d x %d; Enter cell %d,%d\n", gtk_widget_get_width(window->keypad),
@@ -2282,7 +2412,7 @@ static bool calc_smoke_shortcut_layout(calc_window_t *window)
         }
         graphene_rect_t enter;
         ok = gtk_widget_compute_bounds(window->enter, window->keypad, &enter) && ok;
-        bool occupied[CALC_KEYPAD_ROWS + 4][CALC_KEYPAD_COLUMNS + 3] = {{false}};
+        bool occupied[CALC_KEYPAD_MAX_ROWS][CALC_KEYPAD_MAX_COLUMNS] = {{false}};
         unsigned visible_keys = 0, constants = 0, stack_keys = 0;
         int first_column = 99, last_column = -1, first_row = 99, last_row = -1;
         int stack_first = 99, stack_last = -1;
@@ -2335,20 +2465,29 @@ static bool calc_smoke_shortcut_layout(calc_window_t *window)
         }
         if (sizes[index].rpn)
             ok = stack_keys == 6 && stack_last - stack_first == 5 && ok;
-        if (groups)
+        if (groups) {
+            GtkGrid *grid = GTK_GRID(window->keypad);
+            GtkWidget *root = calc_shortcuts_button(grid, CALC_SHORTCUT_ROOT);
+            int root_column, root_row;
+            gtk_grid_query_child(grid, root, &root_column, &root_row, NULL, NULL);
             ok = square_root && exponential &&
-                 calc_smoke_adjacent(GTK_GRID(window->keypad), exponential,
-                                      calc_shortcuts_button(GTK_GRID(window->keypad), 0)) &&
-                 calc_smoke_adjacent(GTK_GRID(window->keypad), square_root,
-                                      calc_shortcuts_button(GTK_GRID(window->keypad), 1)) &&
-                 calc_smoke_adjacent(GTK_GRID(window->keypad), square_root,
-                                      calc_shortcuts_button(GTK_GRID(window->keypad), 2)) && ok;
+                 calc_smoke_cell_distance(grid, exponential, calc_shortcuts_button(grid, 0)) == 1 &&
+                 calc_smoke_cell_distance(grid, square_root, calc_shortcuts_button(grid, 1)) <= 2 &&
+                 root_column == (int)sizes[index].side + 5 && root_row == (int)sizes[index].bottom + 3 && ok;
+            if (groups > 6) {
+                int column, row;
+                gtk_grid_query_child(grid, window->copy, &column, &row, NULL, NULL);
+                ok = (plan.left_columns ? column == (int)plan.left_columns - 1 && row == 0 :
+                      column >= 0 && column < CALC_KEYPAD_COLUMNS && row >= 1 && row <= (int)plan.top_rows) && ok;
+            }
+            ok = calc_smoke_family_order(grid) && ok;
+        }
         ok = visible_keys == CALC_KEYPAD_COLUMNS * CALC_KEYPAD_ROWS + groups &&
              constants == 3 + (groups > 12 ? MIN(CALC_NAMED_CONSTANTS, groups - 12) : 0) &&
              (last_column - first_column + 1) * (last_row - first_row + 1) <= (int)constants + 1 && ok;
         ok = ABS(enter.origin.x + enter.size.width - gtk_widget_get_width(window->keypad)) <= 1 &&
              ABS(enter.origin.y + enter.size.height - gtk_widget_get_height(window->keypad)) <= 1 && ok;
-        if (index == 3 || index + 1 == G_N_ELEMENTS(sizes))
+        if (groups == CALC_KEYPAD_EXTRA_KEYS || index + 1 == G_N_ELEMENTS(sizes))
             ok = calc_smoke_shortcut_input(window, index + 1 == G_N_ELEMENTS(sizes)) && ok;
         window->failed = !ok || window->failed;
         g_print("Calculator responsive keypad %d x %d: %s (%u left, %u above; "
@@ -2448,6 +2587,7 @@ static gboolean calc_smoke_capture(gpointer data)
     window->failed = !calc_smoke_exponent_entry(window) || window->failed;
     window->failed = !calc_smoke_mode_keys(window) || window->failed;
     window->failed = !calc_smoke_keyboard_guards(window) || window->failed;
+    window->failed = !calc_smoke_copy(window) || window->failed;
     bool ok = saved && !window->failed && calc_depth(window->calculator) == 33;
     g_object_set_data(G_OBJECT(window->application), "calc-smoke-failed", GINT_TO_POINTER(!ok));
     g_print("Calculator GUI smoke test: %s (%u shared skins)\n", ok ? "passed" : "failed",
@@ -2600,7 +2740,7 @@ static void calc_activate(GtkApplication *application, gpointer data)
         gtk_widget_set_vexpand(button, true);
         gtk_grid_attach(GTK_GRID(controls), button, (int)i, 0, 1, 1);
     }
-    GtkWidget *copy = gtk_button_new_with_label("Copy");
+    GtkWidget *copy = window->copy = gtk_button_new_with_label("Copy");
     gtk_widget_set_tooltip_text(copy, "Copy the current entry or complete result at its stored precision");
     gtk_widget_add_css_class(copy, "key");
     gtk_widget_add_css_class(copy, "utility");

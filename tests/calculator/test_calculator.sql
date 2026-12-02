@@ -1,4 +1,42 @@
 -- Numeric calculator inputs and independent expectations; executable checking and stateful ownership remain in C.
+CREATE TABLE IF NOT EXISTS calculator_family_cases (
+    name TEXT PRIMARY KEY,
+    operation TEXT NOT NULL DEFAULT 'family',
+    input TEXT NOT NULL,
+    expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 77 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.families','tools/mars_calc/tests/test_calculator.c','tests.test_calculator_families',
+     'calculator_family_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+-- Free scientific-cell masks captured from the native grid; low/high words use row-major active-column indices.
+INSERT INTO calculator_family_cases(name,input,expected) VALUES
+    ('compact','0 0 0000000000000000 0000000000000000','0'),
+    ('rpn_one_column','1 0 0002040010080080 0000000000000000','1'),
+    ('rpn_two_columns','2 0 0e00000001410301 0000000000000000','1'),
+    ('rpn_three_columns','3 0 010080401a0c0e03 000000000000000f','1'),
+    ('rpn_one_row','0 1 0000001000000900 0000000000000000','1'),
+    ('rpn_two_rows','0 2 000004001001e380 0000000000000000','1'),
+    ('rpn_two_rows_alternate','0 2 000004000001e780 0000000000000000','1'),
+    ('rpn_three_rows','0 3 3000000400610f80 0000000000000000','1'),
+    ('rpn_four_rows','0 4 000001001843ff80 000000000000000c','1'),
+    ('rpn_mixed_one','1 1 0600000004006780 0000000000000000','1'),
+    ('rpn_mixed_tall','1 2 00000002000fdf80 0000000000000003','1'),
+    ('rpn_mixed_wide','2 1 0000000343039f01 000000000000000e','1'),
+    ('infix_four_rows','0 4 000000001843ffa0 000000000000000c','1'),
+    ('infix_three_columns','3 0 01008040180c0f03 000000000000000f','1'),
+    ('rpn_four_columns','4 0 c0300c01d0703c07 0000000000000f80','1'),
+    ('rpn_mixed_three','1 3 0000010007efff80 0000000000000180','1'),
+    ('rpn_five_rows','0 5 0000400610ffff80 0000000000000300','1'),
+    ('rpn_mixed_square','2 2 00000343037f7f01 0000000000000e00','1'),
+    ('infix_four_columns','4 0 c0300c01c0703e07 0000000000000f80','1'),
+    ('infix_mixed_three','1 3 0000000007efffc0 0000000000000180','1'),
+    ('infix_five_rows','0 5 0000000610ffffa0 0000000000000300','1'),
+    ('infix_mixed_square','2 2 00000303037f7f81 0000000000000e00','1')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+
 CREATE TABLE IF NOT EXISTS calculator_presentation_cases (
     name TEXT PRIMARY KEY,
     operation TEXT NOT NULL,
@@ -46,6 +84,7 @@ INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
 ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
 INSERT INTO calculator_function_cases(name,operation,input,expected) VALUES
     ('inverse_sine','same','arcsin','asin'),
+    ('normal_quantile','same','normal_quantile','normal_inv'),
     ('inverse_cosine','same','arccos','acos'),
     ('inverse_tangent','same','arctan','atan'),
     ('factorial','same','fact','factorial'),
@@ -682,16 +721,55 @@ INSERT INTO calculator_layout_cases(name,input,expected) VALUES
     ('just_below','691 533 0 0','0 0'),
     ('minimum_two_side','792 474 0 0','2 0'),
     ('minimum_two_bottom','592 594 0 0','0 2'),
-    ('balanced_initial','830 760 0 0','0 4'),
-    ('balanced_retained','830 760 2 1','2 1'),
+    ('balanced_initial','830 760 0 0','2 2'),
+    ('balanced_retained','830 760 2 1','2 2'),
     ('old_plan_no_longer_fits','616 620 2 0','0 2'),
     ('shrink','604 474 2 0','0 0'),
     ('more_functions_first','840 480 0 1','2 0'),
     ('expanded_display','840 362 2 0','0 0'),
     ('invalid_previous','740 570 4 4','1 1'),
-    ('large_area','4294967295 4294967295 0 0','0 4'),
+    ('large_area','4294967295 4294967295 0 0','2 2'),
     ('constants_side','960 480 0 0','3 0'),
     ('constants_below','612 680 0 0','0 3'),
     ('constants_mixed_tall','740 620 0 0','1 2'),
-    ('constants_mixed_wide','840 560 0 0','2 1')
+    ('constants_mixed_wide','840 560 0 0','2 1'),
+    ('probability_wide','1060 480 0 0','4 0'),
+    ('probability_tall','612 800 0 0','0 5'),
+    ('probability_mixed','740 680 0 0','1 3'),
+    ('probability_square','840 620 0 0','2 2'),
+    ('probability_balanced_retained','1060 650 4 0','4 0')
 ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+
+INSERT INTO calculator_cases(name,operation,input,expected) VALUES
+    ('bell_density_origin','infix','normal_pdf(0)*sqrt(2*pi)','1'),
+    ('bell_density_nonzero','infix','normal_pdf(2)/normal_pdf(0)*exp(2)','1'),
+    ('bell_cumulative_origin','infix','normal_cdf(0)','0.5'),
+    ('bell_quantile_origin','infix','normal_inv(0.5)','0'),
+    ('bell_quantile_lower','infix','normal_inv(normal_cdf(-3))','-3'),
+    ('bell_quantile_upper','infix','normal_inv(normal_cdf(1))','1'),
+    ('bell_quantile_small_tail','infix','normal_cdf(normal_inv(1e-100))/1e-100','1'),
+    ('bell_quantile_upper_tail','infix','normal_inv(1-1/10^40)+normal_inv(1/10^40)','0'),
+    ('bell_quantile_alias','infix','normal_quantile(normal_cdf(0.75))','0.75'),
+    ('bell_quantile_reject_low','reject','normal_inv(-0.1)',''),
+    ('bell_quantile_reject_high','reject','normal_inv(1.1)',''),
+    ('bell_quantile_reject_complex','reject','normal_inv(0.5+i)',''),
+    ('bell_quantile_infinite_low','reject','normal_inv(0)',''),
+    ('bell_quantile_infinite_high','reject','normal_inv(1)',''),
+    ('bell_cumulative_tails','infix','normal_cdf(-8)+normal_cdf(8)','1'),
+    ('bell_inverse_erf','infix','erfinv(erf(0.375))','0.375'),
+    ('bell_inverse_erfc','infix','erfcinv(erfc(0.375))','0.375'),
+    ('rpn_bell_density','rpn','=0 normal_pdf =2 =pi * sqrt *','1'),
+    ('rpn_bell_cumulative','rpn','=0 normal_cdf','0.5'),
+    ('rpn_bell_quantile_origin','rpn','=0.5 normal_inv','0'),
+    ('rpn_bell_quantile_nonzero','rpn','=1 normal_cdf normal_inv','1'),
+    ('xexp_zero','infix','xexp(0)','0'),
+    ('xexp_positive','infix','xexp(2)/(2*exp(2))','1'),
+    ('xexp_negative','infix','xexp(-2)/(-2*exp(-2))','1'),
+    ('xexp_complex','infix','xexp(i)/(i*exp(i))','1'),
+    ('lambert_principal_roundtrip','infix','lambert_w0(xexp(2))','2'),
+    ('lambert_negative_principal_roundtrip','infix','lambert_w0(xexp(-0.5))','-0.5'),
+    ('lambert_lower_roundtrip','infix','lambert_wm1(xexp(-2))','-2'),
+    ('lambert_principal_complex_roundtrip','infix','lambert_w0(xexp(0.25+0.5i))','0.25+0.5i'),
+    ('rpn_xexp_principal_roundtrip','rpn','=2 xexp lambert_w0','2'),
+    ('rpn_xexp_lower_roundtrip','rpn','=-2 xexp lambert_wm1','-2')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;

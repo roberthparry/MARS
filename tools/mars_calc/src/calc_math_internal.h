@@ -1,10 +1,11 @@
 /**
  * @file calc_math_internal.h
- * @brief Private numeric adapters for integer parameters and variable-length special functions.
+ * @brief Private calculator compositions and numeric argument adapters.
  *
  * The generated calculator catalogue uses these adapters where number_t arguments require validation
  * before calling an integer-parameter native API, or where parameter sequences are passed as scalar
  * calculator arguments. All inputs are borrowed and all successful results are independently owned.
+ * The forward Lambert map composes existing native arithmetic at the selected working precision.
  */
 #if !defined(MARS_CALC_INTERNAL_ACCESS) && \
     (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)
@@ -14,6 +15,25 @@
 #define MARS_CALC_MATH_INTERNAL_H
 
 #include "number-t.h"
+
+/**
+ * @brief Evaluate the forward Lambert map x exp(x) using native numerical operations.
+ * @param x Borrowed real or complex input; the value is unchanged.
+ * @return Owned product, released with num_destroy(), or NUM_NAN on invalid input or native failure.
+ * @note Native multiplication and exponential precision, domain and work limits apply. No text parsing or
+ * conversion to machine precision occurs. The principal inverse is lambert_w0; lambert_wm1 supplies the lower real branch.
+ */
+number_t calc_xexp(number_t x);
+
+/**
+ * @brief Find the standard normal z-score whose cumulative probability is p.
+ * @param p Borrowed finite real probability in [0, 1]; the value is unchanged.
+ * @return Owned z-score, released with num_destroy(); negative/positive infinity at zero/one, or NUM_NAN for
+ * an invalid probability or native failure. Calculator transactions reject non-finite answers with their usual error.
+ * @note Mean is zero and standard deviation one. Uses the smaller tail and native inverse erfc at the larger
+ * of input and selected precision, avoiding cancellation near zero or one. No machine-precision conversion occurs.
+ */
+number_t calc_normal_inv(number_t p);
 
 /**
  * @brief Divide a numerical value by one hundred.

@@ -136,8 +136,10 @@ mul_pow10|Arithmetic|2|2|2|calc_mul_pow10|mul_pow10(x, exponent10)|0
 neg|Arithmetic|1|1|1|num_neg|neg(x)|0
 next_prime|Integer and bit operations|1|1|1|num_next_prime|next_prime(x)|0
 normal_cdf|Probability and error functions|1|1|1|num_normal_cdf|normal_cdf(x)|0
+normal_inv|Probability and error functions|1|1|1|calc_normal_inv|normal_inv(p)|0
 normal_logpdf|Probability and error functions|1|1|1|num_normal_logpdf|normal_logpdf(x)|0
 normal_pdf|Probability and error functions|1|1|1|num_normal_pdf|normal_pdf(x)|0
+normal_quantile|Probability and error functions|1|1|1|calc_normal_inv|normal_quantile(p)|0
 partition|Integer and bit operations|1|1|1|num_partition|partition(x)|0
 polygamma|Gamma and beta|2|2|2|calc_polygamma|polygamma(order, x)|0
 polylog|Zeta and polylogarithms|2|2|2|num_polylog|polylog(x, y)|0
@@ -183,6 +185,7 @@ tri|Arithmetic|1|1|1|num_tri|tri(x)|0
 trigamma|Gamma and beta|1|1|1|num_trigamma|trigamma(x)|0
 vercos|Trigonometric|1|1|1|num_vercos|vercos(x)|12
 versin|Trigonometric|1|1|1|num_versin|versin(x)|11
+xexp|Lambert functions|1|1|1|calc_xexp|xexp(x)|0
 zatahp|Zeta and polylogarithms|2|2|2|num_zatahp|zatahp(x, y)|0
 zeta|Zeta and polylogarithms|1|1|1|num_zeta|zeta(x)|0
 zetah|Zeta and polylogarithms|2|2|2|num_zetah|zetah(x, y)|0

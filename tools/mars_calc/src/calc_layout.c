@@ -2,7 +2,7 @@
  * @file calc_layout.c
  * @brief Bounded geometry selection for scientific keypad extensions in both directions.
  *
- * Examines eleven possible placements of prioritised scientific functions and symbolic constants.
+ * Examines fifteen possible placements of prioritised scientific functions and symbolic constants.
  * Candidates must preserve comfortable button dimensions; the selection then favours the largest
  * minimum width/height ratio. Additions go left and above, keeping Enter at the bottom right. A small
  * hysteresis prevents repeated orientation changes near a resize boundary.
@@ -28,12 +28,12 @@ static uint64_t calc_layout_score(unsigned width, unsigned height, calc_keypad_p
 /* Count the additional single-cell buttons in a uniform rectangular keypad. */
 unsigned calc_keypad_extra_keys(calc_keypad_plan_t plan)
 {
-    if (plan.left_columns > 3 || plan.top_rows > 4)
+    if (plan.left_columns > CALC_KEYPAD_LEFT_LIMIT || plan.top_rows > CALC_KEYPAD_TOP_LIMIT)
         return 0;
     return plan.left_columns * (CALC_KEYPAD_ROWS + plan.top_rows) + CALC_KEYPAD_COLUMNS * plan.top_rows;
 }
 
-/* A fixed eleven-candidate comparison selects geometry without allocating or touching calculator values. */
+/* A fixed fifteen-candidate comparison selects geometry without allocating or touching calculator values. */
 calc_keypad_plan_t calc_keypad_plan(unsigned width, unsigned height, calc_keypad_plan_t previous)
 {
     static const calc_keypad_plan_t candidates[] = {
@@ -48,6 +48,10 @@ calc_keypad_plan_t calc_keypad_plan(unsigned width, unsigned height, calc_keypad
         [ 8] = {1, 2},
         [ 9] = {0, 3},
         [10] = {0, 4},
+        [11] = {1, 3},
+        [12] = {0, 5},
+        [13] = {2, 2},
+        [14] = {4, 0},
     };
     calc_keypad_plan_t best = {0};
     uint64_t best_score = 0;
@@ -63,7 +67,8 @@ calc_keypad_plan_t calc_keypad_plan(unsigned width, unsigned height, calc_keypad
             best_score = score;
         }
     }
-    if (previous.left_columns <= 3 && previous.top_rows <= 4 && calc_keypad_extra_keys(previous) == groups) {
+    if (previous.left_columns <= CALC_KEYPAD_LEFT_LIMIT && previous.top_rows <= CALC_KEYPAD_TOP_LIMIT &&
+        calc_keypad_extra_keys(previous) == groups) {
         uint64_t score = calc_layout_score(width, height, previous);
         if (score && best_score * 100 < score * 108)
             return previous;

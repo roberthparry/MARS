@@ -131,7 +131,7 @@ shortcuts and sensible resizing and desktop scaling.
 The action and function controls share the mathematical keys' grid, button shape,
 spacing and depth. Every button occupies one cell, including **ƒ(x)** in both
 entry modes. Infix provides backspace beside the chooser; RPN groups its stack
-controls along the top, with memory and clear/copy controls kept in pairs.
+controls along the top, keeping memory controls paired and Copy near the stack controls when space permits.
 Normally all keypad rows share extra window height evenly, enlarging the buttons
 while the display retains its compact height. A small toggle fits flush into the
 display's rounded bottom-right corner, with the scrollbar ending above it. It expands the display
@@ -142,9 +142,12 @@ The complete control layout determines the minimum window size, keeping every
 key visible when shrinking the window. Long results scroll inside the display.
 
 Optional buttons use a fixed priority: twelve common functions, four named
-constants (φ, γ, Catalan G and Apéry ζ(3)), then eight further functions.
-Consider eleven layouts with up to three added columns on the left or four rows
-above the mathematical keys, using only rectangles with at most 24 extra cells.
+constants (φ, γ, Catalan G and Apéry ζ(3)), then sixteen further functions.
+The final eight add normal cumulative/inverse probability, xeˣ, both real Lambert W
+branches, erfc and the two inverse error functions. Keep the normal pair adjacent
+and the Lambert trio ordered as xeˣ, W₀ and W₋₁.
+Consider fifteen layouts with up to four added columns on the left or five rows
+above the mathematical keys, using only rectangles with at most 32 extra cells.
 Use the actual allocated keypad area after display expansion. Add cells only when they
 can remain at least 92 by 54 logical pixels, allowing eight-pixel column gaps
 and six-pixel row gaps. These targets govern optional keys; the permanent keypad
@@ -163,10 +166,23 @@ sin and Hyp immediately above cos at every size. The other modifier-row controls
 move together with them.
 Digits and arithmetic operators retain their relative positions, with Enter anchored at the
 bottom right. RPN puts Swap, Drop, both rolls, Stack and Dup together along the
-top; memory store/recall and clear/copy remain pairs. Visible root shortcuts touch
-the square-root key, and base-ten and natural exponentials touch each other.
+top; memory store/recall remain a pair. Copy takes an upper expanded utility
+position when it fits; nCr can occupy its former cell near power. Round, floor
+and ceil remain in the function chooser, with Γ, Γ⁻¹ and beta using their
+scientific priorities. Log-gamma remains in the chooser. Cube root stays near
+square root, while nth root sits below power at the right edge.
+Base-ten and natural exponentials touch each other.
 Reserve connected two/three-cell patterns nearest the permanent function, moving
-that function with its family where needed; fill the remaining cells afterwards.
+that function with its family where needed, then fix the nth-root and Copy positions.
+Pack the other scientific cells as ordered probability/error, gamma/beta,
+Lambert, complex-component, magnitude/sign, integer and angular families.
+Prefer rectangular error-function blocks with forward functions above inverses,
+using compact rows, columns or corners where necessary. A bounded geometry-only
+search handles the supported shapes and caches coordinates by geometry and
+available-cell mask; resizing never searches operation names or evaluates mathematics.
+Keep Copy when it fits without moving a root or exponential key. Ctrl+C copies
+the complete entry or exact underlying value when no text is selected, while
+explicit selections retain the native editor's ordinary copying behaviour.
 Infix has a backspace key in the original Stack position, keeping the
 function chooser one cell wide in both modes. Optional widgets never
 raise the window's permanent minimum. Visibility filters the chooser through the
@@ -177,7 +193,10 @@ their current grouping, so an expanded layout cannot prevent later shrinking.
 The prototype uses GTK 4 directly. It reads the maintained Lab palette
 declarations, adapts their colours to native GTK CSS, and reuses their SVG
 artwork. Website CSS is not passed directly to GTK. All fourteen current skins
-are selectable, including Earth. The Earth palette is present; faithfully
+are selectable, including Earth. Digits, decimal point and sign share a brighter
+background tinted with the skin's secondary accent and larger, heavier labels,
+keeping the number-entry block distinct from constants and functions in every skin.
+The Earth palette is present; faithfully
 reproducing its layered decorative landscape remains further appearance work.
 
 ## MARS subset and application boundaries
@@ -505,7 +524,7 @@ displayed order. A three-argument function consumes the oldest of those operands
 as its first argument. Variable-argument functions provide an **Arguments**
 control; the ordinary keypad remains available.
 
-The current catalogue has 188 names and aliases, indexed by a minimal perfect
+The current catalogue has 191 names and aliases, indexed by a minimal perfect
 hash with no empty name slots. Parser, RPN controller and chooser share that
 catalogue; the menu filters it without a second function list in the GUI. All names,
 including keypad operations and their aliases, may still be typed
@@ -522,14 +541,20 @@ catalogue names.
 | Hypergeometric | `appell_f1`, `appell_f2`, `appell_f3`, `appell_f4`, `hypergeometric`, `hypergeometric_pfq`, `lauricella_f` |
 | Bessel and Struve | `bessel_i`, `bessel_j`, `bessel_k`, `bessel_y`, `lommel_s`, `struve_h`, `struve_l` |
 | Gamma and beta | `beta`, `binomial`, `digamma`, `fact`, `factorial`, `gamma`, `gammainc_lower`, `gammainc_p`, `gammainc_q`, `gammainc_upper`, `gammainv`, `lgamma`, `logbeta`, `polygamma`, `qdigamma`, `tetragamma`, `trigamma` |
-| Probability and error functions | `beta_pdf`, `erf`, `erfc`, `erfcinv`, `erfinv`, `logbeta_pdf`, `normal_cdf`, `normal_logpdf`, `normal_pdf` |
+| Probability and error functions | `beta_pdf`, `erf`, `erfc`, `erfcinv`, `erfinv`, `logbeta_pdf`, `normal_cdf`, `normal_inv`, `normal_logpdf`, `normal_pdf`, `normal_quantile` |
 | Integer and bit operations | `bit_and`, `bit_length`, `bit_not`, `bit_or`, `bit_xor`, `clear_bit`, `fib`, `fibonacci`, `gcd`, `is_prime`, `isqrt`, `lcm`, `modinv`, `next_prime`, `partition`, `powmod`, `prev_prime`, `set_bit`, `shl`, `shr`, `test_bit` |
 | Polynomials | `chebyshev_t`, `chebyshev_tn`, `chebyshev_u`, `chebyshev_un`, `hermite`, `hermite_hn` |
 | Zeta and polylogarithms | `clausen`, `clausen2`, `dilog`, `harmonic_poly`, `legendre_chi`, `lerch_phi`, `polylog`, `polylog1`, `zatahp`, `zeta`, `zetah`, `zetap` |
 | Exponential and logarithmic | `e1`, `ei`, `exp`, `lg`, `li`, `ln`, `log`, `log10` |
-| Lambert functions | `lambert_s`, `lambert_w0`, `lambert_wm1`, `lambert_wn`, `productlog` |
+| Lambert functions | `lambert_s`, `lambert_w0`, `lambert_wm1`, `lambert_wn`, `productlog`, `xexp` |
 
 `log`, `log10` and `lg` mean base ten; `ln` is the natural logarithm.
+`xexp(x)` composes native multiplication and exponentiation, without text conversion,
+and shares the selected precision and work control with the Lambert inverse functions.
+The normal-distribution shortcuts use mean zero and standard deviation one.
+Φ(z) gives cumulative area, and Φ⁻¹(p) finds its z-score through native inverse
+erfc, choosing the smaller probability tail to retain precision. The inverse's
+endpoints are infinite and therefore follow the calculator's non-finite error behaviour.
 Factorial also accepts postfix `!`, including the RPN keyboard shortcut.
 `bit_not` complements the operand's significant bits, following MARS's
 non-negative integer convention: `bit_not(5)` gives `2`.
