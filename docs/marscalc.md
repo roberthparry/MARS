@@ -269,6 +269,10 @@ Beta with exact positive integer arguments also retains an exact fraction.
 In RPN, **4**, Enter, **2**, **B** gives **0.05**; press **Frac** for **¹⁄₂₀**,
 then **Dec** to return to **0.05**. The same applies to `beta(4,2)` in Infix.
 
+For `beta(7,8)`, **Frac** displays **¹⁄₂₄₀₂₄**:
+
+[![The Earth skin displaying beta(7,8) as the exact fraction 1/24024](images/marscalc/fraction-earth.png)](images/marscalc/fraction-earth.png)
+
 **Ctrl+/** enters a fraction separator even when an answer is shown, using the
 stored answer as the numerator. Unicode fractions and mixed-number input are
 also supported. Arithmetic and functions return to decimal presentation and
@@ -323,6 +327,7 @@ answers or explicitly selected presentations.
 | RPN | 4, Enter, 2, B | `0.05` |
 | RPN | Continue the preceding beta example with Frac | `¹⁄₂₀` |
 | RPN | Press the same key, now labelled Dec | `0.05` |
+| RPN | 7, Enter, 8, B, Frac | `¹⁄₂₄₀₂₄` |
 | Infix, pasted literal | Paste `50%`, Enter | `0.5` |
 | Either | Enter `0.355`, then % | `35.5%` |
 | Infix | `1/2+1/3`, Enter, Frac | `⅚` |
@@ -505,7 +510,7 @@ system GTK/image-loader libraries, and a glibc `LOCPATH` allocation leak that
 also occurs in a standalone `newlocale()`/`freelocale()` programme. The normal
 calculator launch environment is unaffected.
 
-`make -j1 calculator-screenshots` regenerates the seven PNGs in
+`make -j1 calculator-screenshots` regenerates the nine PNGs in
 `docs/images/marscalc/`. Window captures retain the title bar and controls while
 excluding outer resize borders and shadows. The command uses an isolated display, preferences and
 desktop data directory, leaving your own settings untouched. The output lists
@@ -514,11 +519,13 @@ the generated files:
 ```text
 Screenshot: …/docs/images/marscalc/infix-earth.png
 Screenshot: …/docs/images/marscalc/rpn-neptune.png
+Screenshot: …/docs/images/marscalc/fraction-earth.png
 Screenshot: …/docs/images/marscalc/angles-mars.png
 Screenshot: …/docs/images/marscalc/settings-mars.png
 Screenshot: …/docs/images/marscalc/functions-neptune.png
 Screenshot: …/docs/images/marscalc/wide-earth.png
 Screenshot: …/docs/images/marscalc/tall-neptune.png
+Screenshot: …/docs/images/marscalc/numeric-saturn.png
 ```
 
 Set `CALC_SCREENSHOT_DIR` to write a separate screenshot set. The calculator's

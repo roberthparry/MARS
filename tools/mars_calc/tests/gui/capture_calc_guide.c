@@ -180,6 +180,14 @@ static void prepare_percent(Display *display, const XWindowAttributes *main)
     key(display, XK_percent);
 }
 
+static void prepare_fraction(Display *display, const XWindowAttributes *main)
+{
+    type_text(display, "beta(7,8)");
+    key(display, XK_Return);
+    usleep(300000);
+    click(display, main->x + main->width * 7 / 12, main->y + main->height - 45);
+}
+
 static void prepare_dms(Display *display, const XWindowAttributes *main)
 {
     type_text(display, "12.5");
@@ -259,6 +267,7 @@ int main(int argc, char **argv)
     } scenes[] = {
         {"infix-earth",       "infix", "radians", 0,  640,  720, false, prepare_infix    },
         {"rpn-neptune",       "rpn",   "radians", 6,  640,  720, false, prepare_percent  },
+        {"fraction-earth",    "infix", "radians", 0,  640,  720, false, prepare_fraction },
         {"angles-mars",       "infix", "degrees", 1,  640,  720, false, prepare_dms      },
         {"settings-mars",     "infix", "degrees", 1,  640,  720, true,  prepare_settings },
         {"functions-neptune", "infix", "radians", 6,  640,  720, true,  prepare_functions},
