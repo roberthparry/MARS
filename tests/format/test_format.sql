@@ -9,6 +9,54 @@ CREATE TABLE IF NOT EXISTS format_cases (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS format_cases_operation ON format_cases(operation,name);
 
+-- Structured text and native scan destinations; executable ownership and ABI-limit checks remain in C.
+CREATE TABLE IF NOT EXISTS format_scan_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 31 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('format.scan','tests/format/test_format_scan.c','tests.test_format_scan','format_scan_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO format_scan_cases(name,operation,input,expected) VALUES
+    ('named','{unit}:{places}','degrees:6','degrees|6'),
+    ('named_reordered','{places}:{unit}','6:degrees','degrees|6'),
+    ('automatic','{}:{}','radians:12','radians|12'),
+    ('indexed','{1}:{0}','6:degrees','degrees|6'),
+    ('leading_zeroes','{unit}:{places}','degrees:0006','degrees|6'),
+    ('positive_sign','{unit}:{places}','degrees:+6','degrees|6'),
+    ('empty_text','{unit}:{places}',':6','|6'),
+    ('whole_final_text','{places}:{unit}','6:degrees:any','degrees:any|6'),
+    ('escaped_braces','{{{unit}}}:{places}','{degrees}:6','degrees|6'),
+    ('literal_percent','{unit}%:{places}','degrees%:6','degrees|6'),
+    ('exact_space','{unit} {places}','degrees 6','degrees|6'),
+    ('long_literal','{unit}--{places}','a-b--6','a-b|6'),
+    ('unicode','{unit}:{places}','é🙂:6','é🙂|6'),
+    ('buffer_exact','{unit}:{places}','abcdefghijklmno:6','abcdefghijklmno|6'),
+    ('hex','{unit}:{places:x}','degrees:0x2a','degrees|42'),
+    ('hex_upper','{unit}:{places:X}','degrees:2A','degrees|42'),
+    ('octal','{unit}:{places:o}','degrees:0o52','degrees|42'),
+    ('binary','{unit}:{places:b}','degrees:0b101010','degrees|42'),
+    ('negative_unsigned','{unit}:{places}','degrees:-1','error:range'),
+    ('negative_zero_unsigned','{unit}:{places}','degrees:-0','error:range'),
+    ('overflow','{unit}:{places}','degrees:184467440737095516160','error:range'),
+    ('buffer_overflow','{unit}:{places}','abcdefghijklmnop:6','error:range'),
+    ('missing_digits','{unit}:{places}','degrees:','error:syntax'),
+    ('missing_separator','{unit}:{places}','degrees6','error:syntax'),
+    ('trailing_input','{unit}:{places}','degrees:6x','error:syntax'),
+    ('trailing_space','{unit}:{places}','degrees:6 ','error:syntax'),
+    ('extra_space','{unit} {places}','degrees  6','error:syntax'),
+    ('incomplete_prefix','{unit}:{places:x}','degrees:0x','error:syntax'),
+    ('invalid_base_digit','{unit}:{places:b}','degrees:102','error:syntax'),
+    ('unknown_name','{unit}:{missing}','degrees:6','error:missing'),
+    ('unused_destination','{unit}','degrees','error:missing'),
+    ('duplicate_destination','{unit}:{places}:{places}','degrees:6:6','error:ambiguous'),
+    ('adjacent_fields','{unit}{places}','degrees6','error:syntax'),
+    ('unclosed_field','{unit}:{places','degrees:6','error:syntax'),
+    ('output_width','{unit}:{places:2d}','degrees:06','error:type'),
+    ('output_mask','{unit}:{places:0.00}','degrees:6.00','error:type')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
 INSERT INTO format_cases(name,operation,input,expected) VALUES
     ('native_colours_equation_const_roles','render','{"pattern":"{:[Gold][const Amber][var Cyan]expression}","args":[{"type":"equation","value":"{ x + c = 2 | x = 1; c = 3 }"}]}',''||char(27)||'[38;2;255;215;0m{ x + c = 2 | '||char(27)||'[0m'||char(27)||'[36mx = 1'||char(27)||'[0m'||char(27)||'[38;2;255;215;0m; '||char(27)||'[0m'||char(27)||'[38;2;255;126;0mc = 3'||char(27)||'[0m'||char(27)||'[38;2;255;215;0m }'||char(27)||'[0m'),
     ('native_colours_equation_function_roles','render','{"pattern":"{:[Gold][const Amber][var Cyan]function}","args":[{"type":"equation","value":"x^2 = 4"}]}',''||char(27)||'[38;2;255;215;0mequation equ('||char(27)||'[0m'||char(27)||'[36mx'||char(27)||'[0m'||char(27)||'[38;2;255;215;0m) {

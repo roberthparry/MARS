@@ -8,9 +8,9 @@
  * It deliberately does not attempt to prove that a short function is trivial.
  */
 #include <ctype.h>
-#include <stdio.h>
 #include <string.h>
 
+#include "format-t.h"
 #include "checks_policy.h"
 
 static bool policy_word_byte(unsigned char c)
@@ -171,7 +171,10 @@ void checks_policy_inline(const string_t *source, checks_strings_t *errors)
     checks_policy_scan_inline(source, spans, macros, errors);
     for (size_t i = 0; i < checks_strings_count(spans); ++i) {
         size_t start = 0, end = 0;
-        sscanf(string_c_str(checks_strings_get(spans, i)), "%zu:%zu", &start, &end);
+        if (!fmt_scan(checks_strings_get(spans, i), "{start}:{end}", SCAN(start), SCAN(end)) || end < start) {
+            checks_strings_add(errors, checks_text("invalid inline source span"));
+            continue;
+        }
         if (end - start + 1 > 3)
             checks_strings_add(errors, string_sprintf(
                 "line %zu: inline definition occupies %zu physical lines (maximum 3)", start, end - start + 1));

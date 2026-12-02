@@ -9,6 +9,8 @@
 #include <string.h>
 
 #define MARS_CALC_INTERNAL_ACCESS
+#include "calc_internal.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_constants_internal.h"
 
 static number_t calc_catalan(void)
@@ -42,7 +44,7 @@ bool calc_constant_value(const char *name, unsigned bits, number_t *value)
 {
     if (value)
         *value = NUM_NAN;
-    if (!name || !value || bits < 53 || bits > 262144)
+    if (!name || !value || bits < 53 || bits > CALC_MAX_WORKING_PRECISION)
         return false;
     number_t constant = NUM_NAN;
     if (num_constant_value(name, &constant)) {

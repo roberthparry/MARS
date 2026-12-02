@@ -66,8 +66,8 @@ inconsistent shortcuts.
 
 Both modes should expose the same supported numerical functions. Switching modes
 must preserve existing results and must not silently reinterpret unfinished
-input or destroy the RPN stack. Decide whether each mode retains its own draft
-when the user switches away.
+input or destroy the RPN stack. Each mode retains its own draft when the user
+switches away.
 
 ## Precision and the result display
 
@@ -94,21 +94,131 @@ Increasing precision must not merely append digits to an already rounded
 approximation. Where higher-precision reevaluation is possible, retain the
 original entry or operation history needed to obtain it. Where it is not,
 identify the precision of the stored value honestly. In particular, moving the
-slider must not silently draw fresh random numbers. Lowering precision rounds
-the current approximate answer directly and synchronises X in RPN, retaining
-an Undo snapshot. Other operands and memory keep their existing values. Exact
-integers and fractions remain exact. Redraw the active presentation immediately;
+slider must not silently draw fresh random numbers. Precision changes replay
+every operand, the visible and parked answers and MS, retaining an Undo snapshot.
+Exact integers and fractions retain their native representation. Redraw the active presentation;
 round a pending numeric literal without evaluating unfinished expressions or
 pushing an operand. Undo restores the preceding values without changing the
 new working precision. Numerical operations prepare temporary approximate
-arguments at that working precision before dispatch, so older stack entries
-do not force a new result to retain an earlier precision. This does not replay
-their original calculations or change the stored input values.
+arguments at that working precision before dispatch. Original literal digits,
+constant identities and recorded calls allow existing stack entries to be recomputed.
 
 Preview slider changes without repeatedly starting expensive work; commit the
 chosen precision once, keep the previous result visible while computing, and
 prevent an obsolete calculation from replacing a newer result. Expensive
 operations must be cancellable without freezing the desktop window.
+
+## Calculation provenance and precision replay
+
+The controller retains native values, bounded Undo snapshots and a linear
+instruction list for recomputing values at a higher precision.
+
+Give every answer, stack operand and memory value an immutable numerical recipe
+alongside its cached result and evaluation precision. Instructions are stored
+in a paged forward list, with direct references to earlier result positions.
+Every value has a start and finish position. Literal instructions retain the
+original digits; constant instructions retain mathematical identities. Calls
+retain the resolved operation, ordered argument positions, argument count and
+context, including the angular convention used for that particular operation.
+
+Named constants use stable identities for pi, e, Euler-Mascheroni, golden ratio,
+Catalan, Apery and every other supported named constant. Their aliases and glyphs
+resolve once to the same identity. An optional cached approximation is separate
+from the constant recipe; reevaluation requests the constant at the new working
+precision. Never infer a constant identity by comparing an ordinary numeric
+literal or calculated result with an approximation of a known constant.
+
+Both entry modes compile to one RPN replay language. The existing Infix parser
+records instructions as it evaluates precedence and function calls; RPN records calls
+from consumed operands. Answer references and memory recalls capture the recipe
+that existed when they were used, rather than looking up a subsequently changed
+register during replay. Duplicate and stack movement share or move references.
+Numerical replay uses operand pushes, operations and recall/store instructions
+for shared results. Infix **=** publishes a finish position and an Undo snapshot;
+unfinished drafts contribute no arithmetic instructions. RPN Enter and each
+successful operation publish their corresponding value boundaries.
+Presentation toggles do not become numerical operations. This remains a compact
+numerical facility in the calculator support library, without importing the
+symbolic expression engine.
+
+Changing entry mode never discards an existing RPN stack or its recipes. Infix
+can work while the complete stack remains parked. A newly committed Infix
+answer becomes the new X on returning to RPN, shifting all existing operands
+down intact. A saved pending-transfer flag prevents repeated mode changes from
+adding the same answer again. If no answer or stack exists, RPN starts empty.
+A stack restored from a previous session remains intact even if this launch
+began in Infix. A full stack rejects the transfer without changing either mode
+or values. Repeated mode changes without a new calculation do not create
+duplicates. Unfinished drafts remain drafts and are never evaluated by switching.
+
+On a precision change, mark the instructions required by every live stack
+operand, the current answer and memory, using the selected precision plus guard
+bits, then play the required list forwards once. Shared results are evaluated
+once. Preserve source recipes when
+lowering precision so a subsequent increase can recompute them. Publish the
+new precision and results atomically after successful evaluation; cancellation,
+failure or superseded work must retain the preceding usable state. Exact
+integers and terminating decimal presentations need not visibly gain digits.
+Frozen approximations, including imported values without recipes, cannot regain
+lost information and must retain their actual precision honestly. A random
+sample remains the same draw during replay; only an explicit new random
+operation requests another sample.
+
+Extend the existing versioned, checksummed atomic session file to save the
+forward list, its live finish positions, cached values and their actual precisions. Restore
+the entire stack independently of the launch mode, together with the current
+answer, memory, bounded Undo roots, entry drafts and presentation state. Loading
+cached results allows immediate continuation; retained recipes allow a later
+precision increase without reconstructing the user's actions. Validate operation
+identifiers, arities, strictly earlier references and resource bounds before replacing
+the current state. Older value-only sessions load as frozen values.
+
+Reuse the current default locations: `~/.config/marscalc/preferences.conf` for
+preferences and `~/.config/marscalc/preferences.conf.session` for the calculation.
+Honour `XDG_CONFIG_HOME` and the existing absolute `MARS_CALCULATOR_CONFIG`
+override. Extend the existing length-prefixed session format with a new version:
+a forward instruction table stores literal sources, constant identities, stable operation
+identifiers, earlier operand positions and captured context; finish records identify stack
+slots, answers, memory and Undo states. Native numeric records retain exact
+integer/fraction data, binary significands, exponents, signs and actual precision
+without converting results to display decimals. Serialise each shared instruction once.
+
+The initial extension should reuse the existing lossless hexadecimal text
+encoding for cached numbers. Fixed floating-point backends store their original
+word bits; multiprecision floats store the precision, binary exponent, sign and
+integer significand in hexadecimal. Exact integers and rational components also
+use hexadecimal, and complex components are framed independently. These are
+portable numeric records rather than raw C structures or rounded decimal output.
+Their parsing occurs during session loading, independently of arithmetic.
+
+Literal recipes additionally retain the user's original input digits, including
+decimal exponents, so they can be evaluated afresh at a different precision.
+Calculated values retain their operation recipes rather than treating displayed
+digits as original input. At the maximum selected precision of 262144 bits, a
+full-width scalar significand needs 32 KiB in binary or about 64 KiB as hexadecimal
+text, plus metadata and any guard bits. Magnitude is represented by an exponent,
+without expanding a large run of zeros. Canonical binary payloads remain a future
+storage optimisation if measurements justify changing the established codec.
+
+Debounce autosaving after committed calculations, stack/register changes and
+draft edits, and flush the latest complete snapshot on normal close. Write a
+temporary private file, sync it and atomically replace the previous session;
+sync the containing directory after replacement and newly created parent directories
+before publication. Report a final directory-sync error even if a complete new
+snapshot is already visible; its crash durability has not been confirmed.
+never expose a partially written list as the current state. Restore and
+validate cached values before displaying the session, deferring numerical replay
+until precision changes require it.
+
+Keep this as a replacement snapshot rather than an appended operation log.
+Compact instructions no longer required by live values, memory or retained Undo
+states, and share repeated results when saving. Apply explicit instruction, byte
+and replay-work limits. Never silently remove a live ancestor to meet a limit
+or claim that a truncated recipe can still recover higher precision. The list
+has a 65536-instruction and 64 MiB limit; numerical work also uses the existing
+cooperative work budget and deadline. Worker copies share immutable 64-entry
+pages, copying only a modified final page. AC clears MS, both answers, the
+whole stack and Undo, releases the old list and starts a new empty list.
 
 ## Skins and buttons
 
@@ -238,7 +348,8 @@ on private implementation headers to achieve a smaller application.
 Saved preferences cover entry mode, angular convention, skin, exact working precision
 and window width and height. Capture GTK's remembered size on normal close and
 restore it at startup; retain the natural minimum that keeps every keypad row visible.
-Session recovery and calculation history should be optional and bounded, with
+The current session snapshot restores the calculation and complete stack on
+reopening. The replay list extends that same bounded storage, with
 explicit clearing controls. Ordinary use must not create an indefinitely
 growing history store.
 
@@ -255,6 +366,12 @@ separate leaves later extraction possible.
 The `make calculator` target implements that initial tool boundary inside MARS.
 The controller has no GTK dependency, and the GTK executable links only the
 numerical distribution rather than the full MARS library.
+
+Controlled declarations shared by native sources and tests live in
+`tools/mars_calc/internal`. These headers do not include implementation headers.
+Controller storage, replay pages and numerical callback layouts remain private
+in `src`. Headless fixtures inspect opaque state through a narrow test interface;
+its implementation is linked only into the test executable.
 
 ## Using the first prototype
 
@@ -333,8 +450,9 @@ infix input; in RPN it pushes the entry, or duplicates the top operand when the
 entry is empty. Binary RPN operations use the next-to-top operand on the left.
 A pending entry and the requested RPN operation commit together, so an error
 does not leave an unwanted operand on the stack. MS stores the current result;
-MR recalls it. AC clears the answer and stack while retaining memory. Undo
-restores the preceding value, stack and memory state.
+MR recalls it. AC discards the complete calculation, including MS, both answers,
+the stack, Undo and the replay list. Other actions can be undone; Undo restores
+the preceding calculation at the current selected precision.
 
 In RPN mode, **π**, **e** and **i** immediately push their numerical values
 and display the resulting stack value. π and e use the selected working precision.
@@ -775,9 +893,10 @@ precision, and nesting to 128 levels. Excessive powers
 are rejected; worker calculations have cooperative cancellation, a work budget
 and a ten-second deadline. These are execution guards rather than a guarantee
 that every numerical backend operation can be interrupted immediately.
-Calculation history remains session-only; preferences store just four fields,
-with no calculator database or growing history file. Further work includes
-keyboard polish, layout refinements and complete skin fidelity.
+The current atomic session file retains the calculation, stack, memory, bounded
+Undo snapshots and unfinished entries between launches. Preferences are saved
+separately. There is no calculator database or appended history file. The
+replay list provides higher-precision recomputation of those restored values.
 
 ## First prototype and decisions still needed
 
@@ -789,5 +908,5 @@ in the native controller. Check keypad and keyboard behaviour in every skin,
 including high desktop scaling and long numerical results.
 
 The initial name, repository placement, toolkit, RPN rules and precision behaviour
-are now implemented. Remaining decisions concern display refinement, extensions
-to the scientific keypad and optional session recovery.
+are now implemented, including session recovery and precision replay. Further
+display and keypad refinements remain possible.

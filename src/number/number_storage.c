@@ -231,7 +231,12 @@ static number_t storage_read_fraction(const char *text)
         return NUM_NAN;
     }
     mpq_canonicalize(value->value);
-    return number_take(number_wrap_mpq(value));
+    /* Restoration preserves the stored exact backend, independently of the arithmetic rational-size budget. */
+    number_t result = NUM_NAN;
+    result.storage[0] = NUMBER_MPQ;
+    number_impl(&result)->value.mpq = value;
+    number_scope_register_value(&result);
+    return result;
 }
 
 static number_t storage_read_mpfr(const char *text)

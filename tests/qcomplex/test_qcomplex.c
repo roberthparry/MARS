@@ -12,7 +12,6 @@
  */
 
 #include <limits.h>
-#include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1953,8 +1952,9 @@ static void test_qc_random_case(const void *data)
     const test_database_case_t *row = data;
     uint64_t words[4] = {0};
     qcomplex_t expected = QC_NAN;
-    bool parsed = sscanf(string_c_str(row->input), "%" SCNx64 " %" SCNx64 " %" SCNx64 " %" SCNx64,
-                         words, words + 1, words + 2, words + 3) == 4 &&
+    bool parsed = fmt_scan(row->input, "{real_high:x} {real_low:x} {imag_high:x} {imag_low:x}",
+                           SCAN(real_high, words[0]), SCAN(real_low, words[1]),
+                           SCAN(imag_high, words[2]), SCAN(imag_low, words[3])) &&
                   sscanf(string_c_str(row->expected), "%la %la %la %la", &expected.re.hi, &expected.re.lo,
                          &expected.im.hi, &expected.im.lo) == 4;
     test_random_begin(words, sizeof words);

@@ -40,4 +40,14 @@ typedef struct {
  */
 calc_settings_widgets_t calc_settings_new(const calc_preferences_t *preferences, const char *const *skins);
 
+/**
+ * @brief Project the selected precision without replacing an above-range custom value by its thumb position.
+ * @param range Borrowed precision slider, or NULL for no action; used only on the GTK main thread.
+ * @param bits Selected binary precision, retained independently of the clamped visual position.
+ * @return Nothing. Records above-range selection so the next slider interaction adopts its maximum first.
+ * Does not change calculator state or transfer ownership. Programmatic value notifications remain synchronous;
+ * callers suppress their own change callbacks while projecting settings.
+ */
+void calc_settings_precision_sync(GtkRange *range, unsigned bits);
+
 #endif

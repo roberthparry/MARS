@@ -1,4 +1,64 @@
 -- Precision regressions for previously failing or timed-out benchmark functions.
+CREATE TABLE IF NOT EXISTS number_dms_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 80 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('number.dms','tests/number/test_number_dms.c','tests.run_number_dms_tests','number_dms_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO number_dms_cases(name,operation,input,expected) VALUES
+    ('radians_pi_half','{angle:.3dms}','pi/2','90°00′00″'),
+    ('radians_default','{angle:dms}','pi/2','90°00′00″'),
+    ('radians_zero','{angle:dms}','0','0°00′00″'),
+    ('radians_one','{angle:.3dms}','1','57°17′44.806″'),
+    ('radians_negative','{angle:.3dms}','-1','-57°17′44.806″'),
+    ('radians_whole_seconds','{angle:.0dms}','1','57°17′45″'),
+    ('radians_colour','{angle:[Red].3dms}','pi/2',char(27)||'[31m90°00′00″'||char(27)||'[0m'),
+    ('negative_zero','{angle:.3dms}','-0','-0°00′00″'),
+    ('degrees_half','degrees:3','12.5','12°30′00″'),
+    ('degrees_negative','degrees:3','-0.5','-0°30′00″'),
+    ('degrees_seconds','degrees:3','1/3600','0°00′01″'),
+    ('degrees_fractional_seconds','degrees:3','1/7200','0°00′00.5″'),
+    ('degrees_minute_carry','degrees:0','1199999/72000000','0°01′00″'),
+    ('degrees_hour_carry','degrees:0','7199999/7200000','1°00′00″'),
+    ('degrees_no_wrap','degrees:0','720','720°00′00″'),
+    ('degrees_large_exact','degrees:0',
+     '123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890',
+     '123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890°00′00″'),
+    ('radians_nan','{angle:dms}','nan','<error>'),
+    ('radians_infinity','{angle:dms}','inf','<error>'),
+    ('complex_rejected','{angle:dms}','1+i','<error>'),
+    ('alternate_rejected','{angle:#dms}','1','<error>'),
+    ('unnecessary_suffix_rejected','{angle:dms_rad}','1','<error>')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
+CREATE TABLE IF NOT EXISTS number_exact_rounding_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 17 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('number.exact_rounding','tests/number/test_number_exact.c','tests.run_number_exact_backend_tests.rounding',
+     'number_exact_rounding_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+WITH digits AS (
+    SELECT replace(printf('%100s',''),' ','0') AS zeros, replace(printf('%100s',''),' ','9') AS nines
+), arguments(name,input,down,up,nearest) AS (
+    SELECT 'large_integer','1'||zeros,'1'||zeros,'1'||zeros,'1'||zeros FROM digits
+    UNION ALL SELECT 'below_integer',nines||nines||'/1'||zeros,nines,'1'||zeros,'1'||zeros FROM digits
+    UNION ALL SELECT 'negative_above_integer','-'||nines||nines||'/1'||zeros,
+                     '-1'||zeros,'-'||nines,'-1'||zeros FROM digits
+    UNION ALL SELECT 'small_positive','1/1'||zeros,'0','1','0' FROM digits
+    UNION ALL SELECT 'small_negative','-1/1'||zeros,'-1','0','0' FROM digits
+), operations(operation) AS (VALUES('floor'),('ceil'),('round')),
+precisions(precision) AS (VALUES(17),(80),(300))
+INSERT INTO number_exact_rounding_cases(name,operation,input,expected,precision)
+SELECT name||'_'||operation||'_'||precision,operation,input,
+       CASE operation WHEN 'floor' THEN down WHEN 'ceil' THEN up ELSE nearest END,precision
+FROM arguments CROSS JOIN operations CROSS JOIN precisions WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+                               expected=excluded.expected,precision=excluded.precision;
 
 CREATE TABLE IF NOT EXISTS number_exact_beta_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL DEFAULT 'beta', input TEXT NOT NULL, expected TEXT NOT NULL,

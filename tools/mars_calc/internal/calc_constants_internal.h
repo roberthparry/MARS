@@ -1,14 +1,14 @@
 /**
  * @file calc_constants_internal.h
- * @brief Private symbolic constant descriptions and precision-aware calculator materialisation.
+ * @brief Controlled internal symbolic constant descriptions and precision-aware calculator materialisation.
  *
  * Shares the additional named constants between the parser, numeric constant buttons and discovery menu.
  * Native number_t operations provide all digits; no fixed decimal approximations or mathematical text
  * evaluation is used. Calls follow the calculator's serialised numeric-context convention.
  */
-#if !defined(MARS_CALC_INTERNAL_ACCESS) && \
+#if !defined(MARS_SHARED_CALC_INTERNAL_ACCESS) && \
     (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)
-#error "Define MARS_CALC_INTERNAL_ACCESS immediately before including calc_constants_internal.h"
+#error "Define MARS_SHARED_CALC_INTERNAL_ACCESS immediately before including calc_constants_internal.h"
 #endif
 #ifndef MARS_CALC_CONSTANTS_INTERNAL_H
 #define MARS_CALC_CONSTANTS_INTERNAL_H
@@ -34,7 +34,7 @@ const calc_named_constant_t *calc_constant_at(unsigned index);
 
 /**
  * @brief Materialise a native named constant, including calculator-specific Catalan and Apery constants.
- * @param name Borrowed exact name. @param bits Precision from 53 to 262144 bits.
+ * @param name Borrowed exact name. @param bits Precision from 53 to 262176 bits, including any calculator guards.
  * @param value Required output receiving an owned number, released with num_destroy().
  * @return True for a recognised name; numerical failure/cancellation then yields NUM_NAN. False for an unknown
  * name, invalid precision or NULL output, with NUM_NAN stored when an output is available.

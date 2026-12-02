@@ -9,7 +9,6 @@
 #include <complex.h>
 #include <math.h>
 #include <sodium.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -18,12 +17,12 @@
 #define MARS_SHARED_NUMBER_STORAGE_INTERNAL_ACCESS
 #include "internal/number_storage_internal.h"
 #include "calc_session.h"
-#define MARS_CALC_INTERNAL_ACCESS
-#include "../src/calc_state_internal.h"
-#define MARS_CALC_INTERNAL_ACCESS
-#include "../src/calc_storage_internal.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_storage_internal.h"
 #include "test_harness.h"
 #include "test_database.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_test_internal.h"
 #include "test_calc_session.h"
 
 static file_t *session_test_root(void)
@@ -60,9 +59,7 @@ static void test_session_numeric_case(const void *data)
     size_t precision = num_get_default_prec_bits();
     unsigned bits = row->precision;
     if (strcmp(string_c_str(row->expected), "unchanged")) {
-        int used = 0;
-        if (sscanf(string_c_str(row->expected), "%u%n", &bits, &used) != 1 ||
-            string_c_str(row->expected)[used] || bits < 53 || bits > 262144) {
+        if (!fmt_scan(row->expected, "{bits}", SCAN(bits)) || bits < 53 || bits > 262144) {
             TEST_ASSERT_TRUE(false, "session fixture declares a valid expected binary precision");
             return;
         }
@@ -96,8 +93,11 @@ static void test_session_numeric_case(const void *data)
     }
     calc_free(source);
     string_t *record = number_storage_encode(value);
+    num_set_default_prec_bits(53);
     number_t restored = record ? number_storage_decode(record) : NUM_NAN;
     ok = record && (unsigned)(string_c_str(record)[0] - '0') == tag && session_same_number(value, restored) && ok;
+    ok = num_get_default_prec_bits() == 53 && ok;
+    num_set_default_prec_bits(bits);
     if (tag == 0 && num_is_zero(value))
         ok = !!signbit(num_to_double(value)) == !!signbit(num_to_double(restored)) && ok;
     if (constant) {
@@ -121,16 +121,20 @@ static void test_session_numeric_records(void)
 
 static bool session_equal(calc_t *first, calc_t *second)
 {
+    calc_test_state_t a = calc_test_state(first), b = calc_test_state(second);
     if (calc_mode(first) != calc_mode(second) || calc_precision(first) != calc_precision(second) ||
-        calc_angle_mode(first) != calc_angle_mode(second) || first->values.has_result != second->values.has_result ||
-        first->values.has_memory != second->values.has_memory || calc_depth(first) != calc_depth(second))
+        calc_angle_mode(first) != calc_angle_mode(second) || a.has_result != b.has_result ||
+        a.has_memory != b.has_memory || a.has_infix != b.has_infix || a.infix_pending != b.infix_pending ||
+        calc_depth(first) != calc_depth(second))
         return false;
-    if (first->values.has_result && !session_same_number(first->values.result, second->values.result))
+    if (a.has_result && !session_same_number(a.result, b.result))
         return false;
-    if (first->values.has_memory && !session_same_number(first->values.memory, second->values.memory))
+    if (a.has_memory && !session_same_number(a.memory, b.memory))
+        return false;
+    if (a.has_infix && !session_same_number(a.infix, b.infix))
         return false;
     for (size_t i = 0; i < calc_depth(first); ++i) {
-        if (!session_same_number(first->values.stack[i], second->values.stack[i]))
+        if (!session_same_number(a.stack[i], b.stack[i]))
             return false;
     }
     return true;
@@ -153,7 +157,8 @@ static void test_session_continuation(void)
     calc_session_view_t restored = {0};
     bool found = false;
     ok = calc_session_load(path, &second, &restored, &found) && found && session_equal(first, second) &&
-         first->undo_count == second->undo_count && restored.editing && restored.stack && restored.expanded &&
+         calc_test_state(first).undo_count == calc_test_state(second).undo_count &&
+         restored.editing && restored.stack && restored.expanded &&
          restored.inverse && restored.hyperbolic && restored.cursor == 3 && restored.anchor == 1 &&
          !string_compare(view.input, restored.input) && !string_compare(view.drafts[0], restored.drafts[0]) &&
          !string_compare(view.drafts[1], restored.drafts[1]) && ok;
@@ -177,7 +182,7 @@ static void test_session_continuation(void)
         string_free(entry);
     }
     ok = calc_session_save(path, first, &view) && calc_session_load(path, &second, &restored, &found) && found &&
-         calc_depth(second) == CALC_STACK_LIMIT && second->undo_count == CALC_UNDO_LIMIT &&
+         calc_depth(second) == CALC_STACK_LIMIT && calc_test_state(second).undo_count == calc_test_undo_limit() &&
          !calc_enter(second, "65") && session_equal(first, second) && ok;
     file_t *file = path ? file_new(path) : NULL;
     ok = file && file_delete(file) && ok;
@@ -229,7 +234,7 @@ static void test_session_failure_atomicity(void)
              !found && calculator == identity && !strcmp(string_c_str(view.input), "2+") && ok;
         string_free(text);
     }
-    const char *metadata[] = {"52 0 0 1", "262145 0 0 1", "256 2 0 1", "256 0 2 1",
+    const char *metadata[] = {"52 0 0 1", "262145 0 0 1", "256 2 0 1", "256 1 0 1", "256 0 2 1",
                                "256 0 0 17", "4294967552 0 0 1", "256 0 0 4294967297"};
     for (unsigned i = 0; i < sizeof metadata / sizeof *metadata; ++i) {
         string_t *text = session_bad_header(record, metadata[i]);

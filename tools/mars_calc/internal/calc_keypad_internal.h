@@ -1,14 +1,14 @@
 /**
  * @file calc_keypad_internal.h
- * @brief Private shared keypad descriptions, trig modifier states and reachable function identities.
+ * @brief Controlled internal shared keypad descriptions, trig modifier states and reachable function identities.
  *
  * The window builds keys from this catalogue; the chooser derives its exclusions from those same operations,
  * including every Inv/Hyp combination. Tables live only in calc_keypad.c. Numerical identity comes from the
  * core's immutable catalogue, keeping GTK and keypad policy outside the numerical engine.
  */
-#if !defined(MARS_CALC_INTERNAL_ACCESS) && \
+#if !defined(MARS_SHARED_CALC_INTERNAL_ACCESS) && \
     (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)
-#error "Define MARS_CALC_INTERNAL_ACCESS immediately before including calc_keypad_internal.h"
+#error "Define MARS_SHARED_CALC_INTERNAL_ACCESS immediately before including calc_keypad_internal.h"
 #endif
 #ifndef MARS_CALC_KEYPAD_INTERNAL_H
 #define MARS_CALC_KEYPAD_INTERNAL_H

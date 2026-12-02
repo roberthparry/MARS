@@ -363,6 +363,8 @@ still retain their mathematical role when root notation is appropriate.
 Editable binding output retains authored decimal literals and symbolic arithmetic rather than replacing
 them with an evaluated fraction or decimal approximation. Native applications can display these values
 independently of numerical evaluation; this does not change their exact stored algebra.
+Reusing an operand's decimal spelling requires exact real equality with the computed result. A nearby
+complex value keeps its non-zero imaginary component, including components below binary64's exponent range.
 Finite real decimal literals use the same exact reader as binding values, including scientific notation,
 so symbolic coefficient arithmetic does not introduce repeating floating-point approximations. Extremely
 large decimal exponents retain the number module's range handling instead of allocating unbounded integer padding.

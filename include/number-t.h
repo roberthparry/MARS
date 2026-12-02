@@ -7,6 +7,8 @@
  * supplies construction, conversion, comparison, arithmetic, mathematical functions
  * and textual presentation across its supported numeric representations. Uniform random real construction fills
  * every bit of the current default precision directly, without passing through a fixed-precision representation.
+ * Sexagesimal angle output preserves multiprecision values and rounds carries before displaying degrees,
+ * minutes and seconds; the dms brace presentation interprets bare numerical angles as radians.
  *
  * Choose this layer for general MARS numerical work and configurable multiprecision.
  * Use qfloat_t or qcomplex_t directly only when their fixed double-double precision
@@ -589,6 +591,19 @@ int num_set_from_text(number_t *number, const string_t *text);
  * Returns a newly allocated string that must be released with `string_free()`.
  */
 string_t *num_to_string(const number_t number);
+
+/**
+ * @brief Format a finite real angle as degrees, minutes and seconds without changing its stored value.
+ * @param angle Borrowed real angle; complex values with zero imaginary part are accepted.
+ * @param radians True for radian input, false for degree input; output always uses degree symbols.
+ * @param decimal_places Maximum fractional second places from 0 to 100000, or -1 for a precision-derived default.
+ * @return Owned UTF-8 text released with string_free(), or NULL with errno set for invalid arguments, excessive
+ * precision/range or allocation failure. The sign applies to the whole angle; signed zero is retained.
+ * @note Rounds total arcseconds before decomposition, carrying into minutes/degrees. Trailing fractional zeros
+ * are omitted. Angles are not reduced modulo a turn. Numeric context is restored; use the normal number_t
+ * threading rules. The dms presentation in fmt_print() interprets unqualified numerical input as radians.
+ */
+string_t *num_to_dms(number_t angle, bool radians, int decimal_places);
 
 /**
  * @brief Convert a real numeric value to a machine double.

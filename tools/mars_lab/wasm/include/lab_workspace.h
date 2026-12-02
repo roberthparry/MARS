@@ -153,23 +153,23 @@ unsigned lab_workspace_digits(double bits);
 
 /**
  * @brief Step along the slider's offered binary precisions.
- * @param bits Current binary precision, truncated and clamped to 53..6656 before stepping; NaN selects 53.
+ * @param bits Current binary precision; values above 6656 adopt 6656 first, and NaN selects 53.
  * @param direction Positive increases; zero or negative decreases.
  * @return Next precision in 53, 106, 192, then 64-bit increments up to 6656; endpoints do not wrap.
  */
 unsigned lab_workspace_precision_step(double bits, lab_workspace_precision_direction_t direction);
 
 /**
- * @brief Map a slider position to its offered binary precision.
- * @param position Index, truncated and clamped to 0..103; NaN selects zero.
- * @return 53 bits at zero, 106 at one, then 192 through 6656 in 64-bit steps.
+ * @brief Read a slider position on the linear binary-precision axis.
+ * @param position Binary bits, rounded and clamped to 53..6656; NaN selects 53.
+ * @return Binary precision; no saved state is changed.
  */
 unsigned lab_workspace_precision_slider_bits(double position);
 
 /**
- * @brief Find the nearest offered precision without changing saved state.
+ * @brief Position the slider exactly on its linear bit-valued axis without changing saved state.
  * @param bits Arbitrary binary precision, including custom requests above the slider ceiling.
- * @return Slider index in 0..103, clamped at either end; exact midpoint ties choose the lower precision.
+ * @return Bits clamped to 53..6656; custom precision within that range is retained exactly.
  */
 unsigned lab_workspace_precision_slider_position(unsigned bits);
 

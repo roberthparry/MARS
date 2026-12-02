@@ -89,47 +89,11 @@ number_t calc_from_dms(number_t degrees, number_t minutes, number_t seconds)
     return num_scope_detach(calc_angle_negative(degrees) ? num_neg(value) : num_clone(value));
 }
 
-static string_t *calc_angle_dms_text(number_t value, unsigned places)
-{
-    NUM_SCOPE(scope);
-    bool negative = calc_angle_negative(value);
-    number_t angle = num_abs(value);
-    number_t sixty = num_create_from_long(60), hour = num_create_from_long(3600);
-    number_t total = num_roundn(num_mul(angle, hour), (int)places);
-    number_t degrees = num_floor(num_div(total, hour));
-    number_t remainder = num_sub(total, num_mul(degrees, hour));
-    number_t minutes = num_floor(num_div(remainder, sixty));
-    number_t seconds = num_sub(remainder, num_mul(minutes, sixty));
-    if (!num_is_finite(seconds))
-        return NULL;
-    string_t *mask = places && !num_is_integer(seconds) ? fmt_string("{{seconds:00.#({places})}}", FMT(places)) :
-                     string_new_with("{seconds:00}");
-    string_t *second_text = mask ? fmt_string(string_c_str(mask), FMT(seconds)) : NULL;
-    string_t *text = second_text ? fmt_string("{sign}{degrees:0}°{minutes:00}′{second_text}″",
-                                             FMT(sign, negative ? "-" : ""), FMT(degrees), FMT(minutes),
-                                             FMT(second_text)) : NULL;
-    string_free(second_text);
-    string_free(mask);
-    return text;
-}
-
 /* Interpret the stored angular unit, converting radians before formatting without changing the retained value. */
 string_t *calc_result_dms_text(const calc_t *calculator, unsigned decimal_places)
 {
     number_t value = calc_borrow_result(calculator);
     if (!num_is_finite(value) || !num_is_real(value) || decimal_places > 78913)
         return NULL;
-    size_t saved = num_get_default_prec_bits(), bits = num_get_prec_bits(value);
-    if (!bits)
-        bits = calc_precision(calculator);
-    number_t converted = NUM_NAN;
-    if (calc_angle_mode(calculator) == CALC_RADIANS) {
-        num_set_default_prec_bits(bits);
-        value = converted = calc_degrees(value);
-    }
-    num_set_default_prec_bits(bits + 64);
-    string_t *text = num_is_finite(value) ? calc_angle_dms_text(value, decimal_places) : NULL;
-    num_destroy(&converted);
-    num_set_default_prec_bits(saved);
-    return text;
+    return num_to_dms(value, calc_angle_mode(calculator) == CALC_RADIANS, (int)decimal_places);
 }

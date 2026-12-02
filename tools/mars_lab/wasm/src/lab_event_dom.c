@@ -125,11 +125,27 @@ static void lab_event_goal_key(lab_event_action_t action, event_jsref event, jsr
     }
 }
 
+static bool lab_event_precision_adopt_limit(jsref slider, jsref plan, jsref calls)
+{
+    double selected = lab_dom_to_number(lab_dom_get(slider, "precisionSelectedBits"));
+    double maximum = lab_dom_to_number(lab_dom_read(slider, LAB_DOM_ATTRIBUTE, "max"));
+    if (!(maximum > 0) || !(selected > maximum))
+        return false;
+    unsigned bits = lab_workspace_precision_step(selected, -1);
+    lab_event_prevent(plan, 0);
+    lab_dom_delete(slider, "precisionPreviewBits");
+    lab_workspace_dom_precision_slider(bits);
+    lab_dom_effect(slider, LAB_DOM_EFFECT_FOCUS);
+    lab_event_emit(calls, "setWorksheetPrecision", lab_dom_numeric(bits), 0, 1);
+    return true;
+}
+
 static void lab_event_precision(lab_event_action_t action, event_jsref event, jsref plan, jsref calls)
 {
-    (void)plan;
     int slider = lab_dom_get(event, "currentTarget");
     if (!lab_dom_truth(slider) || lab_dom_truth(lab_dom_get(slider, "disabled")))
+        return;
+    if (lab_event_precision_adopt_limit(slider, plan, calls))
         return;
     unsigned bits = lab_workspace_precision_slider_bits(lab_dom_to_number(lab_dom_get(slider, "value")));
     if (action == LAB_EVENT_PRECISION_INPUT)
@@ -148,22 +164,54 @@ static void lab_event_precision_track(lab_event_action_t action, event_jsref eve
     if (!lab_dom_truth(slider) || lab_dom_truth(lab_dom_get(slider, "disabled")) ||
         lab_dom_number(lab_dom_get(event, "button")) != 0)
         return;
+    if (lab_event_precision_adopt_limit(slider, plan, calls))
+        return;
     double width = lab_dom_measure(slider, LAB_DOM_MEASURE_RECT_WIDTH);
     if (width <= 16)
         return;
     double position = lab_dom_to_number(lab_dom_read(slider, LAB_DOM_VALUE, ""));
+    double minimum = lab_dom_to_number(lab_dom_read(slider, LAB_DOM_ATTRIBUTE, "min"));
     double maximum = lab_dom_to_number(lab_dom_read(slider, LAB_DOM_ATTRIBUTE, "max"));
-    if (!(maximum > 0))
+    if (!(maximum > minimum))
         return;
     /* The shared range theme has a 16-pixel thumb including its border. */
-    double centre = lab_dom_measure(slider, LAB_DOM_MEASURE_RECT_LEFT) + 8 + (width - 16) * position / maximum;
+    double fraction = (position - minimum) / (maximum - minimum);
+    double centre = lab_dom_measure(slider, LAB_DOM_MEASURE_RECT_LEFT) + 8 + (width - 16) * fraction;
     double offset = lab_dom_number(lab_dom_get(event, "clientX")) - centre;
     if (offset >= -8 && offset <= 8)
         return; /* Preserve the browser's native thumb dragging. */
     lab_event_prevent(plan, 0);
-    unsigned bits = lab_workspace_precision_slider_bits(position + (offset > 0 ? 1 : -1));
+    unsigned bits = lab_workspace_precision_step(position, offset > 0 ? 1 : -1);
+    if (bits == position)
+        return;
     lab_workspace_dom_precision_slider(bits);
     lab_dom_effect(slider, LAB_DOM_EFFECT_FOCUS);
+    if (bits != lab_workspace_requested_precision(lab_workspace_mode()))
+        lab_event_emit(calls, "setWorksheetPrecision", lab_dom_numeric(bits), 0, 1);
+}
+
+static void lab_event_precision_key(lab_event_action_t action, event_jsref event, jsref plan, jsref calls)
+{
+    (void)action;
+    int slider = lab_dom_get(event, "currentTarget");
+    if (!lab_dom_truth(slider) || lab_dom_truth(lab_dom_get(slider, "disabled")))
+        return;
+    bool increase = lab_event_key(event, "ArrowRight") || lab_event_key(event, "ArrowUp");
+    bool decrease = lab_event_key(event, "ArrowLeft") || lab_event_key(event, "ArrowDown");
+    bool navigation = increase || decrease || lab_event_key(event, "Home") || lab_event_key(event, "End") ||
+                      lab_event_key(event, "PageUp") || lab_event_key(event, "PageDown");
+    if (!navigation)
+        return;
+    if (lab_event_precision_adopt_limit(slider, plan, calls))
+        return;
+    if (!increase && !decrease)
+        return; /* Once adopted, retain native endpoint and page navigation. */
+    lab_event_prevent(plan, 0);
+    double position = lab_dom_to_number(lab_dom_read(slider, LAB_DOM_VALUE, ""));
+    unsigned bits = lab_workspace_precision_step(position, increase ? 1 : -1);
+    if (bits == position)
+        return;
+    lab_workspace_dom_precision_slider(bits);
     if (bits != lab_workspace_requested_precision(lab_workspace_mode()))
         lab_event_emit(calls, "setWorksheetPrecision", lab_dom_numeric(bits), 0, 1);
 }
@@ -330,6 +378,7 @@ void lab_events_dispatch(unsigned action, event_jsref event)
         [LAB_EVENT_ROTATION_CHANGE] = lab_event_rotate,
         [LAB_EVENT_ROTATION_INPUT] = lab_event_rotate,
         [LAB_EVENT_PRECISION_TRACK] = lab_event_precision_track,
+        [LAB_EVENT_PRECISION_KEY] = lab_event_precision_key,
     };
     static const char *const services[LAB_EVENT_COUNT] = {
         [LAB_EVENT_EDITOR_INPUT] = "refreshWorksheetFromInput",
@@ -383,6 +432,7 @@ void lab_events_install(jsref document, jsref window)
                     {"#precisionSlider", "change", LAB_EVENT_PRECISION_CHANGE},
                     {"#precisionSlider", "input", LAB_EVENT_PRECISION_INPUT},
                     {"#precisionSlider", "pointerdown", LAB_EVENT_PRECISION_TRACK},
+                    {"#precisionSlider", "keydown", LAB_EVENT_PRECISION_KEY},
                     {"#renderedMore", "click", LAB_EVENT_RENDERED_DIGITS},
                     {"#parsedMore", "click", LAB_EVENT_EXPRESSION_DIGITS},
                     {"#functionMore", "click", LAB_EVENT_FUNCTION_DIGITS},

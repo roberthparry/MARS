@@ -14,6 +14,7 @@
 #include "string-t.h"
 #include "quantity-t.h"
 #include "test_harness.h"
+#include "test_quantity_format.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 
@@ -896,6 +897,7 @@ int tests_main(void)
     TEST_RUN_CASE(test_quantity_functions_complex, NULL);
     TEST_RUN_CASE(test_quantity_parser_and_ownership, NULL);
     TEST_RUN_CASE(test_quantity_text, NULL);
+    TEST_RUN_IN_GROUP(run_quantity_format_tests, tests, "quantity,format");
     TEST_SECTION("README examples");
     TEST_RUN_OUTPUT(example_quantity_speed);
     TEST_RUN_OUTPUT(example_quantity_temperature);
@@ -904,5 +906,6 @@ int tests_main(void)
     TEST_RUN_OUTPUT(example_quantity_constants_precision);
     TEST_RUN_OUTPUT(example_quantity_tons);
     TEST_RUN_OUTPUT(example_quantity_acceleration);
+    run_quantity_format_readme();
     return TEST_EXIT_CODE();
 }

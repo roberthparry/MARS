@@ -1,4 +1,162 @@
 -- Numeric calculator inputs and independent expectations; executable checking and stateful ownership remain in C.
+CREATE TABLE IF NOT EXISTS calculator_postfix_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 320 CHECK (precision BETWEEN 53 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.postfix','tools/mars_calc/tests/test_calculator.c',
+     'tests.test_calculator_postfix','calculator_postfix_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_postfix_cases(name,operation,input,expected) VALUES
+    ('precedence','=2 =3 =4 * +','2+3*4','14'),
+    ('right_associative_power','=2 =3 =2 ^ ^','2^3^2','512'),
+    ('parentheses','=2 =3 + =4 *','(2+3)*4','20'),
+    ('fractions','=1 =2 / =1 =3 / +','1/2+1/3','5/6'),
+    ('unary','=2 neg =3 +','-2+3','1'),
+    ('constant','=pi =2 / sin','sin(pi/2)','1'),
+    ('angles','degrees:=30 sin =60 cos +','sin(30)+cos(60)','1')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+CREATE TABLE IF NOT EXISTS calculator_annotation_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 320 CHECK (precision BETWEEN 53 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.annotations','tools/mars_calc/tests/test_calc_replay.c',
+     'tests.run_calc_replay_tests.annotations','calculator_annotation_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_annotation_cases(name,operation,input,expected) VALUES
+    ('empty','','','valid'),
+    ('pi','0 7 pi'||char(10),'3.14159','valid'),
+    ('two','0 7 pi'||char(10)||'8 15 e'||char(10),'3.14159+2.71828','valid'),
+    ('combining_codepoints','2 9 pi'||char(10),'é3.14159','valid'),
+    ('unicode_codepoints','1 8 pi'||char(10),'π3.14159','valid'),
+    ('unknown','0 1 unknown'||char(10),'3','invalid'),
+    ('negative','-1 1 pi'||char(10),'3','invalid'),
+    ('signed','+0 1 pi'||char(10),'3','invalid'),
+    ('overflow','42949672960 42949672961 pi'||char(10),'3','invalid'),
+    ('reversed','1 0 pi'||char(10),'3','invalid'),
+    ('empty_range','0 0 pi'||char(10),'3','invalid'),
+    ('past_end','0 8 pi'||char(10),'3.14159','invalid'),
+    ('overlap','0 7 pi'||char(10)||'6 8 e'||char(10),'3.141592','invalid'),
+    ('unordered','8 15 e'||char(10)||'0 7 pi'||char(10),'3.14159+2.71828','invalid'),
+    ('no_newline','0 7 pi','3.14159','invalid'),
+    ('extra_field','0 7 pi other'||char(10),'3.14159','invalid'),
+    ('trailing_data','0 7 pi'||char(10)||'garbage','3.14159','invalid'),
+    ('no_entry','0 7 pi'||char(10),'','invalid')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.replay_catalogue','tools/mars_calc/tests/test_calculator.c',
+     'tests.test_calculator_replay_catalogue','calculator_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+CREATE TABLE IF NOT EXISTS calculator_replay_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 320 CHECK (precision BETWEEN 53 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.replay','tools/mars_calc/tests/test_calc_replay.c',
+     'tests.run_calc_replay_tests.reference','calculator_replay_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_replay_cases(name,operation,input,expected) VALUES
+    ('sqrt_infix','infix','sqrt(2)','1.4142135623730950488016887242096980785696718753769480731767'),
+    ('sqrt_rpn','rpn','sqrt(2)','1.4142135623730950488016887242096980785696718753769480731767'),
+    ('pi','rpn','π','3.1415926535897932384626433832795028841971693993751058209749'),
+    ('e','infix','e','2.7182818284590452353602874713526624977572470936999595749670'),
+    ('euler','rpn','γ','0.5772156649015328606065120900824024310421593359399235988058'),
+    ('golden','infix','φ','1.6180339887498948482045868343656381177203091798057628621354'),
+    ('catalan','rpn','catalan','0.9159655941772190150546035149323841107741493742816721342665'),
+    ('apery','infix','apery','1.2020569031595942853997381615114499907649862923404988817923'),
+    ('literal','infix','1.2345678901234567890123456789012345678901234567890123456789',
+     '1.2345678901234567890123456789012345678901234567890123456789')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+-- Guarded round trips use binary selected precision; every reference is an exactly representable dyadic.
+CREATE TABLE IF NOT EXISTS calculator_guard_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 320 CHECK (precision BETWEEN 53 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.guard_roundtrips','tools/mars_calc/tests/test_calc_precision.c',
+     'tests.run_calc_precision_tests','calculator_guard_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_guard_cases(name,operation,input,expected,precision) VALUES
+    ('i_log_pow10_17','log pow10','i','i',53),
+    ('i_pow10_log_17','pow10 log','i','i',53),
+    ('i_log_pow10_32','log pow10','i','i',106),
+    ('i_pow10_log_32','pow10 log','i','i',106),
+    ('i_log_pow10_58','log pow10','i','i',190),
+    ('i_pow10_log_58','pow10 log','i','i',190),
+    ('negative_i_log_pow10_58','log pow10','-i','-i',190),
+    ('negative_i_pow10_log_58','pow10 log','-i','-i',190),
+    ('i_log_pow10_direction_58','log pow10 sgn','i','i',190),
+    ('i_log_pow10_97','log pow10','i','i',320),
+    ('i_pow10_log_97','pow10 log','i','i',320),
+    ('i_log_pow10_155','log pow10','i','i',512),
+    ('i_pow10_log_155','pow10 log','i','i',512),
+    ('i_log_pow10_694','log pow10','i','i',2304),
+    ('i_pow10_log_694','pow10 log','i','i',2304),
+    ('degrees_six_functions_17','degrees:sin cos tan atan acos asin','45','45',53),
+    ('degrees_six_functions_32','degrees:sin cos tan atan acos asin','45','45',106),
+    ('degrees_six_functions_97','degrees:sin cos tan atan acos asin','45','45',320),
+    ('degrees_six_functions_155','degrees:sin cos tan atan acos asin','45','45',512),
+    ('degrees_six_functions_694','degrees:sin cos tan atan acos asin','45','45',2304),
+    ('complex_ln_exp','ln exp','0.375+0.25i','0.375+0.25i',320),
+    ('complex_exp_ln','exp ln','0.375+0.25i','0.375+0.25i',320),
+    ('real_log_pow10','log pow10','1.25','1.25',320),
+    ('sine_arcsine','sin asin','0.375','0.375',320),
+    ('error_inverse','erf erfinv','0.375','0.375',320),
+    ('error_complement_inverse','erfc erfcinv','1.25','1.25',320),
+    ('normal_inverse','normal_cdf normal_inv','1.25','1.25',320),
+    ('lambert_inverse','xexp lambert_w0','1.25','1.25',320),
+    ('root_square','sqrt square','2','2',320)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+CREATE TABLE IF NOT EXISTS calculator_complex_display_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL DEFAULT 'display', input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 190 CHECK (precision BETWEEN 53 AND 262144),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.complex_display','tools/mars_calc/tests/test_calc_precision.c',
+     'tests.run_calc_precision_tests.display','calculator_complex_display_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_complex_display_cases(name,input,expected) VALUES
+    ('real_axis_positive','1+1e-70i','1'),
+    ('real_axis_negative','-1-1e-70i','-1'),
+    ('imaginary_axis_positive','-1e-70+i','i'),
+    ('imaginary_axis_negative','1e-70-i','-i'),
+    ('significant_real','1e-55+i','1e-55 + i'),
+    ('significant_imaginary','1+1e-55i','1 + 1e-55i'),
+    ('near_cutoff_visible','1e-57+i','1e-57 + i'),
+    ('near_cutoff_omitted','1+1e-59i','1'),
+    ('tiny_real','1e-5000','1e-5000'),
+    ('tiny_imaginary','1e-5000i','1e-5000i'),
+    ('tiny_balanced','1e-5000+2e-5000i','1e-5000 + 2e-5000i'),
+    ('tiny_relative','1e-5000+1e-5100i','1e-5000'),
+    ('large_relative','1e5000+1e4900i','1e+5000'),
+    ('rounded_unit_coefficient','1e-70+0.'||replace(printf('%80s',''),' ','9')||'i','i')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+-- Native Cartesian literals retain exact components independently of calculator expression evaluation.
+INSERT INTO calculator_complex_display_cases(name,operation,input,expected) VALUES
+    ('exact_small_real','native','1/1'||replace(printf('%80s',''),' ','0')||'+i','1e-80 + i'),
+    ('exact_small_imaginary','native','1+1/1'||replace(printf('%80s',''),' ','0')||'i','1 + 1e-80i')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+INSERT INTO calculator_complex_display_cases(name,operation,input,expected,precision) VALUES
+    ('machine_large_ratio_shown','double','1e200+1e-200i','1e+200 + 1e-200i',2304),
+    ('machine_large_ratio_omitted','double','1e200+1e-200i','1e+200',190),
+    ('qcomplex_balanced','qcomplex','3+4i',
+     '3.'||replace(printf('%31s',''),' ','0')||' + 4.'||replace(printf('%31s',''),' ','0')||'i',190),
+    ('qcomplex_unit','qcomplex','i','i',190)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+                               expected=excluded.expected,precision=excluded.precision;
+INSERT INTO calculator_complex_display_cases(name,operation,input,expected) VALUES
+    ('exact_fraction_clipboard','clipboard','1/1'||replace(printf('%80s',''),' ','0'),
+     '1/1'||replace(printf('%80s',''),' ','0'))
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
 -- Session precision is binary bits; records exercise native storage, not display formatting.
 CREATE TABLE IF NOT EXISTS calculator_session_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL DEFAULT 'unchanged',
@@ -46,7 +204,19 @@ INSERT INTO calculator_session_cases(name,operation,input,precision) VALUES
     ('reject_complex_length','reject','7|256|9999999|0|0000000000000000',256),
     ('reject_nested_complex','reject','7|256|4|7|xx0|0000000000000000',256)
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,precision=excluded.precision;
--- The shared case loader caps its ordinary precision field at 10000; this expected storage precision is binary bits.
+INSERT INTO calculator_session_cases(name,operation,input,precision) VALUES
+    ('rational_tiny_small_caller','4','1/1'||replace(printf('%300s',''),' ','0')||'1',4096),
+    ('rational_large_small_caller','4','1'||replace(printf('%300s',''),' ','0')||'1/3',4096)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,precision=excluded.precision;
+WITH source(value) AS (SELECT '4|1/1'||replace(printf('%300s',''),' ','0')||'1')
+INSERT INTO calculator_session_cases(name,operation,input,precision)
+SELECT 'complex_exact_small_caller','encoded','7|4096|'||length(value)||'|'||value||'4|2/7',4096 FROM source WHERE 1
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,precision=excluded.precision;
+WITH source(value) AS (SELECT '4|1/1'||replace(printf('%300s',''),' ','0')||'1')
+INSERT INTO calculator_session_cases(name,operation,input,precision)
+SELECT 'complex_mixed_small_caller','encoded','7|4096|'||length(value)||'|'||value||'5|4096 -3 0 1|',4096 FROM source WHERE 1
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,precision=excluded.precision;
+-- The shared case loader caps its ordinary precision field at 10000; this expected selected precision is binary bits.
 UPDATE calculator_session_cases SET expected='262144' WHERE name='mpfr_maximum_precision';
 
 CREATE TABLE IF NOT EXISTS calculator_family_cases (
@@ -116,7 +286,7 @@ INSERT INTO calculator_presentation_cases(name,operation,input,expected) VALUES
     ('fraction_third','fraction','1/3','⅓'),
     ('fraction_improper','fraction','17/6','¹⁷⁄₆'),
     ('fraction_complex','fraction','1/2+1/3i','½ + ⅓i'),
-    ('fraction_approximation','fraction','0.355','0.355'),
+    ('fraction_approximation','fraction','0.355','⁷¹⁄₂₀₀'),
     ('beta_decimal','decimal','beta(4,2)','0.05'),
     ('beta_fraction','fraction','beta(4,2)','¹⁄₂₀'),
     ('beta_fraction_seven_eight','fraction','beta(7,8)','¹⁄₂₄₀₂₄'),
@@ -124,6 +294,58 @@ INSERT INTO calculator_presentation_cases(name,operation,input,expected) VALUES
     ('beta_unit_fraction','fraction','beta(1,5)','⅕'),
     ('dms_radians','dms','pi/2','90°00′00″')
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
+-- Precision here is the binary display selection, independently of the caller's numerical context.
+CREATE TABLE IF NOT EXISTS calculator_fraction_approximation_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 190 CHECK (precision BETWEEN 53 AND 262144),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.fraction_approximations','tools/mars_calc/tests/test_calc_fractions.c',
+     'tests.run_calc_fraction_tests','calculator_fraction_approximation_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_fraction_approximation_cases(name,operation,input,expected,precision) VALUES
+    ('decimal_half','ratio','0.5','1/2',190),
+    ('decimal_eighth','ratio','0.125','1/8',190),
+    ('decimal_tenth','ratio','0.1','1/10',190),
+    ('decimal_thousandth','ratio','0.001','1/1000',190),
+    ('decimal_dyadic','ratio','0.00000762939453125','1/131072',190),
+    ('decimal_power_five','ratio','0.0000001024','1/9765625',190),
+    ('decimal_355','ratio','0.355','71/200',190),
+    ('decimal_negative','ratio','-0.355','-71/200',190),
+    ('decimal_computed','ratio','sin(asin(0.355))','71/200',190),
+    ('decimal_complex','ratio','0.355+0.125i','71/200+1/8i',190),
+    ('decimal_negative_complex','ratio','-0.355-0.125i','-71/200-1/8i',190),
+    ('decimal_mixed_complex','ratio','1/3-0.125i','1/3-1/8i',190),
+    ('decimal_small_power_ten','decimal','0.0001','',190),
+    ('decimal_large_power_ten','decimal','1e-40','',190),
+    ('decimal_tiny','decimal','1e-120','',190),
+    ('irrational_pi','decimal','pi','',190),
+    ('irrational_sqrt_two','decimal','sqrt(2)','',190),
+    ('irrational_e','decimal','e','',190),
+    ('irrational_phi','decimal','phi','',190),
+    ('full_repeating_third','ratio','0.'||replace(printf('%58s',''),' ','3'),'1/3',190),
+    ('full_repeating_two_thirds','ratio','0.'||replace(printf('%58s',''),' ','6'),'2/3',190),
+    ('full_repeating_nines','ratio','0.'||replace(printf('%58s',''),' ','9'),'1',190),
+    ('truncated_forty_threes','decimal','0.'||replace(printf('%40s',''),' ','3'),'',190),
+    ('truncated_fifty_seven_threes','decimal','0.'||replace(printf('%57s',''),' ','3'),'',190),
+    ('truncated_twenty_threes','decimal','0.'||replace(printf('%20s',''),' ','3'),'',190),
+    ('full_repeating_seventh','ratio','0.'||replace(printf('%9s',''),' ','142857')||'1428','1/7',190),
+    ('partial_repeating_group_24','ratio','0.121232445665646546121232','174938594034122/1443001443001443',77),
+    ('partial_repeating_group_custom_24','ratio','0.121232445665646546121232','174938594034122/1443001443001443',79),
+    ('partial_repeating_group_negative','ratio','-0.121232445665646546121232','-174938594034122/1443001443001443',77),
+    ('partial_group_at_larger_precision','decimal','0.121232445665646546121232','',190),
+    ('denominator_at_limit','ratio','1.0/(10^37+1)','1/'||'1'||replace(printf('%36s',''),' ','0')||'1',190),
+    ('denominator_above_limit','decimal','1.0/(10^38+1)','',190),
+    ('explicit_fraction_above_limit','ratio','1/(10^49+1)','1/'||'1'||replace(printf('%48s',''),' ','0')||'1',190),
+    ('large_numerator','ratio','1000000000000000000.355','200000000000000000071/200',190),
+    ('zero','ratio','0.0','0',190),
+    ('negative_zero','decimal','-0.0','',190),
+    ('high_precision_third','ratio','0.'||replace(printf('%603s',''),' ','3'),'1/3',2000),
+    ('high_precision_truncated','decimal','0.'||replace(printf('%400s',''),' ','3'),'',2000)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,
+    precision=excluded.precision;
 
 CREATE TABLE IF NOT EXISTS calculator_function_cases (
     name TEXT PRIMARY KEY,
@@ -250,7 +472,7 @@ INSERT INTO calculator_cases(name,operation,input,expected) VALUES
     ('rpn_roll_singleton','rpn','=7 @roll_down @roll_up','7'),
     ('rpn_roll_down_fraction','rpn_exact','=1/3 =2/3 =5/7 @roll_down','2/3'),
     ('rpn_roll_up_fraction','rpn_exact','=1/3 =2/3 =5/7 @roll_up','1/3'),
-    ('rpn_memory','rpn','=9 @ms @clear @mr','9'),
+    ('rpn_memory','rpn','=9 @ms @drop @mr','9'),
     ('reject_name','reject','matrix(1,2)',''),
     ('reject_binding','reject','x+2',''),
     ('reject_trailing','reject','1 2',''),

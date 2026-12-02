@@ -2,9 +2,10 @@
  * @file test_lab_math_sgn.c
  * @brief Native sign-function regression port, including executable Function cards.
  *
- * Preserves all cases in test_sgn.py: aliases, domains, Fourier and Laplace
- * transforms, copied inverses, calculus, finite sums and README renderings.
+ * Preserves the aliases, Fourier and Laplace transforms, copied inverses, calculus, finite sums and README
+ * renderings ported from test_sgn.py. Real signs and finite complex unit directions follow the current API.
  */
+#include <complex.h>
 #include <math.h>
 
 #include "test_lab_math_support.h"
@@ -18,6 +19,8 @@ static void test_sgn_aliases_and_real_domain(void)
 {
     const char *aliases[] = {"sgn", "sign", "signum"};
     const char *points[][2] = {{"-3", "-1"}, {"0", "0"}, {"3", "1"}, {"1e-80", "1"}};
+    const char *complex_points[] = {"i", "-i", "3+4i", "3e1000+4e1000i", "3e-1000+4e-1000i", "0i"};
+    const double complex directions[] = {I, -I, 0.6 + 0.8 * I, 0.6 + 0.8 * I, 0.6 + 0.8 * I, 0};
     for (size_t i = 0; i < 3; ++i) {
         for (size_t j = 0; j < 4; ++j)
             lab_math_equal(lab_math_text(lab_math_sgn_fields(lab_math_format("%s(%s)", aliases[i], points[j][0]), "x"), "value"),
@@ -28,8 +31,11 @@ static void test_sgn_aliases_and_real_domain(void)
         lab_math_contains(lab_math_text(result, "tex"), "\\operatorname{sgn}", true);
         lab_math_equal(lab_math_text(lab_math_sgn_fields(lab_math_format("{c+x | c=%s(-3); x=2}", aliases[i]), "x"),
             "value"), "1");
+        for (size_t j = 0; j < sizeof complex_points / sizeof *complex_points; ++j) {
+            const json_t *direction = lab_math_sgn_fields(lab_math_format("%s(%s)", aliases[i], complex_points[j]), "x");
+            lab_math_close(lab_math_number(direction, "value"), directions[j], 1e-14);
+        }
     }
-    lab_math_equal(lab_math_text(lab_math_sgn_fields("sgn(i)", "x"), "value"), "NAN");
 }
 
 static void test_sgn_fourier(void)

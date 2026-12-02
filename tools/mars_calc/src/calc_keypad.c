@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 #include "calc_functions.h"
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_keypad_internal.h"
 
 static const calc_key_t calc_keys[] = {

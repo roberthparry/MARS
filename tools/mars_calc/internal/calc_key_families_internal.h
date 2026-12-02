@@ -1,14 +1,14 @@
 /**
  * @file calc_key_families_internal.h
- * @brief Private geometry-only placement of related calculator shortcuts.
+ * @brief Controlled internal geometry-only placement of related calculator shortcuts.
  *
  * The native keypad supplies its available scientific cells after reserving constants, roots and exponentials.
  * This planner packs ordered mathematical families without GTK objects, name searches or numerical evaluation.
  * Results are cached by supported geometry and cell mask for reuse during resizing. Use on the GTK main thread.
  */
-#if !defined(MARS_CALC_INTERNAL_ACCESS) && \
+#if !defined(MARS_SHARED_CALC_INTERNAL_ACCESS) && \
     (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)
-#error "Define MARS_CALC_INTERNAL_ACCESS immediately before including calc_key_families_internal.h"
+#error "Define MARS_SHARED_CALC_INTERNAL_ACCESS immediately before including calc_key_families_internal.h"
 #endif
 #ifndef MARS_CALC_KEY_FAMILIES_INTERNAL_H
 #define MARS_CALC_KEY_FAMILIES_INTERNAL_H
@@ -16,9 +16,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_layout_internal.h"
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_keypad_internal.h"
 
 /** @brief One single-cell shortcut position, with UINT8_MAX marking an absent key. */

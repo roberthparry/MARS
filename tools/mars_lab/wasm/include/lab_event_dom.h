@@ -54,7 +54,8 @@ typedef enum {
     LAB_EVENT_RESERVED           = 33, /**< Reserved inactive selector. */
     LAB_EVENT_ROTATION_INPUT     = 34, /**< Preview rotation controls. */
     LAB_EVENT_PRECISION_TRACK    = 35, /**< Step precision along its track. */
-    LAB_EVENT_COUNT              = 36, /**< Number of ordinary selectors. */
+    LAB_EVENT_PRECISION_KEY      = 36, /**< Step precision using arrow keys. */
+    LAB_EVENT_COUNT              = 37, /**< Number of ordinary selectors. */
 } lab_event_action_t;
 
 /**

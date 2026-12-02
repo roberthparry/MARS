@@ -40,14 +40,14 @@ enum { CALC_INPUT_LIMIT = 262144 };
 /** @brief Temporary answer presentation; stored values and preferences are independent of this choice. */
 typedef enum {
     CALC_DECIMAL, /**< Ordinary decimal output, preserving exact values internally. */
-    CALC_FRACTION, /**< Native exact fractions; inexact values retain their numerical form. */
+    CALC_FRACTION, /**< Native exact fractions or convincing bounded approximations; stored numbers are unchanged. */
     CALC_PERCENT, /**< A real proportion displayed multiplied by 100 with a percent sign. */
     CALC_DMS, /**< Degrees, minutes and seconds, interpreting the selected angular unit. */
     CALC_PRESENTATION_COUNT /**< Number of valid presentation choices; not itself a presentation. */
 } calc_presentation_t;
 
 /**
- * @brief Allocate an empty calculator at 256-bit working precision.
+ * @brief Allocate an empty calculator with a 256-bit display selection and thirty-two guard bits.
  * @return Owned state released with calc_free(), or NULL on allocation failure.
  */
 calc_t *calc_new(void);
@@ -63,9 +63,12 @@ calc_t *calc_clone(const calc_t *calculator);
 void calc_free(calc_t *calculator);
 
 /**
- * @brief Select an entry convention without changing values or history.
+ * @brief Select an entry convention while preserving the complete RPN stack and parked Infix answer.
  * @param calculator Borrowed state. @param mode CALC_INFIX or CALC_RPN.
- * @return True for a valid state and mode; false otherwise.
+ * @return True on success; false for invalid arguments, a full destination stack or allocation failure, preserving state.
+ * @note A newly committed Infix answer becomes a new X above every existing RPN operand. It transfers only once;
+ * switching modes without a new Infix calculation does not duplicate it. Each mode retains its numerical sources
+ * for precision replay, and an available legacy answer also seeds an empty RPN stack.
  */
 bool calc_set_mode(calc_t *calculator, calc_mode_t mode);
 
@@ -83,23 +86,24 @@ bool calc_set_angle_mode(calc_t *calculator, calc_angle_mode_t mode);
 calc_angle_mode_t calc_angle_mode(const calc_t *calculator);
 
 /**
- * @brief Select working precision, rounding the current approximate answer when precision is lowered.
+ * @brief Select display precision, retaining thirty-two additional working bits for approximate calculations.
  * @param calculator Borrowed state. @param bits Integral precision from 53 to 262144.
  * @return True on success; false for an invalid request, allocation failure or cancellation, with state unchanged.
- * @note Reduction rounds the native answer and X in RPN without reparsing display text or sampling rand() again.
- * Exact integers and fractions, other stack operands and memory remain unchanged. Rounding records an Undo snapshot;
- * Ctrl+Z restores the preceding values without changing the precision setting. Raising precision adds no accuracy to
- * an existing approximation. The caller's default numeric precision is unchanged. Use exclusively from one thread.
+ * @note Replays original literals, named constants and operations at bits + 32 for every stack operand, MS,
+ * the visible answer and parked Infix answer. Calls retain their original angular convention. Random draws and
+ * legacy values without sources are frozen; increasing precision cannot invent digits for them. Exact values
+ * retain their native exact representation within numerical resource limits. Undo restores preceding calculation
+ * sources at the current selection. The caller's default numeric precision is unchanged; use exclusively from one thread.
  */
 bool calc_set_precision(calc_t *calculator, unsigned bits);
 
-/** @brief Inspect working precision. @param calculator Borrowed state. @return Bits, or zero for NULL. */
+/** @brief Inspect selected display precision, excluding guard bits. @param calculator Borrowed state. @return Bits, or zero. */
 unsigned calc_precision(const calc_t *calculator);
 
 /**
  * @brief Evaluate an infix entry or push an RPN operand; empty RPN entry duplicates the top operand.
  * @param calculator Borrowed state, used exclusively during evaluation.
- * @param input Borrowed numeric input; at most CALC_INPUT_LIMIT bytes, never retained.
+ * @param input Borrowed numeric input; at most CALC_INPUT_LIMIT bytes. Parsed source tokens are copied for replay.
  * @return True after committing a reversible result; false with calc_error() and all values preserved.
  * @note Accepts ordinary division, the fraction slash ⁄, Unicode fraction glyphs and mixed forms such as 2½.
  * Circular functions follow calc_angle_mode(). Numeric precision is selected and restored before return.
@@ -113,7 +117,7 @@ bool calc_enter(calc_t *calculator, const char *input);
  * @param pending Borrowed numeric entry, or an empty string; both inputs are evaluated against the existing answer.
  * @return True after pushing the pending value, if present, followed by the input value. False on invalid arguments,
  * parsing, allocation, cancellation or stack overflow, preserving all values and undo history; see calc_error().
- * @note No input is retained. One Undo reverses both pushes, and the caller's numeric precision is restored.
+ * @note Source tokens are copied for replay. One Undo reverses both pushes; caller numeric precision is restored.
  */
 bool calc_push(calc_t *calculator, const char *input, const char *pending);
 
@@ -149,10 +153,12 @@ bool calc_apply(calc_t *calculator, const char *operation, const char *pending);
 bool calc_apply_n(calc_t *calculator, const char *operation, unsigned argument_count, const char *pending);
 
 /**
- * @brief Perform a reversible action: swap, dup, drop, roll_up, roll_down, clear, ms or mr; undo restores it.
+ * @brief Perform swap, dup, drop, roll_up, roll_down, ms, mr, undo or a complete clear.
  * @param calculator Borrowed state. @param action Borrowed case-sensitive control name.
  * @return True on success; false on unavailable operands, empty memory/history, unknown action or allocation failure.
  * @note At most sixteen snapshots are retained. Actions never consume a pending UI entry.
+ * Clear starts a fresh calculation: answer, both mode caches, stack, MS, Undo and the old replay list are discarded.
+ * Clear itself cannot be undone. Other state-changing actions retain an Undo snapshot.
  * RPN rolls rotate the whole stored stack: roll_down moves the top operand to the bottom; roll_up reverses it.
  * Rolling one operand is a successful no-op without adding undo history; an empty stack or Infix mode fails.
  */
@@ -177,14 +183,17 @@ number_t calc_result(const calc_t *calculator);
 
 /**
  * @brief Format a finite value in decimal without modifying its numerical representation.
- * @param value Borrowed real or complex number. @param precision Precision for displaying exact rational parts, in bits.
+ * @param value Borrowed real or complex number. @param precision Selected display precision in bits.
  * @return Owned text released with string_free(), or NULL for invalid input, precision outside 53–262144 or failure.
- * @note Integers retain all digits; inexact parts retain their stored precision. Caller precision is restored.
+ * @note Exact integers retain all digits. Approximate complex components whose normalised magnitude is less
+ * than 10^-d are omitted, where d is the selected decimal digit count; exact components are retained. Other
+ * components round to d significant digits. The native value and its guard bits remain unchanged, including
+ * components omitted from the display. Caller precision is restored; clipboard output retains the stored value.
  */
 string_t *calc_value_text(number_t value, unsigned precision);
 
 /**
- * @brief Format the last result in decimal, retaining all stored digits for inexact components.
+ * @brief Format the last result in decimal at the selected precision, hiding retained guard digits.
  * @param calculator Borrowed state.
  * @return Owned UTF-8 text released with string_free(), or NULL without a result/on allocation failure.
  * @note Exact fractions are rounded only for this display using calculator precision; the stored value remains exact.
@@ -195,7 +204,9 @@ string_t *calc_result_text(const calc_t *calculator);
  * @brief Render the current answer as decimal, fraction, percentage or DMS without changing its value or undo history.
  * @param calculator Borrowed state, exclusively accessed while formatting. @param presentation Requested display choice.
  * @return Owned UTF-8 text released with string_free(), or NULL for invalid input, an unavailable result or failure.
- * Percent and DMS require finite real values. Fraction display retains approximations as decimals without guessing ratios.
+ * Percent and DMS require finite real values. Fraction display recognises convincing rational approximations;
+ * denominator digit counts cannot exceed two-thirds of the selected precision, and large powers of ten are rejected.
+ * Repeating groups must continue through the selected precision. Unsuitable components retain decimal output.
  * @note Percentages scale only the displayed text. Decimal restores the original value, unit and stored precision.
  */
 string_t *calc_result_present(const calc_t *calculator, calc_presentation_t presentation);

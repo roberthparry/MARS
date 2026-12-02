@@ -1,56 +1,121 @@
 /**
  * @file calc_format.c
- * @brief Full-precision display and parseable clipboard presentation for calculator answers.
+ * @brief Selected-precision display and lossless clipboard presentation for guarded calculator values.
  *
  * Ordinary display uses decimals while preserving native exact values. Explicit fraction and percentage views
- * change presentation only; DMS conversion belongs to calc_angles.c.
- * Clipboard output extracts exact rational components and writes
+ * change presentation only; DMS conversion belongs to calc_angles.c. Approximate complex components below
+ * the selected relative precision are omitted using their normalised direction; exact components remain visible.
+ * Fraction view can reconstruct convincing bounded ratios without changing the stored number. Clipboard output extracts
+ * exact rational components and writes
  * ordinary numeric input syntax so copying and pasting does not lose exactness. Formatting borrows controller
  * values, uses temporary rounded copies where needed, restores the caller's numeric context and never reconstructs operands.
  */
+#include <string.h>
+
 #include "format-t.h"
 #include "mars_precision.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "internal/number_internal.h"
+#define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
+#include "internal/number_format_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_internal.h"
 
 static string_t *calc_decimal_real(number_t value, unsigned precision)
 {
-    if (!num_is_exact(value) || num_is_integer(value))
+    int digits = (int)mars_precision_digits(precision);
+    if (!num_is_exact(value)) {
+        size_t stored = num_get_prec_digits(value);
+        if (stored && stored < (size_t)digits)
+            digits = (int)stored;
+        return numi_format_value_text(value, 'n', digits);
+    }
+    if (num_is_integer(value))
         return num_to_string(value);
-    number_t rounded = num_as_inexact_real_prec(value, precision);
-    string_t *text = num_is_finite(rounded) ? num_to_string(rounded) : NULL;
+    /* Convert exact fractions once, then round decimal digits directly from the native value. */
+    number_t rounded = num_as_inexact_real_prec(value, calc_guarded_precision(precision));
+    string_t *text = num_is_finite(rounded) ? numi_format_value_text(rounded, 'n', digits) : NULL;
     num_destroy(&rounded);
+    return text;
+}
+
+/* Direction components provide a scale-independent display budget, including very large or small magnitudes. */
+static void calc_complex_visibility(unsigned precision, number_t real, number_t imaginary,
+                                    bool *show_real, bool *show_imaginary)
+{
+    *show_real = !num_is_zero(real);
+    *show_imaginary = !num_is_zero(imaginary);
+    if (!*show_real || !*show_imaginary || (num_is_exact(real) && num_is_exact(imaginary)))
+        return;
+    long real_exponent = num_get_exponent2(real), imaginary_exponent = num_get_exponent2(imaginary);
+    unsigned long separation = real_exponent >= imaginary_exponent ?
+        (unsigned long)real_exponent - (unsigned long)imaginary_exponent :
+        (unsigned long)imaginary_exponent - (unsigned long)real_exponent;
+    /* Each direction component exceeds 2^(-separation-2); clearly significant parts need no normalisation. */
+    if (separation <= precision - 2)
+        return;
+    NUM_SCOPE(scope);
+    /* Widen temporary machine-precision parts before normalising to avoid exponent underflow in their ratio. */
+    unsigned working = calc_guarded_precision(precision);
+    number_t wide_real = num_as_inexact_real_prec(real, working);
+    number_t wide_imaginary = num_as_inexact_real_prec(imaginary, working);
+    number_t wide = num_add(wide_real, num_mul(NUM_I, wide_imaginary));
+    number_t direction = num_sgn(wide);
+    number_t threshold = num_pow10(-(int)mars_precision_digits(precision));
+    if (!num_is_finite(direction) || !num_is_finite(threshold))
+        return;
+    if (!num_is_exact(real))
+        *show_real = !num_lt(num_abs(num_real_part(direction)), threshold);
+    if (!num_is_exact(imaginary))
+        *show_imaginary = !num_lt(num_abs(num_imag_part(direction)), threshold);
+}
+
+static string_t *calc_fraction_real(number_t value, unsigned precision)
+{
+    if (num_is_exact(value))
+        return num_to_string(value);
+    string_t *text = numi_format_fraction_approximation(value, precision, mars_precision_digits(precision));
+    return text ? text : calc_decimal_real(value, precision);
+}
+
+static string_t *calc_value_presentation(number_t value, unsigned precision, bool fraction)
+{
+    if (!num_is_finite(value) || precision < 53 || precision > 262144)
+        return NULL;
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_bits(calc_guarded_precision(precision));
+    number_t real, imaginary;
+    if (!numi_format_borrow_parts(value, &real, &imaginary)) {
+        num_set_default_prec_bits(saved);
+        return NULL;
+    }
+    bool show_real, show_imaginary;
+    calc_complex_visibility(precision, real, imaginary, &show_real, &show_imaginary);
+    string_t *(*component_text)(number_t, unsigned) = fraction ? calc_fraction_real : calc_decimal_real;
+    string_t *text = show_real || !show_imaginary ? component_text(real, precision) : string_new();
+    if (text && show_imaginary) {
+        bool negative = num_lt(imaginary, NUM_ZERO);
+        string_t *imaginary_text = component_text(imaginary, precision);
+        const char *magnitude = imaginary_text ? string_c_str(imaginary_text) : "";
+        if (negative && *magnitude == '-')
+            ++magnitude;
+        bool unit = num_eq(imaginary, negative ? NUM_NEG_ONE : NUM_ONE) || !strcmp(magnitude, "1");
+        string_t *complex = imaginary_text ?
+            fmt_string("{real}{sign}{imaginary}i", FMT(real, string_c_str(text)),
+                        FMT(sign, !show_real ? (negative ? "-" : "") : (negative ? " - " : " + ")),
+                        FMT(imaginary, unit ? "" : magnitude)) : NULL;
+        string_free(imaginary_text);
+        string_free(text);
+        text = complex;
+    }
+    num_set_default_prec_bits(saved);
     return text;
 }
 
 /* Decimal rendering is independent of the owning exact value and never becomes a calculation operand. */
 string_t *calc_value_text(number_t value, unsigned precision)
 {
-    if (!num_is_finite(value) || precision < 53 || precision > 262144)
-        return NULL;
-    size_t saved = num_get_default_prec_bits();
-    num_set_default_prec_bits(precision);
-    number_t real = num_real_part(value);
-    string_t *text = calc_decimal_real(real, precision);
-    if (text && !num_is_real(value)) {
-        number_t imaginary = num_imag_part(value), magnitude = num_abs(imaginary);
-        bool negative = num_lt(imaginary, NUM_ZERO), unit = num_eq(magnitude, NUM_ONE), zero_real = num_is_zero(real);
-        string_t *imaginary_text = unit ? string_new() : calc_decimal_real(magnitude, precision);
-        string_t *complex = imaginary_text ?
-            fmt_string("{real}{sign}{imaginary}i", FMT(real, zero_real ? "" : string_c_str(text)),
-                        FMT(sign, zero_real ? (negative ? "-" : "") : (negative ? " - " : " + ")),
-                        FMT(imaginary, imaginary_text)) : NULL;
-        string_free(imaginary_text);
-        num_destroy(&magnitude);
-        num_destroy(&imaginary);
-        string_free(text);
-        text = complex;
-    }
-    num_destroy(&real);
-    num_set_default_prec_bits(saved);
-    return text;
+    return calc_value_presentation(value, precision, false);
 }
 
 /* Keep the result's exact representation while presenting rational parts in decimal by default. */
@@ -62,8 +127,10 @@ string_t *calc_result_text(const calc_t *calculator)
 
 static string_t *calc_fraction_text(const calc_t *calculator)
 {
-    number_t value = calc_borrow_result(calculator);
-    return num_is_finite(value) ? num_to_string(value) : NULL;
+    number_t value = calc_borrow_result(calculator), real, imaginary;
+    if (numi_format_borrow_parts(value, &real, &imaginary) && num_is_exact(real) && num_is_exact(imaginary))
+        return num_to_string(value);
+    return calc_value_presentation(value, calc_precision(calculator), true);
 }
 
 static string_t *calc_percent_text(const calc_t *calculator)
@@ -72,11 +139,12 @@ static string_t *calc_percent_text(const calc_t *calculator)
     if (!num_is_finite(value) || !num_is_real(value))
         return NULL;
     size_t saved = num_get_default_prec_bits(), bits = num_get_prec_bits(value);
-    if (!bits)
-        bits = calc_precision(calculator);
+    unsigned selected = calc_precision(calculator), working = calc_guarded_precision(selected);
+    if (bits < working)
+        bits = working;
     num_set_default_prec_bits(bits);
     number_t hundred = num_create_from_long(100), scaled = num_mul(value, hundred);
-    string_t *decimal = calc_value_text(scaled, (unsigned)bits);
+    string_t *decimal = calc_value_text(scaled, selected);
     string_t *text = decimal ? fmt_string("{decimal}%", FMT(decimal)) : NULL;
     string_free(decimal);
     num_destroy(&scaled);
@@ -87,9 +155,7 @@ static string_t *calc_percent_text(const calc_t *calculator)
 
 static string_t *calc_dms_text(const calc_t *calculator)
 {
-    number_t value = calc_borrow_result(calculator);
-    size_t bits = num_get_prec_bits(value);
-    unsigned digits = mars_precision_digits(bits ? (unsigned)bits : calc_precision(calculator));
+    unsigned digits = mars_precision_digits(calc_precision(calculator));
     return calc_result_dms_text(calculator, digits > 6 ? digits - 6 : 0);
 }
 
@@ -132,14 +198,13 @@ string_t *calc_result_input_text(const calc_t *calculator)
     number_t value = calc_borrow_result(calculator);
     if (!num_is_finite(value))
         return NULL;
-    number_t real = num_real_part(value);
+    number_t real, imaginary;
+    if (!numi_format_borrow_parts(value, &real, &imaginary))
+        return NULL;
     string_t *real_text = calc_real_input_text(real);
-    num_destroy(&real);
     if (!real_text || num_is_real(value))
         return real_text;
-    number_t imaginary = num_imag_part(value);
     string_t *imaginary_text = calc_real_input_text(imaginary);
-    num_destroy(&imaginary);
     string_t *text = imaginary_text ? fmt_string("({real_text})+({imaginary_text})*i",
                                                 FMT(real_text), FMT(imaginary_text)) : NULL;
     string_free(imaginary_text);

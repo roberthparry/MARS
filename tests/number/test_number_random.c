@@ -7,9 +7,9 @@
  * cover source failure, default-precision changes and numeric-scope ownership; live draws check the public range.
  */
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 
+#include "format-t.h"
 #include "number-t.h"
 #include "string-t.h"
 #include "test_harness.h"
@@ -24,7 +24,7 @@ static void test_num_random_case(const void *data)
     const test_database_case_t *row = data;
     size_t precision = 0, saved = num_get_default_prec_bits();
     unsigned pattern = 0;
-    bool parsed = sscanf(string_c_str(row->input), "%zu %u", &precision, &pattern) == 2 &&
+    bool parsed = fmt_scan(row->input, "{precision} {pattern}", SCAN(precision), SCAN(pattern)) &&
                   precision > 0 && precision <= 10000 && pattern <= 4;
     TEST_ASSERT_TRUE(parsed, "random precision fixture is valid");
     if (!parsed)

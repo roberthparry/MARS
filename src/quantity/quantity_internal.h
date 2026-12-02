@@ -17,27 +17,31 @@
 
 #include "quantity-t.h"
 
+/** @brief Fixed dimension counts, symbolic pi slot and rational exponent bound. */
 enum { QUANTITY_AXES = 8, QUANTITY_PI = 8, QUANTITY_POWERS = 9, QUANTITY_LIMIT = 32767 };
 
+/** @brief Reduced rational dimension exponent with a positive denominator. */
 typedef struct {
-    int32_t numerator;
-    int32_t denominator;
+    int32_t numerator; /**< Signed exponent numerator. */
+    int32_t denominator; /**< Positive exponent denominator. */
 } quantity_power_t;
 
+/** @brief Independently owned scale, dimensions and canonical unit spelling. */
 typedef struct {
-    number_t numerator;
-    number_t denominator;
-    number_t offset;
-    quantity_power_t powers[QUANTITY_POWERS];
-    string_t *name;
-    bool point_allowed;
+    number_t numerator; /**< Owned scale numerator. */
+    number_t denominator; /**< Owned nonzero scale denominator. */
+    number_t offset; /**< Owned coherent-SI temperature offset. */
+    quantity_power_t powers[QUANTITY_POWERS]; /**< Physical dimensions and symbolic pi power. */
+    string_t *name; /**< Owned canonical or normalised compound spelling. */
+    bool point_allowed; /**< Whether the unit can describe an affine temperature reading. */
 } quantity_unit_t;
 
-typedef struct _quantity_t {
-    number_t value;
-    quantity_unit_t unit;
-    bool point;
-} quantity_t;
+/** @brief Private immutable quantity storage; public callers use quantity-t.h. */
+struct _quantity_t {
+    number_t value; /**< Owned scalar in the attached unit. */
+    quantity_unit_t unit; /**< Owned unit metadata. */
+    bool point; /**< True for affine temperature readings, false for linear quantities. */
+};
 
 /** @brief Set errno and return NULL for pointer-returning operations. */
 void *quantity_fail(int error);

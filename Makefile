@@ -689,6 +689,14 @@ $(BUILD_DIR)/tools/generate_jurisdiction_currency: tools/generate_jurisdiction_c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(INCLUDES) $(LDFLAGS) -o $@ $< $(STATIC_LIB) $(LDLIBS)
 
+$(BUILD_DIR)/tools/generate_quantity_aliases: tools/generate_quantity_aliases.c $(MARSCALC_STATIC_LIB)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(INCLUDES) $(LDFLAGS) -o $@ $< $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS)
+
+.PHONY: regenerate-quantity-aliases
+regenerate-quantity-aliases: $(BUILD_DIR)/tools/generate_quantity_aliases
+	@"$<" src/quantity/quantity_registry.c
+
 .PHONY: regenerate-jurisdiction-currency
 regenerate-jurisdiction-currency: $(BUILD_DIR)/tools/generate_jurisdiction_currency
 	@"$<" compile tools/mars_config/data/currency/jurisdiction_currency.json > src/jurisdiction/jurisdiction_currency_data.c.tmp

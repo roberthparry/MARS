@@ -118,7 +118,9 @@ static bool fmt_cache_matches(const fmt_t *format, const char *pattern, const fm
             const fmt_adapter_t *current = args[i].value.adapter.type;
             if (!current || layout->adapter->validate != current->validate ||
                 layout->adapter->render != current->render || layout->adapter->numeric != current->numeric ||
-                layout->adapter->binding_colours != current->binding_colours)
+                layout->adapter->binding_colours != current->binding_colours ||
+                layout->adapter->native_syntax != current->native_syntax ||
+                layout->adapter->prepare != current->prepare || layout->adapter->release != current->release)
                 return false;
         }
     }

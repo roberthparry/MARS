@@ -12,9 +12,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_key_families_internal.h"
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_constants_internal.h"
 
 enum { CALC_FAMILIES = 9, CALC_FAMILY_KEYS = 6, CALC_FAMILY_CANDIDATES = 336, CALC_FAMILY_WORK = 500000 };

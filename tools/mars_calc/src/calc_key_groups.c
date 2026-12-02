@@ -13,7 +13,7 @@
 
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_key_groups_internal.h"
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_key_families_internal.h"
 
 typedef struct {

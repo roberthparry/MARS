@@ -7,6 +7,9 @@
  * exact rationals; powers of pi are retained until numerical conversion needs
  * them. Temperature points are distinct from temperature differences.
  * Physical scale factors share number_t's immortal SI constants.
+ * Typed brace formatting accepts numeric masks followed by target units, including compound units, and
+ * automatically converts angular units for dms output. Compiled fields own immutable unit metadata independently
+ * of quantity values. Currency amounts remain ordinary dimensionless numbers, outside this physical unit registry.
  *
  * Construction, numerical results, scalar access and formatting use the current
  * number_t default precision and rational-size budget. Exact integers and small
@@ -122,5 +125,19 @@ quantity_t *quantity_log(const quantity_t *quantity);
  * readings have no special marker; differences use an explicit difference(...) wrapper.
  */
 string_t *quantity_to_string(const quantity_t *quantity, style_t style);
+
+/**
+ * @brief Capture an immutable physical quantity for typed, unit-aware brace formatting.
+ * @param quantity Borrowed quantity, retained by the caller until all formatting using this descriptor finishes.
+ * @return Allocation-free, non-owning descriptor. NULL is rejected when rendered; capturing does not alter errors.
+ * @note Target unit names and compound units are prepared once per compiled field. dms converts angular quantities
+ * from their own unit automatically. Include format-t.h to call fmt_print(), fmt_string() or fmt_compile().
+ */
+fmt_arg_t fmt_arg_quantity(const quantity_t *quantity);
+
+#undef MARS_FMT_SELECT_QUANTITY_
+/** @brief Enable quantity pointer formatting without registering unrelated value types. */
+#define MARS_FMT_SELECT_QUANTITY_(value, next) \
+    _Generic((value), quantity_t *: fmt_arg_quantity, const quantity_t *: fmt_arg_quantity, default: next)
 
 #endif

@@ -54,6 +54,32 @@ static bool guide_resume_session(void)
     return ok;
 }
 
+static bool guide_guarded_roundtrips(void)
+{
+    calc_t *calculator = calc_new();
+    bool ok = calculator && calc_set_mode(calculator, CALC_RPN) && calc_set_precision(calculator, 320);
+    static const char *const pairs[][2] = {{"log", "pow10"}, {"pow10", "log"}};
+    for (unsigned i = 0; i < 2; ++i) {
+        ok = calc_enter(calculator, "i") && calc_apply(calculator, pairs[i][0], "") &&
+             calc_apply(calculator, pairs[i][1], "") && ok;
+        number_t value = calc_result(calculator), delta = num_sub(value, NUM_I), residual = num_abs(delta);
+        number_t tolerance = num_create_from_string("1e-97");
+        ok = num_lt(residual, tolerance) && ok;
+        ok = guide_result(i ? "i 10^x log" : "i log 10^x", calc_result_text(calculator), "i") && ok;
+        num_destroy(&tolerance);
+        num_destroy(&residual);
+        num_destroy(&delta);
+        num_destroy(&value);
+    }
+    ok = calc_set_angle_mode(calculator, CALC_DEGREES) && calc_enter(calculator, "45") && ok;
+    static const char *const functions[] = {"sin", "cos", "tan", "atan", "acos", "asin"};
+    for (unsigned i = 0; i < sizeof functions / sizeof *functions; ++i)
+        ok = calc_apply(calculator, functions[i], "") && ok;
+    ok = guide_result("DEG six-function return", calc_result_text(calculator), "45") && ok;
+    calc_free(calculator);
+    return ok;
+}
+
 static void readme_calculator_user_guide(void)
 {
     calc_t *calculator = calc_new();
@@ -155,6 +181,7 @@ static void readme_calculator_user_guide(void)
         num_destroy(&result);
     }
     ok = guide_resume_session() && ok;
+    ok = guide_guarded_roundtrips() && ok;
     calc_free(calculator);
     TEST_ASSERT_TRUE(ok, "Marscalc user guide inputs and display conversions produce the documented results");
 }

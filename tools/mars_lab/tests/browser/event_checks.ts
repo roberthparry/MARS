@@ -453,7 +453,7 @@ window.checkLabEvents = function checkLabEvents(): boolean {
         check(nativeRangeProperties,
               'precision slider must use native range properties rather than shadowing them');
         const originalPrecision = native.lab_workspace_requested_precision(native.lab_workspace_mode());
-        const sliderPosition = originalPrecision === 384 ? 4 : 3;
+        const sliderPosition = originalPrecision === 384 ? 256 : 384;
         const sliderBits = native.lab_workspace_precision_slider_bits(sliderPosition);
         slider.disabled = false;
         slider.value = String(sliderPosition);
@@ -537,18 +537,68 @@ window.checkLabEvents = function checkLabEvents(): boolean {
             const focus = slider.focus;
             slider.focus = ignorePresentation;
             try {
-                slider.value = '0';
+                slider.value = '53';
                 check(!send(slider, press(rect.right - 1), 'setWorksheetPrecision') && calls[0].args[0] === 106,
                   'clicking the distant track from binary64 advances only to double-double');
                 check(!send(slider, press(rect.right - 1), 'setWorksheetPrecision') && calls[0].args[0] === 192,
                   'the next track click selects 192 bits');
                 check(!send(slider, press(rect.left), 'setWorksheetPrecision') && calls[0].args[0] === 106,
                   'left track click retreats one precision setting');
-                slider.value = '0';
+                slider.value = '53';
                 check(send(slider, press(rect.left + 8), ''), 'pressing the thumb retains native dragging');
+                slider.value = '1000';
+                const centre = rect.left + 8 + (rect.width - 16) * (1000 - 53) / (6656 - 53);
+                check(send(slider, press(centre), ''), 'custom precision thumb uses the linear bit-valued axis');
+                check(!send(slider, press(rect.right - 1), 'setWorksheetPrecision') && calls[0].args[0] === 1024,
+                      'track click above custom precision chooses the following offered step');
+                slider.value = '1000';
+                check(!send(slider, press(rect.left), 'setWorksheetPrecision') && calls[0].args[0] === 960,
+                      'track click below custom precision chooses the preceding offered step');
+                send(slider, new KeyboardEvent('keydown', {key: 'ArrowRight', cancelable: true}),
+                     'setWorksheetPrecision');
+                check(calls[0].args[0] === 1024, 'arrow keys retain the offered precision sequence');
+                slider.value = '6656';
+                send(slider, new KeyboardEvent('keydown', {key: 'ArrowRight', cancelable: true}), '');
+                check(slider.value === '6656', 'arrow keys do not wrap at the numerical-axis limit');
+                for (const custom of [6657, 8192, 262144]) {
+                    for (const x of [rect.left, rect.right - 8]) {
+                        labDOM.call('lab_workspace_dom_precision_slider', custom);
+                        check(slider.value === '6656' &&
+                              native.lab_workspace_requested_precision(native.lab_workspace_mode()) === originalPrecision,
+                              'clamped thumb does not replace custom precision merely by being displayed');
+                        send(slider, press(x), 'setWorksheetPrecision');
+                        check(calls[0].args[0] === 6656, 'first track or thumb click adopts the slider maximum');
+                        send(slider, press(rect.left), 'setWorksheetPrecision');
+                        check(calls[0].args[0] === 6592, 'the following click takes the first ordinary downward step');
+                        send(slider, press(rect.left), 'setWorksheetPrecision');
+                        check(calls[0].args[0] === 6528, 'subsequent clicks continue normal stepping');
+                    }
+                    labDOM.call('lab_workspace_dom_precision_slider', custom);
+                    send(slider, new KeyboardEvent('keydown', {key: 'ArrowLeft', cancelable: true}),
+                         'setWorksheetPrecision');
+                    check(calls[0].args[0] === 6656, 'keyboard interaction also adopts the limit before stepping');
+                    send(slider, new KeyboardEvent('keydown', {key: 'ArrowLeft', cancelable: true}),
+                         'setWorksheetPrecision');
+                    check(calls[0].args[0] === 6592, 'the next arrow key uses the adopted precision');
+                    for (const key of ['Home', 'End', 'PageUp', 'PageDown']) {
+                        labDOM.call('lab_workspace_dom_precision_slider', custom);
+                        send(slider, new KeyboardEvent('keydown', {key, cancelable: true}), 'setWorksheetPrecision');
+                        check(calls[0].args[0] === 6656, key + ' first adopts the limit for custom precision');
+                        send(slider, new KeyboardEvent('keydown', {key, cancelable: true}), '');
+                    }
+                    labDOM.call('lab_workspace_dom_precision_slider', custom);
+                    send(slider, new KeyboardEvent('keydown', {key: 'Tab', cancelable: true}), '');
+                    check(Reflect.get(slider, 'precisionSelectedBits') === custom,
+                          'merely moving keyboard focus does not adopt or change custom precision');
+                }
+                labDOM.call('lab_workspace_dom_precision_slider', 8192);
+                slider.value = '320';
+                send(slider, new Event('input'), 'setWorksheetPrecision');
+                check(calls[0].args[0] === 6656 && slider.value === '6656',
+                      'an initial native input adopts the limit instead of treating a moved position as precision');
             } finally {
                 slider.focus = focus;
-                slider.value = String(sliderPosition);
+                labDOM.call('lab_workspace_dom_precision_slider', sliderBits);
             }
         }
         send(WorksheetContext.expr, new Event('input'), 'refreshWorksheetFromInput,scheduleEditorResizeGrip');

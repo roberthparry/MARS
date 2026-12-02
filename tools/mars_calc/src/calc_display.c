@@ -15,13 +15,16 @@
 #include "calc_engine.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_display_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_entry_internal.h"
 
 typedef enum { CALC_DISPLAY_RESULT, CALC_DISPLAY_INPUT, CALC_DISPLAY_STACK, CALC_DISPLAY_ERROR } calc_display_mode_t;
 
 struct _calc_display_t {
     GtkWidget *root, *scroll, *view, *expander;
     GtkTextBuffer *buffer;
-    string_t *cache, *saved;
+    GtkTextMark *end_mark;
+    string_t *cache, *saved, *saved_annotations;
     calc_display_mode_t mode, saved_mode;
     calc_presentation_t presentation, saved_presentation;
     guint scroll_tick;
@@ -61,6 +64,9 @@ bool calc_display_capture_session(calc_display_t *display, calc_session_view_t *
         return false;
     }
     view->input = text;
+    view->annotations = calc_display_annotations(display);
+    if (!view->annotations)
+        return false;
     view->editing = mode == CALC_DISPLAY_INPUT;
     view->presentation = retained ? display->saved_presentation : display->presentation;
     view->stack = display->mode == CALC_DISPLAY_STACK;
@@ -79,6 +85,8 @@ bool calc_display_restore_session(calc_display_t *display, const calc_t *calcula
         return false;
     if (view->editing) {
         if (!calc_display_set_input(display, string_c_str(view->input)))
+            return false;
+        if (!calc_display_annotate(display, view->annotations))
             return false;
         calc_display_select(display, view->cursor, view->anchor);
     } else {
@@ -119,6 +127,8 @@ static gboolean calc_display_scroll_bottom(GtkWidget *widget, GdkFrameClock *clo
 
 static void calc_display_queue_scroll(calc_display_t *display)
 {
+    /* GTK validates the final line before following this mark, including lazy font and wrapping changes. */
+    gtk_text_view_scroll_to_mark(GTK_TEXT_VIEW(display->view), display->end_mark, 0, true, 0, 1);
     if (display->scroll_tick)
         gtk_widget_remove_tick_callback(display->view, display->scroll_tick);
     display->scroll_frames = 0;
@@ -128,6 +138,7 @@ static void calc_display_queue_scroll(calc_display_t *display)
 static void calc_display_replace(calc_display_t *display, const char *text)
 {
     char *copy = g_strdup(text);
+    calc_entry_clear(display->buffer);
     bool stack = display->mode == CALC_DISPLAY_STACK;
     if (stack)
         gtk_widget_add_css_class(display->view, "stack");
@@ -237,6 +248,9 @@ calc_display_t *calc_display_new(void)
     gtk_scrolled_window_set_overlay_scrolling(GTK_SCROLLED_WINDOW(display->scroll), false);
     display->view = gtk_text_view_new();
     display->buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(display->view));
+    GtkTextIter end;
+    gtk_text_buffer_get_end_iter(display->buffer, &end);
+    display->end_mark = gtk_text_buffer_create_mark(display->buffer, NULL, &end, false);
     display->infix = true;
     gtk_widget_set_size_request(display->scroll, -1, 140);
     gtk_widget_add_css_class(display->view, "display");
@@ -260,6 +274,7 @@ calc_display_t *calc_display_new(void)
     g_signal_connect(display->buffer, "changed", G_CALLBACK(calc_display_changed), display);
     g_signal_connect(display->buffer, "insert-text", G_CALLBACK(calc_display_inserted), display);
     g_signal_connect(display->buffer, "delete-range", G_CALLBACK(calc_display_deleted), display);
+    g_signal_connect_after(display->buffer, "insert-text", G_CALLBACK(calc_entry_inserted), display);
     calc_display_show_result(display, NULL);
     return display;
 }
@@ -276,6 +291,7 @@ void calc_display_free(calc_display_t *display)
     g_object_unref(display->root);
     string_free(display->cache);
     string_free(display->saved);
+    string_free(display->saved_annotations);
     g_free(display);
 }
 
@@ -332,6 +348,8 @@ bool calc_display_set_input(calc_display_t *display, const char *input)
     calc_display_replace(display, input);
     string_free(display->saved);
     display->saved = NULL;
+    string_free(display->saved_annotations);
+    display->saved_annotations = NULL;
     return true;
 }
 
@@ -346,6 +364,8 @@ void calc_display_show_presentation(calc_display_t *display, const char *text, c
     calc_display_replace(display, text ? text : "0");
     string_free(display->saved);
     display->saved = NULL;
+    string_free(display->saved_annotations);
+    display->saved_annotations = NULL;
 }
 
 /* Render a result at full stored precision and wait for a new entry or ans continuation. */
@@ -409,7 +429,7 @@ static bool calc_display_operand_edge(GtkTextIter at, bool before)
 }
 
 /* Keep constant digits separate from neighbouring operands without changing cursor or selection semantics. */
-bool calc_display_insert_number(calc_display_t *display, const char *text)
+static bool calc_display_insert_numeric(calc_display_t *display, const char *text, const char *name)
 {
     if (!display || !text || !*text)
         return false;
@@ -427,8 +447,43 @@ bool calc_display_insert_number(calc_display_t *display, const char *text)
     string_t *insertion = fmt_string("{prefix}{text}{suffix}", FMT(prefix, left ? "*" : ""), FMT(text),
                                     FMT(suffix, right ? "*" : ""));
     bool ok = insertion && calc_display_insert(display, string_c_str(insertion));
+    if (ok && name) {
+        GtkTextIter cursor;
+        gtk_text_buffer_get_iter_at_mark(display->buffer, &cursor, gtk_text_buffer_get_insert(display->buffer));
+        unsigned end = (unsigned)gtk_text_iter_get_offset(&cursor) - (right ? 1 : 0);
+        ok = calc_entry_mark(display->buffer, end - (unsigned)g_utf8_strlen(text, -1), end, name);
+    }
     string_free(insertion);
     return ok;
+}
+
+/* Insert ordinary numeric text without attributing a constant identity to coincident digits. */
+bool calc_display_insert_number(calc_display_t *display, const char *text)
+{
+    return calc_display_insert_numeric(display, text, NULL);
+}
+
+/* Explicit keypad constants keep their identities independently of the displayed approximation. */
+bool calc_display_insert_constant(calc_display_t *display, const char *text, const char *name)
+{
+    return name && calc_display_insert_numeric(display, text, name);
+}
+
+string_t *calc_display_annotations(calc_display_t *display)
+{
+    bool retained = display->mode == CALC_DISPLAY_STACK || display->mode == CALC_DISPLAY_ERROR;
+    return retained ? (display->saved_annotations ? string_clone(display->saved_annotations) : string_new()) :
+                     calc_display_editing(display) ? calc_entry_export(display->buffer) : string_new();
+}
+
+bool calc_display_annotate(calc_display_t *display, const string_t *annotations)
+{
+    return calc_entry_import(display->buffer, annotations);
+}
+
+string_t *calc_display_source(calc_display_t *display)
+{
+    return calc_display_editing(display) ? calc_entry_source(display->buffer) : string_new();
 }
 
 /* Recognise only a decimal mantissa, with an input-size-bounded backward walk from the cursor. */
@@ -542,6 +597,8 @@ void calc_display_show_stack(calc_display_t *display, const char *text)
     if (display->mode != CALC_DISPLAY_STACK && display->mode != CALC_DISPLAY_ERROR) {
         string_free(display->saved);
         display->saved = string_new_with(calc_display_text(display));
+        string_free(display->saved_annotations);
+        display->saved_annotations = calc_display_annotations(display);
         display->saved_mode = display->mode;
         display->saved_presentation = display->presentation;
         calc_display_selection(display, &display->saved_cursor, &display->saved_anchor);
@@ -555,6 +612,9 @@ static void calc_display_restore(calc_display_t *display)
     display->mode = display->saved_mode;
     display->presentation = display->saved_presentation;
     calc_display_replace(display, display->saved ? string_c_str(display->saved) : "");
+    calc_display_annotate(display, display->saved_annotations);
+    string_free(display->saved_annotations);
+    display->saved_annotations = NULL;
     if (display->mode == CALC_DISPLAY_INPUT)
         calc_display_select(display, display->saved_cursor, display->saved_anchor);
     string_free(display->saved);
@@ -575,6 +635,8 @@ void calc_display_show_error(calc_display_t *display, const char *message)
         return;
     if (display->mode != CALC_DISPLAY_ERROR && display->mode != CALC_DISPLAY_STACK) {
         display->saved = string_new_with(calc_display_text(display));
+        string_free(display->saved_annotations);
+        display->saved_annotations = calc_display_annotations(display);
         display->saved_mode = display->mode;
         display->saved_presentation = display->presentation;
         calc_display_selection(display, &display->saved_cursor, &display->saved_anchor);

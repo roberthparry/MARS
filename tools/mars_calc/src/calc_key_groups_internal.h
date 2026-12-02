@@ -16,7 +16,7 @@
 #include <stdbool.h>
 #include <gtk/gtk.h>
 
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_layout_internal.h"
 
 /** @brief Borrowed permanent keypad roles, valid until their owning grid is released. */

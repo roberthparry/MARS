@@ -3,7 +3,8 @@
  * @brief Bounded, lossless calculator sessions independent of GTK.
  *
  * Saves one current session by atomic replacement beside the preference file. Numbers retain their backend,
- * precision, exact fractions and signed zeros; expressions are never replayed. Loading creates nothing and
+ * precision, exact fractions and signed zeros. Original literals, constant identities and a forward numerical
+ * replay list are retained for later precision changes; loading never executes its operations. Loading creates nothing and
  * malformed or unsupported records leave the caller's controller untouched. A session includes at most 64
  * operands, sixteen undo snapshots and bounded UTF-8 drafts. Use exclusively from one thread at a time.
  */
@@ -16,6 +17,8 @@
 typedef struct _calc_session_view_t {
     string_t *input; /**< Owned pending entry, including incomplete expressions; released by calc_session_view_clear(). */
     string_t *drafts[2]; /**< Owned inactive/active mode drafts, indexed by calc_mode_t. */
+    string_t *annotations; /**< Owned constant identities and character ranges for the pending numerical entry. */
+    string_t *draft_annotations[2]; /**< Owned constant ranges accompanying each mode draft. */
     calc_presentation_t presentation; /**< Decimal, fraction, percent or DMS answer presentation. */
     bool editing; /**< Restore input rather than the answer, even for an empty draft. */
     bool stack; /**< Restore stack inspection above the underlying entry or answer. */
@@ -41,11 +44,13 @@ void calc_session_view_clear(calc_session_view_t *view);
 string_t *calc_session_path(const string_t *preferences);
 
 /**
- * @brief Atomically replace one checksummed session, without appending calculation history.
+ * @brief Atomically replace one checksummed session, including shared replay instructions and native caches.
  * @param path Borrowed absolute filename. @param calculator Borrowed exclusively accessed controller.
  * @param view Borrowed display choices and drafts; strings may be NULL to represent empty drafts.
  * @return True after syncing and publishing the complete private record; false on invalid state, excessive
- * size, allocation or I/O failure. Failure preserves the previous file and all caller-owned state.
+ * size, allocation or I/O failure. All caller-owned state is preserved on failure. The previous file survives
+ * failures before publication; a final directory-sync failure may leave the complete new file, with uncertain
+ * crash durability. Successful publication syncs both the file and directory before reporting success.
  */
 bool calc_session_save(const string_t *path, const calc_t *calculator, const calc_session_view_t *view);
 

@@ -15,6 +15,10 @@ window.calculator.solid-csd { border: 1px solid @calc_line; box-shadow: none; }
 }
 .calculator headerbar button.setting-indicator:focus-visible { outline: 1px solid @calc_accent; outline-offset: 1px; }
 .calculator headerbar button.setting-indicator:disabled { opacity: 0.45; }
+.calculator headerbar button.precision-step {
+    min-width: 14px; padding: 0 2px; border: 1px solid alpha(@calc_line, 0.6);
+    border-radius: 4px; font-size: 12px; font-weight: bold;
+}
 .calculator .settings-heading { color: @calc_accent; font-size: 14px; font-weight: bold; }
 .calculator headerbar menubutton > button { border-radius: 50%; min-width: 26px; min-height: 26px; padding: 3px; }
 .calculator button:not(.key), .calculator spinbutton {
@@ -73,6 +77,30 @@ window.calculator.solid-csd { border: 1px solid @calc_line; box-shadow: none; }
     background: shade(@calc_panel, 1.4); border-color: @calc_accent;
 }
 .calculator dropdown > button:checked { background: @calc_paper; border-color: @calc_accent; }
+.calculator spinbutton.precision-input {
+    min-height: 34px; padding: 2px; border: 1px solid @calc_line; border-radius: 9px; box-shadow: none;
+}
+.calculator spinbutton.precision-input > text {
+    padding: 0 6px; border: 0; box-shadow: none;
+}
+.calculator spinbutton.precision-input:focus-within { border-color: @calc_accent; }
+.calculator spinbutton.precision-input > button {
+    min-width: 24px; min-height: 24px; margin: 2px 1px; padding: 2px;
+    border: 0; border-radius: 6px; box-shadow: none;
+    background: alpha(@calc_accent, 0.10); color: @calc_accent;
+}
+.calculator spinbutton.precision-input > button:hover {
+    background: alpha(@calc_accent, 0.20); color: @calc_ink;
+}
+.calculator spinbutton.precision-input > button:active {
+    background: alpha(@calc_accent, 0.30); box-shadow: inset 0 1px 2px alpha(black, 0.18);
+}
+.calculator spinbutton.precision-input > button:focus-visible {
+    outline: 1px solid @calc_accent; outline-offset: -1px;
+}
+.calculator spinbutton.precision-input > button:disabled {
+    background: transparent; color: @calc_muted; opacity: 0.45;
+}
 .calculator dropdown listview row:focus-visible { outline-color: @calc_accent; }
 .calculator entry:disabled, .calculator spinbutton:disabled text, .calculator dropdown:disabled > button {
     color: @calc_muted;
@@ -94,6 +122,10 @@ window.calculator.solid-csd { border: 1px solid @calc_line; box-shadow: none; }
 }
 .calculator .key:focus-visible, .calculator .key-menu > button:focus-visible {
     outline: 2px solid @calc_accent; outline-offset: 2px;
+}
+/* A mathematical serif shape keeps lowercase pi distinct from two upright strokes. */
+.calculator .key.pi-symbol {
+    font-family: serif; font-size: 22px; font-style: italic; font-weight: normal;
 }
 /* The secondary accent gives the number-entry block the selected skin's hue. */
 .calculator .key.numeric {

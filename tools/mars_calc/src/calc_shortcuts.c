@@ -10,11 +10,11 @@
  */
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_shortcuts_internal.h"
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_keypad_internal.h"
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_layout_internal.h"
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_constants_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_key_groups_internal.h"

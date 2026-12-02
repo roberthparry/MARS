@@ -9,6 +9,7 @@
  * borrowed aliases and independently owned numeric values.
  */
 
+#include <complex.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -25,6 +26,31 @@
 #include "internal/qcomplex_format_internal.h"
 #define MARS_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
+
+/* Formatting reads components directly so a lower working budget cannot reclassify an exact fraction. */
+bool numi_format_borrow_parts(number_t value, number_t *real, number_t *imaginary)
+{
+    if (!real || !imaginary || real == imaginary || !number_is_valid_value(&value))
+        return false;
+    const number_private_t *implementation = number_impl_const(&value);
+    if (implementation->kind == NUMBER_COMPLEX) {
+        const complex_t *parts = number_complex_value(&value);
+        if (!parts)
+            return false;
+        *real = parts->real;
+        *imaginary = parts->imag;
+    } else if (implementation->kind == NUMBER_CDOUBLE) {
+        *real = num_create_from_double(creal(implementation->value.cd.value));
+        *imaginary = num_create_from_double(cimag(implementation->value.cd.value));
+    } else if (implementation->kind == NUMBER_QCOMPLEX) {
+        *real = num_create_from_qfloat(implementation->value.qc.re);
+        *imaginary = num_create_from_qfloat(implementation->value.qc.im);
+    } else {
+        *real = value;
+        *imaginary = NUM_ZERO;
+    }
+    return true;
+}
 
 char *number_strdup(const char *text)
 {

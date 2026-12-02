@@ -1192,6 +1192,18 @@ columns so all seven choices fit on a short screen. Larger
 screens retain the mode tabs. Precision controls stay beside the mode selector at
 every width and never wrap underneath it. A compact, labelled precision
 slider shows the significant-digit count on both phones and wider screens.
+Its thumb is positioned on a linear 53–6656-bit axis: 53 bits is the left limit,
+6656 bits the right limit, and intermediate precision is positioned proportionally.
+Track clicks and arrow keys select the preceding or following offered precision
+(53, 106, 192, then 64-bit steps); dragging selects any whole-bit precision in the
+range. Custom values within the range keep their exact position. Higher custom
+precision remains available, with the slider clamped at its right limit.
+Showing that clamped thumb does not alter the custom precision. The first slider
+interaction adopts 6656 bits; subsequent clicks take ordinary steps, such as
+6656 → 6592 → 6528 bits when moving downwards. Clicking the thumb itself also
+adopts the maximum before any further movement.
+Custom decimal precision round-trips without an extra displayed digit; for example,
+requesting 24 digits selects 79 bits and displays 24 digits.
 The header and decorative background are reduced, editors
 use a 16-pixel font and phone card action buttons use a compact 36-pixel minimum height
 with rounded rectangular styling. Worksheet actions use a smaller 32-pixel minimum
@@ -3158,7 +3170,7 @@ also report bits. The `…` button opens a custom-precision editor with bits and
 decimal-digit units, a conversion preview and Apply/Cancel controls. Enter applies
 the draft; Escape or clicking outside dismisses it without changing precision.
 Custom entries accept 53–262,144 bits or 17–78,913 requested decimal digits;
-decimal requests round upwards to whole bits. This is the current application
+decimal requests select whole bits whose displayed digit count matches the request. This is the current application
 ceiling, not MPFR's theoretical limit. Existing calculation time limits still apply.
 The current result stays visible while a calculation is pending.
 A compact “Updating…” status appears in the card header until the latest result arrives;

@@ -10,8 +10,59 @@
 
 #include "file-t.h"
 #include "format-t.h"
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_storage_internal.h"
+
+static string_t *storage_prefix(const char *bytes, size_t length)
+{
+    string_t *text = string_new();
+    if (text && string_append_bytes(text, bytes, length) != 0) {
+        string_free(text);
+        text = NULL;
+    }
+    return text;
+}
+
+static bool storage_sync_directory(file_t *directory)
+{
+    bool ok = file_open_directory(directory);
+    if (ok) {
+        ok = file_sync(directory, false);
+        ok = file_close(directory) && ok;
+    }
+    return ok;
+}
+
+static bool storage_sync_parents(const string_t *parent)
+{
+    size_t length = string_byte_length(parent);
+    const char *bytes = string_c_str(parent);
+    bool ok = true;
+    while (ok) {
+        string_t *path = storage_prefix(bytes, length);
+        file_t *directory = path ? file_new(path) : NULL;
+        ok = directory && storage_sync_directory(directory);
+        file_free(directory);
+        string_free(path);
+        if (length <= 1)
+            break;
+        while (length > 1 && bytes[--length] != '/') {}
+        if (!length)
+            length = 1;
+    }
+    return ok;
+}
+
+static bool storage_open_private(file_t *output)
+{
+    if (!file_open(output, FILE_MODE_CREATE_NEW, FILE_ACCESS_WRITE))
+        return false;
+    /* Apply permissions through a closed path handle before syncing the writer's data and metadata. */
+    file_t *permissions = file_new_cstr(file_path(output));
+    bool ok = permissions && file_chmod(permissions, 0600);
+    file_free(permissions);
+    return ok;
+}
 
 bool calc_storage_read(const string_t *path, size_t limit, string_t **text)
 {
@@ -52,13 +103,13 @@ bool calc_storage_write(const string_t *path, const string_t *text)
     if (!text || *bytes != '/' || !separator || !separator[1])
         return false;
     size_t length = (size_t)(separator - bytes);
-    string_t *parent = length ? string_substr(path, 0, length) : string_new_with("/");
+    string_t *parent = length ? storage_prefix(bytes, length) : string_new_with("/");
     file_t *directory = parent ? file_new(parent) : NULL;
-    bool ok = directory && file_create_directory(directory, 0700, true);
+    bool ok = directory && file_create_directory(directory, 0700, true) && storage_sync_parents(parent);
     file_t *stage = ok ? file_create_temp_directory(parent) : NULL;
     string_t *temporary = stage ? fmt_string("{directory}/record", FMT(directory, file_path(stage))) : NULL;
     file_t *output = temporary ? file_new(temporary) : NULL, *destination = file_new(path);
-    ok = stage && output && destination && file_open(output, FILE_MODE_CREATE_NEW, FILE_ACCESS_WRITE);
+    ok = stage && output && destination && storage_open_private(output);
     size_t written = 0;
     while (ok && written < string_byte_length(text)) {
         size_t count = 0;
@@ -69,11 +120,13 @@ bool calc_storage_write(const string_t *path, const string_t *text)
     if (output)
         ok = file_close(output) && ok;
     if (ok)
-        ok = file_chmod(output, 0600) && file_move(output, destination, true);
+        ok = file_move(output, destination, true);
     if (output && !ok)
         file_delete(output);
     if (stage)
         file_remove_directory(stage);
+    if (ok)
+        ok = storage_sync_directory(directory);
     file_free(destination);
     file_free(output);
     string_free(temporary);

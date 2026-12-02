@@ -252,13 +252,13 @@ unsigned lab_workspace_precision_step(double bits, lab_workspace_precision_direc
     return mars_precision_step(bits, direction);
 }
 
-/* Binary64 and double-double precede 192 bits and regular 64-bit slider steps. */
+/* Read the bit-valued slider without mapping through a uniformly spaced ordinal index. */
 unsigned lab_workspace_precision_slider_bits(double position)
 {
     return mars_precision_slider_bits(position);
 }
 
-/* Round to the nearest offered precision without scanning the slider positions. */
+/* Clamp only beyond the bit axis, preserving the exact location of custom precision. */
 unsigned lab_workspace_precision_slider_position(unsigned bits)
 {
     return mars_precision_slider_position(bits);

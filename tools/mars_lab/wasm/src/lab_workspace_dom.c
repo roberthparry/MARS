@@ -461,9 +461,10 @@ void lab_workspace_dom_precision_preview(unsigned bits)
 void lab_workspace_dom_precision_slider(unsigned bits)
 {
     int slider = lab_dom_query(0, "#precisionSlider");
-    lab_dom_write(slider, LAB_DOM_ATTRIBUTE, "min", lab_dom_string("0"));
-    lab_dom_write(slider, LAB_DOM_ATTRIBUTE, "max", lab_dom_string("103"));
+    lab_dom_write(slider, LAB_DOM_ATTRIBUTE, "min", lab_dom_string("53"));
+    lab_dom_write(slider, LAB_DOM_ATTRIBUTE, "max", lab_dom_string("6656"));
     lab_dom_write(slider, LAB_DOM_ATTRIBUTE, "step", lab_dom_string("1"));
+    lab_dom_set(slider, "precisionSelectedBits", lab_dom_numeric(bits));
     lab_dom_write(slider, LAB_DOM_VALUE, "", lab_dom_text(lab_dom_numeric(lab_workspace_precision_slider_position(bits))));
     lab_workspace_dom_precision_preview(bits);
 }

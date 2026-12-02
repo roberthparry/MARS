@@ -4,6 +4,8 @@
  *
  * Runs against one disposable calculator on an isolated Xvfb display at scale one. Pointer and keyboard
  * events exercise the cog after actual selector activation, rather than calling close callbacks directly.
+ * Header precision buttons must step without opening Settings. Precision track clicks move one offered step
+ * in either direction while thumb dragging remains native; above-range custom precision is adopted explicitly.
  * A resize, normal close and independent relaunch verify that window dimensions survive between launches.
  * Skin changes must notify desktop caches while preserving the launcher's icon identity and running-state association.
  * A separate private D-Bus session verifies that repeat launches share one desktop process and window.
@@ -125,6 +127,179 @@ static void key(Display *display, KeySym symbol)
     XFlush(display);
     usleep(200000);
     observe_desktop();
+}
+
+static bool expect_precision(const char *step, unsigned expected)
+{
+    string_t *path = calc_preferences_path();
+    calc_preferences_t preferences = {0};
+    bool loaded = false;
+    gint64 deadline = g_get_monotonic_time() + 3 * G_TIME_SPAN_SECOND;
+    do {
+        loaded = path && calc_preferences_load(path, &preferences);
+        if (loaded && preferences.precision == expected) {
+            /* The preferences rename can become visible before GTK's next sensitivity/allocation frame. */
+            usleep(100000);
+            break;
+        }
+        usleep(20000);
+        observe_desktop();
+    } while (g_get_monotonic_time() < deadline);
+    printf("%s: %u bits, expected %u\n", step, preferences.precision, expected);
+    fflush(stdout);
+    string_free(path);
+    return loaded && preferences.precision == expected;
+}
+
+static bool precision_custom(Display *display, unsigned value, bool digits, unsigned expected)
+{
+    XWindowAttributes popup = {0};
+    if (popup_count(display, &popup) != 1)
+        return false;
+    click(display, popup.x + 235, popup.y + 385);
+    if (!expect(display, "Precision units selector opens", 2))
+        return false;
+    key(display, XK_Home);
+    if (digits)
+        key(display, XK_Down);
+    key(display, XK_Return);
+    if (!expect(display, "Precision units selector closes", 1))
+        return false;
+    click(display, popup.x + 60, popup.y + 385);
+    unsigned control = XKeysymToKeycode(display, XK_Control_L);
+    fake_key(display, control, True, 0);
+    key(display, XK_a);
+    fake_key(display, control, False, 0);
+    XFlush(display);
+    string_t *text = fmt_string("{value}", FMT(value));
+    if (!text)
+        return false;
+    for (const unsigned char *cursor = (const unsigned char *)string_c_str(text); *cursor; ++cursor)
+        key(display, *cursor);
+    string_free(text);
+    click(display, popup.x + popup.width - 60, popup.y + 385);
+    return expect_precision(digits ? "Apply custom digits" : "Apply custom bits", expected);
+}
+
+static bool precision_overflow(Display *display, bool restored)
+{
+    XWindowAttributes popup = {0};
+    if (popup_count(display, &popup) != 1)
+        return false;
+    int left = popup.x + 44, thumb = popup.x + popup.width - 50, y = popup.y + 330;
+    if (restored) {
+        if (!expect_precision("Restored above-range precision is retained", 8192))
+            return false;
+        click(display, thumb, y);
+        if (!expect_precision("First restored thumb click adopts the maximum", 6656))
+            return false;
+        click(display, left, y);
+        if (!expect_precision("Restored precision then steps normally", 6592))
+            return false;
+    }
+    static const struct { unsigned value, bits; bool digits, thumb; } cases[] = {
+        {  6657,   6657, false, false},
+        {  8192,   8192, false, true },
+        {262144, 262144, false, false},
+        {  2004,   6657, true,  true },
+        {  3000,   9965, true,  false}
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        if (!precision_custom(display, cases[i].value, cases[i].digits, cases[i].bits))
+            return false;
+        click(display, cases[i].thumb ? thumb : left, y);
+        if (!expect_precision("First above-range slider click adopts 6656 bits without stepping", 6656))
+            return false;
+        click(display, left, y);
+        if (!expect_precision("Second slider click takes the first normal step", 6592))
+            return false;
+        click(display, left, y);
+        if (!expect_precision("Third slider click continues normal stepping", 6528))
+            return false;
+    }
+    if (!precision_custom(display, 8192, false, 8192))
+        return false;
+    /* Queue both clicks together so reapplying the unchanged value cancels the debounced slider request. */
+    for (unsigned i = 0; i < 2; ++i) {
+        fake_motion(display, DefaultScreen(display), i ? popup.x + popup.width - 60 : thumb,
+                    i ? popup.y + 385 : y, 0);
+        fake_button(display, 1, True, 0);
+        fake_button(display, 1, False, 0);
+    }
+    XFlush(display);
+    usleep(500000);
+    observe_desktop();
+    if (!expect_precision("Reapplying custom precision cancels the pending slider reset", 8192))
+        return false;
+    click(display, left, y);
+    if (!expect_precision("Cancelled adoption restores first-click maximum selection", 6656) ||
+        !precision_custom(display, 6656, false, 6656))
+        return false;
+    click(display, left, y);
+    if (!expect_precision("An exact maximum needs no extra adoption click", 6592) ||
+        !precision_custom(display, 1000, false, 1000))
+        return false;
+    click(display, left, y);
+    return expect_precision("An in-range custom value still steps immediately", 960) &&
+           precision_custom(display, 256, false, 256);
+}
+
+static bool precision_track(Display *display)
+{
+    XWindowAttributes popup = {0};
+    if (popup_count(display, &popup) != 1)
+        return false;
+    int left = popup.x + 44, right = popup.x + popup.width - 50, y = popup.y + 330;
+    bool ok = expect_precision("Initial precision before track clicks", 256);
+    click(display, right, y);
+    ok = expect_precision("Far-right track click advances one step", 320) && ok;
+    click(display, right, y);
+    ok = expect_precision("Repeated track click advances only one more step", 384) && ok;
+    click(display, left, y);
+    ok = expect_precision("Far-left track click goes back one step", 320) && ok;
+    if (!ok)
+        return false;
+    static const unsigned lower[] = {256, 192, 106, 53};
+    for (unsigned i = 0; i < sizeof lower / sizeof *lower; ++i) {
+        /* At low precision the thumb covers the left end of the short track; use its focused keyboard action. */
+        key(display, XK_Left);
+        ok = expect_precision("Track and keyboard share the low-precision sequence", lower[i]) && ok;
+        if (!ok)
+            return false;
+    }
+    key(display, XK_Left);
+    ok = expect_precision("Track stays at its lower bound", 53) && ok;
+    click(display, right, y);
+    ok = expect_precision("Track leaves the lower bound by one step", 106) && ok;
+    key(display, XK_End);
+    ok = expect_precision("Keyboard End retains the slider's upper bound", 6656) && ok;
+    key(display, XK_Right);
+    ok = expect_precision("Slider stays at its upper bound", 6656) && ok;
+    key(display, XK_Home);
+    ok = expect_precision("Keyboard Home retains the slider's lower bound", 53) && ok;
+    /* Press the thumb at the lower bound, then send genuine motion with the primary button held. */
+    int thumb = popup.x + 44;
+    fake_motion(display, DefaultScreen(display), thumb, y, 0);
+    fake_button(display, 1, True, 0);
+    /* Let GTK establish its native thumb grab before XTEST starts moving the pointer. */
+    XFlush(display);
+    usleep(50000);
+    for (unsigned i = 1; i <= 12; ++i) {
+        fake_motion(display, DefaultScreen(display), thumb + (popup.width - 25 - 40) * i / 12, y, 0);
+        XFlush(display);
+        usleep(15000);
+    }
+    fake_button(display, 1, False, 0);
+    XFlush(display);
+    ok = expect_precision("Thumb dragging can still make a large precision change", 6656) && ok;
+    key(display, XK_Home);
+    ok = expect_precision("Keyboard resets precision after dragging", 53) && ok;
+    static const unsigned higher[] = {106, 192, 256};
+    for (unsigned i = 0; i < sizeof higher / sizeof *higher; ++i) {
+        key(display, XK_Right);
+        ok = expect_precision("Arrow keys retain ordinary one-step adjustment", higher[i]) && ok;
+    }
+    return ok;
 }
 
 static Window wait_window(Display *display, XWindowAttributes *main)
@@ -374,7 +549,9 @@ static bool single_instance(Display *display, const char *executable)
 int main(int argc, char **argv)
 {
     bool single = argc == 3 && !strcmp(argv[2], "--single-instance");
-    if (argc != 2 && !single)
+    bool precision_only = argc == 3 && !strcmp(argv[2], "--precision-track");
+    bool overflow_only = argc == 3 && !strcmp(argv[2], "--precision-overflow");
+    if (argc != 2 && !single && !precision_only && !overflow_only)
         return 2;
     void *xtest = dlopen("libXtst.so.6", RTLD_NOW | RTLD_LOCAL);
     if (!xtest) {
@@ -403,6 +580,20 @@ int main(int argc, char **argv)
     g_signal_connect(monitor, "changed", G_CALLBACK(desktop_changed), NULL);
     GList *applications = g_app_info_get_all();
     g_list_free_full(applications, g_object_unref);
+    if (overflow_only) {
+        string_t *path = calc_preferences_path();
+        calc_preferences_t preferences;
+        calc_preferences_defaults(&preferences);
+        preferences.precision = 8192;
+        bool saved = path && calc_preferences_save(path, &preferences);
+        string_free(path);
+        if (!saved) {
+            g_object_unref(monitor);
+            XCloseDisplay(display);
+            dlclose(xtest);
+            return 1;
+        }
+    }
     pid_t child = fork();
     if (!child) {
         execl(argv[1], argv[1], (char *)NULL);
@@ -433,8 +624,27 @@ int main(int argc, char **argv)
         g_object_unref(registered);
     }
     bool ok = expect(display, "Initially closed", 0);
+    if (!overflow_only) {
+        /* The compact header controls sit beside the 78-digit readout at the fixture's fixed scale. */
+        click(display, main.x + main.width / 2 + 95, main.y + 35);
+        ok = expect_precision("Header plus advances without opening Settings", 320) &&
+             expect(display, "Header plus keeps Settings closed", 0) && ok;
+        click(display, main.x + main.width / 2 + 73, main.y + 35);
+        ok = expect_precision("Header minus restores the preceding step", 256) &&
+             expect(display, "Header minus keeps Settings closed", 0) && ok;
+    }
     click_settings(display, found);
     ok = expect(display, "Cog opens", 1) && ok;
+    ok = (overflow_only ? precision_overflow(display, true) :
+          precision_track(display) && precision_overflow(display, false)) && ok;
+    if (precision_only || overflow_only) {
+        ok = close_calculator(display, found, child) && ok;
+        g_clear_object(&desktop_icon_identity);
+        g_object_unref(monitor);
+        XCloseDisplay(display);
+        dlclose(xtest);
+        return !ok;
+    }
     escape(display);
     ok = expect(display, "Escape closes", 0) && ok;
     click_settings(display, found);

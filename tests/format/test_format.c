@@ -1030,6 +1030,7 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_format_locale_catalogue, tests, "format,locale,catalogue");
     TEST_RUN_IN_GROUP(test_format_locale_cache, tests, "format,locale,cache");
     TEST_RUN_IN_GROUP(test_format_core, tests, "format,core,adapter");
+    TEST_RUN_IN_GROUP(test_format_scan, tests, "format,scan,input,atomic");
     TEST_RUN_IN_GROUP(test_format_TeX_header, tests, "format,headers,TeX");
     TEST_RUN_IN_GROUP(test_format_equation_header, tests, "format,headers,equation");
     TEST_RUN_IN_GROUP(test_format_datetime_header, tests, "format,headers,datetime");
@@ -1083,5 +1084,6 @@ int tests_main(void)
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_weekday_names, readme_examples, "format,readme,datetime,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_styles, readme_examples, "format,readme,styles,colours,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_binding_colours, readme_examples, "format,readme,colours,bindings,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_scan, readme_examples, "format,readme,scan,output");
     return TESTS_EXIT_CODE();
 }

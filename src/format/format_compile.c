@@ -143,19 +143,53 @@ static bool fmt_mask_bindings(fmt_t *format, fmt_part_t *part, dictionary_t **na
     return true;
 }
 
+static void fmt_part_clear(fmt_part_t *part)
+{
+    if (part->options.prepared && part->release_presentation)
+        part->release_presentation((void *)part->options.prepared);
+    fmt_mask_free((fmt_mask_t *)part->options.mask);
+    free((fmt_colours_t *)part->options.colours);
+    string_free(part->presentation);
+}
+
+static bool fmt_prepare_part(fmt_t *format, fmt_part_t *part, fmt_error_t *error)
+{
+    const fmt_layout_t *layout = &format->layout[part->argument];
+    if (!fmt_validate(layout, &part->options, part->offset, part->argument, error))
+        return false;
+    const fmt_adapter_t *adapter = layout->kind == FMT_KIND_ADAPTER ? layout->adapter : NULL;
+    if (!adapter || !adapter->prepare)
+        return true;
+    void *prepared = NULL;
+    fmt_error_t failure = {FMT_OK, SIZE_MAX, SIZE_MAX, NULL};
+    bool ok = adapter->prepare(&part->options, &prepared, &failure);
+    part->options.prepared = prepared;
+    part->release_presentation = adapter->release;
+    return ok || fmt_error_set(error, failure.code == FMT_OK ? FMT_ERROR_TYPE : failure.code,
+                               part->offset, part->argument,
+                               failure.message ? failure.message : "cannot prepare native presentation");
+}
+
 static bool fmt_options(fmt_t *format, fmt_part_t *part, size_t start, size_t end,
                         dictionary_t **names, fmt_error_t *error)
 {
     const char *text = string_c_str(format->text);
     size_t at = start;
     part->options = (fmt_options_t){.fill = ' ', .sign = '-', .precision = -1};
-    bool mask = fmt_mask_detect(text + start, end - start);
-    if (mask) {
+    const fmt_layout_t *layout = &format->layout[part->argument];
+    const fmt_adapter_t *adapter = layout->kind == FMT_KIND_ADAPTER ? layout->adapter : NULL;
+    fmt_syntax_t native = adapter && adapter->native_syntax ? adapter->native_syntax(text + start, end - start) :
+                                                          FMT_SYNTAX_DEFAULT;
+    bool mask = !native && fmt_mask_detect(text + start, end - start);
+    if (mask || native == FMT_SYNTAX_RAW) {
         if (at < end && (fmt_alignment(text[at]) ||
             (text[at] != '[' && at + 1u < end && fmt_alignment(text[at + 1u])))) {
             if (fmt_alignment(text[at]))
                 part->options.alignment = text[at++];
             else {
+                if ((unsigned char)text[at] < 32u || (unsigned char)text[at] > 126u)
+                    return fmt_error_set(error, FMT_ERROR_SYNTAX, at, part->argument,
+                                         "fill must be a single ASCII character");
                 part->options.fill = text[at++];
                 part->options.alignment = text[at++];
             }
@@ -166,14 +200,35 @@ static bool fmt_options(fmt_t *format, fmt_part_t *part, size_t start, size_t en
     }
     size_t consumed = 0u;
     fmt_colours_t *colours = NULL;
-    if (!fmt_colours_compile(text + at, end - at, &consumed, &colours, error)) {
+    if (!fmt_colours_compile(text + at, end - at, native, &consumed, &colours, error)) {
         fmt_error_t failure = *fmt_last_error();
         return fmt_error_set(error, failure.code, part->offset, part->argument, failure.message);
     }
     part->options.colours = colours;
     at += consumed;
     if (consumed)
-        mask = fmt_mask_detect(text + at, end - at);
+        mask = !native && fmt_mask_detect(text + at, end - at);
+    if (native == FMT_SYNTAX_RAW) {
+        if (at < end && (fmt_alignment(text[at]) || (at + 1 < end && fmt_alignment(text[at + 1])))) {
+            if (fmt_alignment(text[at]))
+                part->options.alignment = text[at++];
+            else {
+                if ((unsigned char)text[at] < 32u || (unsigned char)text[at] > 126u)
+                    return fmt_error_set(error, FMT_ERROR_SYNTAX, at, part->argument,
+                                         "fill must be a single ASCII character");
+                part->options.fill = text[at++];
+                part->options.alignment = text[at++];
+            }
+            if (!fmt_decimal(text, end, &at, INT_MAX, &part->options.width) || at == end || text[at++] != ':')
+                return fmt_error_set(error, FMT_ERROR_SYNTAX, at, part->argument,
+                                     "native presentation alignment requires a width and colon");
+        }
+        part->presentation = string_substr(format->text, at, end - at);
+        if (!part->presentation)
+            return fmt_error_set(error, FMT_ERROR_MEMORY, at, part->argument, "cannot copy native presentation");
+        part->options.presentation = string_c_str(part->presentation);
+        return fmt_prepare_part(format, part, error);
+    }
     if (mask) {
         part->presentation = string_substr(format->text, at, end - at);
         if (!part->presentation)
@@ -186,7 +241,7 @@ static bool fmt_options(fmt_t *format, fmt_part_t *part, size_t start, size_t en
         }
         if (!fmt_mask_bindings(format, part, names, error))
             return false;
-        return fmt_validate(&format->layout[part->argument], &part->options, part->offset, part->argument, error);
+        return fmt_prepare_part(format, part, error);
     }
     if (at + 1u < end && fmt_alignment(text[at + 1u])) {
         if ((unsigned char)text[at] < 32u || (unsigned char)text[at] > 126u)
@@ -220,7 +275,7 @@ static bool fmt_options(fmt_t *format, fmt_part_t *part, size_t start, size_t en
         part->options.precision = (int)precision;
     }
     bool currency_name = end - at >= 9u && !memcmp(text + at, "currency_", 9u);
-    for (size_t i = at; i < end; ++i) {
+    for (size_t i = at; !native && i < end; ++i) {
         if (!((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= 'A' && text[i] <= 'Z') || text[i] == '_' ||
               (currency_name && text[i] >= '0' && text[i] <= '9')))
             return fmt_error_set(error, FMT_ERROR_SYNTAX, i, part->argument, "invalid presentation name");
@@ -229,9 +284,9 @@ static bool fmt_options(fmt_t *format, fmt_part_t *part, size_t start, size_t en
     if (!part->presentation)
         return fmt_error_set(error, FMT_ERROR_MEMORY, at, part->argument, "cannot allocate presentation name");
     part->options.presentation = string_c_str(part->presentation);
-    if (!fmt_numeric_style(part, &format->layout[part->argument], error))
+    if (!native && !fmt_numeric_style(part, &format->layout[part->argument], error))
         return false;
-    return fmt_validate(&format->layout[part->argument], &part->options, part->offset, part->argument, error);
+    return fmt_prepare_part(format, part, error);
 }
 
 static bool fmt_selector(fmt_t *format, dictionary_t **names, size_t start, size_t end, size_t *automatic,
@@ -277,7 +332,7 @@ static bool fmt_selector(fmt_t *format, dictionary_t **names, size_t start, size
     return true;
 }
 
-static bool fmt_scan(fmt_t *format, fmt_error_t *error)
+static bool fmt_compile_parts(fmt_t *format, fmt_error_t *error)
 {
     const char *text = string_c_str(format->text);
     size_t length = string_byte_length(format->text);
@@ -338,15 +393,11 @@ static bool fmt_scan(fmt_t *format, fmt_error_t *error)
         if (!fmt_selector(format, &names, at + 1u, selector_end, &automatic, &mode, &part.argument, error))
             goto done;
         if (!fmt_options(format, &part, colon == SIZE_MAX ? close : colon + 1u, close, &names, error)) {
-            fmt_mask_free((fmt_mask_t *)part.options.mask);
-            free((fmt_colours_t *)part.options.colours);
-            string_free(part.presentation);
+            fmt_part_clear(&part);
             goto done;
         }
         if (!fmt_push(format, part, error)) {
-            fmt_mask_free((fmt_mask_t *)part.options.mask);
-            free((fmt_colours_t *)part.options.colours);
-            string_free(part.presentation);
+            fmt_part_clear(&part);
             goto done;
         }
         at = close + 1u;
@@ -394,8 +445,8 @@ fmt_t *fmt_compile(const char *pattern, const fmt_arg_t *arguments, size_t count
         format->layout[i].kind = argument.kind;
         if (argument.kind == FMT_KIND_ADAPTER) {
             const fmt_adapter_t *adapter = argument.value.adapter.type;
-            if (!adapter || !adapter->render) {
-                fmt_error_set(error, FMT_ERROR_TYPE, SIZE_MAX, i, "argument adapter has no renderer");
+            if (!adapter || !adapter->render || (adapter->prepare && !adapter->release)) {
+                fmt_error_set(error, FMT_ERROR_TYPE, SIZE_MAX, i, "argument adapter lacks a renderer or plan release");
                 goto fail;
             }
             format->layout[i].adapter = adapter;
@@ -406,7 +457,7 @@ fmt_t *fmt_compile(const char *pattern, const fmt_arg_t *arguments, size_t count
                 goto fail;
         }
     }
-    if (!fmt_scan(format, error))
+    if (!fmt_compile_parts(format, error))
         goto fail;
     return format;
 
@@ -421,9 +472,7 @@ void fmt_free(fmt_t *format)
     if (!format)
         return;
     for (size_t i = 0; i < format->count; ++i) {
-        fmt_mask_free((fmt_mask_t *)format->parts[i].options.mask);
-        free((fmt_colours_t *)format->parts[i].options.colours);
-        string_free(format->parts[i].presentation);
+        fmt_part_clear(&format->parts[i]);
     }
     if (format->layout) {
         for (size_t i = 0; i < format->arguments; ++i)

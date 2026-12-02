@@ -15,8 +15,8 @@
 
 #include "file-t.h"
 #include "string-t.h"
-#define MARS_CALC_INTERNAL_ACCESS
-#include "mars_calc/src/calc_keypad_internal.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_keypad_internal.h"
 
 enum { function_limit = 512, bucket_count = 32, displacement_limit = 32767 };
 
@@ -284,7 +284,7 @@ static string_t *keypad_source(const char *path, const function_t *functions, si
         " * A compact membership bitmap avoids a second hash table, runtime construction and allocation.\n"
         " * Tables live only in this C translation unit.\n */\n"
         "#include <stdint.h>\n\n#include \"calc_functions.h\"\n"
-        "#define MARS_CALC_INTERNAL_ACCESS\n#include \"calc_keypad_internal.h\"\n\n"
+        "#define MARS_SHARED_CALC_INTERNAL_ACCESS\n#include \"calc_keypad_internal.h\"\n\n"
         "static const calc_key_t calc_keys[] = {\n");
     string_t *trig = string_new_with("static const calc_trig_key_t calc_trig_modes[4][CALC_TRIG_KEYS] = {\n");
     string_t *rpn = string_new_with("static const calc_key_t calc_rpn_keys[3] = {\n");

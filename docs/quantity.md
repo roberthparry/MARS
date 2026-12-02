@@ -57,7 +57,7 @@ locale-dependent case folding occurs.
 | Volume | L (litres), mL; uk_fl_oz, us_fl_oz, uk_pt, us_pt, uk_gal, us_gal |
 | Time | s (seconds), min (minutes), h (hr, hrs, hour, hours), d; ms, us (also µs and μs), ns, ps |
 | Temperature | K, degC (°C, deg C), degF (°F, deg F), delta_degC (Δ°C), delta_degF (Δ°F) |
-| Angle | rad (radians), deg (degrees, °), arcmin (arc minutes, ′), arcsec (arc seconds, ″) |
+| Angle | rad (radians), deg (degrees, °), grad (gradians, gon), mil (angular mils), arcmin (arc minutes, ′), arcsec (arc seconds, ″) |
 | Force and energy | N (newtons), lbf (pound-force), J (joules), ft_lbf (foot pounds) |
 | Particle energy | eV (electron volts), GeV (giga electron volts) |
 | Other SI units | A, mol, cd, Hz, W, Pa |
@@ -119,6 +119,12 @@ setting, even when an input was created at higher precision. Exact integers
 and rationals within the numerical size budget remain exact. Input objects are
 not modified when a result or a displayed copy is rounded.
 
+A full turn is **400 grads** or **6400 angular mils**. `grad`, `grads`, `gradian`,
+`gradians`, `gon` and `gons` refer to the same unit. `mil`, `mils`, `angular mil`,
+`angular mils`, `NATO mil`, `NATO mils` and `nato_mil` use the NATO 6400-per-turn
+convention. Here mil is an angle, not a thousandth of an inch. Thus 100 grad,
+1600 mil and 90 deg describe the same angle, with exact rational conversions.
+
 There are no double-precision conversion intermediates. Raising precision cannot
 recover digits already rounded in an ordinary stored scalar; recompute from the
 original input and exact unit definition. Use rational input for exact fractions.
@@ -170,11 +176,112 @@ Bounds are 64 KiB for the complete quantity text, 1024 bytes for the unit text,
 positive denominators. Root degree and integer-power magnitude have the same
 bound. Input must be valid UTF-8 without embedded NUL.
 
-Unit aliases use a checked two-level perfect hash: 61 buckets and 317 slots for
-260 spellings. Conversions dispatch between linear and affine operations.
+Unit aliases use a checked two-level perfect hash: 61 buckets and 273 slots for
+273 spellings, with no empty alias slots. Run `make regenerate-quantity-aliases`
+after editing the maintained registry aliases. Conversions dispatch between linear and affine operations.
 Fixed-size dimension loops do not scan the unit registry.
+Fixed scale factors use 64-bit integer numerators and denominators, and temperature
+offsets use exact integer fractions. Unit construction does not parse numeric
+definition strings or pass factors through floating-point approximations.
 
 ## Formatting
+
+Include `format-t.h` and `quantity-t.h`, then bind quantities directly with `FMT()`.
+`fmt_arg_quantity(const quantity_t *quantity)` constructs the same non-owning
+descriptor explicitly; keep the quantity alive until rendering finishes.
+An unqualified field displays the scalar and its unit. Use a numeric mask followed
+by the target unit to convert and format in one field:
+
+| Field | Behaviour |
+| --- | --- |
+| `{speed:#,##0.00km/h}` | Convert to kilometres per hour and group with two decimal places |
+| `{temperature:0.0°F}` | Convert an affine temperature reading to Fahrenheit |
+| `{angle:dms}` | Convert the attached angular unit automatically to degrees, minutes and seconds |
+| `{angle:.3dms}` | Round fractional seconds to at most three places |
+| `{distance:km}` | Convert to kilometres using native scalar presentation |
+| `{q:si}` | Use coherent SI units |
+| `{q:function}`, `{q:expression}`, `{q:TeX}` | Use the corresponding existing text style |
+
+Every registered unit and alias is supported, including case-sensitive `eV`,
+`GeV`, `L` and `Pa`, compound units such as `m/s^2`, and rational unit powers.
+The source quantity is never modified. Incompatible dimensions, unknown units,
+non-real DMS inputs and affine/linear kind mismatches report a formatting error.
+Temperature differences remain marked as `difference(...)`.
+
+Numeric masks have the same decimal, grouping, scientific, fraction, section and
+literal/global repetition rules as [number masks](format.md#spreadsheet-cell-format-masks).
+A mask without a target unit retains the attached unit. Unit suffixes preserve
+their spelling and spacing: `0.00km/h` attaches the unit directly, while
+`0.00 km/h` leaves a space. A unit-only field inserts a separating space.
+Use `{q:>20:0.00km/h}` to align the whole result; leading colour/effect brackets
+apply to the complete field. Complex quantities support native presentation;
+real-only scalar masks retain the number formatter's restriction to real values.
+Named repeat counts inside quantity masks are not outer argument bindings;
+use literal counts or `#(*)` for the global precision budget.
+
+Unit metadata and scalar masks belong to the compiled template, independently of
+the quantity value. Fractional unit factors that require numerical approximation
+are refreshed at the rendering precision. A compiled field never freezes the
+global precision. Currency amounts remain dimensionless `number_t` values;
+currency identifiers and exchange rates are not physical quantity units.
+
+```c
+#include "format-t.h"
+#include "quantity-t.h"
+
+int main(void)
+{
+    NUM_SCOPE(scope);
+    string_t *input = string_new_with("1234 [m/s]");
+    quantity_t *speed = quantity_from_string(input);
+    string_free(input);
+    input = string_new_with("0 [degC]");
+    quantity_t *temperature = quantity_from_string(input);
+    string_free(input);
+    input = string_new_with("100 [grad]");
+    quantity_t *angle = quantity_from_string(input);
+    string_free(input);
+    int bytes = fmt_print("Speed: {speed:#,##0.00km/h}\nTemperature: {temperature:0.0°F}\n"
+                          "Angle: {angle:dms}; {angle:0.00mil}\n", FMT(speed), FMT(temperature), FMT(angle));
+    quantity_free(angle);
+    quantity_free(temperature);
+    quantity_free(speed);
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+Speed: 4,442.40km/h
+Temperature: 32.0°F
+Angle: 90°00′00″; 1600.00mil
+```
+
+The same `dms` specifier also handles a quantity stored in radians:
+
+```c
+#include "format-t.h"
+#include "quantity-t.h"
+
+int main(void)
+{
+    NUM_SCOPE(scope);
+    string_t *unit = string_new_with("rad");
+    number_t radians = num_div(num_const(NUM_PI), num_create_from_long(2));
+    quantity_t *angle = quantity_new(radians, unit);
+    int bytes = fmt_print("Radians as DMS: {angle:.3dms}\n", FMT(angle));
+    quantity_free(angle);
+    string_free(unit);
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+Radians as DMS: 90°00′00″
+```
 
 `style_FUNCTION` emits parseable quantity notation, using difference(...) only for temperature differences.
 It is **not** a function declaration for the MARS expression language.

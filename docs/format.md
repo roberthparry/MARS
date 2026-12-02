@@ -25,6 +25,82 @@ of each native type being formatted. No additional integration header is require
 `datetime-t.h` registers its adapter without importing the formatting API;
 including `format-t.h` enables it in either header order.
 
+## Scanning structured text
+
+`fmt_scan()` reads complete structured text using the same named, indexed or
+automatic brace fields. `SCAN(value)` captures a writable destination's type,
+name and array capacity; `SCAN(name, value)` gives a destination an explicit
+field name. Named destinations may be supplied in any order.
+The input may be a `string_t *` directly or a C string literal. Native strings
+use their stored length, so callers do not need `string_c_str()`.
+
+```c
+#include "format-t.h"
+
+int main(void)
+{
+    char unit[16] = "unchanged";
+    unsigned places = 0;
+    string_t *input = string_new_with("degrees:6");
+    bool ok = input && fmt_scan(input, "{unit}:{places}", SCAN(unit), SCAN(places));
+    string_free(input);
+    if (!ok)
+        return 1;
+    fmt_print("Unit: {unit}; places: {places}\n", FMT(unit), FMT(places));
+    if (fmt_scan("radians:-1", "{unit}:{places}", SCAN(unit), SCAN(places)))
+        return 1;
+    fmt_print("After rejected input: {unit}; places: {places}\n", FMT(unit), FMT(places));
+    return 0;
+}
+```
+
+Output:
+
+```text
+Unit: degrees; places: 6
+After rejected input: degrees; places: 6
+```
+
+Scanning checks the complete input, native integer bounds and text capacity
+before changing any destination. A failure preserves all preceding values and
+their ownership. Full-input matching makes a separate consumed-character check
+unnecessary. Literal separators, including spaces, match exactly; no whitespace
+is skipped and matching does not backtrack. Text uses the first complete following
+literal as its delimiter, or the remaining input for a final field. Empty text
+is accepted. Variable-length fields need literal separators.
+
+The initial input types are native signed and unsigned integers, booleans, one
+ASCII `char`, bounded character arrays and owned `string_t *` destinations.
+Integer fields default to decimal; `:d`, `:b`, `:o`, `:x` and `:X` select their
+base. Explicit `0b`, `0o` and `0x` prefixes are accepted with the corresponding
+base. Negative unsigned values and overflows fail. Booleans accept `true`,
+`false`, `0` and `1`. Text fields preserve exact valid UTF-8 bytes.
+
+`SCAN(buffer)` requires an actual character array so its full capacity,
+including the terminating NUL, is known. A dynamic buffer uses
+`fmt_scan_target(name, buffer, FMT_SCAN_TEXT, capacity)` with its actual capacity.
+An owned string destination must initially be NULL or uniquely owned; success
+frees its previous value and installs the newly allocated string, which the
+caller subsequently releases with `string_free()`. Inputs may alias output
+storage because commits are staged. Output destinations themselves must not
+overlap; overlaps are rejected.
+
+`fmt_scan_arg_t` descriptors are opaque by-value objects that borrow names and
+destinations for the call. `fmt_scan_target()` constructs an explicit descriptor;
+`fmt_scan_args(input, pattern, arguments, count, error)` accepts a descriptor
+array and optional `fmt_error_t`. `fmt_last_error()` also reports scanning
+failures, using a template byte offset and argument index. Every destination
+must be referenced exactly once.
+`fmt_scan_args()` accepts a native string; `fmt_scan_cstr_args()` provides the
+same explicit-array interface for C strings. Embedded NUL bytes in native input
+are rejected, preserving complete-input matching.
+
+Input scanning supports integer and text presentations. Floating-point values,
+native mathematical objects, output padding, colours, masks and scanf percent
+conversions are outside this initial input API. The implementation shares the
+existing compiled field/name resolver, uses native type dispatch tables in C
+source files, and commits through checked typed conversions.
+
 ## Migrating stdout formatting
 
 The module-specific stdout functions `qf_printf()`, `qc_printf()`, `num_printf()`,
@@ -103,7 +179,8 @@ Width is a literal integer up to `INT_MAX`. Precision is a literal integer from
 zero through 10000. Nested replacement fields and dynamic width/precision fields
 are not supported. Incompatible presentations and unsupported options produce
 checked errors rather than guessing a conversion.
-Presentation names contain ASCII letters and underscores.
+Standard presentation names contain ASCII letters and underscores. Module-owned
+syntax may also accept UTF-8 unit spellings and complete numeric masks with unit suffixes.
 
 ## Supported values
 
@@ -116,7 +193,8 @@ Presentation names contain ASCII letters and underscores.
 | Ordinary object pointers | Hexadecimal address; optional `p`; never dereferenced |
 | `qfloat_t` | Native `q`; `q`, `Q`, `f`, `F`, `e`, `E`, `g`, `G` |
 | `qcomplex_t` | Native complex notation; component-wise `q`, `Q`, `f`, `F`, `e`, `E`, `g`, `G` |
-| `number_t` | Native `n`; `n`, `N`, preserving backend precision and exact representations |
+| `number_t` | Native `n`; `n`, `N`, and `dms` for radian angles |
+| `quantity_t *` | Scalar with attached unit; numeric masks followed by target units, `dms`, `si`, `function`, `expression`, `TeX` |
 | `matrix_t *` | Native `expression`; `expression`, `function`, `latex`, `pretty`, `scientific`, `layout`, `pretty_layout`, `scientific_layout` |
 | `expr_t *` | Native `expression`; `expression`, `function`, `latex`, `unbound` |
 | `equation_t *` | Native `expression`; `expression`, `function`, `latex`, `unbound` |
@@ -147,6 +225,16 @@ Unicode fractions. Matrix and expression fields delegate to native rendering
 without evaluating, substituting or rewriting mathematics. See the
 [number](number.md), [qfloat](qfloat.md), [qcomplex](qcomplex.md),
 [matrix](matrix.md) and [expression](expression.md) guides.
+
+For angles, `number_t` supports `{angle:dms}` and `{angle:.3dms}`. Bare numeric
+angles are radians; output uses degrees, minutes and seconds. A `quantity_t`
+uses its attached angular unit automatically. Quantity fields accept a numeric
+mask immediately followed by a target unit, such as `{speed:#,##0.00km/h}` or
+`{temperature:0.0°F}`. They retain dimensional and temperature-point checks.
+See [number angle presentation](number.md#angle-presentation) and
+[quantity formatting](quantity.md#formatting) for runnable examples and output.
+Currency formatting continues to apply to dimensionless numerical amounts;
+currency identifiers and exchange rates are not quantity units.
 
 ## Compiled templates
 
@@ -409,6 +497,14 @@ bindings. The immutable adapter must outlive its descriptors and compiled
 templates. Compiled templates compare adapter identities before rendering and
 reject a replacement value of another adapted type. Concurrent callbacks must
 be reentrant; no mutable global registry is involved.
+
+Adapters may also select native option syntax or a raw presentation through
+`native_syntax`, and prepare immutable field metadata with `prepare`/`release`.
+`options->prepared` borrows that metadata during rendering. The template owns
+and releases successful or partial preparations, including on compilation failure.
+The stream cache compares these callbacks as part of the adapter identity.
+Quantity uses this facility to resolve unit targets once and compile its scalar
+mask; the format engine has no unit registry or dependency on quantity.
 
 ## Errors and atomic output
 

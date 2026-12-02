@@ -14,6 +14,21 @@
 
 #include "calc_engine.h"
 #include "calc_functions.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_core_internal.h"
+
+/**
+ * @brief Add the calculator's guard bits to a validated display precision.
+ * @param bits Selected precision from 53 to 262144 bits.
+ * @return Internal working precision, or zero for an invalid selection; no numeric context is changed.
+ */
+unsigned calc_guarded_precision(unsigned bits);
+
+/**
+ * @brief Copy a numeric value without applying the current rational-size budget.
+ * @param value Borrowed number. @return Owned lossless copy released with num_destroy(), or NUM_NAN on failure.
+ */
+number_t calc_value_clone(number_t value);
 
 /** @brief Angular treatment recorded once in the generated catalogue. */
 typedef enum {
@@ -39,7 +54,7 @@ typedef enum {
 } calc_angle_role_t;
 
 /** @brief Typed numerical operation; the compact perfect-hash table is private to generated calc_catalog.c. */
-typedef struct {
+struct _calc_operation_t {
     calc_function_t info; /**< Immutable public discovery metadata. */
     unsigned dispatch; /**< Typed callback selector, 0–7 for fixed arity or 8 for variable arity. */
     calc_angle_role_t angle; /**< Input or output conversion policy; native mathematics always uses radians. */
@@ -54,25 +69,7 @@ typedef struct {
         number_t (*f7)(number_t, number_t, number_t, number_t, number_t, number_t, number_t); /**< Seven arguments. */
         number_t (*fv)(const number_t *, unsigned); /**< Bounded variable-argument function. */
     } call; /**< Active callback selected by dispatch; numerical inputs are borrowed. */
-} calc_operation_t;
-
-/**
- * @brief Look up a case-sensitive operation with a compact perfect hash and a final name check.
- * @param name Borrowed NUL-terminated name.
- * @return Process-lifetime descriptor, or NULL for an unknown name; no allocation occurs.
- */
-const calc_operation_t *calc_operation_find(const char *name);
-
-/**
- * @brief Execute a validated operation without consuming its arguments.
- * Approximate arguments use temporary copies at the caller's current working precision; exact values are retained.
- * @param operation Borrowed descriptor. @param arguments Borrowed count-element array, or NULL for zero arguments.
- * @param count Actual argument count, validated against the descriptor.
- * @param angles Selected angular convention, applied only to catalogue-marked circular arguments/results.
- * @return Owned result released with num_destroy(), or NUM_NAN on invalid input, excessive powers or failure.
- */
-number_t calc_operation_run(const calc_operation_t *operation, const number_t *arguments, unsigned count,
-                            calc_angle_mode_t angles);
+};
 
 /**
  * @brief Borrow a generated operation by alphabetical catalogue position.
@@ -82,13 +79,15 @@ number_t calc_operation_run(const calc_operation_t *operation, const number_t *a
 const calc_operation_t *calc_operation_at(size_t index);
 
 /**
- * @brief Parse and evaluate bounded numeric infix input at the caller-selected precision.
- * @param input Borrowed text, at most CALC_INPUT_LIMIT bytes. @param previous Borrowed previous result for ans.
- * @param error Required output for a borrowed static diagnostic; NULL text on success.
- * @param angles Angular convention shared by every nested function call.
- * @return Owned number released with num_destroy(), or NUM_NAN on failure; no calculator state is changed.
+ * @brief Evaluate an entry while recording a forward replay list shared by both entry modes.
+ * @param input Borrowed original entry. @param previous Borrowed answer used by ans.
+ * @param error Required destination for a static diagnostic. @param angles Captured angular convention.
+ * @param replay Mutable list, or NULL to evaluate without recording. @param previous_position Answer result position.
+ * @param position Optional output for the new result position, zero on failure or without recording.
+ * @return Owned number released with num_destroy(), or NUM_NAN on failure; failed parsing rolls back its instructions.
  */
-number_t calc_parse(const char *input, number_t previous, const char **error, calc_angle_mode_t angles);
+number_t calc_parse_record(const char *input, number_t previous, const char **error, calc_angle_mode_t angles,
+                           calc_replay_t *replay, size_t previous_position, size_t *position);
 
 /**
  * @brief Borrow the stored answer for module-owned formatting without cloning its payload.

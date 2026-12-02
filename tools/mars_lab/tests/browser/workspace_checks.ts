@@ -98,29 +98,33 @@ window.labWorkspaceChecks = async function labWorkspaceChecks() {
         check(native.lab_workspace_digits(bits) === digits, 'decimal precision conversion');
     for (const [bits, next, previous] of [
              [53, 106, 53], [106, 192, 53], [192, 256, 106], [256, 320, 192], [257, 320, 256], [384, 448, 320],
-             [6656, 6656, 6592], [262144, 6656, 6592]]) {
+             [6656, 6656, 6592], [6657, 6656, 6656], [262144, 6656, 6656]]) {
         check(native.lab_workspace_precision_step(bits, 1) === next, 'upward precision step');
         check(native.lab_workspace_precision_step(bits, -1) === previous, 'downward precision step');
     }
 
-    for (let position = 0; position <= 103; ++position) {
+    for (const position of [53, 54, 79, 106, 149, 150, 192, 256, 320, 1000, 1280, 3302, 6655, 6656]) {
         const bits = native.lab_workspace_precision_slider_bits(position);
         check(native.lab_workspace_precision_slider_position(bits) === position, 'precision slider round trip');
-        if (position)
+        if (position > 53)
             check(bits > native.lab_workspace_precision_slider_bits(position - 1), 'precision slider increases monotonically');
     }
     check(native.lab_workspace_precision_slider_bits(-1) === 53 &&
           native.lab_workspace_precision_slider_bits(NaN) === 53 &&
-          native.lab_workspace_precision_slider_bits(104) === 6656, 'precision slider clamps its endpoints');
-    check([53, 106, 192, 256, 320, 384].every((bits, index) =>
-              native.lab_workspace_precision_slider_bits(index) === bits), 'precision sequence starts with binary64 and double-double');
+          native.lab_workspace_precision_slider_bits(6657) === 6656, 'precision slider clamps its endpoints');
+    check([53, 106, 192, 256, 320, 384].every((bits) =>
+              native.lab_workspace_precision_slider_bits(bits) === bits), 'offered precisions retain their actual bit positions');
     check(native.lab_workspace_digits(6592) <= 2000 && native.lab_workspace_digits(6656) > 2000,
           'maximum is the first equal step exceeding 2000 decimal digits');
-    check(native.lab_workspace_precision_slider_position(149) === 1 &&
-          native.lab_workspace_precision_slider_position(150) === 2 &&
-          native.lab_workspace_precision_slider_position(1280) === 19, 'nearest position handles the larger early gap');
-    check(native.lab_precision_bits(10000, 1) === 33220 && native.lab_precision_bits(33220, 0) === 33220,
-          'custom decimal precision is converted upwards to binary precision');
+    check(native.lab_workspace_precision_slider_position(149) === 149 &&
+          native.lab_workspace_precision_slider_position(150) === 150 &&
+          native.lab_workspace_precision_slider_position(1000) === 1000 &&
+          native.lab_workspace_precision_slider_position(1280) === 1280, 'custom precision has an exact linear position');
+    check(native.lab_precision_bits(10000, 1) === 33219 && native.lab_precision_bits(33219, 0) === 33219,
+          'custom decimal precision round-trips through the displayed digit count');
+    for (const digits of [17, 24, 58, 78, 100, 2004, 3000, 10000, 78913])
+        check(native.lab_workspace_digits(native.lab_precision_bits(digits, 1)) === digits,
+              'requested decimal precision does not gain an extra displayed digit');
     check(native.lab_precision_bits(262144, 0) === 262144 && native.lab_precision_bits(262145, 0) === 0 &&
           native.lab_precision_bits(78913, 1) > 0 && native.lab_precision_bits(78914, 1) === 0,
           'custom precision honours the existing transport ceiling');

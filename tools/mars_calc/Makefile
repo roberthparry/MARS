@@ -21,18 +21,21 @@ CALC_MEMORY_BUILD_DIR := tools/mars_calc/build/asan
 CALC_MEMORY_FLAGS := -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined
 CALC_MEMORY_FONTCONFIG_DEBUG ?=
 CALC_BIN := $(CALC_BUILD_DIR)/marscalc
-CALC_CORE_SRCS := tools/mars_calc/src/calc_angles.c tools/mars_calc/src/calc_catalog.c tools/mars_calc/src/calc_constants.c \
+CALC_CORE_SRCS := tools/mars_calc/src/calc_angles.c tools/mars_calc/src/calc_annotations.c \
+    tools/mars_calc/src/calc_catalog.c tools/mars_calc/src/calc_constants.c \
     tools/mars_calc/src/calc_engine.c \
     tools/mars_calc/src/calc_format.c tools/mars_calc/src/calc_key_families.c \
     tools/mars_calc/src/calc_keypad.c tools/mars_calc/src/calc_layout.c \
     tools/mars_calc/src/calc_math.c \
     tools/mars_calc/src/calc_operations.c \
     tools/mars_calc/src/calc_parse.c tools/mars_calc/src/calc_preferences.c \
-    tools/mars_calc/src/calc_session.c tools/mars_calc/src/calc_storage.c
-CALC_GUI_SRCS := tools/mars_calc/src/calc_chooser.c tools/mars_calc/src/calc_desktop.c \
+    tools/mars_calc/src/calc_session.c tools/mars_calc/src/calc_storage.c \
+    tools/mars_calc/src/calc_replay.c tools/mars_calc/src/calc_replay_storage.c tools/mars_calc/src/calc_values.c
+CALC_GUI_SRCS := tools/mars_calc/src/calc_chooser.c tools/mars_calc/src/calc_desktop.c tools/mars_calc/src/calc_entry.c \
     tools/mars_calc/src/calc_display.c tools/mars_calc/src/calc_icon.c \
     tools/mars_calc/src/calc_key_groups.c \
     tools/mars_calc/src/calc_main.c \
+    tools/mars_calc/src/calc_smoke_entry.c \
     tools/mars_calc/src/calc_runtime.c tools/mars_calc/src/calc_settings.c tools/mars_calc/src/calc_shortcuts.c \
     tools/mars_calc/src/calc_skin.c tools/mars_calc/src/calc_window.c
 CALC_CORE_OBJS := $(patsubst tools/mars_calc/src/%.c,$(CALC_BUILD_DIR)/%.o,$(CALC_CORE_SRCS))
@@ -47,10 +50,12 @@ CALC_SHARED_ART := $(wildcard tools/mars_lab/assets/skins/*.svg)
 CALC_PALETTES := tools/mars_lab/assets/css/theme.css tools/mars_lab/assets/css/skins.css
 CALC_ICON := tools/mars_calc/assets/org.mars.marscalc.svg
 CALC_DESKTOP := tools/mars_calc/assets/org.mars.marscalc.desktop
-CALC_HEADERS := $(wildcard tools/mars_calc/include/*.h tools/mars_calc/src/*.h) tools/common/mars_precision.h
+CALC_HEADERS := $(wildcard tools/mars_calc/include/*.h tools/mars_calc/src/*.h tools/mars_calc/internal/*.h) tools/common/mars_precision.h
 CALC_TEST_BIN := $(CALC_BUILD_DIR)/tests/test_calculator
 CALC_TEST_SRCS := $(sort $(wildcard tools/mars_calc/tests/*.c))
 CALC_TEST_OBJS := $(patsubst tools/mars_calc/tests/%.c,$(CALC_BUILD_DIR)/tests/%.o,$(CALC_TEST_SRCS))
+CALC_TEST_SUPPORT_OBJ := $(CALC_BUILD_DIR)/calc_test_support.o
+CALC_INCLUDES := -Itools/mars_calc/include -Itools/mars_calc/internal
 CALC_TEST_HEADERS := $(wildcard tools/mars_calc/tests/*.h)
 CALC_GUI_INPUT_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_settings_input
 CALC_GUIDE_CAPTURE := $(CALC_BUILD_DIR)/tests/gui/capture_calc_guide
@@ -61,9 +66,9 @@ CALC_XVFB_RUN ?= xvfb-run
 CALC_VERIFY_ENV := env -u LOCPATH -u GIO_MODULE_DIR -u GIO_EXTRA_MODULES -u GTK_PATH -u GTK_EXE_PREFIX \
     -u GTK_DATA_PREFIX -u GDK_PIXBUF_MODULE_FILE -u GDK_PIXBUF_MODULEDIR -u GSK_RENDERER -u GDK_DISABLE
 
-$(CALC_BUILD_DIR)/generate_calc_functions: tools/generate_calc_functions.c tools/mars_calc/src/calc_keypad_internal.h $(MARSCALC_STATIC_LIB)
+$(CALC_BUILD_DIR)/generate_calc_functions: tools/generate_calc_functions.c tools/mars_calc/internal/calc_keypad_internal.h tools/mars_calc/Makefile $(MARSCALC_STATIC_LIB)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(INCLUDES) $< $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(INCLUDES) $(CALC_INCLUDES) $< $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) -o $@
 
 .PHONY: regenerate-calculator-functions
 regenerate-calculator-functions: $(CALC_BUILD_DIR)/generate_calc_functions
@@ -75,7 +80,7 @@ regenerate-calculator-functions: $(CALC_BUILD_DIR)/generate_calc_functions
 calculator-readme-inputs: $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) $(MARSCALC_STATIC_LIB)
 	@$(if $(strip $(CALC_README_INPUTS)),$(file >$(CALC_README_INPUTS),$(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS)),$(error CALC_README_INPUTS is required))
 
-$(CALC_CORE_OBJS) $(CALC_GUI_OBJS) $(CALC_PRECISION_OBJ) $(CALC_TEST_OBJS): | build-temporary
+$(CALC_CORE_OBJS) $(CALC_GUI_OBJS) $(CALC_PRECISION_OBJ) $(CALC_TEST_OBJS) $(CALC_TEST_SUPPORT_OBJ): | build-temporary
 
 .PHONY: marscalc calculator calculator-run check-calculator-deps test_calculator clean-calculator \
     install-calculator uninstall-calculator install-marscalc uninstall-marscalc test_calculator_gui calculator-screenshots
@@ -91,14 +96,14 @@ check-calculator-deps:
 	        'On Ubuntu: sudo apt install libgtk-4-dev' >&2; exit 1; \
 	fi
 
-$(CALC_CORE_OBJS): $(CALC_BUILD_DIR)/%.o: tools/mars_calc/src/%.c $(CALC_HEADERS) tools/mars_calc/Makefile
+$(CALC_CORE_OBJS) $(CALC_TEST_SUPPORT_OBJ): $(CALC_BUILD_DIR)/%.o: tools/mars_calc/src/%.c $(CALC_HEADERS) tools/mars_calc/Makefile
 	@mkdir -p $(@D) $(@D)/.deps
-	$(CC) $(CFLAGS) $(CALC_SANITIZER_FLAGS) $(DEPFLAGS) $(INCLUDES) -Itools/mars_calc/include -c $< -o $@
+	$(CC) $(CFLAGS) $(CALC_SANITIZER_FLAGS) $(DEPFLAGS) $(INCLUDES) $(CALC_INCLUDES) -c $< -o $@
 
 $(CALC_GUI_OBJS): $(CALC_BUILD_DIR)/%.o: tools/mars_calc/src/%.c $(CALC_HEADERS) tools/mars_calc/Makefile
 	+@$(MAKE) --no-print-directory check-calculator-deps
 	@mkdir -p $(@D) $(@D)/.deps
-	$(CC) $(CFLAGS) $(CALC_SANITIZER_FLAGS) $(DEPFLAGS) $(INCLUDES) $(CALC_GTK_CFLAGS) -Itools/mars_calc/include \
+	$(CC) $(CFLAGS) $(CALC_SANITIZER_FLAGS) $(DEPFLAGS) $(INCLUDES) $(CALC_GTK_CFLAGS) $(CALC_INCLUDES) \
 	    -DCALC_BUILD_ASSETS='"$(abspath $(CALC_ASSETS))"' \
 	    -DCALC_INSTALLED_ASSETS='"$(CALC_INSTALLED_ASSETS)"' -c $< -o $@
 
@@ -119,16 +124,17 @@ $(CALC_BIN): $(CALC_CORE_OBJS) $(CALC_GUI_OBJS) $(CALC_PRECISION_OBJ) $(MARSCALC
 
 $(CALC_BUILD_DIR)/tests/%.o: tools/mars_calc/tests/%.c $(CALC_HEADERS) $(CALC_TEST_HEADERS) $(TEST_SHARED_HEADERS) tools/mars_calc/Makefile
 	@mkdir -p $(@D) $(@D)/.deps
-	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -Itools/mars_calc/include -Itools/mars_calc/tests -c $< -o $@
+	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) $(CALC_INCLUDES) -Itools/mars_calc/tests -c $< -o $@
 
 # The shared harness uses full file/database support; the GUI itself links only libmarscalc.
-$(CALC_TEST_BIN): $(CALC_TEST_OBJS) $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB)
-	$(CC) $(LDFLAGS) -o $@ $(CALC_TEST_OBJS) $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(LDLIBS)
+$(CALC_TEST_BIN): $(CALC_TEST_OBJS) $(CALC_TEST_SUPPORT_OBJ) $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB)
+	$(CC) $(LDFLAGS) -Wl,--wrap=fsync,--wrap=rename,--wrap=fwrite,--wrap=fclose,--wrap=fchmodat -o $@ \
+	    $(CALC_TEST_OBJS) $(CALC_TEST_SUPPORT_OBJ) $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(LDLIBS)
 
 $(CALC_GUI_INPUT_TEST): tools/mars_calc/tests/gui/test_calc_settings_input.c $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) \
     $(MARSCALC_STATIC_LIB) $(CALC_HEADERS)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(INCLUDES) -Itools/mars_calc/include $(shell pkg-config --cflags x11 gio-unix-2.0) $< \
+	$(CC) $(CFLAGS) $(INCLUDES) $(CALC_INCLUDES) $(shell pkg-config --cflags x11 gio-unix-2.0) $< \
 	    $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) -o $@ \
 	    $(shell pkg-config --libs x11 gio-unix-2.0) -ldl
 

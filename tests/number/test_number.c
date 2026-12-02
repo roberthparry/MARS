@@ -12,6 +12,7 @@
 #include <stdio.h>
 
 #include "test_number.h"
+#include "test_number_dms.h"
 #define MARS_TEST_NUMBER_APPROXIMATION_README_INTERNAL_ACCESS
 #include "test_number_approximation_readme.h"
 
@@ -50,6 +51,7 @@ int tests_main(void)
 
     TEST_SECTION("Formatting");
     TEST_RUN_IN_GROUP(run_number_formatting_tests, tests, "number,formatting");
+    TEST_RUN_IN_GROUP(run_number_dms_tests, tests, "number,format,dms");
 
     TEST_SECTION("Special Functions");
     TEST_RUN_IN_GROUP(run_number_cache_tests, tests, "number,cache,precision,thread");
@@ -78,6 +80,7 @@ int tests_main(void)
                                   "number,readme,mersenne,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_number_orthogonal_approximations, readme_examples,
                                   "number,readme,legendre,jacobi");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_number_dms, readme_examples, "number,readme,format,dms");
 
     return TEST_EXIT_CODE();
 }

@@ -51,8 +51,55 @@ Native application snapshots, including [Marscalc sessions](marscalc.md#what-is-
 retain numeric representations independently of display text: exact fractions,
 native floating-point words, signed zeros and MPFR significands with their
 original precision. Restoring a snapshot does not re-evaluate expressions or
-resample a saved random value. The storage codec is a controlled internal
+resample a saved random value. Exact rational components remain exact even when
+the caller's current arithmetic precision is smaller than their denominators.
+The storage codec is a controlled internal
 interface; `num_to_string()` remains the ordinary display conversion API.
+
+The controlled numeric formatting interface also supports
+[Marscalc's explicit Frac presentation](marscalc.md#percentages-and-fractions).
+It recognises bounded rational approximations at the selected precision without
+changing the stored number or the public `num_to_string()` convention. Exact
+fractions retain their native representation; this inference is a presentation
+operation, not an arithmetic conversion.
+
+## Angle presentation
+
+`num_to_dms(angle, radians, decimal_places)` returns owned UTF-8 text, released
+with `string_free()`. Set `radians` true for radian input or false for degrees;
+output always uses degrees, minutes and seconds. Fractional seconds use at most
+the requested decimal places, with trailing zeros omitted. Pass `-1` for a
+precision-derived default, or 0–100000 explicitly.
+
+The native `dms` format specifier assumes radians. It does not need a separate
+radian suffix. For an angle carrying a physical unit, use
+[quantity formatting](quantity.md#formatting), which determines the input unit
+automatically.
+
+```c
+#include "format-t.h"
+#include "number-t.h"
+
+int main(void)
+{
+    NUM_SCOPE(scope);
+    number_t angle = num_div(num_const(NUM_PI), num_create_from_long(2));
+    int bytes = fmt_print("Angle: {angle:.3dms}\n", FMT(angle));
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+Angle: 90°00′00″
+```
+
+The renderer rounds total arcseconds before decomposing the angle, so rounding
+can carry into minutes and degrees. Negative sub-degree angles retain their
+sign, including negative zero. Angles are not wrapped to a single turn.
+Non-finite and non-real inputs are rejected. Inputs and the caller's precision
+are unchanged. Output is independent of the process's numeric locale.
 
 ## Signal functions
 
@@ -594,7 +641,7 @@ owning `number_t`.
 | `num_real_part(x)` | Extracts the real component. |
 | `num_imag_part(x)` | Extracts the imaginary component. |
 | `num_arg(x)` | Returns the principal complex argument in radians. |
-| `num_floor(x)` | Returns the greatest integer not exceeding a real input. |
+| `num_floor(x)` | Returns the greatest integer not exceeding a real input; exact integer and rational inputs retain exactness regardless of the precision budget. |
 | `num_round(x)` | Returns the nearest integer, with exact halves away from zero; complex components are rounded independently. Exact integers and rationals are not converted to double, and non-finite inputs are preserved. |
 | `num_roundn(x, n)` | Rounds to signed decimal places; negative n rounds to powers of ten. Exact halves round away from zero. |
 | `num_rounds(x, n)` | Rounds to an unsigned count of significant decimal digits; zero digits returns NaN. Complex components are rounded independently. |

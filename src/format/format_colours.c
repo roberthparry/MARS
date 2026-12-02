@@ -35,7 +35,7 @@ static fmt_colour_role_t fmt_colours_role(const char *text, size_t length, size_
 }
 
 /* Compile owned presentation prefixes, leaving ordinary mask sections intact. */
-bool fmt_colours_compile(const char *text, size_t length, size_t *consumed, fmt_colours_t **colours,
+bool fmt_colours_compile(const char *text, size_t length, bool native, size_t *consumed, fmt_colours_t **colours,
                          fmt_error_t *error)
 {
     *consumed = 0u;
@@ -63,7 +63,7 @@ bool fmt_colours_compile(const char *text, size_t length, size_t *consumed, fmt_
         at = end + 1u;
     }
     bool bindings = plan.selected[FMT_COLOUR_CONST] || plan.selected[FMT_COLOUR_VAR];
-    if (!at || (!bindings && at < length && fmt_mask_detect(text + at, length - at)))
+    if (!at || (!native && !bindings && at < length && fmt_mask_detect(text + at, length - at)))
         return true;
     for (unsigned role = FMT_COLOUR_CONST; role < FMT_COLOUR_ROLE_COUNT; ++role)
         if (plan.selected[role])

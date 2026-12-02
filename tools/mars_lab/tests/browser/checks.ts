@@ -4028,6 +4028,65 @@
                 return;
             }
             initialiseLabTestAdapters();
+            if (new URLSearchParams(location.search).get('precision-check') === '1') {
+                await runBrowserGroup('precision and workspace policy', window.labWorkspaceChecks);
+                await runBrowserGroup('precision track and keyboard events', window.checkLabEvents);
+                await runBrowserGroup('precision preview and control projection', window.checkLabWorkspaceDom);
+                await runBrowserGroup('above-range precision request workflow', async () => {
+                    await WorksheetWorkspace.mode.selectWorksheetMode('expression');
+                    WorksheetBindings.controller.setExpressionEditor('3+4');
+                    await WorksheetRequests.evaluation.evaluateExpression();
+                    const slider = WorksheetContext.precisionSlider;
+                    const toggle = document.getElementById('precisionCustomToggle')! as HTMLButtonElement;
+                    const input = document.getElementById('precisionCustomInput')! as HTMLInputElement;
+                    toggle.click();
+                    document.getElementById('precisionCustomDigits')!.click();
+                    input.value = '24';
+                    input.dispatchEvent(new Event('input', {bubbles: true}));
+                    check(document.getElementById('precisionCustomPreview')!.textContent === 'Uses 79 bits',
+                          '24 requested decimal digits have a consistent bit preview');
+                    const customRequest = WorksheetRequests.labRequests.latestMain();
+                    document.getElementById('precisionCustomApply')!.click();
+                    for (let attempt = 0; attempt < 400; ++attempt) {
+                        if (WorksheetWorkspace.precision.requestedPrecisionBits() === 79 &&
+                            WorksheetRequests.labRequests.latestMain() !== customRequest &&
+                            !WorksheetRequests.labRequests.busy()) break;
+                        await LabTestBrowser.wait(25);
+                    }
+                    check(WorksheetWorkspace.precision.requestedPrecisionBits() === 79 &&
+                          WorksheetContext.precisionValue.textContent === '24 digits' &&
+                          !WorksheetRequests.labRequests.busy(), '24 requested digits remain 24 after real evaluation');
+                    /** Wait for the real precision request and its numerical evaluation, rather than only the thumb. */
+                    async function commit(expected: number, x: number): Promise<void> {
+                        const previous = WorksheetRequests.labRequests.latestMain();
+                        const rect = slider.getBoundingClientRect();
+                        slider.dispatchEvent(new PointerEvent('pointerdown', {
+                            bubbles: true, cancelable: true, button: 0,
+                            clientX: x, clientY: rect.top + rect.height / 2
+                        }));
+                        for (let attempt = 0; attempt < 400; ++attempt) {
+                            if (WorksheetWorkspace.precision.requestedPrecisionBits() === expected &&
+                                WorksheetRequests.labRequests.latestMain() !== previous &&
+                                !WorksheetRequests.labRequests.busy()) break;
+                            await LabTestBrowser.wait(25);
+                        }
+                        check(WorksheetWorkspace.precision.requestedPrecisionBits() === expected &&
+                              WorksheetRequests.labRequests.latestMain() !== previous &&
+                              !WorksheetRequests.labRequests.busy(), 'slider commits and evaluates ' + expected + ' bits');
+                    }
+                    for (const [custom, thumb] of [[8192, false], [6658, true], [262144, true]] as const) {
+                        await WorksheetWorkspace.precision.setWorksheetPrecision(custom);
+                        check(WorksheetWorkspace.precision.requestedPrecisionBits() === custom && slider.value === '6656',
+                              'real custom precision remains above the visibly clamped slider');
+                        const rect = slider.getBoundingClientRect();
+                        await commit(6656, thumb ? rect.right - 8 : rect.left);
+                        await commit(6592, rect.left);
+                        await commit(6528, rect.left);
+                    }
+                }, 120000);
+                await report('PASS: linear precision axis, custom positions, track steps and keyboard controls');
+                return;
+            }
             if (new URLSearchParams(location.search).get('syntax-check') === '1') {
                 await runBrowserGroup('checkLabSyntax', window.checkLabSyntax);
                 await runBrowserGroup('checkLabPayload', window.checkLabPayload);
@@ -4455,7 +4514,7 @@
             {
                 const slider = WorksheetContext.precisionSlider;
                 const savedBits = WorksheetWorkspace.precision.requestedPrecisionBits();
-                const position = savedBits === 53 ? 4 : 0;
+                const position = savedBits === 53 ? 320 : 53;
                 const bits = labWire.exports().lab_workspace_precision_slider_bits(position);
                 const request = WorksheetRequests.labRequests.latestMain();
                 slider.value = String(position);
@@ -4488,11 +4547,11 @@
                 check(!panel.classList.contains('hidden') && document.activeElement === input,
                       'ellipsis opens the custom precision editor and focuses its input');
                 edit('10000');
-                check(document.getElementById('precisionCustomPreview')!.textContent === 'Uses 33220 bits' &&
+                check(document.getElementById('precisionCustomPreview')!.textContent === 'Uses 33219 bits' &&
                       WorksheetWorkspace.precision.requestedPrecisionBits() === savedBits,
                       'custom precision previews its native conversion without committing');
                 document.getElementById('precisionCustomBits')!.click();
-                check(input.value === '33220', 'bits unit displays exact binary precision');
+                check(input.value === '33219', 'bits unit displays exact binary precision');
                 document.getElementById('precisionCustomDigits')!.click();
                 check(String(input.value) === '10000', 'unit round trips preserve the requested decimal precision');
                 edit('78913');
@@ -4522,14 +4581,14 @@
                     await LabTestBrowser.wait(25);
                 }
                 check(panel.classList.contains('hidden') &&
-                      WorksheetWorkspace.precision.requestedPrecisionBits() === 33220 &&
+                      WorksheetWorkspace.precision.requestedPrecisionBits() === 33219 &&
                       WorksheetRequests.labRequests.latestMain() !== request && !WorksheetRequests.labRequests.busy() &&
                       WorksheetContext.precisionValue.textContent.startsWith('Custom:') &&
                       WorksheetContext.precisionSlider.value === WorksheetContext.precisionSlider.max,
                       'custom precision evaluates through the native workflow beyond the slider range');
                 toggle.click();
                 document.getElementById('precisionCustomCancel')!.click();
-                check(WorksheetWorkspace.precision.requestedPrecisionBits() === 33220,
+                check(WorksheetWorkspace.precision.requestedPrecisionBits() === 33219,
                       'Cancel preserves the applied custom precision');
                 await WorksheetWorkspace.precision.setWorksheetPrecision(savedBits);
             }

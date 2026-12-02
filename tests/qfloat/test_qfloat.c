@@ -11,7 +11,6 @@
  */
 
 #include <math.h>
-#include <inttypes.h>
 #include <stdio.h>
 
 #include "format-t.h"
@@ -64,7 +63,7 @@ static void test_qf_random_case(const void *data)
     const test_database_case_t *row = data;
     uint64_t words[2] = {0};
     qfloat_t expected = QF_NAN;
-    bool parsed = sscanf(string_c_str(row->input), "%" SCNx64 " %" SCNx64, words, words + 1) == 2 &&
+    bool parsed = fmt_scan(row->input, "{first:x} {second:x}", SCAN(first, words[0]), SCAN(second, words[1])) &&
                   sscanf(string_c_str(row->expected), "%la %la", &expected.hi, &expected.lo) == 2;
     test_random_begin(words, sizeof words);
     qfloat_t result = qf_rand();

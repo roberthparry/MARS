@@ -21,6 +21,7 @@
 #include <unistd.h>
 
 #include "file-t.h"
+#include "format-t.h"
 #include "checks_checkpoint.h"
 #include "checks_process.h"
 
@@ -66,18 +67,21 @@ static void checks_suite_line(checks_suite_progress_t *progress)
     size_t passed_count, failed_count, completed, total;
     if (!progress->discard && !strcmp(progress->line, "PLAN: discovery")) {
         progress->total_known = false;
-    } else if (!progress->discard && sscanf(progress->line, "PLAN: %zu tests", &total) == 1) {
+    } else if (!progress->discard && !strncmp(progress->line, "PLAN: ", 6) &&
+               fmt_scan(progress->line, "PLAN: {total} tests", SCAN(total))) {
         progress->total = total;
         progress->total_known = true;
         progress->next_display = 0;
-    } else if (!progress->discard && sscanf(progress->line, "PROGRESS: %zu/%zu", &completed, &total) == 2 &&
+    } else if (!progress->discard && !strncmp(progress->line, "PROGRESS: ", 10) &&
+               fmt_scan(progress->line, "PROGRESS: {completed}/{total}", SCAN(completed), SCAN(total)) &&
                completed <= total) {
         progress->completed = completed;
         progress->total = total;
         progress->total_known = true;
         progress->native_progress = true;
-    } else if (!progress->discard && sscanf(progress->line, "COUNTS: %zu passed, %zu failed",
-                                     &passed_count, &failed_count) == 2) {
+    } else if (!progress->discard && !strncmp(progress->line, "COUNTS: ", 8) &&
+               fmt_scan(progress->line, "COUNTS: {passed_count} passed, {failed_count} failed",
+                        SCAN(passed_count), SCAN(failed_count))) {
         progress->passed = passed_count;
         progress->failed = failed_count;
     } else if (!progress->discard && (!strncmp(progress->line, "   RUN: ", 8) ||

@@ -3388,11 +3388,44 @@ number_t num_sqr(const number_t number)
     return number_apply_unary_math(number, qf_sqr, NULL, number_mpfr_sqr_mut, NULL);
 }
 
+typedef enum { NUMBER_ROUND_DOWN, NUMBER_ROUND_UP, NUMBER_ROUND_NEAREST } number_round_direction_t;
+
+/* GMP division preserves retained exact fractions even after the caller lowers the working precision. */
+static number_t number_round_exact(number_t number, number_round_direction_t direction)
+{
+    if (number_impl_const(&number)->kind == NUMBER_MPZ)
+        return num_clone(number);
+    mpq_srcptr rational = number_mpq_value(number_impl_const(&number)->value.mpq);
+    mpz_t integer, remainder;
+    mpz_inits(integer, remainder, NULL);
+    if (direction == NUMBER_ROUND_DOWN)
+        mpz_fdiv_q(integer, mpq_numref(rational), mpq_denref(rational));
+    else if (direction == NUMBER_ROUND_UP)
+        mpz_cdiv_q(integer, mpq_numref(rational), mpq_denref(rational));
+    else {
+        mpz_tdiv_qr(integer, remainder, mpq_numref(rational), mpq_denref(rational));
+        mpz_abs(remainder, remainder);
+        mpz_mul_2exp(remainder, remainder, 1);
+        if (mpz_cmp(remainder, mpq_denref(rational)) >= 0) {
+            if (mpq_sgn(rational) < 0)
+                mpz_sub_ui(integer, integer, 1);
+            else
+                mpz_add_ui(integer, integer, 1);
+        }
+    }
+    number_t result = number_take_mpz(number_mpz_from_mpz(integer));
+    mpz_clears(integer, remainder, NULL);
+    return result;
+}
+
+/* Exact integer and rational floors do not depend on the floating-point precision budget. */
 number_t num_floor(const number_t number)
 {
     const number_vtable_t *vt;
     number_kind_t kind = number_impl_const(&number)->kind;
 
+    if (kind == NUMBER_MPZ || kind == NUMBER_MPQ)
+        return number_round_exact(number, NUMBER_ROUND_DOWN);
     if (kind == NUMBER_DOUBLE)
         return num_create_from_double(floor(number_impl_const(&number)->value.d));
     if (kind == NUMBER_QFLOAT)
@@ -3411,6 +3444,9 @@ number_t num_round(const number_t number)
     NUM_SCOPE(scope);
     if (!number_is_valid_value(&number))
         return number_invalid();
+    number_kind_t kind = number_impl_const(&number)->kind;
+    if (kind == NUMBER_MPZ || kind == NUMBER_MPQ)
+        return number_scope_result(&scope, number_round_exact(number, NUMBER_ROUND_NEAREST));
     if (!num_is_finite(number))
         return number_scope_result(&scope, num_clone(number));
     if (!num_is_real(number)) {
@@ -3497,6 +3533,9 @@ number_t num_rounds(const number_t number, unsigned int n)
 number_t num_ceil(const number_t number)
 {
     NUM_SCOPE(scope);
+    number_kind_t kind = number_impl_const(&number)->kind;
+    if (kind == NUMBER_MPZ || kind == NUMBER_MPQ)
+        return number_scope_result(&scope, number_round_exact(number, NUMBER_ROUND_UP));
     number_t neg = num_neg(number);
     number_t floor_neg = num_floor(neg);
 

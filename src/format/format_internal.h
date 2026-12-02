@@ -80,6 +80,7 @@ typedef struct {
     size_t argument; /**< Argument index for fields, SIZE_MAX for literal spans. */
     fmt_options_t options; /**< Parsed options; presentation borrows the storage below. */
     string_t *presentation; /**< Owned presentation name for fields; NULL for literals. */
+    void (*release_presentation)(void *); /**< Releases options.prepared, including partial compile failures. */
 } fmt_part_t;
 
 /** @brief Private immutable template representation after successful compilation. */

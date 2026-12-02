@@ -6,7 +6,6 @@
  * absent files, repeated atomic replacement, independent reloads, staging cleanup and desktop path conventions.
  * Every read and write targets a disposable directory; host preferences and encrypted MARS settings are untouched.
  */
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -38,8 +37,12 @@ static void test_preferences_case(const void *data)
     ok = calc_preferences_load(path, &preferences) && ok;
     unsigned mode = 0, precision = 0, skin = 0;
     unsigned angles = 0, width = 640, height = 720;
-    int count = sscanf(string_c_str(row->expected), "%u %u %u %u %u %u", &mode, &precision, &skin, &angles, &width, &height);
-    ok = (count == 3 || count == 4 || count == 6) && ok;
+    bool parsed = fmt_scan(row->expected, "{mode} {precision} {skin} {angles} {width} {height}",
+                              SCAN(mode), SCAN(precision), SCAN(skin), SCAN(angles), SCAN(width), SCAN(height)) ||
+                  fmt_scan(row->expected, "{mode} {precision} {skin} {angles}",
+                              SCAN(mode), SCAN(precision), SCAN(skin), SCAN(angles)) ||
+                  fmt_scan(row->expected, "{mode} {precision} {skin}", SCAN(mode), SCAN(precision), SCAN(skin));
+    ok = parsed && ok;
     test_detail_output("mode=%u; precision=%u; skin=%u; angles=%u; width=%u; height=%u", (unsigned)preferences.mode,
                         preferences.precision, preferences.skin, (unsigned)preferences.angles,
                         preferences.width, preferences.height);

@@ -29,6 +29,45 @@ extern char **environ;
 static const char *lab_browser_executable;
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 
+/** @brief One bounded browser fixture selection, with a stable timing identity and matching page query. */
+typedef struct {
+    const char *environment; /**< Optional enabling variable; NULL for the default suite. */
+    const char *query; /**< Private fixture URL selector. */
+    const char *name; /**< Persistent test identity. */
+} lab_browser_mode_t;
+
+static const lab_browser_mode_t lab_browser_modes[] = {
+    {NULL                           , ""                         , "test_lab_browser"},
+    {"MARS_LAB_STARTUP_CHECKS"      , "?startup-check=1"         , "test_lab_browser_startup"},
+    {"MARS_LAB_SYNTAX_CHECKS"       , "?syntax-check=1"          , "test_lab_browser_syntax"},
+    {"MARS_LAB_APPEARANCE_CHECKS"   , "?appearance-check=1"      , "test_lab_browser_appearance"},
+    {"MARS_LAB_ODE_CHECKS"          , "?ode-check=1"             , "test_lab_browser_ode"},
+    {"MARS_LAB_CALCULUS_CHECKS"     , "?calculus-check=1"        , "test_lab_browser_calculus"},
+    {"MARS_LAB_EVALUATION_CHECKS"   , "?evaluation-check=1"      , "test_lab_browser_evaluation"},
+    {"MARS_LAB_HISTORY_CHECKS"      , "?history-check=1"         , "test_lab_browser_history"},
+    {"MARS_LAB_PRECISION_CHECKS"    , "?precision-check=1"       , "test_lab_browser_precision"},
+    {"MARS_LAB_COUNTRY_CHECKS"      , "?country-check=1"         , "test_lab_browser_country"},
+    {"MARS_LAB_SELECT_CHECKS"       , "?select-check=1"          , "test_lab_browser_select"},
+    {"MARS_LAB_FLIGHT_CHECKS"       , "?flight-check=1"          , "test_lab_browser_flight"},
+    {"MARS_LAB_ATLAS_CHECKS"        , "?atlas-check=1"           , "test_lab_browser_atlas"},
+    {"MARS_LAB_SURFACE_CHECKS"      , "?surface-check=1"         , "test_lab_browser_surface"},
+    {"MARS_LAB_GLOBE_CHECKS"        , "?globe-check=1"           , "test_lab_browser_globe"},
+    {"MARS_LAB_CATALOGUE_CHECKS"    , "?catalogue-check=success" , "test_lab_browser_catalogue"},
+    {"MARS_LAB_PROFILE"             , "?profile=1"               , "test_lab_browser_profile"},
+};
+
+static size_t lab_browser_mode_index(void)
+{
+    /* Sixteen optional selectors have explicit priority; discovery must retain every timing identity. */
+    for (size_t i = 1; i < sizeof lab_browser_modes / sizeof *lab_browser_modes; ++i) {
+        const char *enabled = getenv(lab_browser_modes[i].environment);
+        if (enabled && !strcmp(enabled, "1"))
+            return i;
+    }
+    return 0;
+}
+
+
 static file_t *lab_browser_file(const char *directory, const char *name)
 {
     string_t *path = string_sprintf("%s/%s", directory, name);
@@ -124,7 +163,8 @@ static bool lab_browser_prepare(const char *directory)
     bool written = replaced && page && file_write_all_text(page, html);
     bool configured = written && !setenv("MARS_LAB_ASSET_FILE", file_path(page), 1);
     /* Restoring default bounds must not factor a difficult retained expression before revealing Almanac. */
-    bool startup_check = getenv("MARS_LAB_STARTUP_CHECKS") && !strcmp(getenv("MARS_LAB_STARTUP_CHECKS"), "1");
+    const lab_browser_mode_t *mode = &lab_browser_modes[lab_browser_mode_index()];
+    bool startup_check = !strcmp(mode->query, "?startup-check=1");
     json_t *initial = test_lab_json(startup_check
         ? "{\"expression\":\"factors(1000000016000000063)\",\"expression_updated_at\":1,\"lab_mode\":\"expression\"}"
         : "{\"expression\":\"2+3\",\"expression_updated_at\":1,\"lab_mode\":\"expression\"}");
@@ -145,7 +185,8 @@ static bool lab_browser_prepare(const char *directory)
 
 static bool lab_browser_run(const char *directory)
 {
-    bool startup_check = getenv("MARS_LAB_STARTUP_CHECKS") && !strcmp(getenv("MARS_LAB_STARTUP_CHECKS"), "1");
+    const lab_browser_mode_t *mode = &lab_browser_modes[lab_browser_mode_index()];
+    bool startup_check = !strcmp(mode->query, "?startup-check=1");
     if (!test_lab_catalogue_database(directory) || !test_lab_texture_database(directory) || !lab_browser_prepare(directory))
         return false;
     if (startup_check) {
@@ -173,34 +214,7 @@ static bool lab_browser_run(const char *directory)
     string_free(settings);
     file_free(preferences);
     lab_server_t *server = profile_ready ? lab_svr_new(NULL, 0, 30000) : NULL;
-    bool profiling = getenv("MARS_LAB_PROFILE") && !strcmp(getenv("MARS_LAB_PROFILE"), "1");
-    bool catalogue_check = getenv("MARS_LAB_CATALOGUE_CHECKS") && !strcmp(getenv("MARS_LAB_CATALOGUE_CHECKS"), "1");
-    bool globe_check = getenv("MARS_LAB_GLOBE_CHECKS") && !strcmp(getenv("MARS_LAB_GLOBE_CHECKS"), "1");
-    bool surface_check = getenv("MARS_LAB_SURFACE_CHECKS") && !strcmp(getenv("MARS_LAB_SURFACE_CHECKS"), "1");
-    bool atlas_check = getenv("MARS_LAB_ATLAS_CHECKS") && !strcmp(getenv("MARS_LAB_ATLAS_CHECKS"), "1");
-    bool flight_check = getenv("MARS_LAB_FLIGHT_CHECKS") && !strcmp(getenv("MARS_LAB_FLIGHT_CHECKS"), "1");
-    bool select_check = getenv("MARS_LAB_SELECT_CHECKS") && !strcmp(getenv("MARS_LAB_SELECT_CHECKS"), "1");
-    bool country_check = getenv("MARS_LAB_COUNTRY_CHECKS") && !strcmp(getenv("MARS_LAB_COUNTRY_CHECKS"), "1");
-    bool history_check = getenv("MARS_LAB_HISTORY_CHECKS") && !strcmp(getenv("MARS_LAB_HISTORY_CHECKS"), "1");
-    bool evaluation_check = getenv("MARS_LAB_EVALUATION_CHECKS") && !strcmp(getenv("MARS_LAB_EVALUATION_CHECKS"), "1");
-    bool calculus_check = getenv("MARS_LAB_CALCULUS_CHECKS") && !strcmp(getenv("MARS_LAB_CALCULUS_CHECKS"), "1");
-    bool ode_check = getenv("MARS_LAB_ODE_CHECKS") && !strcmp(getenv("MARS_LAB_ODE_CHECKS"), "1");
-    bool appearance_check = getenv("MARS_LAB_APPEARANCE_CHECKS") && !strcmp(getenv("MARS_LAB_APPEARANCE_CHECKS"), "1");
-    bool syntax_check = getenv("MARS_LAB_SYNTAX_CHECKS") && !strcmp(getenv("MARS_LAB_SYNTAX_CHECKS"), "1");
-    string_t *url =
-        server ? string_sprintf("http://127.0.0.1:%u/%s", lab_svr_port(server),
-                                startup_check ? "?startup-check=1" : syntax_check ? "?syntax-check=1" :
-                                appearance_check ? "?appearance-check=1" :
-                                ode_check ? "?ode-check=1" :
-                                calculus_check ? "?calculus-check=1" :
-                                evaluation_check ? "?evaluation-check=1" :
-                                history_check ? "?history-check=1" :
-                                country_check ? "?country-check=1" : select_check ? "?select-check=1" :
-                                flight_check ? "?flight-check=1" : atlas_check ? "?atlas-check=1" :
-                                surface_check ? "?surface-check=1" :
-                                globe_check ? "?globe-check=1" :
-                                catalogue_check ? "?catalogue-check=success" :
-                                profiling ? "?profile=1" : "") : NULL;
+    string_t *url = server ? string_sprintf("http://127.0.0.1:%u/%s", lab_svr_port(server), mode->query) : NULL;
     pid_t workers[4] = {-1, -1, -1, -1};
     bool workers_ready = server != NULL;
     for (size_t i = 0; workers_ready && i < sizeof workers / sizeof *workers; ++i) {
@@ -301,37 +315,11 @@ static void test_lab_browser_mode(const void *data)
 /* Run only when the browser-test target explicitly requests this optional dependency. */
 int tests_main(void)
 {
-    static const struct { const char *environment; const char *name; } modes[] = {
-        {NULL,                       "test_lab_browser"},
-        {"MARS_LAB_STARTUP_CHECKS",    "test_lab_browser_startup"},
-        {"MARS_LAB_SYNTAX_CHECKS",     "test_lab_browser_syntax"},
-        {"MARS_LAB_APPEARANCE_CHECKS", "test_lab_browser_appearance"},
-        {"MARS_LAB_ODE_CHECKS",        "test_lab_browser_ode"},
-        {"MARS_LAB_CALCULUS_CHECKS",   "test_lab_browser_calculus"},
-        {"MARS_LAB_EVALUATION_CHECKS", "test_lab_browser_evaluation"},
-        {"MARS_LAB_HISTORY_CHECKS",    "test_lab_browser_history"},
-        {"MARS_LAB_COUNTRY_CHECKS",    "test_lab_browser_country"},
-        {"MARS_LAB_SELECT_CHECKS",     "test_lab_browser_select"},
-        {"MARS_LAB_FLIGHT_CHECKS",     "test_lab_browser_flight"},
-        {"MARS_LAB_ATLAS_CHECKS",      "test_lab_browser_atlas"},
-        {"MARS_LAB_SURFACE_CHECKS",    "test_lab_browser_surface"},
-        {"MARS_LAB_GLOBE_CHECKS",      "test_lab_browser_globe"},
-        {"MARS_LAB_CATALOGUE_CHECKS",  "test_lab_browser_catalogue"},
-        {"MARS_LAB_PROFILE",           "test_lab_browser_profile"}
-    };
-    size_t selected = 0u;
-    /* These 15 fixed environment selectors follow URL priority; each subset needs its own timing identity. */
-    for (size_t i = 1u; i < sizeof modes / sizeof *modes; ++i) {
-        const char *enabled = getenv(modes[i].environment);
-        if (enabled && !strcmp(enabled, "1")) {
-            selected = i;
-            break;
-        }
-    }
+    size_t selected = lab_browser_mode_index();
     /* Register every identity in every mode so discovery retains saved selections for the other modes. */
-    for (size_t i = 0u; i < sizeof modes / sizeof *modes; ++i) {
+    for (size_t i = 0u; i < sizeof lab_browser_modes / sizeof *lab_browser_modes; ++i) {
         bool active = i == selected;
-        test_run_data_case(__FILE__, __LINE__, modes[i].name, "tests", NULL, &active, test_lab_browser_mode);
+        test_run_data_case(__FILE__, __LINE__, lab_browser_modes[i].name, "tests", NULL, &active, test_lab_browser_mode);
     }
     return 0;
 }

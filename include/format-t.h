@@ -1,11 +1,13 @@
 /**
  * @file format-t.h
- * @brief Typed brace formatting, named interpolation and reusable output templates.
+ * @brief Typed brace formatting, named interpolation, output templates and checked text scanning.
  *
  * Use this module to format C values and text with automatic, indexed or named fields.
  * FMT(value) captures a value's type and source name once; FMT(name, value) supplies an explicit label.
  * fmt_named() accepts a binding name supplied as a C string at runtime.
  * Formatting creates string_t output, appends to strings or builders, or writes to FILE streams.
+ * fmt_scan() reads complete structured text through named or positional SCAN() destinations. Integer ranges,
+ * character-array capacities and complete matches are checked before any destination is changed.
  * Compiled templates own their text and binding layout and use direct argument indices during rendering.
  *
  * Argument descriptors borrow strings, views, runes and custom objects. They never acquire or release
@@ -15,6 +17,8 @@
  * callbacks. Diagnostics are thread-local. Module-owned adapters provide additional types without coupling this engine
  * to their representations. Each participating type header enables its own FMT() selection without an aggregate
  * integration header.
+ * Adapters may compile immutable type-owned presentation plans and choose native lexical rules. These plans
+ * belong to their template and are released with it; rendering does not repeatedly parse unit specifications.
  *
  * Spreadsheet cell format masks provide positive/negative/zero/text sections, conditions, terminal colours and text
  * effects (bold, dim, italic, underline, strikethrough, superscript and subscript), decimal,
@@ -94,6 +98,7 @@ typedef struct {
     const fmt_mask_t *mask; /**< Borrowed compiled spreadsheet cell format mask, or NULL for ordinary presentation. */
     const fmt_mask_context_t *mask_context; /**< Borrowed run counts and precision, valid only during rendering. */
     const fmt_colours_t *colours; /**< Borrowed colour prefixes for native presentations, or NULL. */
+    const void *prepared; /**< Borrowed immutable module-owned presentation plan, or NULL; valid during rendering. */
 } fmt_options_t;
 
 /**
@@ -129,6 +134,13 @@ typedef string_t *(*fmt_custom_fn)(const void *value, const fmt_options_t *optio
 /** @brief Maximum copied adapter payload in bytes; capturing values never allocates additional storage. */
 #define FMT_ADAPTER_CAPACITY 40u
 
+/** @brief Module-owned field syntax selected before automatic mask recognition. */
+typedef enum {
+    FMT_SYNTAX_DEFAULT, /**< Use ordinary numeric/date mask detection and native options. */
+    FMT_SYNTAX_OPTIONS, /**< Parse native options, then pass an opaque UTF-8 presentation to the adapter. */
+    FMT_SYNTAX_RAW /**< Pass the whole presentation after colour and explicit alignment prefixes. */
+} fmt_syntax_t;
+
 /**
  * @brief Immutable module-owned formatting adapter and compiled-layout type identity.
  *
@@ -149,6 +161,30 @@ typedef struct {
     fmt_custom_fn render; /**< Required core renderer; returns owned text released by the engine with string_free(). */
     bool numeric; /**< Apply numerical default alignment, sign insertion and sign-aware zero padding. */
     bool binding_colours; /**< Native renderer supports independent constant and variable binding colours. */
+    /**
+     * @brief Prefer module-owned native syntax to automatic numeric/date mask recognition.
+     * @param text Borrowed complete field specification, not necessarily NUL-terminated.
+     * @param length Readable byte count.
+     * @return Module-owned syntax mode; FMT_SYNTAX_DEFAULT retains ordinary mask recognition.
+     * @note Optional, allocation-free compile-time classification; never retains input or examines argument values.
+     */
+    fmt_syntax_t (*native_syntax)(const char *text, size_t length);
+    /**
+     * @brief Compile immutable type-owned presentation metadata once per template field.
+     * @param options Borrowed validated field options; prepared is initially NULL.
+     * @param[out] prepared Required destination, initially NULL; may receive owned partial state even on failure.
+     * @param[out] error Optional diagnostic; use static messages.
+     * @return True on success, false on failure. The template owns returned state and releases it with release().
+     * @note Optional; requires release. Renderers borrow this state through options->prepared. Do not capture values
+     * or freeze mutable numeric precision. Reentrant, including when a nested format template is prepared.
+     */
+    bool (*prepare)(const fmt_options_t *options, void **prepared, fmt_error_t *error);
+    /**
+     * @brief Release presentation metadata, including partial failed preparations.
+     * @param prepared Owned non-NULL state returned by prepare(); all nested resources must be released.
+     * @return Nothing. Must remain callable while any compiled template refers to this adapter; reentrant.
+     */
+    void (*release)(void *prepared);
 } fmt_adapter_t;
 
 /**
@@ -282,6 +318,11 @@ fmt_arg_t fmt_named(const char *name, fmt_arg_t value);
 /** @brief Internal numerical constructor selection; the number header enables its own association. */
 #define MARS_FMT_SELECT_NUM_(value, next) next
 
+#ifndef MARS_FMT_SELECT_QUANTITY_
+/** @brief Internal physical-quantity constructor selection, registered by quantity-t.h. */
+#define MARS_FMT_SELECT_QUANTITY_(value, next) next
+#endif
+
 /** @brief Internal matrix constructor selection; the matrix header enables its own association. */
 #define MARS_FMT_SELECT_MAT_(value, next) next
 
@@ -310,7 +351,8 @@ fmt_arg_t fmt_named(const char *name, fmt_arg_t value);
 #define MARS_FMT_EXTENDED_(value) \
     MARS_FMT_SELECT_QF_(value, MARS_FMT_SELECT_QC_(value, MARS_FMT_SELECT_NUM_(value, \
     MARS_FMT_SELECT_MAT_(value, MARS_FMT_SELECT_EXPR_(value, MARS_FMT_SELECT_DATETIME_(value, \
-    MARS_FMT_SELECT_EQU_(value, MARS_FMT_SELECT_TeX_(value, MARS_FMT_SELECT_TS_(value, fmt_arg_pointer)))))))))
+    MARS_FMT_SELECT_EQU_(value, MARS_FMT_SELECT_TeX_(value, MARS_FMT_SELECT_TS_(value, \
+    MARS_FMT_SELECT_QUANTITY_(value, fmt_arg_pointer))))))))))
 
 /**
  * @brief Select a descriptor constructor for a supported C expression.
@@ -438,7 +480,7 @@ int fmt_fprint_args(FILE *stream, const char *pattern, const fmt_arg_t *argument
 
 /**
  * @brief Read the latest formatting diagnostic on the current thread.
- * @return Borrowed thread-local record, valid until the next compile, render or output operation on this thread.
+ * @return Borrowed thread-local record, valid until the next compile, render, output or scan operation on this thread.
  * Never free it; copy the record if it must survive later calls. Constructors and fmt_free() do not change it.
  */
 const fmt_error_t *fmt_last_error(void);
@@ -486,5 +528,129 @@ const fmt_error_t *fmt_last_error(void);
  */
 #define fmt_print(pattern, ...) \
     fmt_fprint_args(stdout, (pattern), MARS_FMT_ARGUMENTS_(__VA_ARGS__), MARS_FMT_COUNT_(__VA_ARGS__), NULL)
+
+/** @brief Native writable destination type for checked structured-text scanning. */
+typedef enum {
+    FMT_SCAN_INVALID, /**< Unsupported or uninitialised destination. */
+    FMT_SCAN_CHAR, /**< One ASCII character. */
+    FMT_SCAN_SIGNED_CHAR, /**< Signed char integer. */
+    FMT_SCAN_UNSIGNED_CHAR, /**< Unsigned char integer. */
+    FMT_SCAN_SHORT, /**< Signed short integer. */
+    FMT_SCAN_UNSIGNED_SHORT, /**< Unsigned short integer. */
+    FMT_SCAN_INT, /**< Signed int integer. */
+    FMT_SCAN_UNSIGNED_INT, /**< Unsigned int integer. */
+    FMT_SCAN_LONG, /**< Signed long integer. */
+    FMT_SCAN_UNSIGNED_LONG, /**< Unsigned long integer. */
+    FMT_SCAN_LONG_LONG, /**< Signed long long integer. */
+    FMT_SCAN_UNSIGNED_LONG_LONG, /**< Unsigned long long integer. */
+    FMT_SCAN_BOOL, /**< Boolean true/false or 0/1. */
+    FMT_SCAN_TEXT, /**< Writable char array, including space for its terminating NUL. */
+    FMT_SCAN_STRING, /**< Initialised owned string_t pointer, replaced only after a complete successful match. */
+    FMT_SCAN_TYPE_COUNT /**< Destination type count; never a usable type. */
+} fmt_scan_type_t;
+
+/**
+ * @brief Opaque by-value scanning destination; create with SCAN() or fmt_scan_target().
+ * Descriptors borrow their name and destination until scanning finishes. Copying them allocates nothing and
+ * transfers no ownership. Their private bytes must not be inspected or modified; zero storage is invalid.
+ */
+typedef struct _fmt_scan_arg_t fmt_scan_arg_t;
+
+/** @brief Sized public storage for a private scanning descriptor. */
+struct _fmt_scan_arg_t {
+    _Alignas(max_align_t) unsigned char storage[48]; /**< Opaque storage; use the public constructors. */
+};
+
+/**
+ * @brief Describe a writable destination with an explicit type and storage capacity.
+ * @param name Borrowed NUL-terminated field name, or NULL for positional scanning.
+ * @param destination Borrowed writable scalar, character buffer or initialised owned string_t pointer.
+ * @param type Native destination type; unsupported types are rejected by fmt_scan_args().
+ * @param size Scalar object size, or total buffer capacity including the terminating NUL for FMT_SCAN_TEXT.
+ * @return Non-owning descriptor; no allocation, write or diagnostic change occurs.
+ * @note Prefer SCAN() for compile-time type and array-size capture. An explicit text target permits a dynamic
+ * buffer when its true capacity is supplied. Destinations must remain alive and be exclusively accessible.
+ */
+fmt_scan_arg_t fmt_scan_target(const char *name, void *destination, fmt_scan_type_t type, size_t size);
+
+/** @brief Internal writable-type selection; pointer variables cannot masquerade as character arrays. */
+#define MARS_SCAN_TYPE_(value) _Generic(&(value), \
+    char *: FMT_SCAN_CHAR, signed char *: FMT_SCAN_SIGNED_CHAR, unsigned char *: FMT_SCAN_UNSIGNED_CHAR, \
+    short *: FMT_SCAN_SHORT, unsigned short *: FMT_SCAN_UNSIGNED_SHORT, \
+    int *: FMT_SCAN_INT, unsigned int *: FMT_SCAN_UNSIGNED_INT, \
+    long *: FMT_SCAN_LONG, unsigned long *: FMT_SCAN_UNSIGNED_LONG, \
+    long long *: FMT_SCAN_LONG_LONG, unsigned long long *: FMT_SCAN_UNSIGNED_LONG_LONG, \
+    bool *: FMT_SCAN_BOOL, string_t **: FMT_SCAN_STRING, char **: FMT_SCAN_INVALID, \
+    default: _Generic((value), char *: FMT_SCAN_TEXT, default: FMT_SCAN_INVALID))
+
+/** @brief Internal named destination capture; evaluates its destination address once. */
+#define MARS_SCAN_CAPTURE_(name, value) fmt_scan_target((name), &(value), MARS_SCAN_TYPE_(value), sizeof(value))
+
+/** @brief Internal explicit-label capture; label tokens are not evaluated. */
+#define MARS_SCAN_BIND_(name, label, value) MARS_SCAN_CAPTURE_(name, value)
+
+/**
+ * @brief Capture a writable destination's name, C type and full array capacity.
+ * @param name_or_value Writable scalar/array for SCAN(value), or an unevaluated label for SCAN(name, value).
+ * @param ... Optional writable destination for the explicit-label form; its address is evaluated once.
+ * @return Borrowing fmt_scan_arg_t; unsupported or read-only destinations fail scanning without any write.
+ * @note Character buffers must be arrays, not char pointer variables; use fmt_scan_target() with the actual
+ * capacity for dynamic buffers. string_t pointers must initially be NULL or uniquely owned and valid for
+ * string_free(); a successful scan frees their preceding value. Independent destination objects must not overlap.
+ */
+#define SCAN(name_or_value, ...) \
+    MARS_FMT_FORM_(__VA_OPT__(MARS_SCAN_BIND_,) MARS_SCAN_CAPTURE_)( \
+        #name_or_value, name_or_value __VA_OPT__(,) __VA_ARGS__)
+
+/**
+ * @brief Match complete text and commit all typed destinations together.
+ * @param input Borrowed native input string, not retained; may alias a destination because writes are staged.
+ * @param pattern Borrowed brace template with automatic, indexed or named fields and exact literal separators.
+ * @param arguments Borrowed destinations, each referenced once, or NULL when count is zero. Storage must not overlap.
+ * @param count Destination count; every supplied destination must occur in the template.
+ * @param[out] error Optional diagnostic, also published through fmt_last_error(); offsets refer to the template.
+ * @return True on a complete match; false on syntax/type/range/encoding/allocation failure, preserving every
+ * destination and its ownership. Input signs do not permit negative unsigned values, and integer overflow is rejected.
+ * @note Integer presentations d, b, o, x and X select the base; types otherwise infer decimal. Char captures one
+ * ASCII byte; text captures up to the next exact literal, or the remainder for a final field, including empty text.
+ * Use separators between variable-length fields. No whitespace is skipped, and matching does not backtrack.
+ * Floating-point, native MARS objects, output masks, padding and scanf percent syntax are not input presentations.
+ * Native string length is used directly; embedded NUL bytes are rejected as invalid structured text.
+ * Reentrant with separate destinations; no inputs or compiled metadata are retained after the call.
+ */
+bool fmt_scan_args(const string_t *input, const char *pattern, const fmt_scan_arg_t *arguments, size_t count,
+                    fmt_error_t *error);
+
+/**
+ * @brief Match a C input string with the same atomic typed scanning rules as fmt_scan_args().
+ * @param input Borrowed NUL-terminated input, not retained; may alias destination storage.
+ * @param pattern Borrowed brace template with exact literal separators.
+ * @param arguments Borrowed, distinct writable destinations, or NULL when count is zero.
+ * @param count Destination count; every destination must occur once in the pattern.
+ * @param[out] error Optional diagnostic, also available through fmt_last_error().
+ * @return True after a complete match and commit; false preserves all destinations and ownership.
+ * @note C string length is measured once. SCAN() capacity, native range and unsupported-option rules are
+ * identical to fmt_scan_args(); independent calls with separate destinations are reentrant.
+ */
+bool fmt_scan_cstr_args(const char *input, const char *pattern, const fmt_scan_arg_t *arguments, size_t count,
+                         fmt_error_t *error);
+
+/** @brief Internal scanning-array construction; its leading sentinel permits calls without destinations. */
+#define MARS_SCAN_ARGUMENTS_(...) ((const fmt_scan_arg_t[]){{.storage = {0}}, __VA_ARGS__} + 1)
+
+/** @brief Internal scanning count; sizeof does not evaluate destination expressions a second time. */
+#define MARS_SCAN_COUNT_(...) (sizeof((const fmt_scan_arg_t[]){{.storage = {0}}, __VA_ARGS__}) / sizeof(fmt_scan_arg_t) - 1u)
+
+/**
+ * @brief Scan complete structured text into zero or more SCAN() destinations atomically.
+ * @param input Borrowed string_t pointer or C string, evaluated once; native strings use their stored length.
+ * @param pattern Borrowed brace template, evaluated once.
+ * @param ... Typed writable destinations, each captured once; none change when scanning fails.
+ * @return True on a complete match, or false; inspect fmt_last_error() for the diagnostic.
+ */
+#define fmt_scan(input, pattern, ...) \
+    _Generic((input), string_t *: fmt_scan_args, const string_t *: fmt_scan_args, \
+             default: fmt_scan_cstr_args)((input), (pattern), MARS_SCAN_ARGUMENTS_(__VA_ARGS__), \
+                                          MARS_SCAN_COUNT_(__VA_ARGS__), NULL)
 
 #endif

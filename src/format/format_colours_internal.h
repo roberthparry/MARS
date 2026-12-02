@@ -29,12 +29,13 @@ struct _fmt_colours_t {
  * @brief Compile leading colour brackets when they qualify a native presentation or contain binding overrides.
  * @param text Borrowed field span, not necessarily NUL-terminated.
  * @param length Exact readable span length.
+ * @param native Type-owned native syntax takes precedence over automatic mask recognition.
  * @param[out] consumed Required byte count; zero leaves ordinary mask brackets to the mask compiler.
  * @param[out] colours Required destination for an owned plan, released with free(), or NULL when unused.
  * @param[out] error Optional failure details.
  * @return True on success, false on allocation, invalid role style or syntax failure; retains no input storage.
  */
-bool fmt_colours_compile(const char *text, size_t length, size_t *consumed, fmt_colours_t **colours,
+bool fmt_colours_compile(const char *text, size_t length, bool native, size_t *consumed, fmt_colours_t **colours,
                          fmt_error_t *error);
 
 /**

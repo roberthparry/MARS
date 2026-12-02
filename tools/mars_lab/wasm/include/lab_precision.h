@@ -35,7 +35,7 @@ typedef enum {
 /**
  * @brief Convert a custom integral precision request to binary bits.
  * @param value Requested whole bits (53..262144) or decimal digits (17..78913), according to unit.
- * @param unit Zero for bits; one for decimal digits, converted with ceil(digits * log2(10)).
+ * @param unit Zero for bits; one for decimal digits, selecting floor(digits * log2(10)) so the digit readout round-trips.
  * @return Binary precision, or zero for an invalid unit, fractional/non-finite input or an out-of-range result.
  */
 unsigned lab_precision_bits(double value, lab_precision_unit_t unit);

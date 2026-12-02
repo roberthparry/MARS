@@ -10,6 +10,11 @@ INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
 ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
 INSERT INTO expression_sgn_cases(name,input,expected) VALUES
     ('complex','sgn(3+4i)','0.6+0.8i'),
+    ('tiny_complex','sgn(3e-1000+4e-1000i)','0.6+0.8i'),
+    ('tiny_complex_negative','sgn(-3e-1000-4e-1000i)','-0.6-0.8i'),
+    ('tiny_complex_sign_alias','sign(3e-1000+4e-1000i)','0.6+0.8i'),
+    ('tiny_complex_signum_alias','signum(3e-1000+4e-1000i)','0.6+0.8i'),
+    ('large_complex','sgn(3e1000+4e1000i)','0.6+0.8i'),
     ('negative','sgn(-3-4i)','-0.6-0.8i'),
     ('imaginary','sgn(-2i)','-i'),
     ('zero','sgn(0)','0'),

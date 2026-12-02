@@ -5,7 +5,8 @@
  * Dispatch uses a fixed array of typed call adapters rather than a growing switch or incompatible callback casts.
  * Metadata and name hashing live in generated calc_catalog.c. All mathematics delegates to libmarscalc.
  * Temporary approximate arguments adopt the selected working precision before execution; stored operands and
- * exact integers/fractions are borrowed unchanged. Raising precision never replays the original expression.
+ * exact integers/fractions are borrowed unchanged. The controller's forward replay list reuses this dispatcher
+ * when a precision change recomputes a value from its original operations.
  */
 #include <string.h>
 

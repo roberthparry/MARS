@@ -12,8 +12,10 @@
 #include "computation-t.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_internal.h"
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_constants_internal.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_replay_internal.h"
 
 enum { CALC_TOKEN_NUMBER = 256, CALC_TOKEN_NAME, CALC_TOKEN_BAD, CALC_TOKEN_FRACTION, CALC_TOKEN_FRACTION_LITERAL };
 
@@ -24,6 +26,8 @@ typedef struct {
     int token;
     bool integer;
     number_t previous;
+    calc_replay_t *replay;
+    size_t previous_position;
     calc_angle_mode_t angles;
 } calc_parser_t;
 
@@ -139,14 +143,44 @@ static void calc_lex(calc_parser_t *parser)
     parser->length = (size_t)(parser->cursor - parser->start);
 }
 
-static number_t calc_parse_expression(calc_parser_t *parser, unsigned minimum);
+typedef struct {
+    number_t value;
+    size_t position;
+} calc_term_t;
 
-static number_t calc_parse_name(calc_parser_t *parser)
+static calc_term_t calc_parse_expression(calc_parser_t *parser, unsigned minimum);
+
+static calc_term_t calc_term_record(calc_parser_t *parser, number_t value, size_t position)
+{
+    if (parser->replay && !position && !parser->error) {
+        parser->error = "Replay list exceeds its resource limit or cannot allocate an instruction";
+        num_destroy(&value);
+        value = NUM_NAN;
+    }
+    return (calc_term_t){value, position};
+}
+
+static calc_term_t calc_term_call(calc_parser_t *parser, const calc_operation_t *operation,
+                                 const calc_term_t *terms, unsigned count)
+{
+    number_t arguments[CALC_STACK_LIMIT];
+    size_t positions[CALC_STACK_LIMIT];
+    for (unsigned i = 0; i < count; ++i) {
+        arguments[i] = terms[i].value;
+        positions[i] = terms[i].position;
+    }
+    number_t value = parser->error ? NUM_NAN : calc_operation_run(operation, arguments, count, parser->angles);
+    size_t position = parser->replay && !parser->error ?
+        calc_replay_call(parser->replay, operation, positions, count, parser->angles, value) : 0;
+    return calc_term_record(parser, value, position);
+}
+
+static calc_term_t calc_parse_name(calc_parser_t *parser)
 {
     char name[64];
     if (parser->length >= sizeof name) {
         parser->error = "Function name is too long";
-        return NUM_NAN;
+        return (calc_term_t){NUM_NAN, 0};
     }
     for (size_t i = 0; i < parser->length; ++i)
         name[i] = (char)tolower((unsigned char)parser->start[i]);
@@ -155,19 +189,32 @@ static number_t calc_parse_name(calc_parser_t *parser)
     if (!strcmp(name, "ans")) {
         if (!num_is_finite(parser->previous))
             parser->error = "There is no previous answer";
-        return num_clone(parser->previous);
+        size_t position = parser->previous_position;
+        if (parser->replay && !position && num_is_finite(parser->previous))
+            position = calc_replay_frozen(parser->replay, parser->previous);
+        return calc_term_record(parser, calc_value_clone(parser->previous), position);
     }
     number_t constant = NUM_NAN;
     const calc_operation_t *operation = calc_operation_find(name);
     if ((!operation || parser->token != '(') &&
-        calc_constant_value(name, (unsigned)num_get_default_prec_bits(), &constant))
-        return constant;
+        calc_constant_value(name, (unsigned)num_get_default_prec_bits(), &constant)) {
+        const char *identity = name;
+        number_t native = NUM_NAN;
+        if (num_constant_value(name, &native)) {
+            const char *canonical = num_constant_name(native);
+            if (canonical)
+                identity = canonical;
+        }
+        size_t position = parser->replay ? calc_replay_source(parser->replay, identity, true) : 0;
+        num_destroy(&native);
+        return calc_term_record(parser, constant, position);
+    }
     if (!operation || parser->token != '(') {
         parser->error = "Unknown name or missing function parentheses";
-        return NUM_NAN;
+        return (calc_term_t){NUM_NAN, 0};
     }
     calc_lex(parser);
-    number_t arguments[CALC_STACK_LIMIT];
+    calc_term_t arguments[CALC_STACK_LIMIT];
     unsigned count = 0;
     while (!parser->error && parser->token != ')') {
         if (count == CALC_STACK_LIMIT) {
@@ -181,40 +228,43 @@ static number_t calc_parse_name(calc_parser_t *parser)
         if (parser->token == ')')
             parser->error = "Missing function argument";
     }
-    number_t result = NUM_NAN;
+    calc_term_t result = {NUM_NAN, 0};
     if (!parser->error && parser->token == ')' && count >= operation->info.minimum_arity &&
         count <= operation->info.maximum_arity) {
         calc_lex(parser);
-        result = calc_operation_run(operation, arguments, count, parser->angles);
+        result = calc_term_call(parser, operation, arguments, count);
     } else if (!parser->error) {
         parser->error = "Missing closing parenthesis or wrong function argument count";
     }
     for (unsigned i = 0; i < count; ++i)
-        num_destroy(&arguments[i]);
+        num_destroy(&arguments[i].value);
     return result;
 }
 
-static number_t calc_parse_primary(calc_parser_t *parser)
+static calc_term_t calc_parse_primary(calc_parser_t *parser)
 {
     if (parser->token == CALC_TOKEN_NUMBER || parser->token == CALC_TOKEN_FRACTION_LITERAL) {
         bool number = parser->token == CALC_TOKEN_NUMBER, integer = parser->integer;
         string_t *literal = string_new();
         bool ok = literal && string_append_bytes(literal, parser->start, parser->length) >= 0;
-        number_t result = ok ? num_create_from_text(literal) : NUM_NAN;
+        number_t value = ok ? num_create_from_text(literal) : NUM_NAN;
+        size_t position = ok && parser->replay ? calc_replay_source(parser->replay, string_c_str(literal), false) : 0;
+        calc_term_t result = calc_term_record(parser, value, position);
         string_free(literal);
         calc_lex(parser);
         if (number && parser->token == CALC_TOKEN_FRACTION_LITERAL) {
-            number_t fraction = calc_parse_primary(parser);
-            if (!integer || !num_ge(fraction, NUM_ZERO) || !num_lt(fraction, NUM_ONE)) {
+            calc_term_t fraction = calc_parse_primary(parser);
+            if (!integer || !num_ge(fraction.value, NUM_ZERO) || !num_lt(fraction.value, NUM_ONE)) {
                 parser->error = "A mixed number needs a whole part followed by a proper fraction";
-                num_destroy(&result);
-                result = NUM_NAN;
+                num_destroy(&result.value);
+                result = (calc_term_t){NUM_NAN, 0};
             } else {
-                number_t mixed = num_add(result, fraction);
-                num_destroy(&result);
+                calc_term_t operands[2] = {result, fraction};
+                calc_term_t mixed = calc_term_call(parser, calc_operation_find("+"), operands, 2);
+                num_destroy(&result.value);
                 result = mixed;
             }
-            num_destroy(&fraction);
+            num_destroy(&fraction.value);
         }
         return result;
     }
@@ -223,15 +273,15 @@ static number_t calc_parse_primary(calc_parser_t *parser)
     if (parser->token == '+' || parser->token == '-') {
         bool negative = parser->token == '-';
         calc_lex(parser);
-        number_t operand = calc_parse_expression(parser, 25);
-        number_t result = negative ? calc_operation_run(calc_operation_find("neg"), &operand, 1, parser->angles) :
-                                     num_clone(operand);
-        num_destroy(&operand);
+        calc_term_t operand = calc_parse_expression(parser, 25);
+        calc_term_t result = negative ? calc_term_call(parser, calc_operation_find("neg"), &operand, 1) :
+                                       (calc_term_t){num_clone(operand.value), operand.position};
+        num_destroy(&operand.value);
         return result;
     }
     if (parser->token == '(') {
         calc_lex(parser);
-        number_t result = calc_parse_expression(parser, 0);
+        calc_term_t result = calc_parse_expression(parser, 0);
         if (parser->token != ')')
             parser->error = "Missing closing parenthesis";
         else
@@ -239,25 +289,25 @@ static number_t calc_parse_primary(calc_parser_t *parser)
         return result;
     }
     parser->error = "Expected a number, constant or function";
-    return NUM_NAN;
+    return (calc_term_t){NUM_NAN, 0};
 }
 
-static number_t calc_parse_expression(calc_parser_t *parser, unsigned minimum)
+static calc_term_t calc_parse_expression(calc_parser_t *parser, unsigned minimum)
 {
     if (parser->error)
-        return NUM_NAN;
+        return (calc_term_t){NUM_NAN, 0};
     if (++parser->depth > 128) {
         parser->error = "Expression nesting exceeds 128 levels";
         --parser->depth;
-        return NUM_NAN;
+        return (calc_term_t){NUM_NAN, 0};
     }
-    number_t left = calc_parse_primary(parser);
-    while (!parser->error && num_is_finite(left)) {
+    calc_term_t left = calc_parse_primary(parser);
+    while (!parser->error && num_is_finite(left.value)) {
         if ((parser->token == '%' || parser->token == '!') && minimum <= 40) {
             const char *operation = parser->token == '%' ? "%" : "factorial";
             calc_lex(parser);
-            number_t next = calc_operation_run(calc_operation_find(operation), &left, 1, parser->angles);
-            num_destroy(&left);
+            calc_term_t next = calc_term_call(parser, calc_operation_find(operation), &left, 1);
+            num_destroy(&left.value);
             left = next;
             continue;
         }
@@ -270,13 +320,12 @@ static number_t calc_parse_expression(calc_parser_t *parser, unsigned minimum)
             break;
         if (!implicit)
             calc_lex(parser);
-        number_t right = calc_parse_expression(parser, binding + (token != '^'));
+        calc_term_t right = calc_parse_expression(parser, binding + (token != '^'));
         char name[2] = {token == CALC_TOKEN_FRACTION ? '/' : (char)token, 0};
-        number_t arguments[2] = {left, right};
-        number_t next = parser->error ? NUM_NAN :
-                        calc_operation_run(calc_operation_find(name), arguments, 2, parser->angles);
-        num_destroy(&left);
-        num_destroy(&right);
+        calc_term_t arguments[2] = {left, right};
+        calc_term_t next = calc_term_call(parser, calc_operation_find(name), arguments, 2);
+        num_destroy(&left.value);
+        num_destroy(&right.value);
         left = next;
     }
     --parser->depth;
@@ -286,22 +335,36 @@ static number_t calc_parse_expression(calc_parser_t *parser, unsigned minimum)
 /* Evaluate native numeric input without constructing a symbolic expression tree. */
 number_t calc_parse(const char *input, number_t previous, const char **error, calc_angle_mode_t angles)
 {
+    return calc_parse_record(input, previous, error, angles, NULL, 0, NULL);
+}
+
+/* Record original literals and resolved numerical calls alongside the ordinary parser's owning result. */
+number_t calc_parse_record(const char *input, number_t previous, const char **error, calc_angle_mode_t angles,
+                           calc_replay_t *replay, size_t previous_position, size_t *position)
+{
     *error = NULL;
+    if (position)
+        *position = 0;
     if (!input || strnlen(input, CALC_INPUT_LIMIT + 1) > CALC_INPUT_LIMIT) {
         *error = "Input exceeds 262144 bytes";
         return NUM_NAN;
     }
-    calc_parser_t parser = {.input = input, .cursor = input, .previous = previous, .angles = angles};
+    size_t start = calc_replay_count(replay);
+    calc_parser_t parser = {.input = input, .cursor = input, .previous = previous, .angles = angles,
+                            .replay = replay, .previous_position = previous_position};
     calc_lex(&parser);
-    number_t result = calc_parse_expression(&parser, 0);
-    if (!parser.error && !num_is_finite(result))
+    calc_term_t result = calc_parse_expression(&parser, 0);
+    if (!parser.error && !num_is_finite(result.value))
         parser.error = "Operation has no finite result, exceeds its work limit or was cancelled";
     if (!parser.error && parser.token)
         parser.error = "Unexpected trailing input";
     *error = parser.error;
     if (parser.error) {
-        num_destroy(&result);
+        num_destroy(&result.value);
+        calc_replay_truncate(replay, start);
         return NUM_NAN;
     }
-    return result;
+    if (position)
+        *position = result.position;
+    return result.value;
 }

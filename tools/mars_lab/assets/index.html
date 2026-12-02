@@ -105,7 +105,7 @@
       </details>
       <div class="precision-toolbar" aria-label="Precision controls">
         <label class="precision-label" for="precisionSlider">Precision</label>
-        <input id="precisionSlider" type="range" min="0" max="103" step="1" value="3" aria-describedby="precisionValue">
+        <input id="precisionSlider" type="range" min="53" max="6656" step="1" value="256" aria-describedby="precisionValue">
         <output class="precision-value" id="precisionValue" for="precisionSlider">78 digits</output>
         <button class="card-action" id="precisionCustomToggle" type="button" aria-label="Custom precision" aria-haspopup="dialog" aria-expanded="false" aria-controls="precisionCustomPanel">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
@@ -544,7 +544,7 @@ __HOLIDAY_JURISDICTION_OPTIONS__
         <div class="help-card" data-help-modes="expression,equation,diffequation,matrix,integrator">
           <h3>Precision And Numerical Notation</h3>
           <ul>
-            <li>The precision slider selects 53 to 6656 bits (up to 2004 displayed digits). Drag to preview; release to apply the working arithmetic precision and recalculate, rather than merely changing the number of characters on screen.</li>
+            <li>The precision slider selects 53 to 6656 bits (up to 2004 displayed digits). Its thumb position is proportional to the selected bits between those limits. Click either side or use the arrow keys to select the next offered precision; drag to preview any bit precision, then release to recalculate.</li>
             <li>The status shows decimal digits and binary bits. Higher precision may take longer; it does not make an unsuccessful numerical search exhaustive or remove a domain restriction.</li>
             <li>Small results use ordinary decimals down to <code>0.0001</code>; smaller magnitudes use notation such as <code>2.5×10⁻⁵</code>, with no space before <code>×10</code>. Real and imaginary parts follow the same rule.</li>
             <li><code>=</code> denotes an exact result and <code>≈</code> a numerical approximation where those relations are shown. Genuine complex values retain their imaginary part.</li>

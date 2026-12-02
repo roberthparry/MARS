@@ -47,6 +47,28 @@ static void number_exact_beta_row(const void *data)
     ASSERT_TRUE(ok);
 }
 
+static void number_exact_rounding_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    /* Build the exact fixture before testing a smaller subsequent working budget. */
+    num_set_default_prec_digits(row->precision < 300 ? 300 : row->precision);
+    number_t input = num_create_from_text(row->input), before = num_clone(input);
+    number_t expected = num_create_from_text(row->expected);
+    num_set_default_prec_digits(row->precision);
+    const char *operation = string_c_str(row->operation);
+    number_t actual = !strcmp(operation, "floor") ? num_floor(input) :
+                      !strcmp(operation, "ceil") ? num_ceil(input) : num_round(input);
+    bool ok = num_is_exact(actual) && num_eq(actual, expected) && num_eq(input, before);
+    string_t *text = num_to_string(actual);
+    test_detail_output("actual = %s\n        expected = %s", text ? string_c_str(text) : "invalid",
+                       string_c_str(row->expected));
+    string_free(text);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "integer rounding preserves exact large rational bounds and the input value");
+}
+
 static void run_number_exact_integer_construction_tests(void)
 {
     number_t zero = num_create_from_long(0);
@@ -522,6 +544,8 @@ void run_number_exact_backend_tests(void)
     run_number_factor_control_tests();
     test_run_database_cases(__FILE__, __LINE__, "number.exact_beta", "tests.run_number_exact_backend_tests",
                             number_exact_beta_row);
+    test_run_database_cases(__FILE__, __LINE__, "number.exact_rounding", "tests.run_number_exact_backend_tests.rounding",
+                            number_exact_rounding_row);
 
     {
         number_t two_from_long;

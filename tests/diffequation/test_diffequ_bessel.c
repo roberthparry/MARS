@@ -118,7 +118,7 @@ static void bessel_case(const void *data)
     if (ok && !rejection) {
         size_t constants = 0u;
         char first[64] = {0}, second[64] = {0};
-        ok = sscanf(string_c_str(row->expected), "%zu|%63[^|]|%63[^|]", &constants, first, second) == 3;
+        ok = fmt_scan(row->expected, "{constants}|{first}|{second}", SCAN(constants), SCAN(first), SCAN(second));
         const equation_t *solution = de_solve_result_at(result, 0u);
         string_t *text = equ_to_text(solution, style_UNBOUND);
         const char *steps = de_solve_result_steps_TeX(result);

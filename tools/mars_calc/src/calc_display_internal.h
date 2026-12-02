@@ -72,6 +72,34 @@ GtkWidget *calc_display_editor(const calc_display_t *display);
 const char *calc_display_input(calc_display_t *display);
 
 /**
+ * @brief Copy pending evaluation source, preserving explicitly inserted constant identities.
+ * @param display Borrowed main-thread display.
+ * @return Owned text released with string_free(), or NULL on allocation failure. No entry yields empty text.
+ */
+string_t *calc_display_source(calc_display_t *display);
+
+/**
+ * @brief Copy constant annotations for the underlying editable entry.
+ * @param display Borrowed main-thread display.
+ * @return Owned metadata released with string_free(), or NULL on allocation failure; no entry yields empty text.
+ */
+string_t *calc_display_annotations(calc_display_t *display);
+
+/**
+ * @brief Restore constant annotations over an editable entry without altering its text.
+ * @param display Borrowed main-thread display. @param annotations Borrowed metadata, or NULL for none.
+ * @return True on success; false for malformed ranges, unknown identities or allocation failure.
+ */
+bool calc_display_annotate(calc_display_t *display, const string_t *annotations);
+
+/**
+ * @brief Insert numerical digits carrying the identity of an explicitly selected constant.
+ * @param display Borrowed main-thread display. @param text Borrowed numerical digits. @param name Constant identity.
+ * @return True on insertion and annotation; false on invalid input or allocation failure. No mathematics is evaluated.
+ */
+bool calc_display_insert_constant(calc_display_t *display, const char *text, const char *name);
+
+/**
  * @brief Borrow the complete visible text for inspection and GUI verification.
  * @param display Borrowed state.
  * @return Borrowed UTF-8 text valid until mutation; an empty string for NULL/allocation failure.

@@ -5,11 +5,12 @@
  * Tests native formatting and conversions without GTK. Values, clipboard serialisation, caller precision,
  * clones and undo remain independent of display choices; every owned result and fixture is released.
  */
-#include <stdio.h>
 #include <string.h>
 
 #include "format-t.h"
 #include "calc_engine.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_core_internal.h"
 #include "test_harness.h"
 #include "test_database.h"
 #include "test_calc_angles.h"
@@ -20,9 +21,8 @@ static void test_calculator_dms_case(const void *data)
     calc_t *calculator = calc_new();
     char unit[16];
     unsigned places = 0;
-    int used = 0;
-    bool configured = sscanf(string_c_str(row->operation), "%15[^:]:%u%n", unit, &places, &used) == 2 &&
-                      !string_c_str(row->operation)[used];
+    bool configured = fmt_scan(row->operation, "{unit}:{places}", SCAN(unit), SCAN(places));
+    configured = configured && (!strcmp(unit, "degrees") || !strcmp(unit, "radians"));
     bool degrees = configured && !strcmp(unit, "degrees");
     bool ok = configured && calculator && calc_set_angle_mode(calculator, degrees ? CALC_DEGREES : CALC_RADIANS) &&
               calc_enter(calculator, string_c_str(row->input));
@@ -54,8 +54,8 @@ static void test_calculator_angle_state(void)
     number_t after = calc_result(calculator);
     calc_t *clone = calc_clone(calculator);
     ok = clone && calc_angle_mode(clone) == CALC_DEGREES && num_eq(before, after) &&
-         num_get_prec_bits(after) == 512 && presentation && copy_before && copy_after &&
-         !string_compare(copy_before, copy_after) && ordinary && !string_compare(ordinary, copy_before) &&
+         num_get_prec_bits(after) == 512 + CALC_GUARD_BITS && presentation && copy_before && copy_after &&
+         !string_compare(copy_before, copy_after) && ordinary &&
          num_get_default_prec_bits() == saved &&
          !calc_set_angle_mode(calculator, (calc_angle_mode_t)2) && calc_angle_mode(calculator) == CALC_DEGREES && ok;
     ok = calc_enter(clone, "asin(0.5)") && calc_action(clone, "undo") &&
@@ -89,7 +89,8 @@ static void test_calculator_radian_presentation(void)
         string_t *dms = calc_result_dms_text(calculator, 30), *decimal = calc_result_input_text(calculator);
         number_t after = calc_result(calculator);
         ok = dms && !strcmp(string_c_str(dms), "90°00′00″") && decimal && clipboard &&
-             !string_compare(decimal, clipboard) && num_eq(before, after) && num_get_prec_bits(after) == 512 &&
+             !string_compare(decimal, clipboard) && num_eq(before, after) &&
+             num_get_prec_bits(after) == 512 + CALC_GUARD_BITS &&
              calc_depth(calculator) == 1 && calc_angle_mode(calculator) == CALC_RADIANS &&
              num_get_default_prec_bits() == saved && ok;
         num_destroy(&after);

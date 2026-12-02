@@ -180,7 +180,7 @@ static bool numi_fmt_validate(const fmt_options_t *options, fmt_error_t *error)
     const char *style = options->presentation;
     if (options->mask)
         return true;
-    if ((*style && (style[1] || !strchr("nN", *style))) || options->alternate) {
+    if ((*style && strcmp(style, "dms") && (style[1] || !strchr("nN", *style))) || options->alternate) {
         if (error)
             *error = (fmt_error_t){FMT_ERROR_TYPE, SIZE_MAX, SIZE_MAX, "unsupported number presentation or flags"};
         return false;
@@ -190,19 +190,37 @@ static bool numi_fmt_validate(const fmt_options_t *options, fmt_error_t *error)
 
 static string_t *numi_fmt_render(const void *data, const fmt_options_t *options, fmt_error_t *error)
 {
-    (void)error;
     number_t value;
     memcpy(&value, data, sizeof(value));
     if (options->mask)
         return numi_mask_value(value, options, error);
     const char *style = options->presentation;
+    if (!strcmp(style, "dms")) {
+        string_t *text = num_to_dms(value, true, options->precision);
+        if (!text && error)
+            *error = (fmt_error_t){FMT_ERROR_ARGUMENT, SIZE_MAX, SIZE_MAX, "DMS requires a finite real angle"};
+        return text;
+    }
     return numi_format_value_text(value, *style ? *style : 'n', options->precision);
+}
+
+static fmt_syntax_t numi_fmt_syntax(const char *text, size_t length)
+{
+    if (length < 3 || memcmp(text + length - 3, "dms", 3) || memmem(text, length, "mask:", 5))
+        return FMT_SYNTAX_DEFAULT;
+    if (length > 3) {
+        unsigned char before = (unsigned char)text[length - 4];
+        if ((before >= 'a' && before <= 'z') || (before >= 'A' && before <= 'Z') || before == '_')
+            return FMT_SYNTAX_DEFAULT;
+    }
+    return FMT_SYNTAX_OPTIONS;
 }
 
 static const fmt_adapter_t numi_fmt_adapter = {
     .validate = numi_fmt_validate,
     .render = numi_fmt_render,
     .numeric = true,
+    .native_syntax = numi_fmt_syntax,
 };
 
 /* Capture native numerical data with this module's immutable formatting adapter. */

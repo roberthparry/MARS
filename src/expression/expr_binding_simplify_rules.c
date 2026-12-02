@@ -828,10 +828,13 @@ static expr_binding_expr_t *binding_decimal_match_number(const expr_binding_expr
     string_t *text;
     number_t value;
 
+    /* Reusing real operand text must not erase a non-zero complex component or a nearby real result. */
+    if (!num_is_real(*target) || num_is_nan(*target))
+        return NULL;
     text = string_new_with(expr->u.text);
     if (text && binding_string_is_decimal_literal(text)) {
         value = num_create_from_string(expr->u.text);
-        if (!num_is_nan(value) && num_eq(value, *target))
+        if (!num_is_nan(value) && num_cmp(value, *target) == 0)
             match = expr_binding_expr_clone(expr);
         num_destroy(&value);
     }

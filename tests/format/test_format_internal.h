@@ -19,6 +19,20 @@
 #include "string-t.h"
 
 /**
+ * @brief Run SQL-backed scanning cases and native bounds, ownership and atomicity fixtures.
+ * @return Nothing; assertions use the shared harness and all owned temporary strings are released.
+ * Run sequentially before the format README examples; destinations and numeric context do not escape the fixtures.
+ */
+void test_format_scan(void);
+
+/**
+ * @brief Execute and verify the format guide's typed-scanning programme after ordinary tests.
+ * @return Nothing; emits the documented transcript and reports assertions through the harness.
+ * Uses only local character arrays and scalars and retains no caller-owned resources.
+ */
+void example_format_scan(void);
+
+/**
  * @brief Run the monetary snapshot, default jurisdiction and stream refresh regression.
  * @note Takes no parameters or ownership. Saves and restores its fixture settings, asserts metadata lifetimes,
  * checks missing-catalogue failure and exercises stream cache clearing. Runs sequentially before README examples.

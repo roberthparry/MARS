@@ -13,7 +13,7 @@
 
 #include "format-t.h"
 #include "calc_preferences.h"
-#define MARS_CALC_INTERNAL_ACCESS
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_storage_internal.h"
 
 /* Defaults are independent of environment, GTK and numeric-engine precision. */

@@ -13,8 +13,8 @@ unsigned mars_precision_bits(double value, unsigned digits)
     if (digits > 1 || !(value >= (digits ? 17 : 53)) || value > 262144 || value != (unsigned)value)
         return 0;
     double converted = digits ? value * 3.32192809488736234787 : value;
+    /* Invert the displayed ceil(bits*log10(2)) count without rounding up twice. */
     unsigned bits = (unsigned)converted;
-    bits += converted > bits;
     return bits <= 262144 ? bits : 0;
 }
 
@@ -30,29 +30,24 @@ unsigned mars_precision_digits(double bits)
     return whole + (digits > whole);
 }
 
-/* Map each slider position directly, without searching a table. */
+/* The slider's numerical axis is bits, so its native thumb position is linear in precision. */
 unsigned mars_precision_slider_bits(double position)
 {
-    unsigned index = !(position >= 0) ? 0 : position > 103 ? 103 : (unsigned)position;
-    return index < 2 ? (index ? 106 : 53) : (index + 1) * 64;
+    return !(position >= 53) ? 53 : position >= 6656 ? 6656 : (unsigned)(position + 0.5);
 }
 
-/* Select the nearest ordinary slider position for custom precision. */
+/* Preserve custom precision exactly inside the numerical axis and clamp only beyond its endpoints. */
 unsigned mars_precision_slider_position(unsigned bits)
 {
-    if (bits <= 79)
-        return 0;
-    if (bits <= 149)
-        return 1;
-    if (bits < 192)
-        return 2;
-    return bits >= 6656 ? 103 : (bits + 31) / 64 - 1;
+    return bits < 53 ? 53 : bits > 6656 ? 6656 : bits;
 }
 
 /* Step between binary64, double-double, 192 bits and successive 64-bit values. */
 unsigned mars_precision_step(double bits, int direction)
 {
-    unsigned current = !(bits >= 53) ? 53 : bits > 6656 ? 6656 : (unsigned)bits;
+    if (bits > 6656)
+        return 6656;
+    unsigned current = !(bits >= 53) ? 53 : (unsigned)bits;
     if (direction > 0) {
         if (current < 106)
             return 106;

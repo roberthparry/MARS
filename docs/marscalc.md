@@ -279,7 +279,52 @@ exact internally. While entering a number, **a/b** inserts the fraction separato
 you can also use ordinary division. When an answer is displayed, the same key
 reads **Frac**. Press it to show an exact fraction, then **Dec** to restore its
 decimal presentation. For example, evaluating `1/2+1/3` and pressing Frac shows
-**⅚**. Inexact values are not converted to guessed rational approximations.
+**⅚**. For an approximate value, Frac tries continued fractions and repeating
+groups that continue through the selected precision. It accepts only convincing
+matches within one final displayed decimal digit. Real and imaginary components
+are considered separately; unsuitable components stay decimal.
+
+An inferred fraction's reduced denominator can have at most **two-thirds of the
+selected significant-digit count**, rounded down. Power-of-ten-style denominators
+from **10000** upwards are rejected, including their large reduced decimal forms.
+These limits govern approximation; explicitly
+stored exact fractions retain their existing exact presentation. Reconstruction
+uses bounded, cancellable work and may leave a difficult value decimal.
+
+For example, **24-digit precision** allows a 16-digit denominator, so
+`0.121232445665646546121232` can display as
+**¹⁷⁴⁹³⁸⁵⁹⁴⁰³⁴¹²²⁄₁₄₄₃₀₀₁₄₄₃₀₀₁₄₄₃**. The repeated prefix continues
+at the end of the selected digits. At **58-digit precision**, the same finite
+input stays decimal. Likewise, 40 threes followed by zeros cannot become **⅓**
+at 58-digit precision; the threes must continue through that boundary.
+Ordinary irrational results such as π and √2 stay decimal unless a convincing
+match is found. An inferred fraction changes the presentation only: **Dec**,
+subsequent arithmetic, Copy, saved state and precision replay retain the original value.
+
+The calculator API exposes the same presentation:
+
+```c
+#include "format-t.h"
+#include "calc_engine.h"
+
+int main(void)
+{
+    calc_t *calculator = calc_new();
+    bool ok = calculator && calc_set_precision(calculator, 79) &&
+              calc_enter(calculator, "0.121232445665646546121232");
+    string_t *fraction = ok ? calc_result_present(calculator, CALC_FRACTION) : NULL;
+    int bytes = fraction ? fmt_print("Fraction: {fraction}\n", FMT(fraction)) : -1;
+    string_free(fraction);
+    calc_free(calculator);
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+Fraction: ¹⁷⁴⁹³⁸⁵⁹⁴⁰³⁴¹²²⁄₁₄₄₃₀₀₁₄₄₃₀₀₁₄₄₃
+```
 
 Beta with exact positive integer arguments also retains an exact fraction.
 In RPN, **4**, Enter, **2**, **B** gives **0.05**; press **Frac** for **¹⁄₂₀**,
@@ -316,6 +361,10 @@ original decimal value in its original unit. Applying a function also restores
 decimal presentation: in RAD, sine of the displayed 90-degree angle above gives
 **1**, using the original radians. Percentage, fraction and DMS views are
 mutually exclusive and do not change stored precision.
+
+The DMS button shares the number module's `num_to_dms()` renderer. This keeps its
+carry and sign rules consistent with library formatting. It adds no quantity,
+jurisdiction or database dependency to `libmarscalc` or the calculator executable.
 
 ## Worked examples
 
@@ -379,30 +428,121 @@ dropdown before closing Settings itself.
 
 [![Settings in the Mars skin, showing 256 bits as 78 digits](images/marscalc/settings-mars.png)](images/marscalc/settings-mars.png)
 
-The default precision is **256 bits**, shown as **78 digits**. The slider
-applies its selected precision immediately. For a custom value, choose bits
+The default precision is **256 bits**, shown as **78 digits**. As in Mars Lab,
+clicking the track on either side of the thumb moves exactly one offered
+precision step, however far away you click. For example, clicking to the right
+at **256 bits / 78 digits** selects **320 bits / 97 digits**. Drag the thumb
+to make a larger change. The slider applies its selected precision immediately.
+The thumb follows a linear **53–6656-bit** axis, rather than the ordinal number
+of the offered step. Custom precision within those limits is positioned exactly.
+The same rule applies in Mars Lab; higher custom values leave the slider at its
+right-hand limit while the precision readout retains the requested value.
+For a custom value above that limit, the first slider interaction selects
+**6656 bits** without taking a step. Further clicks then use the normal sequence,
+for example **6656 → 6592 → 6528 bits** when clicking to the left.
+The compact **−** and **+** buttons beside the header's precision readout select
+the preceding or following offered step without opening Settings. For example,
+at **167 bits**, **−** selects **106 bits** and **+** selects **192 bits**.
+Above **6656 bits**, **+** is disabled and **−** selects **6656 bits** first.
+At the lower limit of **53 bits**, **−** is disabled. Both buttons are disabled
+while a calculation runs. Changes use the same replay and save behaviour as Settings.
+For a custom value, choose bits
 or digits, enter the precision and press **Apply**. Switching units converts
 the pending value immediately: **256 bits → 78 digits → 256 bits**. Merely
 switching units, or applying the unchanged converted value, preserves the
 original bit precision.
+Entering a custom digit count preserves that count in the header and output:
+for example, **24 digits** selects **79 bits** and still displays **24 digits**.
 
-Working precision can range from **53 to 262144 bits**. The header's decimal
-digit count is rounded upwards. Lowering precision with either the slider or
-**Apply** immediately rounds the current approximate answer and redraws it,
-including percentage and angle presentations. In RPN, **X** is updated too;
-other operands and memory retain their values. **Ctrl+Z** restores an answer
-rounded this way, leaving the new precision setting in place. A typed numeric
+Calculations and approximate stored values retain **32 extra guard bits**, about
+ten decimal digits beyond the selected precision. The header and result display
+show your selection; decimal, percentage and DMS output hide the extra working
+digits. For example, **320 bits / 97 digits** uses **352 bits** internally.
+Stack values, memory, Undo and saved sessions retain those guard bits. Copy keeps
+the complete stored value so copying and pasting can preserve the extra precision.
+Exact integers and fractions remain exact.
+
+Approximate complex components use the whole value's magnitude as their display
+reference. A component of `sgn(z) = z / |z|` smaller than `10^-d` is omitted,
+where `d` is the selected digit count. This applies equally near either axis
+and at large or small scales. Exact components remain visible; a standalone
+tiny real or imaginary number is also retained. This is display rounding:
+the stored components, clipboard text and saved calculation retain their full
+values. Increasing the selected display precision can reveal an omitted component.
+
+The following round trips are checked in both entry modes at several precisions.
+At **320 bits / 97 digits**, in RPN:
+
+| Angle mode | Buttons | Result |
+| --- | --- | --- |
+| RAD | i, log, 10ˣ | `i` |
+| RAD | i, 10ˣ, log | `i` |
+| DEG | 45, sin, cos, tan, atan, acos, asin | `45` |
+
+Use **Inv** for atan, acos and asin after applying the three forward trigonometric
+functions. The complex results can retain a tiny real round-off component.
+Guard digits reduce accumulated rounding loss; long or ill-conditioned sequences,
+cancellation and values close to singularities can consume more than this margin.
+Increasing precision replays the original calculation to reduce that accumulated error.
+
+Selected precision can range from **53 to 262144 bits**. The header's decimal
+digit count is rounded upwards. Changing precision with either the slider or
+**Apply** recomputes every stack operand, MS and the answer from the recorded
+original inputs and operations, then redraws the active presentation. The
+Infix answer is also retained while using RPN. **Ctrl+Z** restores the previous
+calculation at the currently selected precision. A typed numeric
 literal is rounded in the entry without pushing it onto the stack; unfinished
 expressions are left for Enter to evaluate at the selected precision.
-Increasing precision leaves the current operand unchanged, but the next
-numerical operation uses the newly selected precision, including operations
-on an older answer or RPN operand. For example, selecting **2304 bits** and
-then pressing **sin** calculates that result at **694 significant decimal digits**.
-The older operand's existing rounding still limits how accurately it represents
-its original input; the calculator does not replay the earlier calculation.
+
+The replay list retains the digits originally entered, placeholders for named
+constants such as π, e and γ, and each operation's original DEG/RAD convention.
+Infix is translated to the same RPN replay language as keypad operations, so a
+session may mix entry modes freely. `ans` and Dup reuse recorded values. **=**
+commits a completed Infix calculation and its answer; unfinished input remains
+a draft and does not become replay instructions.
+For example, enter **2, √x** at 53 bits, then select **2304 bits**: the square root
+is recalculated and displayed at **694 significant decimal digits**. The same
+works after closing and reopening. Lowering precision preserves the sources for
+a later increase. Random draws stay fixed, and older saved values without
+recorded sources retain only their original accuracy.
+
+Replay runs in a cancellable worker. A failed or cancelled precision change
+keeps the preceding selection and values. This is an internal numerical record;
+Marscalc remains a non-programmable calculator. **AC** starts a new calculation
+and discards the complete old replay list, stack, MS and Undo.
 Exact integers and rational values retain their native exact representation
 within the limits of `libmarscalc`;
 decimal presentations of exact fractions use the newly selected precision.
+
+The native controller can replay the same calculation without re-entering it:
+
+```c
+#include "format-t.h"
+#include "calc_engine.h"
+
+int main(void)
+{
+    calc_t *calculator = calc_new();
+    bool ok = calculator && calc_set_mode(calculator, CALC_RPN) && calc_set_precision(calculator, 53) &&
+              calc_enter(calculator, "2") && calc_apply(calculator, "sqrt", "");
+    string_t *before = calc_result_text(calculator);
+    ok = calc_set_precision(calculator, 128) && ok;
+    string_t *after = calc_result_text(calculator);
+    int bytes = fmt_print("Before: {before}\nAfter: {after}\n", FMT(before), FMT(after));
+    ok = before && after && bytes >= 0 && ok;
+    string_free(after);
+    string_free(before);
+    calc_free(calculator);
+    return !ok;
+}
+```
+
+Output:
+
+```text
+Before: 1.414213562373095
+After: 1.41421356237309504880168872420969807857
+```
 
 The skins are **Earth, Mars, Mercury, Venus, Jupiter, Saturn, Neptune, Moon,
 Exoplanet, Asteroids, Galaxy, Nebula, Andromeda and Quasar**. Search fields,
@@ -443,7 +583,7 @@ the most recently selected skin.
 | Ctrl+Z | Restores the preceding calculator transaction; up to sixteen snapshots are retained. |
 | MS | Stores the current answer in memory. |
 | MR | Recalls memory. |
-| AC | Clears the working answer and RPN stack while retaining memory. |
+| AC | Starts a fresh calculation: clears both answers, the RPN stack, MS, Undo and the replay list. |
 | Copy | Copies the complete value in parseable calculator syntax, retaining exact fractions and complex components. |
 | Ctrl+C | Copies selected text; with no selection, performs the same complete-entry or exact-value copy as Copy. |
 | Stack | Toggles RPN stack inspection in the single display. |
@@ -473,12 +613,25 @@ remain visible. The file is `$XDG_CONFIG_HOME/marscalc/preferences.conf`, or
 `~/.config/marscalc/preferences.conf` when no configuration root is set.
 `MARS_CALCULATOR_CONFIG` can select an absolute alternative filename.
 
-Closing normally also saves the answer, complete RPN stack, memory register,
+Changes are autosaved after a short idle interval; normal closing flushes the
+latest complete state. This includes the answer, complete RPN stack, memory register,
 up to sixteen Undo snapshots, unfinished entries in both modes, Inv/Hyp,
 percentage/fraction/DMS presentation, stack inspection and display expansion.
 An unfinished entry is restored with its cursor and selection; it is not
 evaluated merely by reopening the calculator. Saved numeric values retain their
-original precision and exact fractions. A saved random sample stays the same.
+original precision and exact fractions. Sources and named constant identities
+are saved alongside the cached values, so raising precision after reopening
+can recompute them. A saved random sample stays the same. **AC** also clears MS
+and Undo in the saved calculation; they cannot reappear on the next launch.
+
+Switching to Infix parks the entire RPN stack. A newly committed Infix answer
+becomes a new **X** when switching to RPN, with all existing operands shifted
+down intact, including a stack saved in a previous session. The answer transfers
+once; repeated mode changes without a new Infix calculation do not add copies.
+With neither an answer nor a saved stack, RPN starts empty. If all 64 stack
+positions are occupied, the mode change reports an error and preserves the
+Infix answer and stack; Undo can cancel that Infix calculation before returning
+to RPN to free space.
 
 For example, in RPN mode:
 
@@ -492,17 +645,37 @@ For example, in RPN mode:
 The session occupies one private file beside the preferences file:
 `preferences.conf.session` by default, or the `MARS_CALCULATOR_CONFIG` filename
 with `.session` appended. Each save atomically replaces the previous snapshot;
-there is no accumulating calculation-history database. Records are checksummed,
-versioned and capped at 256 MiB. If saving fails, the window stays open and
+there is no accumulating calculation-history database. Replay instructions are
+stored once and discarded instructions are compacted while preserving live values
+and the sixteen Undo snapshots. The list is capped at 65536 instructions and
+64 MiB; reaching a limit reports failure and keeps the previous calculation.
+Records are checksummed,
+versioned and capped at 256 MiB. Cached numbers use lossless hexadecimal numeric
+records rather than displayed decimals; typed source digits remain text. If
+saving on close fails, the window stays open and
 reports the problem. Closing during a calculation cancels that work and retains
 the last committed values and pending entry. Diagnostics are not restored as
 mathematical input.
+
+A successful save syncs the private replacement file before its atomic rename,
+then syncs the containing directory. Newly created parent directories are also
+synced. An interrupted save therefore leaves the previous complete session or
+the complete replacement at the session pathname. A failed final directory sync
+is reported as a save failure even if the new complete file is already visible.
+Unsaved changes since the last completed autosave can be lost in a power failure;
+durability also depends on the filesystem and device honouring their sync requests.
 
 Native callers can use `calc_session.h`: `calc_session_path()` derives the
 filename, `calc_session_save()` publishes a controller and `calc_session_view_t`,
 and `calc_session_load()` restores them without evaluating saved expressions.
 Release restored drafts with `calc_session_view_clear()` and the controller
 with `calc_free()`. Missing or invalid records do not change an existing controller.
+
+The ordinary calculator tests use this replay path across the numerical case
+catalogue: compile, save RPN code, reload it, replay at higher precision and
+compare with fresh execution. Independent stack/MS/Undo sequences also reload
+their RPN code periodically. Persistence tests inject failed writes and process
+exits around save boundaries, covering initial saves, replacement and AC.
 
 Missing settings use Infix, radians, 256 bits, the Earth skin and a 640 × 720 window.
 
