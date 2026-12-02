@@ -6012,8 +6012,40 @@ number_t num_lambert_Wn(const number_t branch, const number_t number)
     return num_create_from_qcomplex(qc_lambert_Wn(branch_int, number_value_to_qcomplex(&number)));
 }
 
+/* Retain the exact reciprocal-binomial value for positive integer arguments. */
 number_t num_beta(const number_t a, const number_t b)
 {
+    if (num_is_exact(a) && num_is_exact(b)) {
+        mpz_t m;
+        mpz_t n;
+        number_t out = NUM_NAN;
+
+        mpz_inits(m, n, NULL);
+        if (number_get_exact_integer_mpz(a, m) && number_get_exact_integer_mpz(b, n) &&
+            mpz_sgn(m) > 0 && mpz_sgn(n) > 0) {
+            if (mpz_cmp(m, n) > 0)
+                mpz_swap(m, n);
+            /* With n >= m the denominator is at least 2^(m-1); skip work that must exceed its size budget. */
+            if (mpz_fits_ulong_p(m) && mpz_get_ui(m) - 1ul <= num_get_default_prec_bits()) {
+                number_mpq_t *value = number_mpq_new();
+
+                if (value) {
+                    /* B(m,n) = 1 / (n * C(m+n-1,m-1)); the sum never narrows to a machine integer. */
+                    mpz_ptr denominator = mpq_denref(value->value);
+                    mpz_add(denominator, m, n);
+                    mpz_sub_ui(denominator, denominator, 1ul);
+                    mpz_bin_ui(denominator, denominator, mpz_get_ui(m) - 1ul);
+                    mpz_mul(denominator, denominator, n);
+                    mpz_set_ui(mpq_numref(value->value), 1ul);
+                    out = number_take_mpq(value);
+                }
+            }
+        }
+        mpz_clears(n, m, NULL);
+        if (!num_is_nan(out))
+            return out;
+    }
+
     return number_apply_binary_math_with_double(a, b, number_double_beta, qf_beta, qc_beta, number_mpfr_beta_mut, NULL);
 }
 

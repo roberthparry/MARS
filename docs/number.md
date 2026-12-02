@@ -690,7 +690,7 @@ their existing backend-specific precision and representation.
 | `num_lambert_W0(x)` | Evaluates the principal branch `W₀(x)`. |
 | `num_lambert_Wm1(x)` | Evaluates the real lower branch `W₋₁(x)` where it exists, with principal complex continuation otherwise. |
 | `num_productlog(x)` | Evaluates the principal product logarithm, an alias of principal Lambert W. |
-| `num_beta(a, b)` | Evaluates Euler's beta function `B(a, b)`. |
+| `num_beta(a, b)` | Evaluates Euler's beta function `B(a, b)`; positive exact integer arguments retain exact fractions within the rational-size budget. |
 | `num_logbeta(a, b)` | Evaluates the principal logarithm of `B(a, b)`. |
 | `num_binomial(n, k)` | Evaluates the generalised binomial coefficient. |
 | `num_beta_pdf(x, a, b)` | Evaluates the beta-distribution probability density at `x`. |
@@ -1480,6 +1480,12 @@ Return conventions in this area:
 
 ### Basic Arithmetic and Beta
 
+For positive exact integer arguments, `num_beta()` uses
+`B(m,n) = 1 / (n × binomial(m+n−1,m−1))`, with the smaller argument as `m`.
+This avoids rounding through gamma functions. The smaller argument must fit
+`unsigned long`; larger pairs use numerical evaluation. Fractions exceeding
+the working precision's normal rational-size budget are rounded as usual.
+
 ```c
 #include <stdio.h>
 
@@ -1493,7 +1499,7 @@ int main(void) {
     number_t c = num_create_from_string("5/6");
     number_t sum = num_add(a, c);
     number_t beta = num_beta(a, b);
-    fmt_print("2 + 5/6 = {sum}\nbeta(2, 3) = {beta:.32n}\n", FMT(sum), FMT(beta));
+    fmt_print("2 + 5/6 = {sum}\nbeta(2, 3) = {beta}\n", FMT(sum), FMT(beta));
     num_destroy(&a);
     num_destroy(&b);
     num_destroy(&c);
@@ -1505,7 +1511,7 @@ int main(void) {
 
 ```text
 2 + 5/6 = ¹⁷⁄₆
-beta(2, 3) = 0.083333333333333333333333333333333
+beta(2, 3) = ¹⁄₁₂
 ```
 
 ### Runnable README Output Examples

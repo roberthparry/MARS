@@ -51,6 +51,10 @@ static void readme_calculator_user_guide(void)
     ok = guide_result("Restored decimal", calc_result_text(calculator), "0.5") && ok;
     ok = calc_enter(calculator, "27") && calc_apply(calculator, "root", "3") && ok;
     ok = guide_result("RPN nth root", calc_result_text(calculator), "3") && ok;
+    ok = calc_enter(calculator, "4") && calc_apply(calculator, "beta", "2") && ok;
+    ok = guide_result("RPN beta", calc_result_text(calculator), "0.05") && ok;
+    ok = guide_result("Beta as fraction", calc_result_present(calculator, CALC_FRACTION), "¹⁄₂₀") && ok;
+    ok = guide_result("Beta as decimal", calc_result_text(calculator), "0.05") && ok;
     ok = calc_set_mode(calculator, CALC_INFIX) && calc_enter(calculator, "50%") && ok;
     ok = guide_result("Pasted percentage", calc_result_text(calculator), "0.5") && ok;
     ok = calc_set_mode(calculator, CALC_INFIX) && calc_enter(calculator, "0.355") && ok;

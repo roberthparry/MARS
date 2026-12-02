@@ -10,9 +10,42 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 
 #include "computation-t.h"
+#include "test_database.h"
 #include "test_number.h"
+
+static void number_exact_beta_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    size_t saved = num_get_default_prec_bits(), count = 0;
+    string_t **inputs = string_split(row->input, ";", &count);
+    bool ok = inputs && count == 2 && num_set_default_prec_digits(row->precision) == 0;
+    number_t a = ok ? num_create_from_text(inputs[0]) : NUM_NAN;
+    number_t b = ok ? num_create_from_text(inputs[1]) : NUM_NAN;
+    number_t a_copy = num_clone(a), b_copy = num_clone(b);
+    number_t expected = num_create_from_text(row->expected);
+    number_t actual = num_beta(a, b), symmetric = num_beta(b, a);
+
+    bool exact = !strcmp(string_c_str(row->operation), "beta");
+    ok = ok && num_is_exact(actual) == exact && num_is_exact(symmetric) == exact && num_eq(actual, expected) &&
+         num_eq(symmetric, expected) && num_eq(a, a_copy) && num_eq(b, b_copy);
+    string_t *text = num_to_string(actual);
+    test_detail_output("actual = %s\n        expected = %s", text ? string_c_str(text) : "invalid",
+                       string_c_str(row->expected));
+    string_free(text);
+    num_destroy(&symmetric);
+    num_destroy(&actual);
+    num_destroy(&expected);
+    num_destroy(&b_copy);
+    num_destroy(&a_copy);
+    num_destroy(&b);
+    num_destroy(&a);
+    string_split_free(inputs, count);
+    num_set_default_prec_bits(saved);
+    ASSERT_TRUE(ok);
+}
 
 static void run_number_exact_integer_construction_tests(void)
 {
@@ -487,6 +520,8 @@ void run_number_exact_backend_tests(void)
     run_number_exact_number_theory_tests();
     run_number_exact_bit_tests();
     run_number_factor_control_tests();
+    test_run_database_cases(__FILE__, __LINE__, "number.exact_beta", "tests.run_number_exact_backend_tests",
+                            number_exact_beta_row);
 
     {
         number_t two_from_long;

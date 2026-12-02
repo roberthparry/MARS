@@ -882,7 +882,8 @@ void run_number_special_function_tests(void)
         assert_number_close_text("num_productlog(-2) satisfies w*exp(w) = -2", productlog_check, "-2", "1e-25");
         assert_number_close_text("num_lambert_Wn(2, -2) satisfies w*exp(w) = -2", lambert_Wn_two_check, "-2", "1e-25");
         assert_number_close_text("num_productlog((i/13)*exp(i/13)) = i/13", productlog_inverse, "1/13i", "1e-30");
-        assert_number_string_prefix("num_beta(2, 2)", beta22, "0.166666666666666666666666666666");
+        assert_number_string("num_beta(2, 2)", beta22, "⅙");
+        ASSERT_TRUE(num_is_exact(beta22));
         assert_number_string_prefix("num_logbeta(2, 2)", logbeta22, "-1.791759469228055000812477358380");
         assert_number_string("num_binomial(52, 5)", binom, "2598960");
         assert_number_string_prefix("num_normal_pdf(0)", normal_pdf0, "0.398942280401432677939946059934");

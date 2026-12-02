@@ -1,5 +1,35 @@
 -- Precision regressions for previously failing or timed-out benchmark functions.
 
+CREATE TABLE IF NOT EXISTS number_exact_beta_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL DEFAULT 'beta', input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 32 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('number.exact_beta','tests/number/test_number_exact.c','tests.run_number_exact_backend_tests',
+     'number_exact_beta_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+WITH precisions(digits) AS (VALUES(32),(80),(300)), arguments(name,input,expected) AS (VALUES
+    ('four_two','4;2','1/20'),
+    ('seven_eight','7;8','1/24024'),
+    ('two_three','2;3','1/12'),
+    ('unit','1;1','1'),
+    ('reciprocal','1;37','1/37'),
+    ('symmetric','10;10','1/923780'),
+    ('hundred_two','100;2','1/10100'),
+    ('budget_limit','200;200',
+     '1/10295250013541443297297588032040198675721092538107764823484905957592333237265195859833659551897649295156404859750677412000'),
+    ('sum_overflow','18446744073709551615;2','1/340282366920938463444927863358058659840'),
+    ('wide_argument','18446744073709551616;2','1/340282366920938463481821351505477763072'),
+    ('wide_reciprocal','1;18446744073709551616','1/18446744073709551616'))
+INSERT INTO number_exact_beta_cases(name,operation,input,expected,precision)
+SELECT name || '_' || digits,
+       CASE WHEN (digits = 32 AND name IN ('sum_overflow','wide_argument')) OR
+                 (digits < 300 AND name = 'budget_limit') THEN 'rounded' ELSE 'beta' END,
+       input,expected,digits FROM arguments CROSS JOIN precisions WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
 -- Each precision is decimal significant digits; reference calculations and checks remain in C.
 CREATE TABLE IF NOT EXISTS number_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,

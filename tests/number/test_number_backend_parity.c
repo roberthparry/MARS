@@ -389,7 +389,8 @@ static void test_number_real_special_parity(void)
     assert_number_string_prefix("gammainv(3)", gammainv_three, "3.4058699863095669");
     assert_number_string_prefix("lambert_W0(1)", w0_one, "0.567143290409783872999968662210355");
     assert_number_string_prefix("lambert_Wm1(-0.1)", wm1_neg_tenth, "-3.57715206395729721840939196351199");
-    assert_number_string_prefix("beta(2, 3)", beta_2_3, "0.083333333333333333333333333333333");
+    assert_number_string("beta(2, 3)", beta_2_3, "¹⁄₁₂");
+    ASSERT_TRUE(num_is_exact(beta_2_3));
     assert_number_string_prefix("logbeta(2.5, 3.5)", logbeta_25_35, "-3.30183526996205260979918438338982");
     assert_number_string("binomial(5.5, 2.5)", binomial_55_25, "14.4375");
     assert_number_string_prefix("beta_pdf(0.5, 2.5, 3.5)", beta_pdf, "1.697652726313550248201426809306819");

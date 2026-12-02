@@ -1345,6 +1345,16 @@ number_t num_lambert_W0(const number_t number);
  * @return Owned value at the participating precision, or NaN on failure; release with num_destroy().
  */
 number_t num_lambert_Wm1(const number_t number);
+
+/**
+ * @brief Evaluate Euler's beta function, preserving exact positive-integer results.
+ * @param[in] a First borrowed real or complex argument; not consumed or modified.
+ * @param[in] b Second borrowed real or complex argument; not consumed or modified.
+ * @return Owned result; release with num_destroy(). Exact positive integers give an exact rational within
+ * the working precision's rational-size budget when the smaller argument fits unsigned long.
+ * Other inputs use the participating numerical precision and backend domain conventions;
+ * allocation or evaluation failure returns NaN.
+ */
 number_t num_beta(const number_t a, const number_t b);
 number_t num_logbeta(const number_t a, const number_t b);
 number_t num_binomial(const number_t n, const number_t k);

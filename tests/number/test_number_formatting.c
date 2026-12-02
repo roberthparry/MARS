@@ -121,7 +121,8 @@ void run_number_formatting_tests(void)
         ASSERT_EQ_INT(written, (int)strlen("value=³⁵⁵⁄₁₁₃!"));
         ASSERT_TRUE(strcmp(buf, "value=³⁵⁵⁄₁₁₃!") == 0);
 
-        assert_number_string_prefix("num_beta(2, 2)", beta, "0.166666666666666666666666666666");
+        assert_number_string("num_beta(2, 2)", beta, "⅙");
+        ASSERT_TRUE(num_is_exact(beta));
         assert_number_string_prefix("num_atan2(1, 1)", angle, "0.785398163397448309615660845819");
         assert_number_string("num_gamma(5)", gamma5, "24");
         assert_number_string_prefix("num_Ei(1)", ei1, "1.895117816355936755466520934331");

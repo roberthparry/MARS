@@ -67,6 +67,11 @@ INSERT INTO calculator_presentation_cases(name,operation,input,expected) VALUES
     ('fraction_improper','fraction','17/6','¹⁷⁄₆'),
     ('fraction_complex','fraction','1/2+1/3i','½ + ⅓i'),
     ('fraction_approximation','fraction','0.355','0.355'),
+    ('beta_decimal','decimal','beta(4,2)','0.05'),
+    ('beta_fraction','fraction','beta(4,2)','¹⁄₂₀'),
+    ('beta_fraction_seven_eight','fraction','beta(7,8)','¹⁄₂₄₀₂₄'),
+    ('beta_fraction_swapped','fraction','beta(2,4)','¹⁄₂₀'),
+    ('beta_unit_fraction','fraction','beta(1,5)','⅕'),
     ('dms_radians','dms','pi/2','90°00′00″')
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
 
@@ -209,6 +214,10 @@ ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.inpu
 
 -- Exact fractional input, native rendering round-trips and malformed fraction validation.
 INSERT INTO calculator_cases(name,operation,input,expected) VALUES
+    ('beta_infix_exact','exact','beta(4,2)','1/20'),
+    ('beta_rpn_seven_eight','rpn_exact','=7 =8 beta','1/24024'),
+    ('beta_rpn_exact','rpn_exact','=4 =2 beta','1/20'),
+    ('beta_rpn_swapped','rpn_exact','=2 =4 beta','1/20'),
     ('fraction_add','exact','1/2+1/3','5/6'),
     ('fraction_subtract','exact','7/8-1/3','13/24'),
     ('fraction_multiply','exact','(2/3)*(9/4)','3/2'),

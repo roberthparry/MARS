@@ -265,6 +265,10 @@ reads **Frac**. Press it to show an exact fraction, then **Dec** to restore its
 decimal presentation. For example, evaluating `1/2+1/3` and pressing Frac shows
 **⅚**. Inexact values are not converted to guessed rational approximations.
 
+Beta with exact positive integer arguments also retains an exact fraction.
+In RPN, **4**, Enter, **2**, **B** gives **0.05**; press **Frac** for **¹⁄₂₀**,
+then **Dec** to return to **0.05**. The same applies to `beta(4,2)` in Infix.
+
 **Ctrl+/** enters a fraction separator even when an answer is shown, using the
 stored answer as the numerator. Unicode fractions and mixed-number input are
 also supported. Arithmetic and functions return to decimal presentation and
@@ -316,6 +320,9 @@ answers or explicitly selected presentations.
 | RPN | Continue the preceding example with % | `50%` |
 | RPN | Press the same key, now labelled Dec | `0.5` |
 | RPN, with the root shortcut visible | 27, Enter, 3, ˣ√y | `3` |
+| RPN | 4, Enter, 2, B | `0.05` |
+| RPN | Continue the preceding beta example with Frac | `¹⁄₂₀` |
+| RPN | Press the same key, now labelled Dec | `0.05` |
 | Infix, pasted literal | Paste `50%`, Enter | `0.5` |
 | Either | Enter `0.355`, then % | `35.5%` |
 | Infix | `1/2+1/3`, Enter, Frac | `⅚` |
