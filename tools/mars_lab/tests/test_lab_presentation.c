@@ -334,6 +334,48 @@ static void test_lab_presentation_editor_edits(void)
     }
 }
 
+static void editor_kind_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    json_t *payload = json_from_text(row->input), *expected = json_from_text(row->expected);
+    unsigned status = 0u;
+    json_t *result = payload ? lab_presentation_request(payload, &status) : NULL;
+    const char *changed = test_lab_text(test_lab_member(result, "editor"), "expression");
+    bool ok = expected && status == 200u && !strcmp(changed, test_lab_text(expected, "expression"));
+    if (ok) {
+        string_t *text_key = string_new_with("text"), *kind_key = string_new_with("kind");
+        string_t *source = string_new_with(changed);
+        string_t *opposite = string_new_with(!strcmp(test_lab_text(payload, "kind"), "constant") ?
+                                             "variable" : "constant");
+        json_t *text = source ? json_new_string(source) : NULL, *kind = opposite ? json_new_string(opposite) : NULL;
+        ok = text_key && kind_key && text && kind && json_object_set(payload, text_key, text) &&
+             json_object_set(payload, kind_key, kind);
+        json_t *roundtrip = ok ? lab_presentation_request(payload, &status) : NULL;
+        ok = ok && status == 200u &&
+             !strcmp(test_lab_text(test_lab_member(roundtrip, "editor"), "expression"),
+                     test_lab_text(expected, "roundtrip"));
+        json_free(roundtrip);
+        json_free(kind);
+        json_free(text);
+        string_free(opposite);
+        string_free(source);
+        string_free(kind_key);
+        string_free(text_key);
+    }
+    if (!ok)
+        printf("Binding kind case %s: HTTP %u; source %s\n", string_c_str(row->name), status, changed);
+    json_free(result);
+    json_free(expected);
+    json_free(payload);
+    TEST_ASSERT_TRUE(ok,
+        "kind conversion declares discovered bindings and preserves exact values and conditions in both directions");
+}
+
+static void test_lab_presentation_editor_kinds(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "mars_lab.editor_kinds", NULL, editor_kind_row);
+}
+
 static void test_lab_presentation_compaction(void)
 {
     unsigned status = 0;
@@ -543,6 +585,7 @@ void test_lab_presentation_cases(void)
     TEST_RUN_IN_GROUP(test_lab_presentation_rejections, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_presentation_editor_analysis, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_presentation_editor_edits, tests, NULL);
+    TEST_RUN_IN_GROUP(test_lab_presentation_editor_kinds, tests, "editor,bindings,kinds");
     TEST_RUN_IN_GROUP(test_lab_presentation_editor_calculus, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_presentation_compaction, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_presentation_condition_boundary, tests, NULL);

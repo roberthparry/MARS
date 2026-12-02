@@ -232,8 +232,8 @@ static int test_num_printf_compat(const char *fmt, ...)
 {
     va_list ap;
     int written = 0;
-    bool is_want_line = strstr(fmt, "want = ") != NULL;
-    bool is_error_line = strstr(fmt, "err      = ") != NULL || strstr(fmt, "error estimate") != NULL;
+    bool is_want_line = strstr(fmt, "want     = ") != NULL;
+    bool is_error_line = strstr(fmt, "estimate = ") != NULL || strstr(fmt, "error estimate") != NULL;
     bool is_result_line = strstr(fmt, "result   = ") != NULL || (strstr(fmt, "≈ %q") != NULL && !is_error_line);
 
     if (is_want_line || is_error_line || is_result_line) {
@@ -271,6 +271,11 @@ static int test_num_printf_compat(const char *fmt, ...)
                     written += test_emit_q_line(
                         test_pending_want_fmt, test_pending_want,
                         test_display_sig_digits_override > 0 ? (size_t)test_display_sig_digits_override : 1u);
+                    number_t difference = num_sub(test_pending_result, test_pending_want);
+                    number_t absolute = num_abs(difference);
+                    written += test_emit_q_line("  abs diff = %q\n", absolute, err_digits);
+                    num_destroy(&absolute);
+                    num_destroy(&difference);
                 }
                 written += test_emit_q_line(fmt, value, num_is_zero(value) ? 1u : err_digits);
                 test_end_integral_display();
@@ -462,19 +467,19 @@ static void test_print_precision_expectation(number_t result, number_t err)
     size_t digits = test_precision_expectation_digits(result, err, &exact);
 
     if (!num_is_real(err) || !num_is_finite(err)) {
-        printf("  precision expectation: unavailable\n");
+        printf("  precision estimate: unavailable\n");
         return;
     }
 
     if (exact) {
-        printf("  precision expectation: exact on current engine path\n");
+        printf("  precision estimate: zero reported error on current engine path\n");
         return;
     }
 
     if (digits == 0u)
-        printf("  precision expectation: fewer than 1 significant digit guaranteed\n");
+        printf("  precision estimate: fewer than 1 significant digit\n");
     else
-        printf("  precision expectation: about %zu significant digits\n", digits);
+        printf("  precision estimate: about %zu significant digits\n", digits);
 }
 
 static void test_print_integral_status(int status, size_t intervals, number_t result, number_t err)
@@ -489,7 +494,8 @@ static number_t test_number_for_display(number_t value)
 
     if (!num_is_finite(value))
         return num_clone(value);
-    precision_bits = num_get_effective_prec_bits(value);
+    /* Exact values have no stored rounding precision; realise them at the active working precision. */
+    precision_bits = num_is_exact(value) ? num_get_default_prec_bits() : num_get_effective_prec_bits(value);
     if (precision_bits == 0u)
         precision_bits = num_get_default_prec_bits();
     return num_as_inexact_real_prec(value, precision_bits);
@@ -648,6 +654,31 @@ void test_create_and_destroy(void)
     intg_free(NULL); /* must not crash */
 }
 
+static void test_display_exact_fraction_precision(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    static const size_t precisions[] = {64u, 320u};
+    number_t fraction = num_create_from_frac(1, 12);
+    bool ok = true;
+
+    for (size_t i = 0u; i < sizeof precisions / sizeof *precisions; ++i) {
+        size_t digits = precisions[i];
+        char expected[326];
+        /* Leave guard digits so the decimal rounding of 1/12 is independent of binary rounding. */
+        bool configured = num_set_default_prec_digits(digits + 16u) == 0;
+        char *text = test_format_number(fraction, digits);
+
+        memcpy(expected, "8.", 2u);
+        memset(expected + 2u, '3', digits - 1u);
+        memcpy(expected + digits + 1u, "E-02", 5u);
+        ok = configured && text && !strcmp(text, expected) && ok;
+        free(text);
+    }
+    bool restored = num_set_default_prec_bits(saved) == 0;
+    num_destroy(&fraction);
+    TEST_ASSERT_TRUE(ok && restored, "exact fraction displays retain all requested digits and restore working precision");
+}
+
 void test_polynomial(void)
 {
     /* ∫₀¹ x² dx = 1/3 — degree-2 polynomial; Turán is exact to full number_t precision */
@@ -662,8 +693,8 @@ void test_polynomial(void)
     TEST_NUMBER_AUTO_VALUE(want, num_create_from_string("0.33333333333333333333333333333333333333"));
     printf("  ∫₀¹ x² dx\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE(result, want);
@@ -849,8 +880,8 @@ void test_sin(void)
     TEST_NUMBER_AUTO_VALUE(want, test_num_from_double(2.0));
     printf("  ∫₀^π sin(x) dx\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE(result, want);
@@ -872,8 +903,8 @@ void test_exp(void)
     TEST_NUMBER_AUTO_VALUE(want, num_sub(NUM_E, test_num_from_double(1.0)));
     printf("  ∫₀¹ exp(x) dx\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE(result, want);
@@ -897,8 +928,8 @@ void test_arctan(void)
     int s = intg_integral(ig, expr, x, test_num_from_double(-1.0), test_num_from_double(1.0), &result, &err);
     printf("  ∫₋₁¹ 1/(1+x²) dx\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q  (π/2)\n", NUM_PI_2);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q  (π/2)\n", NUM_PI_2);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, NUM_PI_2, "1e-20");
@@ -923,8 +954,8 @@ void test_log(void)
     TEST_NUMBER_AUTO_VALUE(want, test_num_from_double(1.0));
     printf("  ∫₁^e ln(x) dx\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE(result, want);
@@ -948,8 +979,8 @@ void test_constant(void)
     TEST_NUMBER_AUTO_VALUE(want, test_num_from_double(5.0));
     printf("  ∫₀^5 1 dx  (rectangle — exact special path)\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE(result, want);
@@ -972,8 +1003,8 @@ void test_linear(void)
     TEST_NUMBER_AUTO_VALUE(want, num_create_from_string("12.5"));
     printf("  ∫₀^5 x dx  (triangle — exact special path)\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE(result, want);
@@ -995,7 +1026,7 @@ void test_set_tol(void)
     int s = intg_integral(ig, expr, x, test_num_from_double(0.0), NUM_PI, &result, &err);
     printf("  ∫₀^π sin(x) dx  (tolerance 1e-10)\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  err      = %q  (limit 1e-8)\n", err);
+    test_num_printf_compat("  estimate = %q  (limit 1e-8)\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     /* Error estimate should be at or below the loose tolerance */
     TEST_NUMBER_AUTO_VALUE(error_limit, num_create_from_string("1e-8"));
@@ -1020,7 +1051,7 @@ void test_max_intervals(void)
     size_t n = intg_get_interval_count_used(ig);
     printf("  ∫₀^π sin(x) dx  (max_intervals = 1)\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, n, result, err);
     /* Should stop early — status 1 is acceptable for a highly oscillatory
        integrand restricted to a single subinterval */
@@ -1044,7 +1075,7 @@ void test_last_intervals(void)
     size_t n = intg_get_interval_count_used(ig);
     printf("  ∫₀¹ exp(x) dx  (interval counter)\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, n, result, err);
     ASSERT_TRUE(n >= 1);
     expr_free(expr);
@@ -1083,8 +1114,8 @@ void test_reversed_limits(void)
     TEST_NUMBER_AUTO_VALUE(want, num_create_from_string("-0.33333333333333333333333333333333333333"));
     printf("  ∫₁⁰ x² dx  (reversed limits)\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE(result, want);
@@ -1111,8 +1142,8 @@ void test_expr_sin(void)
     TEST_NUMBER_AUTO_VALUE(want, test_num_from_double(2.0));
     printf("  ∫₀^π sin(x) dx  [Turán T15/T4]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE(result, want);
@@ -1136,8 +1167,8 @@ void test_expr_exp(void)
     TEST_NUMBER_AUTO_VALUE(want, num_sub(NUM_E, test_num_from_double(1.0)));
     printf("  ∫₀¹ exp(x) dx  [Turán T15/T4]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-20");
@@ -1163,8 +1194,8 @@ void test_expr_arctan(void)
     int s = intg_integral(ig, expr, x, test_num_from_double(-1.0), test_num_from_double(1.0), &result, &err);
     printf("  ∫₋₁¹ 1/(1+x²) dx  [Turán T15/T4]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q  (π/2)\n", NUM_PI_2);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q  (π/2)\n", NUM_PI_2);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, NUM_PI_2, "1e-20");
@@ -1221,8 +1252,8 @@ void test_double_polynomial(void)
     TEST_NUMBER_AUTO_VALUE(want, test_num_from_double(0.25));
     printf("  ∫₀¹∫₀¹ x·y dx dy\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-20");
@@ -1250,8 +1281,8 @@ void test_double_exp(void)
     TEST_NUMBER_AUTO_VALUE(want, num_mul(em1, em1));
     printf("  ∫₀¹∫₀¹ exp(x+y) dx dy  [(e−1)²]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-20");
@@ -1280,8 +1311,8 @@ void test_double_nonunit_bounds(void)
     TEST_NUMBER_AUTO_VALUE(want, test_num_from_double(9.0));
     printf("  ∫₀²∫₀³ x·y dx dy\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-23");
@@ -1333,8 +1364,8 @@ void test_triple_polynomial(void)
     TEST_NUMBER_AUTO_VALUE(want, test_num_from_double(0.125));
     printf("  ∫₀¹∫₀¹∫₀¹ x·y·z dx dy dz\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-23");
@@ -1367,8 +1398,8 @@ void test_triple_exp(void)
     TEST_NUMBER_AUTO_VALUE(want, num_mul(num_mul(em1, em1), em1));
     printf("  ∫₀¹∫₀¹∫₀¹ exp(x+y+z) dx dy dz  [(e−1)³]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -1428,8 +1459,8 @@ void test_multi_2d(void)
     TEST_NUMBER_AUTO_VALUE(want, test_num_from_double(1.0));
     printf("  ∫₀¹∫₀¹ (x+y) dx dy  [double integral]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -1461,8 +1492,8 @@ void test_multi_3d(void)
     TEST_NUMBER_AUTO_VALUE(want, num_create_from_string("1.5"));
     printf("  ∫₀¹∫₀¹∫₀¹ (x+y+z) dx dy dz  [triple integral]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -1498,8 +1529,8 @@ void test_multi_3d_affine_quintic(void)
 
     printf("  ∫₀¹∫₀¹∫₀¹ (x+y+z)^5 dx dy dz  [affine quintic]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -1545,8 +1576,8 @@ void test_multi_3d_exp_square_product(void)
 
         printf("  ∫₀¹∫₀¹∫₀¹ exp(-x²yz) dx dy dz  [square-product exp]\n");
         test_num_printf_compat("  result   = %q\n", result);
-        test_num_printf_compat("  want = %q\n", want);
-        test_num_printf_compat("  err      = %q\n", err);
+        test_num_printf_compat("  want     = %q\n", want);
+        test_num_printf_compat("  estimate = %q\n", err);
         test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
         ASSERT_TRUE(s == 0 || s == 1);
         ASSERT_TRUE(exact != NULL);
@@ -1608,8 +1639,8 @@ void test_multi_nd1(void)
     TEST_NUMBER_AUTO_VALUE(want, num_sub(NUM_E, test_num_from_double(1.0)));
     printf("  ∫₀¹ exp(x) dx  [multi ndim=1]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -1643,8 +1674,8 @@ void test_multi_4d(void)
     TEST_NUMBER_AUTO_VALUE(want, test_num_from_double(2.0));
     printf("  ∫₀¹∫₀¹∫₀¹∫₀¹ (x+y+z+w) dx dy dz dw  [quadruple integral]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -1686,8 +1717,8 @@ void test_multi_4d_exp(void)
     TEST_NUMBER_AUTO_VALUE(want, num_mul(em1sq, em1sq));
     printf("  ∫₀¹∫₀¹∫₀¹∫₀¹ exp(x+y+z+w) dx dy dz dw  [(e - 1)⁴]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -1740,8 +1771,8 @@ void test_multi_4d_exp_affine(void)
 
     printf("  ∫₀¹∫₀¹∫₀¹∫₀¹ exp(2x-y+0.5z+3w+1) dx dy dz dw  [affine exp]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -1798,8 +1829,8 @@ void test_multi_3d_sinh_affine(void)
 
     printf("  ∫₀¹∫₀¹∫₀¹ sinh(x-2y+0.5z+1) dx dy dz  [affine sinh]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -1854,8 +1885,8 @@ void test_multi_3d_cosh_affine(void)
 
     printf("  ∫₀¹∫₀¹∫₀¹ cosh(1.5x+y-z+0.25) dx dy dz  [affine cosh]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -1910,8 +1941,8 @@ void test_multi_3d_sin_affine(void)
 
     printf("  ∫₀¹∫₀¹∫₀¹ sin(x+2y-z+0.3) dx dy dz  [affine sin]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -1967,8 +1998,8 @@ void test_multi_3d_cos_affine(void)
 
     printf("  ∫₀¹∫₀¹∫₀¹ cos(0.5x-y+1.5z-0.2) dx dy dz  [affine cos]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2020,8 +2051,8 @@ void test_multi_3d_scaled_sum_specials(void)
 
     printf("  ∫ (2exp(x+y)-3cosh(z+0.5)+4) dV  [scaled sum specials]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2082,8 +2113,8 @@ void test_multi_2d_sum_of_specials(void)
 
     printf("  ∫∫ [sin(x+0.2)+cos(2y-0.1)+exp(x-y)] dA  [sum specials]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2138,8 +2169,8 @@ void test_multi_3d_separable_product(void)
 
     printf("  ∫ exp(x)cos(2y-0.1)sinh(z+0.2) dV  [separable product]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE(result, want);
@@ -2186,8 +2217,8 @@ void test_multi_3d_regrouped_separable_product(void)
 
     printf("  ∫ (x*cos(y))*(x*exp(z)) dV  [regrouped separable product]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     ASSERT_TRUE(intg_get_interval_count_used(ig) >= 1);
@@ -2237,8 +2268,8 @@ void test_multi_2d_sum_of_separable_products(void)
 
     printf("  ∫∫ [exp(x)cos(y)+sinh(x+0.1)exp(y)] dA  [sum separable products]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE(result, want);
@@ -2277,8 +2308,8 @@ void test_multi_2d_affine_square(void)
 
     printf("  ∫∫ (x+2y+3)^2 dA  [affine square]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2315,8 +2346,8 @@ void test_multi_2d_affine_cube(void)
 
     printf("  ∫∫ (x+2y+3)^3 dA  [affine cube]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2355,8 +2386,8 @@ void test_multi_2d_affine_quartic(void)
 
     printf("  ∫∫ (x+2y+3)^4 dA  [affine quartic]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2401,8 +2432,8 @@ void test_multi_2d_affine_poly_deg4(void)
 
     printf("  ∫∫ [3a^4-2a^2+a+7] dA  [affine poly]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2451,8 +2482,8 @@ void test_multi_2d_affine_times_exp_affine(void)
 
     printf("  ∫∫ (x+2y+3)exp(x+2y+3) dA  [affine*exp(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2498,8 +2529,8 @@ void test_multi_2d_square_affine_times_exp_affine(void)
 
     printf("  ∫∫ (x+2y+3)^2exp(x+2y+3) dA  [affine^2*exp(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2546,8 +2577,8 @@ void test_multi_2d_affine_times_sin_affine(void)
 
     printf("  ∫∫ (x+2y+3)sin(x+2y+3) dA  [affine*sin(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2602,8 +2633,8 @@ void test_multi_2d_square_affine_times_sin_affine(void)
 
     printf("  ∫∫ (x+2y+3)^2sin(x+2y+3) dA  [affine^2*sin(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2650,8 +2681,8 @@ void test_multi_2d_affine_times_cos_affine(void)
 
     printf("  ∫∫ (x+2y+3)cos(x+2y+3) dA  [affine*cos(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2706,8 +2737,8 @@ void test_multi_2d_square_affine_times_cos_affine(void)
 
     printf("  ∫∫ (x+2y+3)^2cos(x+2y+3) dA  [affine^2*cos(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2758,8 +2789,8 @@ void test_multi_2d_affine_times_sinh_affine(void)
 
     printf("  ∫∫ (x+2y+3)sinh(x+2y+3) dA  [affine*sinh(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2814,8 +2845,8 @@ void test_multi_2d_square_affine_times_sinh_affine(void)
 
     printf("  ∫∫ (x+2y+3)^2sinh(x+2y+3) dA  [affine^2*sinh(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2866,8 +2897,8 @@ void test_multi_2d_affine_times_cosh_affine(void)
 
     printf("  ∫∫ (x+2y+3)cosh(x+2y+3) dA  [affine*cosh(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2922,8 +2953,8 @@ void test_multi_2d_square_affine_times_cosh_affine(void)
 
     printf("  ∫∫ (x+2y+3)^2cosh(x+2y+3) dA  [affine^2*cosh(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -2970,8 +3001,8 @@ void test_multi_2d_cube_affine_times_exp_affine(void)
 
     printf("  ∫∫ (x+2y+3)^3exp(x+2y+3) dA  [affine^3*exp(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -3032,8 +3063,8 @@ void test_multi_2d_cube_affine_times_sin_affine(void)
 
     printf("  ∫∫ (x+2y+3)^3sin(x+2y+3) dA  [affine^3*sin(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -3094,8 +3125,8 @@ void test_multi_2d_cube_affine_times_cos_affine(void)
 
     printf("  ∫∫ (x+2y+3)^3cos(x+2y+3) dA  [affine^3*cos(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -3151,8 +3182,8 @@ void test_multi_2d_cube_affine_times_sinh_affine(void)
 
     printf("  ∫∫ (x+2y+3)^3sinh(x+2y+3) dA  [affine^3*sinh(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -3209,8 +3240,8 @@ void test_multi_2d_cube_affine_times_cosh_affine(void)
 
     printf("  ∫∫ (x+2y+3)^3cosh(x+2y+3) dA  [affine^3*cosh(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -3253,8 +3284,8 @@ void test_multi_2d_quartic_affine_times_exp_affine(void)
 
     printf("  ∫∫ (x+2y+3)^4exp(x+2y+3) dA  [affine^4*exp(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -3296,8 +3327,8 @@ void test_multi_2d_quartic_affine_times_sin_affine(void)
 
     printf("  ∫∫ (x+2y+3)^4sin(x+2y+3) dA  [affine^4*sin(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -3339,8 +3370,8 @@ void test_multi_2d_quartic_affine_times_cos_affine(void)
 
     printf("  ∫∫ (x+2y+3)^4cos(x+2y+3) dA  [affine^4*cos(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -3380,8 +3411,8 @@ void test_multi_2d_quartic_affine_times_sinh_affine(void)
 
     printf("  ∫∫ (x+2y+3)^4sinh(x+2y+3) dA  [affine^4*sinh(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -3423,8 +3454,8 @@ void test_multi_2d_quartic_affine_times_cosh_affine(void)
 
     printf("  ∫∫ (x+2y+3)^4cosh(x+2y+3) dA  [affine^4*cosh(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -3477,8 +3508,8 @@ void test_multi_2d_affine_poly_times_exp_affine_combination(void)
 
     printf("  ∫∫ (3a^4-2a^2+a)exp(a) dA  [affine poly * exp(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-23");
@@ -3536,8 +3567,8 @@ void test_multi_2d_affine_poly_times_sin_affine_combination(void)
 
     printf("  ∫∫ (2a^4+a^2-3a)sin(a) dA  [affine poly * sin(affine)]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-27");
@@ -3582,8 +3613,8 @@ static void test_nested_unevaluated_integral_integrand(void)
 
     printf("  ∫₀¹ (∫₀ˣ t² dt) dx  [nested unevaluated integral]\n");
     test_num_printf_compat("  result   = %q\n", result);
-    test_num_printf_compat("  want = %q\n", want);
-    test_num_printf_compat("  err      = %q\n", err);
+    test_num_printf_compat("  want     = %q\n", want);
+    test_num_printf_compat("  estimate = %q\n", err);
     test_print_integral_status(s, intg_get_interval_count_used(ig), result, err);
     ASSERT_TRUE(s == 0 || s == 1);
     TEST_ASSERT_INTEGRATOR_NUMBER_CLOSE_TOL(result, want, "1e-20");
@@ -3746,6 +3777,7 @@ int tests_main(void)
     TEST_SECTION("Lifecycle Tests");
     TEST_RUN_IN_GROUP(test_create_and_destroy, tests, NULL);
     TEST_RUN_IN_GROUP(test_null_safety, tests, NULL);
+    TEST_RUN_IN_GROUP(test_display_exact_fraction_precision, tests, "integrator,output,precision");
 
     TEST_SECTION("Integral Value Tests");
     TEST_RUN_IN_GROUP(test_polynomial, tests, NULL);

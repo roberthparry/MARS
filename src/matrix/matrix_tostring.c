@@ -17,6 +17,8 @@
 
 #define MARS_SHARED_EXPR_INTERNAL_ACCESS
 #include "internal/expr_internal.h"
+#define MARS_SHARED_MATRIX_INTERNAL_ACCESS
+#include "internal/matrix_internal.h"
 #define MARS_MATRIX_INTERNAL_ACCESS
 #include "matrix_notation_internal.h"
 #define MARS_MATRIX_INTERNAL_ACCESS
@@ -345,7 +347,8 @@ fail:
     return NULL;
 }
 
-static string_t *mat_join_binding_list_for_card(string_t **bindings, size_t nbindings)
+static string_t *mat_join_binding_list_for_card(string_t **bindings, size_t nbindings, const char *prefix,
+                                               const char *restore)
 {
     string_t *out = string_new();
     mat_binding_token_t token = {0};
@@ -358,6 +361,8 @@ static string_t *mat_join_binding_list_for_card(string_t **bindings, size_t nbin
             goto fail;
         if (i > 0u && string_append_cstr(out, ", ") != 0)
             goto token_fail;
+        if (prefix && string_append_cstr(out, prefix) != 0)
+            goto token_fail;
         if (string_append_string(out, token.name) != 0 || string_append_cstr(out, " = ") != 0)
             goto token_fail;
         if (mat_binding_value_is_unset(token.value)) {
@@ -366,6 +371,8 @@ static string_t *mat_join_binding_list_for_card(string_t **bindings, size_t nbin
         } else if (string_append_string(out, token.value) != 0) {
             goto token_fail;
         }
+        if (prefix && restore && string_append_cstr(out, restore) != 0)
+            goto token_fail;
         mat_free_binding_token(&token);
     }
     return out;
@@ -863,7 +870,7 @@ cleanup:
 }
 
 static string_t *mat_to_string_expr(const matrix_t *A, mat_string_style_t style, int include_bindings,
-                                    string_t **function_declarations_out)
+                                    string_t **function_declarations_out, const expr_text_colours_t *colours)
 {
     if (style == MAT_STRING_LATEX)
         return mat_symbolic_notation_TeX(A, include_bindings != 0);
@@ -1018,8 +1025,11 @@ static string_t *mat_to_string_expr(const matrix_t *A, mat_string_style_t style,
                                          : mat_all_bindings_are_unset(var_bindings, nvar_bindings, const_bindings,
                                                                      nconst_bindings));
         if (expression_style) {
-            string_t *vars = mat_join_binding_list_for_card(var_bindings, nvar_bindings);
-            string_t *consts = mat_join_binding_list_for_card(const_bindings, nconst_bindings);
+            const char *restore = colours ? colours->restore : NULL;
+            string_t *vars = mat_join_binding_list_for_card(var_bindings, nvar_bindings,
+                                                           colours ? colours->variable : NULL, restore);
+            string_t *consts = mat_join_binding_list_for_card(const_bindings, nconst_bindings,
+                                                             colours ? colours->constant : NULL, restore);
 
             joined = string_new();
             if (joined && vars && string_length(vars) > 0u)
@@ -1149,9 +1159,11 @@ static int mat_append_function_binding_value(string_t *out, mat_bindings_t *bind
     return rc;
 }
 
-static int mat_append_function_binding_group(string_t *out, mat_bindings_t *bindings, int constants, int parameters)
+static int mat_append_function_binding_group(string_t *out, mat_bindings_t *bindings, int constants, int parameters,
+                                             const expr_text_colours_t *colours)
 {
     size_t emitted = 0u;
+    const char *prefix = colours ? (constants ? colours->constant : colours->variable) : NULL;
 
     for (size_t index = 0u; index < mat_bindings_count(bindings); ++index) {
         if ((int)mat_bindings_is_constant_at(bindings, index) != constants)
@@ -1159,25 +1171,32 @@ static int mat_append_function_binding_group(string_t *out, mat_bindings_t *bind
         if (parameters) {
             if (string_length(out) > strlen("matrix mat(") && string_append_cstr(out, ", ") != 0)
                 return -1;
+            if (prefix && string_append_cstr(out, prefix) != 0)
+                return -1;
             if (mat_append_function_binding_name(out, bindings, index, 1) != 0)
                 return -1;
         } else {
+            if (prefix && string_append_cstr(out, prefix) != 0)
+                return -1;
             if (constants && string_append_cstr(out, "const ") != 0)
                 return -1;
             if (mat_append_function_binding_name(out, bindings, index, 0) != 0 ||
-                string_append_cstr(out, " = ") != 0 || mat_append_function_binding_value(out, bindings, index) != 0 ||
-                string_append_cstr(out, ".\n") != 0)
+                string_append_cstr(out, " = ") != 0 || mat_append_function_binding_value(out, bindings, index) != 0)
                 return -1;
         }
+        if (prefix && colours->restore && string_append_cstr(out, colours->restore) != 0)
+            return -1;
+        if (!parameters && string_append_cstr(out, ".\n") != 0)
+            return -1;
         emitted++;
     }
     return (int)emitted;
 }
 
-static string_t *mat_to_text_function(const matrix_t *A)
+static string_t *mat_to_text_function(const matrix_t *A, const expr_text_colours_t *colours)
 {
     string_t *declarations = NULL;
-    string_t *body = matrix_is_symbolic(A) ? mat_to_string_expr(A, MAT_STRING_FUNCTION, 0, &declarations)
+    string_t *body = matrix_is_symbolic(A) ? mat_to_string_expr(A, MAT_STRING_FUNCTION, 0, &declarations, NULL)
                                           : mat_to_string_numeric(A, MAT_STRING_FUNCTION);
     mat_bindings_t *bindings = mat_bindings_from_matrix(A);
     string_t *out = string_new_with("matrix mat(");
@@ -1186,14 +1205,15 @@ static string_t *mat_to_text_function(const matrix_t *A)
 
     if (!body || !out || (matrix_is_symbolic(A) && !declarations))
         goto fail;
-    variable_count = mat_append_function_binding_group(out, bindings, 0, 1);
-    constant_count = mat_append_function_binding_group(out, bindings, 1, 1);
+    variable_count = mat_append_function_binding_group(out, bindings, 0, 1, colours);
+    constant_count = mat_append_function_binding_group(out, bindings, 1, 1, colours);
     if (variable_count < 0 || constant_count < 0 || string_append_cstr(out, ") {\n") != 0 ||
         (declarations && string_append_string(out, declarations) != 0) || string_append_cstr(out, "    return ") != 0 ||
         string_append_string(out, body) != 0 || string_append_cstr(out, ".\n}\n\n") != 0)
         goto fail;
-    if (mat_append_function_binding_group(out, bindings, 0, 0) < 0 ||
-        mat_append_function_binding_group(out, bindings, 1, 0) < 0 || string_append_cstr(out, "output(mat(") != 0)
+    if (mat_append_function_binding_group(out, bindings, 0, 0, colours) < 0 ||
+        mat_append_function_binding_group(out, bindings, 1, 0, colours) < 0 ||
+        string_append_cstr(out, "output(mat(") != 0)
         goto fail;
     {
         size_t emitted = 0u;
@@ -1204,7 +1224,12 @@ static string_t *mat_to_text_function(const matrix_t *A)
                     continue;
                 if (emitted++ > 0u && string_append_cstr(out, ", ") != 0)
                     goto fail;
+                const char *prefix = colours ? (constants ? colours->constant : colours->variable) : NULL;
+                if (prefix && string_append_cstr(out, prefix) != 0)
+                    goto fail;
                 if (mat_append_function_binding_name(out, bindings, index, 0) != 0)
+                    goto fail;
+                if (prefix && colours->restore && string_append_cstr(out, colours->restore) != 0)
                     goto fail;
             }
         }
@@ -1225,17 +1250,24 @@ fail:
     return NULL;
 }
 
-string_t *mat_to_text(const matrix_t *A, mat_string_style_t style)
+/* Preserve structural binding roles during the native matrix rendering traversal. */
+string_t *mat_to_text_coloured(const matrix_t *A, mat_string_style_t style, const expr_text_colours_t *colours)
 {
     if (!A)
         return string_new_with("(null)");
 
     if (style == MAT_STRING_FUNCTION)
-        return mat_to_text_function(A);
+        return mat_to_text_function(A, colours);
 
     if (matrix_is_symbolic(A))
-        return mat_to_string_expr(A, style, 1, NULL);
+        return mat_to_string_expr(A, style, 1, NULL, colours);
     return mat_to_string_numeric(A, style);
+}
+
+/* Render ordinary matrix text without binding prefixes. */
+string_t *mat_to_text(const matrix_t *A, mat_string_style_t style)
+{
+    return mat_to_text_coloured(A, style, NULL);
 }
 
 char *mat_to_string(const matrix_t *A, mat_string_style_t style)
@@ -1258,7 +1290,7 @@ string_t *mat_body_to_text(const matrix_t *A, mat_string_style_t style)
         return string_new_with("(null)");
 
     if (matrix_is_symbolic(A))
-        return mat_to_string_expr(A, style, 0, NULL);
+        return mat_to_string_expr(A, style, 0, NULL, NULL);
     return mat_to_string_numeric(A, style);
 }
 

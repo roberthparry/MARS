@@ -358,6 +358,9 @@ declare namespace WorksheetBindings {
         };
 
         readonly workspaceMode: { // Worksheet mode ownership and evaluation entry points.
+            /** @brief Await native evaluation and result installation for the current worksheet mode. */
+            evaluateCurrentMode(options?: WorksheetEvaluationOptions): Promise<void>;
+
             /** @brief Save the active mode's authored editor state. */
             saveCurrentModeEditorState(): void;
 

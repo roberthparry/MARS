@@ -1536,7 +1536,8 @@ static expr_t *deriv_rational_over_polynomial_power(expr_t *expr)
 
 static int expr_has_composite_preserved_binding_expr_node(const expr_t *expr)
 {
-    return expr_is_const(expr) && expr->binding_expr && expr->binding_expr->kind != EXPR_BINDING_EXPR_NUMBER &&
+    return expr_is_const(expr) && expr->binding_expr && !expr->binding_expr->has_samples &&
+           expr->binding_expr->kind != EXPR_BINDING_EXPR_NUMBER &&
            expr->binding_expr->kind != EXPR_BINDING_EXPR_CONST && !expr_binding_expr_is_array(expr->binding_expr);
 }
 

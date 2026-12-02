@@ -165,6 +165,7 @@ LAB_WASM_SRCS := $(sort $(wildcard tools/mars_lab/wasm/src/*.c))
 LAB_WASM_OBJS := $(patsubst tools/mars_lab/wasm/src/%.c,$(LAB_BUILD_DIR)/wasm/src/%.o,$(LAB_WASM_SRCS))
 LAB_WASM_WIRE_OBJ := $(LAB_BUILD_DIR)/wasm/marslib/protobuf_wire.o
 LAB_WASM_OBJS += $(LAB_WASM_WIRE_OBJ)
+LAB_WASM_OBJS += $(LAB_BUILD_DIR)/wasm/marslib/mars_precision.o
 LAB_WASM_OBJS += $(LAB_BUILD_DIR)/wasm/marslib/dictionary.o
 LAB_WASM_OBJS += $(LAB_BUILD_DIR)/wasm/marslib/array.o
 LAB_WASM_OBJS += $(LAB_BUILD_DIR)/wasm/marslib/http_receive.o
@@ -187,7 +188,15 @@ LAB_WASM_MEMORY_EXPORTS := --export=memset --export=memcpy --export=memmove --ex
 # and place the stack before static data so an overflow traps instead of corrupting it.
 LAB_WASM_STACK_FLAGS := --stack-first -z stack-size=262144
 LAB_WASM_CFLAGS := --target=wasm32-unknown-unknown -std=$(C_STANDARD) -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fvisibility=default \
-                   -nostdlib -nostdlibinc -Wmissing-prototypes -isystem "$(LAB_WASM_INCLUDE)" -Iinclude -Itools/mars_lab/wasm/include
+                   -nostdlib -nostdlibinc -Wmissing-prototypes -isystem "$(LAB_WASM_INCLUDE)" -Iinclude -Itools/common -Itools/mars_lab/wasm/include
+
+$(LAB_BUILD_DIR)/wasm/marslib/mars_precision.o: tools/common/mars_precision.c tools/common/mars_precision.h tools/mars_lab/Makefile
+	@mkdir -p $(dir $@)
+	"$(LAB_WASM_CC)" $(LAB_WASM_CFLAGS) -MMD -MP -MF $(@:.o=.d) -c $< -o $@
+
+$(LAB_BUILD_DIR)/wasm/marslib/mars_precision.s: tools/common/mars_precision.c tools/common/mars_precision.h tools/mars_lab/Makefile
+	@mkdir -p $(dir $@)
+	"$(LAB_WASM_CC)" $(LAB_WASM_CFLAGS) -MMD -MP -MF $@.d -MT $@ -S $< -o $@
 
 # Compile the actual library module for both browser integration and independent WASM clients.
 $(LAB_BUILD_DIR)/wasm/marslib/image_%.o: src/image/%.c tools/mars_lab/Makefile | check-lab-wasm-deps

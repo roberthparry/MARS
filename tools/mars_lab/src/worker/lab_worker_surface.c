@@ -438,9 +438,8 @@ int lab_worker_plot_request(const char *source, const expr_t *expression, expr_b
     return result;
 }
 
-/* Share sampling, viewport and camera policy between expression and solved PDE surfaces. */
-int lab_worker_plot_surface(const char *source, const expr_t *expression, const expr_t *variable,
-                            const expr_t *second, const expr_t *function, int argc, char **argv)
+static string_t *surface_request_svg(const char *source, const expr_t *variable, const expr_t *second,
+                                     const expr_t *function, int argc, char **argv, const char **message)
 {
     const char *quality = argc > 17 ? argv[17] : "full";
     const char *scale = argc > 7 ? argv[7] : "auto";
@@ -451,8 +450,10 @@ int lab_worker_plot_surface(const char *source, const expr_t *expression, const 
                                            &height_bounds[0], &height_bounds[1]))) {
         num_destroy(&height_bounds[0]);
         num_destroy(&height_bounds[1]);
-        printf("error       Select a valid height scale and finite manual bounds with minimum < maximum.\n");
-        return 1;
+        if (message)
+            *message = "Select a valid height scale and finite manual bounds with minimum < maximum.";
+        errno = EINVAL;
+        return NULL;
     }
     const char *limits[] = {argc > 5 ? argv[5] : "", argc > 6 ? argv[6] : "",
                             argc > 12 ? argv[12] : "", argc > 13 ? argv[13] : ""};
@@ -465,18 +466,40 @@ int lab_worker_plot_surface(const char *source, const expr_t *expression, const 
         if (errno || end == angles[i] || *end || !isfinite(view[i]) || (i == 1 && (view[i] < 5 || view[i] > 85))) {
             num_destroy(&height_bounds[0]);
             num_destroy(&height_bounds[1]);
-            printf("error       Use a finite azimuth and roll, and an elevation from 5 to 85 degrees.\n");
-            return 1;
+            if (message)
+                *message = "Use a finite azimuth and roll, and an elevation from 5 to 85 degrees.";
+            errno = EINVAL;
+            return NULL;
         }
     }
     char *height = function ? expr_to_string(function, style_UNBOUND) : NULL;
     string_t *svg = height ? surface_svg(source, expr_symbol_name(variable), expr_symbol_name(second), limits,
                                          view[0], view[1], view[2], !strcmp(quality, "preview"), height,
                                          scale, height_bounds) : NULL;
-    int result = lab_worker_plot_output(source, expression, svg, errno, function, variable, second);
-    string_free(svg);
     free(height);
     num_destroy(&height_bounds[0]);
     num_destroy(&height_bounds[1]);
+    return svg;
+}
+
+/* Share validated geometry without imposing expression-specific captions on equation plots. */
+string_t *lab_worker_surface_svg(const char *source, const expr_t *variable, const expr_t *second,
+                                const expr_t *function, int argc, char **argv)
+{
+    return surface_request_svg(source, variable, second, function, argc, argv, NULL);
+}
+
+/* Share sampling, viewport and camera policy between expression and solved PDE surfaces. */
+int lab_worker_plot_surface(const char *source, const expr_t *expression, const expr_t *variable,
+                            const expr_t *second, const expr_t *function, int argc, char **argv)
+{
+    const char *message = NULL;
+    string_t *svg = surface_request_svg(source, variable, second, function, argc, argv, &message);
+    int result = 1;
+    if (message)
+        printf("error       %s\n", message);
+    else
+        result = lab_worker_plot_output(source, expression, svg, errno, function, variable, second);
+    string_free(svg);
     return result;
 }

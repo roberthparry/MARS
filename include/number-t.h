@@ -5,7 +5,8 @@
  * Use number_t as the common scalar type when arithmetic must combine exact values,
  * high-precision real or complex numbers and mathematical or exact physical constants. The API
  * supplies construction, conversion, comparison, arithmetic, mathematical functions
- * and textual presentation across its supported numeric representations.
+ * and textual presentation across its supported numeric representations. Uniform random real construction fills
+ * every bit of the current default precision directly, without passing through a fixed-precision representation.
  *
  * Choose this layer for general MARS numerical work and configurable multiprecision.
  * Use qfloat_t or qcomplex_t directly only when their fixed double-double precision
@@ -169,6 +170,18 @@ typedef struct _num_scope_t num_scope_t;
  */
 number_t num_new(void);
 number_t num_new_with_prec_bits(size_t precision_bits);
+
+/**
+ * @brief Draw a uniformly distributed real number in [0, 1) at the current default precision.
+ * @return An owned multiprecision real, selected uniformly from k/2^p for integers 0 <= k < 2^p,
+ * where p is num_get_default_prec_bits(). Zero is included and one is excluded. Returns an invalid value
+ * if p is outside MPFR's supported range, the random source cannot be initialised, or payload allocation fails.
+ * @note Uses the automatically seeded libsodium random source and fills all p bits directly, without
+ * conversion through double or qfloat_t. Release with num_destroy(), or the active numeric scope.
+ * Independent calls follow number_t's ordinary ownership and default-precision threading rules; do not
+ * change the process-wide default precision concurrently with construction. No manual seed is required.
+ */
+number_t num_rand(void);
 
 number_t num_create_from_long(long value);
 number_t num_create_from_frac(long numerator, long denominator);

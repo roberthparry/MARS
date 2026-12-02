@@ -3,7 +3,7 @@
  * @brief Double-double elementary and special functions.
  *
  * Implements the broad real mathematical function families, including supported multivariate and special-function
- * series. Dedicated Appell, cylindrical and orthogonal-polynomial families are split into their own units.
+ * series. Dedicated error-function, Appell, cylindrical and orthogonal-polynomial families have their own units.
  *
  * This implements fixed double-double real arithmetic for qfloat_t. Its approximately 106-bit representation
  * is not arbitrary precision or a universal accuracy guarantee.
@@ -19,16 +19,12 @@
 static int qf_is_integer(qfloat_t x);
 
 enum {
-    QF_LOG_SERIES_TERMS = 40,
-    QF_LOG_NEWTON_STEPS = 1,
-    QF_ERF_SERIES_MAX_TERMS = 200,
-    QF_ERF_CF_MAX_TERMS = 300,
-    QF_ERFINV_HALLEY_MAX_STEPS = 40,
     QF_GAMMAINV_GAMMA_NEWTON_STEPS = 10,
     QF_GAMMAINV_LOG_NEWTON_STEPS = 20,
     QF_LAMBERT_NEWTON_MAX_STEPS = 50,
     QF_LAMBERT_HALLEY_MAX_STEPS = 40,
     QF_GAMMAINC_MAX_TERMS = 2000,
+    QF_HYPERBOLIC_TAIL_LIMIT = 40, /* exp(-2*40) is below double-double relative rounding precision. */
     QF_EI_ASYMP_MAX_TERMS = 50,
     QF_EI_SERIES_MAX_TERMS = 800,
     QF_EI_NEG_ASYMP_MAX_TERMS = 100,
@@ -54,67 +50,38 @@ static int qf_round_to_int(qfloat_t y)
     return (int)nearbyint(s);
 }
 
-static qfloat_t qf_exp_kernel(qfloat_t r)
+/* Accurate exp(x)-1 for |x| <= 0.5. Scaling by 32 bounds the reconstructed omitted tail below 4e-35. */
+static qfloat_t qf_expm1_kernel(qfloat_t x)
 {
-    static const qfloat_t EXP_COEF[] = {
-        {2.0078201327067089, 7.6989170590508717e-17},     /* 2.00782013270670897025569345450493539496719826451529e+00 */
-        {0.12524429962246966, -1.1636659685304788e-17},   /* 1.25244299622469650888488552059403016996167595573611e-01 */
-        {0.0039113387471945557, 3.6511894489906962e-19},  /* 3.91133874719455603987662155448712302851673533750791e-03 */
-        {8.1459712243857609e-05, 3.4333135193980365e-21}, /* 8.14597122438576124366623158150800836320647733580159e-05 */
-        {1.2725594893906429e-06,
-         -3.3960576781977518e-24},                        /* 1.27255948939064291683039536327901417762621632314779e-06 */
-        {1.5904922856465758e-08, 1.1403482187347839e-24}, /* 1.59049228564657595170125652231762639869286765571089e-08 */
-        {1.6566087338215546e-10, 1.0716777914367335e-26}, /* 1.65660873382155469390145424913058671922198579085015e-10 */
-        {1.4790117788344555e-12, 6.2026716927995566e-29}, /* 1.47901177883445555860443152263148239761296494738770e-12 */
-        {1.1554152696446826e-14, 6.0821328583739624e-31}, /* 1.15541526964468264490943783326433895465049775927119e-14 */
-        {8.0233689261773118e-17, 1.9382518053908152e-33}, /* 8.02336892617731203510960531285356603278155205852885e-17 */
-        {5.0144275149711857e-19,
-         -3.6401634659733449e-35},                        /* 5.01442751497118536546682134254459299542628430307812e-19 */
-        {2.8490222341545035e-21, 1.1289540617549812e-37}, /* 2.84902223415450362691164782217240099497173603853959e-21 */
-        {1.4838285925898211e-23,
-         -3.1157275821681204e-40}, /* 1.48382859258982102321175521167244276028875248448675e-23 */
-        {7.1336382047262347e-26,
-         -2.2336460159428147e-42}, /* 7.13363820472623450778157613108952173312683250216815e-26 */
-        {3.1846006764245595e-28,
-         -1.8599980405806009e-44},                        /* 3.18460067642455931873764058222397983713240357784294e-28 */
-        {1.3268953522163381e-30, 8.6880377274428939e-48}, /* 1.32689535221633809261226907806897950248487799967001e-30 */
-        {5.183110534789647e-33, -2.1987298822911846e-49}, /* 5.18311053478964681947948584290311686963786349166464e-33 */
-        {1.9055310188506825e-35, 6.1261175594053182e-52}, /* 1.90553101885068255207022857815838575849458038608558e-35 */
-        {6.6163515790277845e-38, 3.4484035454954892e-54}, /* 6.61635157902778484641103123076065326048415118568003e-38 */
-        {2.1764090680516302e-40, 1.9134780919953053e-56}, /* 2.17640906805163038515836993176194751448446097344594e-40 */
-        {6.8012150828475526e-43, 3.9199301490910886e-59}, /* 6.80121508284755295866382043328164513898264043772395e-43 */
-        {2.0241540413438387e-45,
-         -1.0218868505796425e-61},                        /* 2.02415404134383859473931118210700100160333742738858e-45 */
-        {5.7503932255280342e-48, -1.923854484667449e-64}, /* 5.75039322552803397348614021217735954266816983331649e-48 */
-        {1.5625957970636072e-50,
-         -9.6280561970482323e-68},                        /* 1.56259579706360721898274205704425841416460611722259e-50 */
-        {4.0692333959407629e-53, 8.5660473081783288e-70}, /* 4.06923339594076296494422544885785424193219373742892e-53 */
-        {1.0173022354240444e-55, 1.6882208569445479e-72}, /* 1.01730223542404441594846828423852626437220498786958e-55 */
+    if (fabs(x.hi) < 0x1p-106)
+        return x;
+    /* Exact factorial reciprocals rounded into two doubles using 256-bit MPFR arithmetic. */
+    static const qfloat_t coefficients[] = {
+        {0x1p+0, 0x0p+0}, /* 1/1! */
+        {0x1p-1, 0x0p+0}, /* 1/2! */
+        {0x1.5555555555555p-3, 0x1.5555555555555p-57}, /* 1/3! */
+        {0x1.5555555555555p-5, 0x1.5555555555555p-59}, /* 1/4! */
+        {0x1.1111111111111p-7, 0x1.1111111111111p-63}, /* 1/5! */
+        {0x1.6c16c16c16c17p-10, -0x1.f49f49f49f49fp-65}, /* 1/6! */
+        {0x1.a01a01a01a01ap-13, 0x1.a01a01a01a01ap-73}, /* 1/7! */
+        {0x1.a01a01a01a01ap-16, 0x1.a01a01a01a01ap-76}, /* 1/8! */
+        {0x1.71de3a556c734p-19, -0x1.c154f8ddc6cp-73}, /* 1/9! */
+        {0x1.27e4fb7789f5cp-22, 0x1.cbbc05b4fa99ap-76}, /* 1/10! */
+        {0x1.ae64567f544e4p-26, -0x1.c062e06d1f209p-80}, /* 1/11! */
+        {0x1.1eed8eff8d898p-29, -0x1.2aec959e14c06p-83}, /* 1/12! */
+        {0x1.6124613a86d09p-33, 0x1.f28e0cc748ebep-87}, /* 1/13! */
     };
-    static const int N_EXP_COEF = sizeof(EXP_COEF) / sizeof(EXP_COEF[0]);
-
-    /* The omitted stored tail contributes < 5e-39 relatively for |r| <= 0.35, below 106-bit rounding precision. */
-    /* Scale the reduced exponent for the existing Chebyshev coefficient table. */
-    qfloat_t x = qf_mul_double(r, 8.0);
-    qfloat_t two_x = qf_mul_double(x, 2.0);
-
-    qfloat_t b_kplus1 = QF_ZERO;
-    qfloat_t b_kplus2 = QF_ZERO;
-
-    for (int k = N_EXP_COEF - 1; k >= 1; k--) {
-        qfloat_t t = qf_mul(two_x, b_kplus1);
-        t = qf_sub(t, b_kplus2);
-        t = qf_add(t, EXP_COEF[k]);
-
-        b_kplus2 = b_kplus1;
-        b_kplus1 = t;
+    qfloat_t reduced = {x.hi * 0x1p-5, x.lo * 0x1p-5};
+    qfloat_t polynomial = coefficients[12];
+    for (int k = 11; k >= 0; --k)
+        polynomial = qf_add(coefficients[k], qf_mul(reduced, polynomial));
+    qfloat_t result = qf_mul(reduced, polynomial);
+    /* exp(2x)-1 = 2*(exp(x)-1) + (exp(x)-1)^2 preserves tiny inputs during reconstruction. */
+    for (unsigned step = 0; step < 5; ++step) {
+        qfloat_t doubled = {2 * result.hi, 2 * result.lo};
+        result = qf_add(doubled, qf_sqr(result));
     }
-
-    /* p(x) = (c0/2) + x*b1 - b2, because c0 came from a DCT-I */
-    qfloat_t xb1 = qf_mul(x, b_kplus1);
-    qfloat_t half_c0 = qf_mul_double(EXP_COEF[0], 0.5);
-    qfloat_t p = qf_add(half_c0, xb1);
-    return qf_sub(p, b_kplus2);
+    return result;
 }
 
 /* qf_exp_reduce: */
@@ -151,80 +118,105 @@ static void qf_exp_reduce(qfloat_t x, int *k, qfloat_t *r)
     *r = r2;
 }
 
+/* Evaluate the reduced exponential without an out-of-range integer conversion or an overflowing scale factor. */
 qfloat_t qf_exp(qfloat_t x)
 {
+    if (qf_isnan(x))
+        return QF_NAN;
+    if (x.hi > 710)
+        return QF_INF;
+    if (x.hi < -746)
+        return QF_ZERO;
+    if (qf_eq(x, QF_ZERO))
+        return QF_ONE;
+    if (fabs(x.hi) <= 0.5)
+        return qf_add(QF_ONE, qf_expm1_kernel(x));
     int k;
     qfloat_t r;
 
     qf_exp_reduce(x, &k, &r);
 
-    qfloat_t p = qf_exp_kernel(r);
+    qfloat_t p = qf_add(QF_ONE, qf_expm1_kernel(r));
 
-    /* scale by 2^k */
-    return qf_ldexp(p, k);
+    if (k >= -1022 && k <= 1023)
+        return qf_ldexp(p, k);
+    /* The complete scale need not fit in a double, even when the scaled result is finite. */
+    qfloat_t result = {ldexp(p.hi, k), ldexp(p.lo, k)};
+    return isinf(result.hi) ? QF_INF : result;
 }
 
+/* Reduce the full mantissa around a directly indexed anchor before evaluating a short symmetric series. */
 qfloat_t qf_log(qfloat_t x)
 {
-    qfloat_t one = QF_ONE;
-
-    /* log(1) = 0 */
-    if (qf_eq(x, one))
-        return QF_ZERO;
-
-    /* x <= 0: return NaN (you can refine this if you like) */
-    qfloat_t zero = QF_ZERO;
-    if (qf_lt(x, zero))
+    /* Rounded high parts and residuals of exact 1/(2k+1), generated with MPFR at 256 bits. */
+    static const qfloat_t coefficients[10] = {
+        {0x1p+0, 0x0p+0},                               /* 1/1 */
+        {0x1.5555555555555p-2, 0x1.5555555555555p-56},   /* 1/3 */
+        {0x1.999999999999ap-3, -0x1.999999999999ap-57},  /* 1/5 */
+        {0x1.2492492492492p-3, 0x1.2492492492492p-57},   /* 1/7 */
+        {0x1.c71c71c71c71cp-4, 0x1.c71c71c71c71cp-58},  /* 1/9 */
+        {0x1.745d1745d1746p-4, -0x1.745d1745d1746p-59},  /* 1/11 */
+        {0x1.3b13b13b13b14p-4, -0x1.3b13b13b13b14p-58}, /* 1/13 */
+        {0x1.1111111111111p-4, 0x1.1111111111111p-60},   /* 1/15 */
+        {0x1.e1e1e1e1e1e1ep-5, 0x1.e1e1e1e1e1e1ep-61}, /* 1/17 */
+        {0x1.af286bca1af28p-5, 0x1.af286bca1af28p-59},   /* 1/19 */
+    };
+    /* Native pairs rounded from 512-bit MPFR logarithms; every index is reachable. */
+    static const qfloat_t anchors[13] = {
+        [ 0] = {   -0x1.7fafa3bd8151cp-2,    0x1.219024acd3b77p-58}, /* log(11/16) */
+        [ 1] = {   -0x1.269621134db92p-2,   -0x1.e0efadd9db02bp-56}, /* log(12/16) */
+        [ 2] = {   -0x1.a93ed3c8ad9e3p-3,   -0x1.bcafa9de97203p-57}, /* log(13/16) */
+        [ 3] = {   -0x1.1178e8227e47cp-3,    0x1.0e63a5f01c691p-58}, /* log(14/16) */
+        [ 4] = {   -0x1.08598b59e3a07p-4,    0x1.dd7009902bf32p-58}, /* log(15/16) */
+        [ 5] = {                  0x0p+0,                   0x0p+0}, /* log(16/16) */
+        [ 6] = {    0x1.f0a30c01162a6p-5,    0x1.85f325c5bbacdp-59}, /* log(17/16) */
+        [ 7] = {    0x1.e27076e2af2e6p-4,   -0x1.61578001e0162p-60}, /* log(18/16) */
+        [ 8] = {    0x1.5ff3070a793d4p-3,   -0x1.bc60efafc6f6ep-58}, /* log(19/16) */
+        [ 9] = {    0x1.c8ff7c79a9a22p-3,   -0x1.4f689f8434012p-57}, /* log(20/16) */
+        [10] = {    0x1.1675cababa60ep-2,    0x1.ce63eab883717p-61}, /* log(21/16) */
+        [11] = {    0x1.4618bc21c5ec2p-2,    0x1.f42decdeccf1dp-56}, /* log(22/16) */
+        [12] = {    0x1.739d7f6bbd007p-2,   -0x1.8c76ceb014b04p-56}, /* log(23/16) */
+    };
+    if (qf_isnan(x) || qf_lt(x, QF_ZERO))
         return QF_NAN;
+    if (qf_eq(x, QF_ZERO))
+        return QF_NINF;
+    if (qf_isinf(x))
+        return QF_INF;
+    if (qf_eq(x, QF_ONE))
+        return QF_ZERO;
+    /* The first omitted term is below relative double-double rounding; avoid halving a subnormal offset. */
+    if (x.hi == 1 && fabs(x.lo) < 0x1p-108)
+        return (qfloat_t){x.lo, 0};
 
-    /* Use frexp on the high part to get exponent and mantissa */
-    int e;
-    double m = frexp(x.hi + x.lo, &e); /* x.hi = m * 2^e, m in [0.5,1) */
-
-    /* Adjust so mantissa is in [sqrt(0.5), 1) to keep u small */
-    if (m < QF_SQRT_HALF.hi) {
-        m *= 2.0;
-        e -= 1;
+    int exponent = 0;
+    qfloat_t mantissa = x;
+    if (x.hi < QF_SQRT_HALF.hi || x.hi > QF_SQRT2.hi) {
+        frexp(x.hi, &exponent);
+        /* Scale components directly: a reciprocal scale may overflow for a subnormal input. */
+        mantissa = (qfloat_t){ldexp(x.hi, -exponent), ldexp(x.lo, -exponent)};
+        if (mantissa.hi < QF_SQRT_HALF.hi) {
+            mantissa = (qfloat_t){2 * mantissa.hi, 2 * mantissa.lo};
+            --exponent;
+        }
     }
-
-    qfloat_t mq = qf_from_double(m);
-    qfloat_t u = qf_sub(mq, one); /* u = m - 1, |u| <= ~0.2929 */
-
-    /* log(1+u) = u - u^2/2 + u^3/3 - ... (alternating series) */
-    qfloat_t term = u;
-    qfloat_t sum = term;
-
-    qfloat_t u_power = u; /* u^1 already */
-    int sign = -1;
-
-    for (int n = 2; n <= QF_LOG_SERIES_TERMS; ++n) {
-        u_power = qf_mul(u_power, u);                            /* u^n */
-        qfloat_t frac = qf_mul_double(u_power, 1.0 / (double)n); /* u^n / n */
-
-        if (sign > 0)
-            sum = qf_add(sum, frac);
-        else
-            sum = qf_sub(sum, frac);
-
-        sign = -sign;
+    unsigned index = (unsigned)(16 * mantissa.hi + 0.5) - 11;
+    if (index >= sizeof anchors / sizeof *anchors)
+        return QF_NAN;
+    qfloat_t anchor = {(index + 11) * 0x1p-4, 0};
+    qfloat_t numerator = qf_sub(mantissa, anchor), logarithm = anchors[index];
+    if (numerator.hi != 0 || numerator.lo != 0) {
+        /* log(m) = log(a) + 2*atanh(t), t=(m-a)/(m+a), |t| <= 1/45.
+         * Ten odd coefficients leave a tail below 2*|t|^21/(21*(1-t^2)), less than 2e-36. */
+        qfloat_t t = qf_div(numerator, qf_add(mantissa, anchor));
+        qfloat_t square = qf_sqr(t), polynomial = coefficients[9];
+        for (int k = 8; k >= 0; --k)
+            polynomial = qf_add(coefficients[k], qf_mul(square, polynomial));
+        qfloat_t product = qf_mul(t, polynomial);
+        qfloat_t tail = {2 * product.hi, 2 * product.lo};
+        logarithm = index == 5 ? tail : qf_add(logarithm, tail);
     }
-
-    /* Add exponent contribution: e * ln2 */
-    qfloat_t ln2 = QF_LN2;
-    qfloat_t eq = qf_from_double((double)e);
-    qfloat_t elog2 = qf_mul(eq, ln2);
-
-    qfloat_t y = qf_add(sum, elog2);
-
-    /* Optional Newton refinement to tighten the last bits */
-    for (int i = 0; i < QF_LOG_NEWTON_STEPS; ++i) {
-        qfloat_t ey = qf_exp(y);
-        qfloat_t diff = qf_sub(x, ey);
-        qfloat_t corr = qf_div(diff, ey);
-        y = qf_add(y, corr);
-    }
-
-    return y;
+    return exponent ? qf_add(logarithm, qf_mul_double(QF_LN2, (double)exponent)) : logarithm;
 }
 
 /* Provide the conventional ln shorthand for the natural logarithm. */
@@ -412,7 +404,7 @@ static const qfloat_sincos_dispatch_t qf_cos_dispatch[] = {{1, 0}, {0, 1}, {1, 1
 
 static qfloat_t qf_trig_kernel(qfloat_t r, const qfloat_sincos_dispatch_t *dispatch)
 {
-    qfloat_t r2 = qf_mul(r, r);
+    qfloat_t r2 = qf_sqr(r);
     qfloat_t out = dispatch->use_cos ? qf_cos_kernel(r2) : qf_sin_kernel(r, r2);
 
     return dispatch->negate ? qf_neg(out) : out;
@@ -423,7 +415,7 @@ void qfi_sin_cos(qfloat_t x, qfloat_t *s_out, qfloat_t *c_out)
 {
     qfloat_t r;
     int q = qf_range_reduce_pi_over_2(x, &r);
-    qfloat_t r2 = qf_mul(r, r);
+    qfloat_t r2 = qf_sqr(r);
     qfloat_t s = qf_sin_kernel(r, r2);
     qfloat_t c = qf_cos_kernel(r2);
 
@@ -461,7 +453,7 @@ qfloat_t qf_hypot(qfloat_t x, qfloat_t y)
 
     /* s = 1 + r*r, in [1,2] */
     qfloat_t one = QF_ONE;
-    qfloat_t s = qf_add(one, qf_mul(r, r));
+    qfloat_t s = qf_add(one, qf_sqr(r));
 
     /* t = sqrt(s), in [1, sqrt(2)] */
     qfloat_t t = qf_sqrt(s);
@@ -559,109 +551,79 @@ qfloat_t qf_hacovercos(qfloat_t x)
     return qf_mul_double(qf_covercos(x), 0.5);
 }
 
-/* Taylor tail: atan(t) = t + t^3 * P(t^2),
-   P(u) = sum_{k=0}^34 (-1)^k / (2k+3) * u^k
-*/
-
-static const qfloat_t ATAN_COEF[] = {
-    /* c0..c34, ascending degree */
-    {0.33333333333333331, 1.8503717077085584e-17},    /*  1/3  */
-    {-0.20000000000000001, 1.1102230246251769e-17},   /* -1/5  */
-    {0.14285714285714285, 7.9301644616081096e-18},    /*  1/7  */
-    {-0.1111111111111111, -6.1679056923618695e-18},   /* -1/9  */
-    {0.090909090909090912, -2.5232341468754475e-18},  /*  1/11 */
-    {-0.076923076923076927, 4.2700885562506824e-18},  /* -1/13 */
-    {0.066666666666666666, 9.2518585385422604e-19},   /*  1/15 */
-    {-0.058823529411764705, -8.1634045928314497e-19}, /* -1/17 */
-    {0.052631578947368418, 2.9216395384871969e-18},   /*  1/19 */
-    {-0.047619047619047616, -2.6433881538693693e-18}, /* -1/21 */
-    {0.043478260869565216, 1.2067641572012109e-18},   /*  1/23 */
-    {-0.040000000000000001, 8.3266726846890743e-19},  /* -1/25 */
-    {0.037037037037037035, 2.0559685641206216e-18},   /*  1/27 */
-    {-0.034482758620689655, -4.7854440716597973e-19}, /* -1/29 */
-    {0.032258064516129031, 8.953411488912202e-19},    /*  1/31 */
-    {-0.030303030303030304, 8.4107804895848353e-19},  /* -1/33 */
-    {0.028571428571428571, 8.9214350193089923e-19},   /*  1/35 */
-    {-0.027027027027027029, 1.5003013846286181e-18},  /* -1/37 */
-    {0.02564102564102564, 8.8960178255218249e-19},    /*  1/39 */
-    {-0.024390243902439025, 8.4620657364724838e-19},  /* -1/41 */
-    {0.023255813953488372, 3.2273925134449817e-19},   /*  1/43 */
-    {-0.022222222222222223, 8.48087032699794e-19},    /* -1/45 */
-    {0.021276595744680851, 5.1672614178030277e-19},   /*  1/47 */
-    {-0.020408163265306121, -1.6285159162231047e-18}, /* -1/49 */
-    {0.019607843137254902, 2.7211348642771499e-19},   /*  1/51 */
-    {-0.018867924528301886, -7.2007389568846597e-19}, /* -1/53 */
-    {0.018181818181818181, 8.8313195140635633e-19},   /*  1/55 */
-    {-0.017543859649122806, -9.7387984616240005e-19}, /* -1/57 */
-    {0.016949152542372881, 5.8804185626314954e-20},   /*  1/59 */
-    {-0.016393442622950821, 8.5314269310336449e-19},  /* -1/61 */
-    {0.015873015873015872, 8.8112938462312311e-19},   /*  1/63 */
-    {-0.015384615384615385, 8.5401771125013664e-19},  /* -1/65 */
-    {0.014925373134328358, 2.84805346802147e-19},     /*  1/67 */
-    {-0.014492753623188406, 1.7598643959186484e-19},  /* -1/69 */
-    {0.014084507042253521, -3.1762542517886622e-19}   /*  1/71 */
+/* Anchors and exact reciprocal coefficients rounded into native pairs with 512-bit MPFR arithmetic. */
+static const qfloat_t qf_atan_anchors[17] = {
+    [ 0] = { 0x0p+0, 0x0p+0 }, /* atan(0/16) */
+    [ 1] = { 0x1.ff55bb72cfdeap-5, -0x1.c934d86d23f1dp-60 }, /* atan(1/16) */
+    [ 2] = { 0x1.fd5ba9aac2f6ep-4, -0x1.cd37686760c17p-59 }, /* atan(2/16) */
+    [ 3] = { 0x1.7b97b4bce5b02p-3, 0x1.347b0b4f881cap-58 }, /* atan(3/16) */
+    [ 4] = { 0x1.f5b75f92c80ddp-3, 0x1.8ab6e3cf7afbdp-57 }, /* atan(4/16) */
+    [ 5] = { 0x1.362773707ebccp-2, -0x1.963a544b672d8p-57 }, /* atan(5/16) */
+    [ 6] = { 0x1.6f61941e4def1p-2, -0x1.c63aae6f6e918p-56 }, /* atan(6/16) */
+    [ 7] = { 0x1.a64eec3cc23fdp-2, -0x1.24dec1b50b7ffp-56 }, /* atan(7/16) */
+    [ 8] = { 0x1.dac670561bb4fp-2, 0x1.a2b7f222f65e2p-56 }, /* atan(8/16) */
+    [ 9] = { 0x1.0657e94db30dp-1, -0x1.d5b495f6349e6p-56 }, /* atan(9/16) */
+    [10] = { 0x1.1e00babdefeb4p-1, -0x1.928df287a668fp-58 }, /* atan(10/16) */
+    [11] = { 0x1.345f01cce37bbp-1, 0x1.1021137c71102p-55 }, /* atan(11/16) */
+    [12] = { 0x1.4978fa3269ee1p-1, 0x1.2419a87f2a458p-56 }, /* atan(12/16) */
+    [13] = { 0x1.5d58987169b18p-1, 0x1.0028e4bc5e7cap-57 }, /* atan(13/16) */
+    [14] = { 0x1.700a7c5784634p-1, -0x1.8c34d25aadef6p-56 }, /* atan(14/16) */
+    [15] = { 0x1.819d0b7158a4dp-1, -0x1.bf76229d3b917p-56 }, /* atan(15/16) */
+    [16] = { 0x1.921fb54442d18p-1, 0x1.1a62633145c07p-55 }, /* atan(16/16) */
 };
-static const int NATAN = sizeof(ATAN_COEF) / sizeof(ATAN_COEF[0]);
 
-qfloat_t qf_atan_kernel(qfloat_t t)
+static const qfloat_t qf_atan_coefficients[10] = {
+    { 0x1.5555555555555p-2, 0x1.5555555555555p-56 }, /* 1/3 */
+    { -0x1.999999999999ap-3, 0x1.999999999999ap-57 }, /* -1/5 */
+    { 0x1.2492492492492p-3, 0x1.2492492492492p-57 }, /* 1/7 */
+    { -0x1.c71c71c71c71cp-4, -0x1.c71c71c71c71cp-58 }, /* -1/9 */
+    { 0x1.745d1745d1746p-4, -0x1.745d1745d1746p-59 }, /* 1/11 */
+    { -0x1.3b13b13b13b14p-4, 0x1.3b13b13b13b14p-58 }, /* -1/13 */
+    { 0x1.1111111111111p-4, 0x1.1111111111111p-60 }, /* 1/15 */
+    { -0x1.e1e1e1e1e1e1ep-5, -0x1.e1e1e1e1e1e1ep-61 }, /* -1/17 */
+    { 0x1.af286bca1af28p-5, 0x1.af286bca1af28p-59 }, /* 1/19 */
+    { -0x1.8618618618618p-5, -0x1.8618618618618p-59 }, /* -1/21 */
+};
+
+/* For |t| <= 1/32, the omitted alternating tail is bounded by |t|^23/23. */
+static qfloat_t qf_atan_kernel(qfloat_t t)
 {
-    qfloat_t t2 = qf_mul(t, t); /* t^2 */
-
-    qfloat_t p = ATAN_COEF[NATAN - 1];
-    for (int i = NATAN - 2; i >= 0; --i)
-        p = qf_add(ATAN_COEF[i], qf_mul(p, t2));
-
-    qfloat_t t3 = qf_mul(t, t2); /* t^3 */
-    return qf_sub(t, qf_mul(t3, p));
+    qfloat_t square = qf_sqr(t), polynomial = qf_atan_coefficients[9];
+    for (int i = 8; i >= 0; --i)
+        polynomial = qf_add(qf_atan_coefficients[i], qf_mul(square, polynomial));
+    return qf_sub(t, qf_mul(qf_mul(t, square), polynomial));
 }
 
+/* Direct indexing bounds the reduced argument without scanning anchors or iterating towards an angle. */
 qfloat_t qf_atan(qfloat_t x)
 {
-    static const qfloat_t one = {1.0, 0.0};
-    static const qfloat_t RED = {0.41421356237309503, 1.4349369327986359e-17}; /* tan(pi/8) */
-    static const qfloat_t TMAX = {0.35, 0.0};                                  /* kernel limit */
+    if (qf_isnan(x))
+        return QF_NAN;
+    if (fabs(x.hi) < 0x1p-54)
+        return x;
 
-    int neg = (x.hi < 0.0);
-    if (neg)
-        x = qf_neg(x);
+    bool negative = qf_signbit(x);
+    qfloat_t magnitude = negative ? qf_neg(x) : x;
+    if (magnitude.hi > 0x1p116)
+        return negative ? qf_neg(QF_PI_2) : QF_PI_2;
 
-    qfloat_t r, t;
-
-    if (qf_gt(x, one)) {
-        t = qf_div(one, x); /* t = 1/x */
-
-        if (qf_gt(t, TMAX)) {
-            /* atan(t) = atan((t-1)/(t+1)) + pi/4
-               atan(x) = pi/2 - atan(t)
-                       = pi/2 - (atan(u) + pi/4)
-                       = pi/4 - atan(u)
-            */
-            qfloat_t num = qf_sub(t, one);
-            qfloat_t den = qf_add(t, one);
-            qfloat_t u = qf_div(num, den);
-            qfloat_t k = qf_atan_kernel(u);
-            r = qf_sub(QF_PI_4, k);
-        } else {
-            qfloat_t k = qf_atan_kernel(t);
-            r = qf_sub(QF_PI_2, k);
-        }
-    } else if (qf_gt(x, RED)) {
-        /* atan(x) = atan((x-1)/(x+1)) + pi/4 */
-        qfloat_t num = qf_sub(x, one);
-        qfloat_t den = qf_add(x, one);
-        t = qf_div(num, den); /* |t| <= 1/3 */
-        qfloat_t k = qf_atan_kernel(t);
-        r = qf_add(QF_PI_4, k);
-    } else {
-        r = qf_atan_kernel(x);
+    bool reciprocal = qf_gt(magnitude, QF_ONE);
+    qfloat_t reduced = reciprocal ? qf_div(QF_ONE, magnitude) : magnitude;
+    unsigned index = (unsigned)(16 * reduced.hi + 0.5);
+    double anchor = index * 0x1p-4;
+    qfloat_t numerator = qf_sub(reduced, (qfloat_t){anchor, 0});
+    qfloat_t result = qf_atan_anchors[index];
+    if (numerator.hi != 0 || numerator.lo != 0) {
+        qfloat_t denominator = qf_add(QF_ONE, qf_mul_double(reduced, anchor));
+        qfloat_t tail = qf_atan_kernel(qf_div(numerator, denominator));
+        result = index ? qf_add(result, tail) : tail;
     }
-
-    if (neg)
-        r = qf_neg(r);
-
-    return r;
+    if (reciprocal)
+        result = qf_sub(QF_PI_2, result);
+    return negative ? qf_neg(result) : result;
 }
 
+/* Keep the quotient bounded and avoid a second division when the y coordinate is larger. */
 qfloat_t qf_atan2(qfloat_t y, qfloat_t x)
 {
     qfloat_t zero = QF_ZERO;
@@ -683,7 +645,12 @@ qfloat_t qf_atan2(qfloat_t y, qfloat_t x)
             return qf_neg(QF_PI_2);
     }
 
-    /* General case */
+    if (qf_gt(qf_abs(y), qf_abs(x))) {
+        qfloat_t angle = qf_atan(qf_div(x, y));
+        return qf_gt(y, zero) ? qf_sub(QF_PI_2, angle) : qf_sub(qf_neg(QF_PI_2), angle);
+    }
+
+    /* The remaining ratio has magnitude at most one. */
     qfloat_t a = qf_atan(qf_div(y, x));
 
     if (qf_gt(x, zero))
@@ -695,6 +662,13 @@ qfloat_t qf_atan2(qfloat_t y, qfloat_t x)
     return qf_sub(a, QF_PI);
 }
 
+/* Factoring the complement avoids cancelling the rounded square near either endpoint. */
+static qfloat_t qf_unit_complement_root(qfloat_t x)
+{
+    return qf_sqrt(qf_mul(qf_sub(QF_ONE, x), qf_add(QF_ONE, x)));
+}
+
+/* Evaluate inverse sine with a bounded angular quotient and a factored complement. */
 qfloat_t qf_asin(qfloat_t x)
 {
     qfloat_t one = QF_ONE;
@@ -712,14 +686,10 @@ qfloat_t qf_asin(qfloat_t x)
     if (qf_eq(x, qf_neg(one)))
         return qf_neg(QF_PI_2);
 
-    /* asin(x) = atan(x / sqrt(1 - x^2)) for |x| < 1 */
-    qfloat_t x2 = qf_mul(x, x);
-    qfloat_t t = qf_sqrt(qf_sub(one, x2));
-    qfloat_t y = qf_div(x, t);
-
-    return qf_atan(y);
+    return qf_atan2(x, qf_unit_complement_root(x));
 }
 
+/* Form the angle directly, retaining the small result near x = 1 without subtracting two pi/2 values. */
 qfloat_t qf_acos(qfloat_t x)
 {
     qfloat_t one = QF_ONE;
@@ -727,8 +697,7 @@ qfloat_t qf_acos(qfloat_t x)
     if (qf_gt(qf_abs(x), one))
         return QF_NAN;
 
-    qfloat_t half_pi = QF_PI_2;
-    return qf_sub(half_pi, qf_asin(x));
+    return qf_atan2(qf_unit_complement_root(x), x);
 }
 
 qfloat_t qf_asec(qfloat_t x)
@@ -798,116 +767,170 @@ qfloat_t qf_archacovercos(qfloat_t x)
     return qf_asin(qf_sub(qf_mul_double(x, 2.0), QF_ONE));
 }
 
-/* Reuse both exponentials without changing either hyperbolic function's arithmetic. */
+/* Share one exponential, retaining small arguments with the cancellation-free reduced kernel. */
 void qfi_sinh_cosh(qfloat_t x, qfloat_t *sine, qfloat_t *cosine)
 {
-    qfloat_t ex = qf_exp(x);
-    qfloat_t emx = qf_exp(qf_neg(x));
-
-    *sine = qf_div(qf_sub(ex, emx), QF_TWO);
-    *cosine = qf_div(qf_add(ex, emx), QF_TWO);
+    if (qf_isnan(x)) {
+        *sine = *cosine = QF_NAN;
+        return;
+    }
+    if (qf_eq(x, QF_ZERO)) {
+        *sine = x;
+        *cosine = QF_ONE;
+        return;
+    }
+    qfloat_t magnitude = qf_abs(x), positive_sine;
+    if (qf_le(magnitude, QF_HALF)) {
+        qfloat_t increment = qf_expm1_kernel(magnitude);
+        qfloat_t base = qf_add(QF_ONE, increment);
+        qfloat_t denominator = {2 * base.hi, 2 * base.lo};
+        qfloat_t correction = qf_mul(increment, qf_div(increment, denominator));
+        positive_sine = qf_sub(increment, correction);
+        *cosine = qf_add(QF_ONE, correction);
+    } else {
+        qfloat_t half_exp = qf_isinf(magnitude) ? QF_INF : qf_exp(qf_sub(magnitude, QF_LN2));
+        if (qf_isinf(half_exp)) {
+            positive_sine = *cosine = QF_INF;
+        } else {
+            qfloat_t half_inverse = qf_div(QF_QUARTER, half_exp);
+            positive_sine = qf_sub(half_exp, half_inverse);
+            *cosine = qf_add(half_exp, half_inverse);
+        }
+    }
+    *sine = qf_signbit(x) ? qf_neg(positive_sine) : positive_sine;
 }
 
+/* Evaluate hyperbolic sine through the shared stable real kernel. */
 qfloat_t qf_sinh(qfloat_t x)
-{
-    qfloat_t ex = qf_exp(x);
-    qfloat_t emx = qf_exp(qf_neg(x));
-
-    qfloat_t num = qf_sub(ex, emx);
-    qfloat_t two = QF_TWO;
-
-    return qf_div(num, two);
-}
-
-qfloat_t qf_cosh(qfloat_t x)
-{
-    qfloat_t ex = qf_exp(x);
-    qfloat_t emx = qf_exp(qf_neg(x));
-
-    qfloat_t sum = qf_add(ex, emx);
-    qfloat_t two = QF_TWO;
-
-    return qf_div(sum, two);
-}
-
-qfloat_t qf_tanh(qfloat_t x)
-{
-    qfloat_t two = QF_TWO;
-    qfloat_t t = qf_exp(qf_mul(two, x)); /* e^(2x) */
-
-    qfloat_t num = qf_sub(t, QF_ONE);
-    qfloat_t den = qf_add(t, QF_ONE);
-
-    return qf_div(num, den);
-}
-
-qfloat_t qf_sech(qfloat_t x)
-{
-    return qf_div(QF_ONE, qf_cosh(x));
-}
-
-qfloat_t qf_cosech(qfloat_t x)
-{
-    return qf_div(QF_ONE, qf_sinh(x));
-}
-
-/* Form the hyperbolic cotangent ratio from a shared pair of exponentials. */
-qfloat_t qf_coth(qfloat_t x)
 {
     qfloat_t sine, cosine;
     qfi_sinh_cosh(x, &sine, &cosine);
-    return qf_div(cosine, sine);
+    return sine;
 }
 
+/* Evaluate hyperbolic cosine through the shared stable real kernel. */
+qfloat_t qf_cosh(qfloat_t x)
+{
+    qfloat_t sine, cosine;
+    qfi_sinh_cosh(x, &sine, &cosine);
+    return cosine;
+}
+
+/* Preserve tiny arguments and use a decaying exponential on the bounded-ratio branch. */
+qfloat_t qf_tanh(qfloat_t x)
+{
+    if (qf_isnan(x) || qf_eq(x, QF_ZERO))
+        return x;
+    qfloat_t magnitude = qf_abs(x);
+    if (magnitude.hi > QF_HYPERBOLIC_TAIL_LIMIT)
+        return qf_signbit(x) ? QF_NEG_ONE : QF_ONE;
+    if (qf_le(magnitude, QF_HALF)) {
+        qfloat_t sine, cosine;
+        qfi_sinh_cosh(x, &sine, &cosine);
+        return qf_div(sine, cosine);
+    }
+    qfloat_t tail = qf_exp(qf_mul_double(magnitude, -2));
+    qfloat_t result = qf_div(qf_sub(QF_ONE, tail), qf_add(QF_ONE, tail));
+    return qf_signbit(x) ? qf_neg(result) : result;
+}
+
+static qfloat_t qf_hyperbolic_reciprocal(qfloat_t value)
+{
+    if (qf_isinf(value))
+        return qf_signbit(value) ? qf_neg(QF_ZERO) : QF_ZERO;
+    if (value.hi != 0 && fabs(value.hi) < 0x1p-1022 && isinf(1 / value.hi))
+        return qf_signbit(value) ? QF_NINF : QF_INF;
+    return qf_div(QF_ONE, value);
+}
+
+/* Avoid an indeterminate division when hyperbolic cosine exceeds the stored exponent range. */
+qfloat_t qf_sech(qfloat_t x)
+{
+    qfloat_t magnitude = qf_abs(x);
+    if (qf_isinf(magnitude))
+        return QF_ZERO;
+    if (magnitude.hi > QF_HYPERBOLIC_TAIL_LIMIT)
+        return qf_exp(qf_sub(QF_LN2, magnitude));
+    return qf_hyperbolic_reciprocal(qf_cosh(x));
+}
+
+/* Preserve the signed zero limit when hyperbolic sine exceeds the stored exponent range. */
+qfloat_t qf_cosech(qfloat_t x)
+{
+    qfloat_t magnitude = qf_abs(x);
+    if (qf_isinf(magnitude))
+        return qf_signbit(x) ? qf_neg(QF_ZERO) : QF_ZERO;
+    if (magnitude.hi > QF_HYPERBOLIC_TAIL_LIMIT) {
+        qfloat_t result = qf_exp(qf_sub(QF_LN2, magnitude));
+        return qf_signbit(x) ? qf_neg(result) : result;
+    }
+    return qf_hyperbolic_reciprocal(qf_sinh(x));
+}
+
+/* Reuse the stable tangent ratio, including its finite limits at large real arguments. */
+qfloat_t qf_coth(qfloat_t x)
+{
+    return qf_hyperbolic_reciprocal(qf_tanh(x));
+}
+
+/* Restore the part of an increment lost while forming 1+x, before the logarithm magnifies that loss near zero. */
+static qfloat_t qf_log1p_increment(qfloat_t increment)
+{
+    qfloat_t sum = qf_add(QF_ONE, increment);
+    qfloat_t lost = qf_sub(increment, qf_sub(sum, QF_ONE));
+    qfloat_t result = qf_log(sum);
+    return lost.hi == 0 && lost.lo == 0 ? result : qf_add(result, qf_div(lost, sum));
+}
+
+/* Use odd symmetry to avoid negative-argument cancellation and logarithmic scaling before squaring can overflow. */
 qfloat_t qf_asinh(qfloat_t x)
 {
-    qfloat_t one = QF_ONE;
-
-    qfloat_t x2 = qf_mul(x, x);
-    qfloat_t rad = qf_sqrt(qf_add(x2, one));
-    qfloat_t sum = qf_add(x, rad);
-
-    return qf_log(sum);
+    if (qf_isnan(x) || qf_isinf(x) || fabs(x.hi) < 0x1p-54)
+        return x;
+    qfloat_t magnitude = qf_abs(x);
+    qfloat_t result;
+    if (magnitude.hi > 0x1p54) {
+        result = qf_add(qf_log(magnitude), QF_LN2);
+    } else {
+        qfloat_t square = qf_sqr(magnitude), root = qf_sqrt(qf_add(square, QF_ONE));
+        qfloat_t increment = qf_add(magnitude, qf_div(square, qf_add(QF_ONE, root)));
+        result = qf_log1p_increment(increment);
+    }
+    return qf_signbit(x) ? qf_neg(result) : result;
 }
 
+/* One factored square root retains endpoint differences; the large-input logarithm avoids intermediate overflow. */
 qfloat_t qf_acosh(qfloat_t x)
 {
-    qfloat_t one = QF_ONE;
-
-    if (qf_eq(x, one))
-        return QF_ZERO;
-
-    /* Domain check: x < 1 → NaN */
-    if (qf_lt(x, one))
+    if (qf_isnan(x) || qf_lt(x, QF_ONE))
         return QF_NAN;
-
-    qfloat_t xm1 = qf_sub(x, one);
-    qfloat_t xp1 = qf_add(x, one);
-
-    qfloat_t s1 = qf_sqrt(xm1);
-    qfloat_t s2 = qf_sqrt(xp1);
-
-    qfloat_t prod = qf_mul(s1, s2);
-    qfloat_t sum = qf_add(x, prod);
-
-    return qf_log(sum);
+    if (qf_eq(x, QF_ONE))
+        return QF_ZERO;
+    if (qf_isinf(x))
+        return QF_INF;
+    if (x.hi > 0x1p54)
+        return qf_add(qf_log(x), QF_LN2);
+    qfloat_t root = qf_sqrt(qf_mul(qf_sub(x, QF_ONE), qf_add(x, QF_ONE)));
+    return qf_log1p_increment(qf_add(qf_sub(x, QF_ONE), root));
 }
 
+/* Preserve small increments and avoid a quotient overflow for complements at the subnormal endpoint. */
 qfloat_t qf_atanh(qfloat_t x)
 {
-    qfloat_t one = QF_ONE;
-
-    /* Domain check: |x| >= 1 → NaN */
-    if (qf_ge(qf_abs(x), one))
+    qfloat_t magnitude = qf_abs(x);
+    if (qf_isnan(x) || qf_ge(magnitude, QF_ONE))
         return QF_NAN;
-
-    qfloat_t num = qf_add(one, x);
-    qfloat_t den = qf_sub(one, x);
-
-    qfloat_t frac = qf_div(num, den);
-    qfloat_t half = QF_HALF;
-
-    return qf_mul(half, qf_log(frac));
+    if (magnitude.hi < 0x1p-54)
+        return x;
+    qfloat_t complement = qf_sub(QF_ONE, magnitude), logarithm;
+    if (complement.hi >= 0x1p-1000) {
+        qfloat_t twice = {2 * magnitude.hi, 2 * magnitude.lo};
+        logarithm = qf_log1p_increment(qf_div(twice, complement));
+    } else {
+        logarithm = qf_sub(qf_log1p_increment(magnitude), qf_log(complement));
+    }
+    qfloat_t result = {0.5 * logarithm.hi, 0.5 * logarithm.lo};
+    return qf_signbit(x) ? qf_neg(result) : result;
 }
 
 qfloat_t qf_asech(qfloat_t x)
@@ -1003,348 +1026,6 @@ qfloat_t qf_gamma(qfloat_t x)
 
     /* result = f / temp */
     return qf_div(f, temp);
-}
-
-qfloat_t qf_erf(qfloat_t x)
-{
-    qfloat_t zero = QF_ZERO;
-
-    /* erf(0) = 0 */
-    if (x.hi == 0.0)
-        return zero;
-
-    /* |x| */
-    qfloat_t y = qf_abs(x);
-
-    /* erf saturates for |x| > 26 */
-    if (y.hi > 26.0) {
-        qfloat_t one = QF_ONE;
-        return (x.hi > 0.0) ? one : qf_neg(one);
-    }
-
-    /* cutoff between power series and continued fraction */
-    const double cut = 1.25;
-
-    /* ------------------------------------------------------------
-       POWER SERIES for |x| < cut
-       ------------------------------------------------------------ */
-    if (y.hi < cut) {
-
-        /* ap = 0.5, s = 2.0, t = 2.0 */
-        qfloat_t ap = QF_HALF;
-        qfloat_t s = QF_TWO;
-        qfloat_t t = QF_TWO;
-
-        /* x^2 */
-        qfloat_t x2 = qf_mul(x, x);
-
-        int i;
-        for (i = 0; i < QF_ERF_SERIES_MAX_TERMS; i++) {
-
-            /* ap += 1 */
-            ap = qf_add(ap, QF_ONE);
-
-            /* t *= x2 / ap */
-            qfloat_t temp = qf_div(x2, ap);
-            t = qf_mul(t, temp);
-
-            /* s += t */
-            s = qf_add(s, t);
-
-            /* Push the series a little harder so the normal-CDF derivative
-               path stays aligned with the tightened qfloat constants. */
-            if (fabs(t.hi) < 1e-37 * fabs(s.hi)) {
-
-                /* ex2 = exp(x^2) */
-                qfloat_t ex2 = qf_exp(x2);
-
-                /* result = x * (2/sqrt(pi)) * s / exp(x^2) */
-                qfloat_t result = x;
-                result = qf_mul(result, QF_SQRT1ONPI); /* your qfloat_t constant */
-                result = qf_mul(result, s);
-                result = qf_div(result, ex2);
-
-                return result;
-            }
-        }
-
-        /* failed to converge */
-        qfloat_t nan = {NAN, NAN};
-        return nan;
-    }
-
-    /* ------------------------------------------------------------
-       CONTINUED FRACTION (Lentz method) for |x| >= cut
-       ------------------------------------------------------------ */
-
-    double small = 1e-300;
-
-    qfloat_t x2 = qf_mul(x, x);
-
-    /* b = x^2 + 0.5 */
-    qfloat_t b = qf_add(x2, QF_HALF);
-
-    /* c = huge */
-    qfloat_t c = qf_from_double(1e300);
-
-    /* d = 1/b */
-    qfloat_t d = qf_div(QF_ONE, b);
-
-    /* h = d */
-    qfloat_t h = d;
-
-    int i;
-    for (i = 1; i < QF_ERF_CF_MAX_TERMS; i++) {
-
-        double an = i * (0.5 - i);
-
-        /* b += 2 */
-        b = qf_add(b, QF_TWO);
-
-        /* d = an * d + b */
-        qfloat_t dtemp = qf_mul(qf_from_double(an), d);
-        d = qf_add(dtemp, b);
-
-        if (fabs(d.hi) < small)
-            d = qf_from_double(small);
-
-        /* c = an / c + b */
-        qfloat_t ctemp = qf_div(qf_from_double(an), c);
-        c = qf_add(ctemp, b);
-
-        if (fabs(c.hi) < small)
-            c = qf_from_double(small);
-
-        /* d = 1/d */
-        d = qf_div(QF_ONE, d);
-
-        /* del = d * c */
-        qfloat_t del = qf_mul(d, c);
-
-        /* h *= del */
-        h = qf_mul(h, del);
-
-        /* Tighten the continued-fraction stop slightly for the same reason. */
-        if (del.hi == 1.0 && fabs(del.lo) < 1e-32)
-            break;
-
-        if (i == QF_ERF_CF_MAX_TERMS - 1) {
-            qfloat_t nan = {NAN, NAN};
-            return nan;
-        }
-    }
-
-    /* sx2 = sqrt(x^2) = |x| */
-    qfloat_t sx2 = qf_sqrt(x2);
-
-    /* ex2 = exp(x^2) */
-    qfloat_t ex2 = qf_exp(x2);
-
-    /* result = (2/sqrt(pi)) * sx2 / exp(x^2) * h - 1 */
-    qfloat_t result = QF_SQRT1ONPI;
-    result = qf_mul(result, sx2);
-    result = qf_div(result, ex2);
-    result = qf_mul(result, h);
-    result = qf_sub(result, QF_ONE);
-    result = qf_neg(result);
-
-    /* restore sign */
-    if (x.hi <= 0.0)
-        result = qf_neg(result);
-
-    return result;
-}
-
-qfloat_t qf_erfc(qfloat_t x)
-{
-    qfloat_t one = QF_ONE;
-
-    /* erfc(0) = 1 */
-    if (x.hi == 0.0)
-        return one;
-
-    if (qf_gt(x, (qfloat_t){26.3, 0}))
-        return QF_ZERO;
-
-    /* For x < 0: erfc(x) = 1 - erf(x) */
-    if (x.hi < 0.0) {
-        qfloat_t erfx = qf_erf(x);
-        return qf_sub(one, erfx);
-    }
-
-    /* |x| */
-    qfloat_t y = qf_abs(x);
-
-    /* Subtraction is well conditioned here; share erf's small-argument series and transition. */
-    if (y.hi < 1.25)
-        return qf_sub(one, qf_erf(x));
-
-    /* ------------------------------------------------------------
-       CONTINUED FRACTION (Lentz method) for |x| >= cut
-       ------------------------------------------------------------ */
-
-    double small = 1e-300;
-
-    /* x^2 */
-    qfloat_t x2 = qf_mul(x, x);
-
-    /* b = x^2 + 0.5 */
-    qfloat_t b = qf_add(x2, QF_HALF);
-
-    /* c = huge */
-    qfloat_t c = qf_from_double(1e300);
-
-    /* d = 1/b */
-    qfloat_t d = qf_div(QF_ONE, b);
-
-    /* h = d */
-    qfloat_t h = d;
-
-    int i;
-    for (i = 1; i < QF_ERF_CF_MAX_TERMS; i++) {
-
-        double an = i * (0.5 - i);
-
-        /* b += 2 */
-        b = qf_add(b, QF_TWO);
-
-        /* d = an*d + b */
-        qfloat_t dtemp = qf_mul(qf_from_double(an), d);
-        d = qf_add(dtemp, b);
-
-        if (fabs(d.hi) < small)
-            d = qf_from_double(small);
-
-        /* c = an/c + b */
-        qfloat_t ctemp = qf_div(qf_from_double(an), c);
-        c = qf_add(ctemp, b);
-
-        if (fabs(c.hi) < small)
-            c = qf_from_double(small);
-
-        /* d = 1/d */
-        d = qf_div(QF_ONE, d);
-
-        /* del = d * c */
-        qfloat_t del = qf_mul(d, c);
-
-        /* h *= del */
-        h = qf_mul(h, del);
-
-        /* Match erf's double-double convergence target, including small complementary probabilities. */
-        if (del.hi == 1.0 && fabs(del.lo) < 1e-32)
-            break;
-
-        if (i == QF_ERF_CF_MAX_TERMS - 1) {
-            qfloat_t nan = {NAN, NAN};
-            return nan;
-        }
-    }
-
-    /* sx2 = sqrt(x^2) = |x| */
-    qfloat_t sx2 = qf_sqrt(x2);
-
-    /* ex2 = exp(x^2) */
-    qfloat_t ex2 = qf_exp(x2);
-
-    /* result = (2/sqrt(pi)) * sx2 * h / exp(x^2) */
-    qfloat_t result = QF_SQRT1ONPI;
-    result = qf_mul(result, sx2);
-    result = qf_mul(result, h);
-    result = qf_div(result, ex2);
-
-    return result;
-}
-
-qfloat_t qf_erfinv_initial(qfloat_t x)
-{
-    qfloat_t one = QF_ONE;
-    qfloat_t a = qf_from_double(0.147);
-
-    /* t = 1 - x^2 */
-    qfloat_t t = qf_mul(qf_sub(one, x), qf_add(one, x));
-    qfloat_t ln = qf_log(t); /* ln(1 - x^2), negative */
-
-    /* c = 2/(pi*a) + ln(1-x^2)/2 */
-    qfloat_t c1 = qf_div(QF_TWO, qf_mul(QF_PI, a));
-    qfloat_t c2 = qf_div(ln, QF_TWO);
-    qfloat_t c = qf_add(c1, c2);
-
-    /* inside = c^2 - ln(1-x^2)/a */
-    qfloat_t c2sq = qf_mul(c, c);
-    qfloat_t ln_over_a = qf_div(ln, a);
-    qfloat_t inside = qf_sub(c2sq, ln_over_a);
-
-    qfloat_t y0 = qf_sqrt(qf_sub(qf_sqrt(inside), c));
-
-    return (x.hi >= 0.0 ? y0 : qf_neg(y0));
-}
-
-qfloat_t qf_erfinv(qfloat_t x)
-{
-    /* Domain check: erf(x) ∈ [-1,1] */
-    if (x.hi <= -1.0 || x.hi >= 1.0)
-        return QF_NAN;
-
-    qfloat_t one = QF_ONE;
-
-    /* y0 = sign(x) * p */
-    qfloat_t y;
-    if (x.hi > 0.87 || x.hi < -0.87)
-        y = qf_erfinv_initial(x);
-    else {
-        /* Initial guess using A&S 7.1.26 */
-        qfloat_t t = qf_log(qf_mul(qf_sub(one, x), qf_add(one, x))); /* log(1-x^2) */
-
-        /* p = sqrt(-2 * t) */
-        qfloat_t p = qf_sqrt(qf_mul(qf_neg(QF_TWO), t));
-        y = (x.hi >= 0.0 ? p : qf_neg(p));
-    }
-
-    /* Halley iteration */
-    for (int i = 0; i < QF_ERFINV_HALLEY_MAX_STEPS; i++) {
-
-        qfloat_t erfy = qf_erf(y);
-        qfloat_t f = qf_sub(erfy, x);
-
-        /* f' = 2/sqrt(pi) * exp(-y^2) */
-        qfloat_t y2 = qf_mul(y, y);
-        qfloat_t fp = qf_mul(QF_2_SQRTPI, qf_exp(qf_neg(y2)));
-
-        /* f'' = -2*y*f' */
-        qfloat_t fpp = qf_mul(qf_mul(qf_neg(QF_TWO), y), fp);
-
-        /* Halley correction */
-        qfloat_t ratio = qf_div(f, fp);
-        qfloat_t corr = qf_mul(ratio, qf_sub(one, qf_mul(qf_div(fpp, fp), qf_div(f, QF_TWO))));
-
-        y = qf_sub(y, corr);
-
-        if (qf_abs(corr).hi < 1e-33)
-            break;
-    }
-
-    return y;
-}
-
-qfloat_t qf_erfcinv(qfloat_t x)
-{
-    /* Domain: erfc(x) ∈ [0,2] */
-    if (x.hi < 0.0 || x.hi > 2.0)
-        return QF_NAN;
-
-    /* Special cases */
-    if (x.hi == 0.0)
-        return QF_INF; /* erfcinv(0) = +∞ */
-
-    if (x.hi == 2.0)
-        return QF_NINF; /* erfcinv(2) = -∞ */
-
-    /* erfcinv(x) = erfinv(1 - x) */
-    qfloat_t one = QF_ONE;
-    qfloat_t t = qf_sub(one, x);
-
-    return qf_erfinv(t);
 }
 
 /* lgamma */
@@ -1590,8 +1271,8 @@ static qfloat_t qf_digamma_asymp(qfloat_t x)
     /* psi(x) ~ log(x) - 1/(2x) - 1/(12x^2) + 1/(120x^4) - 1/(252x^6) + ... */
     qfloat_t logx = qf_log(x);
 
-    qfloat_t x2 = qf_mul(x, x);
-    qfloat_t x4 = qf_mul(x2, x2);
+    qfloat_t x2 = qf_sqr(x);
+    qfloat_t x4 = qf_sqr(x2);
     qfloat_t x6 = qf_mul(x4, x2);
 
     qfloat_t one = QF_ONE;
@@ -1705,7 +1386,7 @@ qfloat_t qf_qdigamma(qfloat_t q, qfloat_t z)
 static qfloat_t qf_trigamma_asymp(qfloat_t x)
 {
     qfloat_t xi = qf_div(QF_ONE, x);
-    qfloat_t xi2 = qf_mul(xi, xi);
+    qfloat_t xi2 = qf_sqr(xi);
     qfloat_t xip = xi;
     qfloat_t sum = xip; /* 1/x */
     xip = qf_mul(xip, xi);
@@ -1737,13 +1418,13 @@ qfloat_t qf_trigamma(qfloat_t x)
     /* Reflection: psi'(x) + psi'(1-x) = pi^2 / sin^2(pi*x) */
     if (x.hi < 0.5) {
         qfloat_t sinpx = qf_sin(qf_mul(QF_PI, x));
-        qfloat_t pi2 = qf_mul(QF_PI, QF_PI);
-        return qf_sub(qf_div(pi2, qf_mul(sinpx, sinpx)), qf_trigamma(qf_sub(one, x)));
+        qfloat_t pi2 = qf_sqr(QF_PI);
+        return qf_sub(qf_div(pi2, qf_sqr(sinpx)), qf_trigamma(qf_sub(one, x)));
     }
 
     /* Recurrence: psi'(x) = psi'(x+1) + 1/x^2 — shift x to > 20 */
     if (x.hi <= 20.0) {
-        qfloat_t inv_x2 = qf_div(one, qf_mul(x, x));
+        qfloat_t inv_x2 = qf_div(one, qf_sqr(x));
         return qf_add(inv_x2, qf_trigamma(qf_add(x, one)));
     }
 
@@ -1765,7 +1446,7 @@ qfloat_t qf_trigamma(qfloat_t x)
 static qfloat_t qf_tetragamma_asymp(qfloat_t x)
 {
     qfloat_t xi = qf_div(QF_ONE, x);
-    qfloat_t xi2 = qf_mul(xi, xi);
+    qfloat_t xi2 = qf_sqr(xi);
     qfloat_t xip = xi2;     /* xi^2 = 1/x^2 */
     qfloat_t sum = xip;     /* leading term: 1/x^2 */
     xip = qf_mul(xip, xi);  /* xi^3 */
@@ -1801,14 +1482,14 @@ qfloat_t qf_tetragamma(qfloat_t x)
         qfloat_t px = qf_mul(QF_PI, x);
         qfloat_t spx, cpx;
         qfi_sin_cos(px, &spx, &cpx);
-        qfloat_t pi3 = qf_mul(QF_PI, qf_mul(QF_PI, QF_PI));
-        qfloat_t refl = qf_div(qf_mul(QF_TWO, qf_mul(pi3, cpx)), qf_mul(spx, qf_mul(spx, spx)));
+        qfloat_t pi3 = qf_mul(QF_PI, qf_sqr(QF_PI));
+        qfloat_t refl = qf_div(qf_mul(QF_TWO, qf_mul(pi3, cpx)), qf_mul(spx, qf_sqr(spx)));
         return qf_add(qf_tetragamma(qf_sub(one, x)), refl);
     }
 
     /* Recurrence: ψ''(x) = ψ''(x+1) − 2/x³ — shift x > 20 */
     if (x.hi <= 20.0) {
-        qfloat_t two_over_x3 = qf_div(QF_TWO, qf_mul(x, qf_mul(x, x)));
+        qfloat_t two_over_x3 = qf_div(QF_TWO, qf_mul(x, qf_sqr(x)));
         return qf_sub(qf_tetragamma(qf_add(x, one)), two_over_x3);
     }
 
@@ -1836,7 +1517,7 @@ static qfloat_t qf_bernoulli_even_term(size_t index)
 static qfloat_t qf_polygamma_asymp(unsigned int order, qfloat_t x)
 {
     qfloat_t inv = qf_div(QF_ONE, x);
-    qfloat_t inv2 = qf_mul(inv, inv);
+    qfloat_t inv2 = qf_sqr(inv);
     qfloat_t sum = qf_mul(qf_pow_int(inv, (int)order), qf_factorial_uint(order - 1u));
     qfloat_t power = qf_pow_int(inv, (int)order + 1);
     qfloat_t order_fact = qf_factorial_uint(order);
@@ -1890,12 +1571,24 @@ qfloat_t qf_polygamma(unsigned int order, qfloat_t x)
     return qf_add(qf_polygamma_asymp(order, y), accum);
 }
 
+/* Exact small orders avoid logarithmic round trips; near-integers retain their full fractional component. */
+static bool qf_zeta_power_order(qfloat_t s, int *power)
+{
+    if (s.lo != 0 || !isfinite(s.hi) || fabs(s.hi) > 128 || trunc(s.hi) != s.hi)
+        return false;
+    *power = -(int)s.hi;
+    return true;
+}
+
 static void qf_zeta_euler_maclaurin(qfloat_t s, qfloat_t *value_out, qfloat_t *derivative_out)
 {
     const unsigned int endpoint = 64u;
+    qfloat_t endpoint_value = qf_from_double((double)endpoint);
+    int negative_order = 0;
+    bool integer_order = qf_zeta_power_order(s, &negative_order);
     qfloat_t sum = QF_ZERO;
     qfloat_t derivative = QF_ZERO;
-    qfloat_t log_endpoint = qf_log(qf_from_double((double)endpoint));
+    qfloat_t log_endpoint = !integer_order || derivative_out ? qf_log(endpoint_value) : QF_ZERO;
     qfloat_t factorial = QF_ONE;
     qfloat_t rising = QF_ONE;
     qfloat_t rising_derivative = QF_ZERO;
@@ -1903,8 +1596,9 @@ static void qf_zeta_euler_maclaurin(qfloat_t s, qfloat_t *value_out, qfloat_t *d
     qfloat_t power_step = qf_div(QF_ONE, qf_mul(qf_from_double((double)endpoint), qf_from_double((double)endpoint)));
 
     for (unsigned int n = 1u; n < endpoint; ++n) {
-        qfloat_t log_n = qf_log(qf_from_double((double)n));
-        qfloat_t term = qf_exp(qf_neg(qf_mul(s, log_n)));
+        qfloat_t base = qf_from_double((double)n);
+        qfloat_t log_n = !integer_order || derivative_out ? qf_log(base) : QF_ZERO;
+        qfloat_t term = integer_order ? qf_pow_int(base, negative_order) : qf_exp(qf_neg(qf_mul(s, log_n)));
 
         sum = qf_add(sum, term);
         if (derivative_out)
@@ -1913,15 +1607,17 @@ static void qf_zeta_euler_maclaurin(qfloat_t s, qfloat_t *value_out, qfloat_t *d
 
     {
         qfloat_t s_minus_one = qf_sub(s, QF_ONE);
-        qfloat_t endpoint_power = qf_exp(qf_mul(qf_sub(QF_ONE, s), log_endpoint));
+        qfloat_t endpoint_power = integer_order ? qf_pow_int(endpoint_value, negative_order + 1) :
+                                                  qf_exp(qf_mul(qf_sub(QF_ONE, s), log_endpoint));
         qfloat_t tail = qf_div(endpoint_power, s_minus_one);
-        qfloat_t half_power = qf_mul(QF_HALF, qf_exp(qf_neg(qf_mul(s, log_endpoint))));
+        qfloat_t half_power = qf_mul(QF_HALF, integer_order ? qf_pow_int(endpoint_value, negative_order) :
+                                                             qf_exp(qf_neg(qf_mul(s, log_endpoint))));
 
         sum = qf_add(sum, tail);
         if (derivative_out) {
             qfloat_t tail_derivative = qf_mul(
                 endpoint_power,
-                qf_sub(qf_neg(qf_div(log_endpoint, s_minus_one)), qf_div(QF_ONE, qf_mul(s_minus_one, s_minus_one))));
+                qf_sub(qf_neg(qf_div(log_endpoint, s_minus_one)), qf_div(QF_ONE, qf_sqr(s_minus_one))));
 
             derivative = qf_add(derivative, tail_derivative);
         }
@@ -1946,7 +1642,8 @@ static void qf_zeta_euler_maclaurin(qfloat_t s, qfloat_t *value_out, qfloat_t *d
             rising = qf_mul(rising, factor);
         }
         if (k == 0u)
-            power = qf_exp(qf_mul(qf_neg(qf_add(s, qf_from_double((double)rising_count))), log_endpoint));
+            power = integer_order ? qf_pow_int(endpoint_value, negative_order - 1) :
+                qf_exp(qf_mul(qf_neg(qf_add(s, qf_from_double((double)rising_count))), log_endpoint));
         else
             power = qf_mul(power, power_step);
         coefficient = qf_div(bernoulli, factorial);
@@ -1977,20 +1674,22 @@ static void qf_zetah_euler_maclaurin(qfloat_t s, qfloat_t a, qfloat_t *value_out
                                      qfloat_t *derivative_out)
 {
     const unsigned int term_count = 64u;
+    int negative_order = 0;
+    bool integer_order = qf_zeta_power_order(s, &negative_order);
     qfloat_t sum = QF_ZERO;
     qfloat_t derivative = QF_ZERO;
     qfloat_t endpoint = qf_add(a, qf_from_double((double)term_count));
-    qfloat_t log_endpoint = qf_log(endpoint);
+    qfloat_t log_endpoint = !integer_order || derivative_out ? qf_log(endpoint) : QF_ZERO;
     qfloat_t factorial = QF_ONE;
     qfloat_t rising = QF_ONE;
     qfloat_t rising_derivative = QF_ZERO;
     qfloat_t power = QF_ONE;
-    qfloat_t power_step = qf_div(QF_ONE, qf_mul(endpoint, endpoint));
+    qfloat_t power_step = qf_div(QF_ONE, qf_sqr(endpoint));
 
     for (unsigned int n = 0u; n < term_count; ++n) {
         qfloat_t base = qf_add(a, qf_from_double((double)n));
-        qfloat_t log_base = qf_log(base);
-        qfloat_t term = qf_exp(qf_neg(qf_mul(s, log_base)));
+        qfloat_t log_base = !integer_order || derivative_out ? qf_log(base) : QF_ZERO;
+        qfloat_t term = integer_order ? qf_pow_int(base, negative_order) : qf_exp(qf_neg(qf_mul(s, log_base)));
 
         sum = qf_add(sum, term);
         if (derivative_out)
@@ -1999,15 +1698,17 @@ static void qf_zetah_euler_maclaurin(qfloat_t s, qfloat_t a, qfloat_t *value_out
 
     {
         qfloat_t s_minus_one = qf_sub(s, QF_ONE);
-        qfloat_t endpoint_power = qf_exp(qf_mul(qf_sub(QF_ONE, s), log_endpoint));
-        qfloat_t half_power = qf_mul(QF_HALF, qf_exp(qf_neg(qf_mul(s, log_endpoint))));
+        qfloat_t endpoint_power = integer_order ? qf_pow_int(endpoint, negative_order + 1) :
+                                                  qf_exp(qf_mul(qf_sub(QF_ONE, s), log_endpoint));
+        qfloat_t half_power = qf_mul(QF_HALF, integer_order ? qf_pow_int(endpoint, negative_order) :
+                                                             qf_exp(qf_neg(qf_mul(s, log_endpoint))));
 
         sum = qf_add(sum, qf_div(endpoint_power, s_minus_one));
         if (derivative_out) {
             qfloat_t tail_derivative = qf_mul(
                 endpoint_power,
                 qf_sub(qf_neg(qf_div(log_endpoint, s_minus_one)),
-                       qf_div(QF_ONE, qf_mul(s_minus_one, s_minus_one))));
+                       qf_div(QF_ONE, qf_sqr(s_minus_one))));
 
             derivative = qf_add(derivative, tail_derivative);
         }
@@ -2031,7 +1732,8 @@ static void qf_zetah_euler_maclaurin(qfloat_t s, qfloat_t a, qfloat_t *value_out
             rising = qf_mul(rising, factor);
         }
         if (k == 0u)
-            power = qf_exp(qf_mul(qf_neg(qf_add(s, qf_from_double((double)rising_count))), log_endpoint));
+            power = integer_order ? qf_pow_int(endpoint, negative_order - 1) :
+                qf_exp(qf_mul(qf_neg(qf_add(s, qf_from_double((double)rising_count))), log_endpoint));
         else
             power = qf_mul(power, power_step);
         sum = qf_add(sum, qf_mul(qf_div(bernoulli, factorial), qf_mul(rising, power)));
@@ -2224,7 +1926,7 @@ qfloat_t qfi_zetap_difference_at_one(qfloat_t a)
     }
 
     difference = qf_add(difference,
-                        qf_mul(QF_HALF, qf_sub(qf_mul(left_log, left_log), qf_mul(right_log, right_log))));
+                        qf_mul(QF_HALF, qf_sub(qf_sqr(left_log), qf_sqr(right_log))));
     difference = qf_add(
         difference,
         qf_mul(QF_HALF,
@@ -2440,7 +2142,7 @@ qfloat_t qf_lambert_W0(qfloat_t x)
     }
     /* Region B: small |x| */
     else if (qf_lt(qf_abs(x), qf_from_double(0.3))) {
-        qfloat_t x2 = qf_mul(x, x);
+        qfloat_t x2 = qf_sqr(x);
         qfloat_t x3 = qf_mul(x2, x);
         w0 = qf_sub(x, x2);
         w0 = qf_add(w0, qf_mul(qf_from_double(1.5), x3));
@@ -2494,7 +2196,7 @@ qfloat_t qf_lambert_Wm1(qfloat_t x)
         qfloat_t minus_L1 = qf_neg(L1);
         qfloat_t L2 = qf_log(minus_L1);
         qfloat_t L2_over_L1 = qf_div(L2, L1);
-        qfloat_t L1sq = qf_mul(L1, L1);
+        qfloat_t L1sq = qf_sqr(L1);
         qfloat_t numer = qf_mul(L2, qf_add(qf_neg(QF_TWO), L2));
         qfloat_t corr = qf_div(numer, qf_mul(QF_TWO, L1sq));
         w0 = qf_sub(L1, L2);
@@ -2642,11 +2344,15 @@ qfloat_t qf_logbeta_pdf(qfloat_t x, qfloat_t a, qfloat_t b)
 
 qfloat_t qf_normal_pdf(qfloat_t x)
 {
+    if (qf_isnan(x))
+        return QF_NAN;
+    if (qf_isinf(x))
+        return QF_ZERO;
     qfloat_t half = QF_HALF;
     qfloat_t inv_sqrt_2pi;
 
     /* Compute -x^2 / 2 */
-    qfloat_t x2 = qf_mul(x, x);
+    qfloat_t x2 = qf_sqr(x);
     qfloat_t expo = qf_mul(qf_neg(x2), half);
 
     /* exp(-x^2/2) */
@@ -2658,20 +2364,17 @@ qfloat_t qf_normal_pdf(qfloat_t x)
     return qf_mul(inv_sqrt_2pi, e);
 }
 
-/* Standard normal CDF: Φ(x) = 0.5 * (1 + erf(x / sqrt(2))) */
-
-qfloat_t qf_normal_cdf(qfloat_t x)
-{
-    return qf_mul(QF_HALF, qf_erfc(qf_mul(qf_neg(x), QF_SQRT_HALF)));
-}
-
 /* Standard normal log-PDF: log φ(x) = -0.5 * log(2π) - 0.5 * x^2 */
 
 qfloat_t qf_normal_logpdf(qfloat_t x)
 {
+    if (qf_isnan(x))
+        return QF_NAN;
+    if (qf_isinf(x))
+        return QF_NINF;
     qfloat_t half = QF_HALF;
 
-    qfloat_t x2 = qf_mul(x, x);
+    qfloat_t x2 = qf_sqr(x);
     qfloat_t term1 = QF_LOG_SQRT_2PI;  /* 0.5 * log(2π) */
     qfloat_t term2 = qf_mul(half, x2); /* 0.5 * x^2 */
 
@@ -2690,9 +2393,8 @@ qfloat_t qf_productlog(qfloat_t x)
 
 static qfloat_t qf_gammainc_series_P(qfloat_t s, qfloat_t x)
 {
-    /* P(s,x) via series when x < s+1
-       P(s,x) = e^{-x} x^s / Γ(s) * Σ_{n=0..∞} x^n / (s+n) n!
-    */
+    /* DLMF 8.7.3: P(s,x) = exp(-x)*x^s * sum x^n/Gamma(s+n+1).
+     * With Gamma(s) in the prefactor, term_0=1/s and term_n/term_(n-1)=x/(s+n). */
     qfloat_t one = QF_ONE;
     qfloat_t zero = QF_ZERO;
 
@@ -2715,16 +2417,16 @@ static qfloat_t qf_gammainc_series_P(qfloat_t s, qfloat_t x)
     for (int n = 1; n < QF_GAMMAINC_MAX_TERMS; ++n) {
         qfloat_t n_q = qf_from_double((double)n);
 
-        /* term *= x / (s + n) / n */
+        /* The rising denominator already contains the required coefficient; there is no extra n factor. */
         qfloat_t s_plus_n = qf_add(s, n_q);
         term = qf_mul(term, x);
         term = qf_div(term, s_plus_n);
-        term = qf_div(term, n_q);
-
-        sum = qf_add(sum, term);
+        qfloat_t next = qf_add(sum, term);
+        bool unchanged = next.hi == sum.hi && next.lo == sum.lo;
+        sum = next;
 
         qfloat_t at = qf_abs(term);
-        if (qf_le(at, tol))
+        if (unchanged || qf_le(at, tol))
             break;
     }
 
@@ -2747,18 +2449,15 @@ static qfloat_t qf_gammainc_cf_Q(qfloat_t s, qfloat_t x)
 
     qfloat_t pref = qf_exp(log_pref); /* e^{-x} x^s / Γ(s) */
 
-    /* Lentz algorithm for continued fraction.
-       We keep the same structure you had; this computes the CF factor f,
-       then Q(s,x) = pref * f.
-    */
-
     qfloat_t tiny = qf_from_double(1e-300);
-    qfloat_t C = tiny;
-    qfloat_t D = zero;
+    /* Modified Lentz evaluation of the contracted upper-gamma fraction: b_0=x+1-s,
+     * a_n=n*(s-n), b_n=b_0+2n. The initial factor is 1/b_0, not a large tiny-denominator multiple. */
+    qfloat_t b = qf_sub(qf_add(x, one), s);
+    qfloat_t C = qf_div(one, tiny);
+    qfloat_t D = qf_div(one, b);
+    qfloat_t f = D;
 
-    qfloat_t f = QF_ONE;
-
-    qfloat_t a, b, delta;
+    qfloat_t a, delta;
 
     for (int n = 1; n < QF_GAMMAINC_MAX_TERMS; ++n) {
         qfloat_t n_q = qf_from_double((double)n);
@@ -2767,9 +2466,7 @@ static qfloat_t qf_gammainc_cf_Q(qfloat_t s, qfloat_t x)
         qfloat_t s_minus_n = qf_sub(s, n_q);
         a = qf_mul(n_q, s_minus_n);
 
-        /* b_n = x + 2n - s */
-        qfloat_t two_n = qf_mul_double(n_q, 2.0);
-        b = qf_sub(qf_add(x, two_n), s);
+        b = qf_add(b, QF_TWO);
 
         /* D = b + a * D */
         D = qf_add(b, qf_mul(a, D));
@@ -2784,12 +2481,14 @@ static qfloat_t qf_gammainc_cf_Q(qfloat_t s, qfloat_t x)
             C = tiny;
 
         delta = qf_mul(C, D);
-        f = qf_mul(f, delta);
+        qfloat_t next = qf_mul(f, delta);
+        bool unchanged = next.hi == f.hi && next.lo == f.lo;
+        f = next;
 
         /* convergence: |delta - 1| small */
         qfloat_t one_minus_delta = qf_sub(delta, one);
         qfloat_t ad = qf_abs(one_minus_delta);
-        if (qf_le(ad, qf_from_double(1e-32)))
+        if (unchanged || qf_le(ad, qf_from_double(1e-32)))
             break;
     }
 
@@ -3112,7 +2811,7 @@ qfloat_t qf_dilog(qfloat_t x)
     if (qf_eq(x, QF_ZERO))
         return QF_ZERO;
     if (qf_eq(x, QF_ONE))
-        return qf_div(qf_mul(QF_PI, QF_PI), qf_from_double(6.0));
+        return qf_div(qf_sqr(QF_PI), qf_from_double(6.0));
     if (qf_gt(x, QF_ONE))
         return QF_NAN;
 
@@ -3123,13 +2822,13 @@ qfloat_t qf_dilog(qfloat_t x)
         reduced = qf_div(qf_neg(x), one_minus);
         inner = qf_dilog(reduced);
         log_term = qf_log(one_minus);
-        return qf_sub(qf_neg(inner), qf_mul_double(qf_mul(log_term, log_term), 0.5));
+        return qf_sub(qf_neg(inner), qf_mul_double(qf_sqr(log_term), 0.5));
     }
 
     if (qf_gt(x, qf_from_double(0.5))) {
         qfloat_t one_minus_x = qf_sub(QF_ONE, x);
 
-        pi2_over_6 = qf_div(qf_mul(QF_PI, QF_PI), qf_from_double(6.0));
+        pi2_over_6 = qf_div(qf_sqr(QF_PI), qf_from_double(6.0));
         log_term = qf_mul(qf_log(x), qf_log(one_minus_x));
         inner = qf_dilog(one_minus_x);
         return qf_sub(qf_sub(pi2_over_6, log_term), inner);
@@ -3447,7 +3146,7 @@ static int qf_bessel_series_converged(qfloat_t term, qfloat_t sum)
 static qfloat_t qf_bessel_J_series(qfloat_t order, qfloat_t argument)
 {
     qfloat_t half_argument = qf_mul_double(argument, 0.5);
-    qfloat_t square = qf_mul(half_argument, half_argument);
+    qfloat_t square = qf_sqr(half_argument);
     qfloat_t gamma = qf_gamma(qf_add(order, QF_ONE));
     qfloat_t term;
     qfloat_t sum;
@@ -3537,7 +3236,7 @@ static int qf_lommel_parameters_singular(qfloat_t mu, qfloat_t nu)
 static qfloat_t qf_lommel_series(qfloat_t mu, qfloat_t nu, qfloat_t argument, int derivative)
 {
     qfloat_t exponent = qf_add(mu, QF_ONE);
-    qfloat_t denominator = qf_sub(qf_mul(exponent, exponent), qf_mul(nu, nu));
+    qfloat_t denominator = qf_sub(qf_sqr(exponent), qf_sqr(nu));
     qfloat_t square;
     qfloat_t term;
     qfloat_t contribution;
@@ -3563,7 +3262,7 @@ static qfloat_t qf_lommel_series(qfloat_t mu, qfloat_t nu, qfloat_t argument, in
         return QF_NAN;
     }
 
-    square = qf_mul(argument, argument);
+    square = qf_sqr(argument);
     term = qf_div(qf_pow(argument, exponent), denominator);
     if (qf_isnan(term) || qf_isinf(term))
         return QF_NAN;
@@ -3575,7 +3274,7 @@ static qfloat_t qf_lommel_series(qfloat_t mu, qfloat_t nu, qfloat_t argument, in
         qfloat_t scale;
 
         exponent = qf_add(mu, index);
-        denominator = qf_sub(qf_mul(exponent, exponent), qf_mul(nu, nu));
+        denominator = qf_sub(qf_sqr(exponent), qf_sqr(nu));
         if (qf_eq(denominator, QF_ZERO))
             return QF_NAN;
         term = qf_neg(qf_div(qf_mul(term, square), denominator));
@@ -3610,7 +3309,7 @@ qfloat_t qf_legendre_chi(qfloat_t s, qfloat_t x)
     if (order < 0)
         return QF_NAN;
     if (order == 0) {
-        x_sq = qf_mul(x, x);
+        x_sq = qf_sqr(x);
         return qf_div(x, qf_sub(QF_ONE, x_sq));
     }
     if (order == 1)

@@ -26,13 +26,49 @@ the complex two-variable Lauricella F_D implementation, while F₂–F₄ use th
 Circular and hyperbolic functions share their real sine/cosine and exponential
 factors. Tangent and cotangent evaluate both components of their ratios together;
 digamma and tetragamma reflection formulas reuse the same paired evaluations.
-Polar construction, complex exponentials, square roots and polar parsing also
+Polar construction, complex exponentials and polar parsing also
 share trigonometric argument reduction. Sharing preserves the arithmetic within
 each component and the existing branch conventions; the underlying real-kernel
 optimisations are described in the [qfloat guide](qfloat.md).
+The real factors now share one exponential or a cancellation-free small increment, benefiting complex circular
+and hyperbolic functions as well as their paired evaluations. Large finite factors near the real overflow
+boundary use a half-exponential so that representable sine and cosine components remain available.
 
+Principal square roots use scaled Cartesian arithmetic, avoiding angle evaluation and trigonometry.
+Power-of-two scaling protects the magnitude calculation, and independent scaling of the smaller root component
+preserves representable results even when the input components differ greatly in size. Signed imaginary zero
+selects the corresponding side of the negative-real branch cut. The components retain fixed double-double
+precision, with underflow where a resulting component is too small for its stored doubles.
+
+Special-function kernels apply real coefficients directly to the two complex coordinates, avoiding the zero
+cross-products and additions of a full complex multiplication. Machine-double coefficients use the specialised
+real-by-double product. Gamma, polygamma, zeta, Lambert W, normal-distribution and sinc calculations share these
+private scaling helpers; Clausen calculations also share the specialised complex square.
+
+Complex arguments share the real inverse tangent's directly indexed anchors and short reduced polynomial.
+Their quadrant calculation uses a bounded coordinate ratio, avoiding overflow when the coordinates differ
+greatly in magnitude. Complex logarithms, powers and inverse circular functions reuse this phase calculation;
+their existing branch conventions remain in place.
+
+The real logarithmic factors use thirteen directly indexed anchors and a ten-coefficient reduced series.
+This also benefits complex powers, roots and inverse hyperbolic functions without changing their branch rules.
+Real inverse hyperbolic sine inputs, real inverse hyperbolic cosine inputs at least one, and real inverse
+hyperbolic tangent inputs strictly between minus one and one share their stable scalar kernels directly.
+Other arguments retain the principal complex formulas.
+
+Riemann and Hurwitz zeta kernels also use direct integer powers for exact real orders from −128 to 128.
+Exponent derivatives still evaluate the required principal logarithms. Non-integral and non-real orders use
+the logarithmic power path, preserving their branch conventions.
+
+Complex squares use two real products: `(re-im)*(re+im)` retains close differences in the real part, while
+doubling the smaller component before the imaginary product avoids premature underflow. A shared internal
+binary-power kernel uses these squares for integer powers, polygamma and Lambert calculations, beginning
+with the first selected power rather than multiplying by an initial one.
 Integer powers omit the unused final square and safely form the magnitude of
-`INT_MIN`. The logarithm's existing near-axis threshold is stored in native
+`INT_MIN`. General powers select that path only for exactly integral real exponents in the native `int` range.
+Fractional low components are retained; larger real integer powers of real bases keep their real branch without
+an out-of-range integer conversion. The shared real quotient correction also benefits complex division and the
+functions built on it. The logarithm's existing near-axis threshold is stored in native
 double-double form instead of being parsed from text during evaluation.
 Implicit imaginary coefficients use native zero and unit values rather than
 manufactured numeric strings. Complex output forwards resolved formatting options
@@ -200,6 +236,22 @@ All declarations are in `include/qcomplex-t.h`.
 | `qc_conj(a)` | complex conjugate `re - i*im` |
 | `qc_conjugate(a)` | long-form alias of `qc_conj(a)` |
 
+`qc_div(QC_ONE, z)` uses a specialised reciprocal kernel, also shared by reciprocal circular and hyperbolic
+functions, polygamma recurrences and other special-function kernels. It omits the zero cross-products of a
+general quotient. Extreme finite denominators are scaled by a power of two before forming their squared norm,
+so representable reciprocals survive intermediate overflow and underflow. A zero denominator returns NaN;
+result coordinates can still underflow or overflow at the native exponent limits.
+
+Internal divisions by known real scalars divide the coordinates directly, without squaring the divisor or
+forming complex cross-products. These paths include normal CDF, exponential-integral, harmonic-polynomial,
+Appell and Lauricella calculations. General complex quotients retain their existing algorithm and exponent limits.
+
+Special-function convergence and domain checks compare magnitudes without computing a full modulus when
+component bounds or squared norms settle the comparison. Strict and inclusive tests remain distinct. Near a
+boundary, the native magnitude kernel retains its rounding behaviour; extreme bounds are scaled before comparison.
+NaN operands never satisfy these internal comparisons. This avoids repeated square roots and divisions without
+relaxing the convergence tolerances. `qc_abs()` itself continues to return the actual native modulus.
+
 ### Magnitude and Argument
 
 | Function | Description |
@@ -228,10 +280,17 @@ All declarations are in `include/qcomplex-t.h`.
 | `qc_cubrt(z)` | single principal cube root, equivalent to `qc_root(z, 3)` |
 | `qc_root(z, n)` | single principal `n`-th root for an integer order greater than one |
 
-`qc_sqrt`, `qc_cubrt`, and `qc_root` are single-valued. They use the principal logarithmic branch, with argument in
-`(-π, π]`; they do not return the complete family of roots.
+`qc_sqrt`, `qc_cubrt`, and `qc_root` return single-valued principal roots rather than the complete family.
+Cube roots and roots of order greater than two use the principal logarithmic branch, with argument in
+`(-π, π]`. Square roots, including `qc_root(z, 2)`, honour signed imaginary zero on the negative-real branch cut.
 
 ### Trigonometric Functions
+
+For real or purely imaginary inputs, `qc_sin` and `qc_cos` use the corresponding
+real trigonometric or hyperbolic kernel directly. Paired evaluations share that
+one kernel; general complex inputs retain both coordinates. Purely imaginary
+`qc_tan` and `qc_cot` use real hyperbolic ratios, retaining their finite limits
+even when individual sine and cosine components would overflow.
 
 | Function | Description |
 |---|---|
@@ -266,6 +325,13 @@ All declarations are in `include/qcomplex-t.h`.
 | `qc_atan2(y, x)` | four-quadrant arctangent |
 
 ### Hyperbolic Functions
+
+`qc_sinh` and `qc_cosh` likewise use scalar kernels on either axis. Real
+`qc_tanh` and nonzero real `qc_coth` use the bounded real ratios directly.
+An identically zero coordinate remains zero when the other coordinate overflows,
+rather than becoming NaN through an intermediate multiplication by zero.
+Zero-angle `qc_from_polar` returns its radius directly, which also avoids
+redundant trigonometric evaluation for real `qc_exp` inputs.
 
 | Function | Description |
 |---|---|
@@ -858,7 +924,8 @@ For a broader benchmark overview, see
 | `qc_hermite_Hn` | Physicists' Hermite, $H_0=1$, $H_1=2x$ |
 
 These APIs take an unsigned long degree followed by the argument and evaluate
-the three-term polynomial recurrence.
+the three-term polynomial recurrence. Chebyshev steps avoid multiplying the previous term by one; Hermite
+steps apply the real `2*k` factor directly to each component instead of using general complex multiplication.
 The existing harmonic-polynomial API is unchanged. See the
 [expression naming table](expression.md#chebyshev-and-hermite-polynomials)
 for `Tn`, `Un` and the distinct script-H Hermite notation.
@@ -1141,7 +1208,7 @@ theta/pi=-0.5: 0.5403023058681397 - 0.8414709848078965i
 theta/pi=+0.0: 2.7182818284590452
 theta/pi=+0.5: 0.5403023058681397 + 0.8414709848078965i
 theta/pi=+1.0: 0.3678794411714423
-Largest error on 257 angles: 4.969e-32
+Largest error on 257 angles: 4.940e-32
 Accuracy target: 1e-26
 ```
 
@@ -1371,3 +1438,32 @@ x=10.0: 0.0019113007712960 + 0.0064611809388167i
 Largest error on 257 points in [0, 10]: 1.301e-27
 Accuracy target: 1e-23
 ```
+
+## Random values
+
+`qcomplex_t qc_rand(void)` draws independent real and imaginary components using `qf_rand()`.
+Each component is uniform on the 106-bit grid in `[0, 1)`, so the distribution covers the Cartesian unit square.
+It does not sample uniformly inside the unit disc or on its circumference. No manual seeding is required;
+source initialisation failure returns `QC_NAN`. The result is a fixed-size by-value object with no cleanup.
+
+```c
+#include "format-t.h"
+#include "qcomplex-t.h"
+
+int main(void)
+{
+    qcomplex_t value = qc_rand();
+    bool valid = !qc_isnan(value) && qf_ge(value.re, QF_ZERO) && qf_lt(value.re, QF_ONE) &&
+                 qf_ge(value.im, QF_ZERO) && qf_lt(value.im, QF_ONE);
+    fmt_print("Independent 106-bit components in [0, 1): {status}\n", FMT(status, valid ? "yes" : "no"));
+    return !valid;
+}
+```
+
+Output:
+
+```text
+Independent 106-bit components in [0, 1): yes
+```
+
+Sampling creates a concrete value immediately and has no symbolic calculus rule.

@@ -13,6 +13,7 @@
 #include <limits.h>
 #include <math.h>
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -200,13 +201,14 @@ static void emit_binding_func_expr(const expr_binding_expr_t *expr, sbuf_t *b, i
 static expr_t *binding_eval_native_call(const expr_binding_expr_t *expr);
 static expr_binding_expr_t *binding_clone_native_call(const expr_binding_expr_t *expr);
 static void emit_binding_native_call(const expr_binding_expr_t *expr, sbuf_t *out, int parent_prec);
+static bool binding_struct_eq_native_call(const expr_binding_expr_t *left, const expr_binding_expr_t *right);
 
 static const binding_expr_ops_t s_binding_expr_ops[BINDING_EXPR_KIND_COUNT] = {
     [EXPR_BINDING_EXPR_NATIVE_CALL] = {
         .precedence = BIND_PREC_ATOM, .atomic = true, .free_payload = binding_free_number,
         .clone = binding_clone_native_call, .eval_expr = binding_eval_native_call,
         .number_value = binding_number_value_false, .simplify = expr_binding_simplify_atom,
-        .struct_eq = binding_struct_eq_number, .numeric_literal = binding_numeric_literal_false,
+        .struct_eq = binding_struct_eq_native_call, .numeric_literal = binding_numeric_literal_false,
         .explicit_mul_separator = binding_explicit_mul_separator_true,
         .emit_expr = emit_binding_native_call, .emit_func = emit_binding_native_call
     },
@@ -390,6 +392,20 @@ expr_binding_expr_t *expr_binding_expr_new_number_text(const char *text)
     return expr;
 }
 
+/* Keep the call executable without resampling its current expression value. */
+expr_binding_expr_t *expr_binding_expr_new_sampled_call(const char *source, number_t value)
+{
+    static atomic_uint_fast64_t next_sample_id = 1;
+    expr_binding_expr_t *expr = binding_expr_alloc(EXPR_BINDING_EXPR_NATIVE_CALL);
+    expr->u.text = expr_tostring_xstrdup(source);
+    expr->cached_value = num_scope_detach(num_clone(value));
+    expr->cached_precision_bits = SIZE_MAX;
+    expr->cached_value_valid = true;
+    expr->has_samples = true;
+    expr->sample_id = atomic_fetch_add_explicit(&next_sample_id, 1, memory_order_relaxed);
+    return expr;
+}
+
 expr_binding_expr_t *expr_binding_expr_new_const(expr_binding_const_id_t const_id)
 {
     expr_binding_expr_t *expr = binding_expr_alloc(EXPR_BINDING_EXPR_CONST);
@@ -403,6 +419,7 @@ expr_binding_expr_t *expr_binding_expr_new_neg(expr_binding_expr_t *child)
     expr_binding_expr_t *expr = binding_expr_alloc(EXPR_BINDING_EXPR_NEG);
 
     expr->u.unary.child = child;
+    expr->has_samples = child && child->has_samples;
     return expr;
 }
 
@@ -412,6 +429,7 @@ expr_binding_expr_t *expr_binding_expr_new_add(expr_binding_expr_t *left, expr_b
 
     expr->u.binary.left = left;
     expr->u.binary.right = right;
+    expr->has_samples = (left && left->has_samples) || (right && right->has_samples);
     return expr;
 }
 
@@ -421,6 +439,7 @@ expr_binding_expr_t *expr_binding_expr_new_sub(expr_binding_expr_t *left, expr_b
 
     expr->u.binary.left = left;
     expr->u.binary.right = right;
+    expr->has_samples = (left && left->has_samples) || (right && right->has_samples);
     return expr;
 }
 
@@ -430,6 +449,7 @@ expr_binding_expr_t *expr_binding_expr_new_mul(expr_binding_expr_t *left, expr_b
 
     expr->u.binary.left = left;
     expr->u.binary.right = right;
+    expr->has_samples = (left && left->has_samples) || (right && right->has_samples);
     return expr;
 }
 
@@ -439,6 +459,7 @@ expr_binding_expr_t *expr_binding_expr_new_div(expr_binding_expr_t *left, expr_b
 
     expr->u.binary.left = left;
     expr->u.binary.right = right;
+    expr->has_samples = (left && left->has_samples) || (right && right->has_samples);
     return expr;
 }
 
@@ -448,6 +469,7 @@ expr_binding_expr_t *expr_binding_expr_new_powi(expr_binding_expr_t *base, long 
 
     expr->u.powi.base = base;
     expr->u.powi.exponent = exponent;
+    expr->has_samples = base && base->has_samples;
     return expr;
 }
 
@@ -457,6 +479,7 @@ expr_binding_expr_t *expr_binding_expr_new_unary_op(const expr_ops_t *ops, expr_
 
     expr->u.unary_op.ops = ops;
     expr->u.unary_op.child = child;
+    expr->has_samples = child && child->has_samples;
     return expr;
 }
 
@@ -468,6 +491,7 @@ expr_binding_expr_t *expr_binding_expr_new_binary_op(const expr_ops_t *ops, expr
     expr->u.binary_op.ops = ops;
     expr->u.binary_op.left = left;
     expr->u.binary_op.right = right;
+    expr->has_samples = (left && left->has_samples) || (right && right->has_samples);
     return expr;
 }
 
@@ -548,11 +572,20 @@ static expr_binding_expr_t *binding_clone_native_call(const expr_binding_expr_t 
 {
     expr_binding_expr_t *copy = binding_expr_alloc(EXPR_BINDING_EXPR_NATIVE_CALL);
     copy->u.text = expr_tostring_xstrdup(expr->u.text);
+    copy->has_samples = expr->has_samples;
+    copy->sample_id = expr->sample_id;
+    if (expr->cached_value_valid && expr->cached_precision_bits == SIZE_MAX) {
+        copy->cached_value = num_scope_detach(num_clone(expr->cached_value));
+        copy->cached_precision_bits = SIZE_MAX;
+        copy->cached_value_valid = true;
+    }
     return copy;
 }
 
 static expr_t *binding_eval_native_call(const expr_binding_expr_t *expr)
 {
+    if (expr->cached_value_valid && expr->cached_precision_bits == SIZE_MAX)
+        return expr_new_const(expr->cached_value);
     return expr_from_string(expr->u.text, NULL);
 }
 
@@ -635,7 +668,13 @@ expr_binding_expr_t *expr_binding_expr_clone(const expr_binding_expr_t *expr)
         return NULL;
 
     ops = binding_expr_ops_for_kind(expr->kind);
-    return (ops && ops->clone) ? ops->clone(expr) : NULL;
+    expr_binding_expr_t *copy = (ops && ops->clone) ? ops->clone(expr) : NULL;
+    if (copy && expr->has_samples && expr->cached_value_valid && !copy->cached_value_valid) {
+        copy->cached_value = num_scope_detach(num_clone(expr->cached_value));
+        copy->cached_value_valid = true;
+        copy->cached_precision_bits = SIZE_MAX;
+    }
+    return copy;
 }
 
 static bool binding_cursor_peek_ascii_digit(const string_cursor_t *cursor, char *out)
@@ -973,6 +1012,11 @@ static bool binding_struct_eq_number(const expr_binding_expr_t *left, const expr
     if (!left->u.text || !right->u.text)
         return left->u.text == right->u.text;
     return strcmp(left->u.text, right->u.text) == 0;
+}
+
+static bool binding_struct_eq_native_call(const expr_binding_expr_t *left, const expr_binding_expr_t *right)
+{
+    return left->sample_id == right->sample_id && binding_struct_eq_number(left, right);
 }
 
 static bool binding_struct_eq_array(const expr_binding_expr_t *left, const expr_binding_expr_t *right)
@@ -1941,7 +1985,8 @@ number_t expr_binding_expr_eval(const expr_binding_expr_t *expr)
     }
 
     value = binding_expr_compute_value(mutable_expr);
-    binding_expr_store_cached_value(mutable_expr, value, num_get_default_prec_bits());
+    binding_expr_store_cached_value(mutable_expr, value,
+                                    mutable_expr->has_samples ? SIZE_MAX : num_get_default_prec_bits());
     return value;
 }
 
@@ -2518,7 +2563,7 @@ static int parse_binding_three_args(binding_parser_t *p, expr_binding_expr_t **a
     return 1;
 }
 
-/* Missing registry entries replay through the primary parser, retaining source for later precision changes. */
+/* Native calls retain source for precision changes; sampled calls retain their original numerical value. */
 static expr_binding_expr_t *parse_binding_native_call(binding_parser_t *p)
 {
     string_cursor_t *scan = string_cursor_clone(p->cursor);
@@ -2554,17 +2599,23 @@ static expr_binding_expr_t *parse_binding_native_call(binding_parser_t *p)
     string_t *source = !depth ? string_cursor_slice_between(start, end, p->cursor) : NULL;
     string_cursor_free(scan);
     expr_bindings_t *bindings = NULL;
-    expr_t *parsed = source ? expr_from_text(source, &bindings) : NULL;
+    bool sampled = false;
+    expr_t *parsed = source ? expr_from_text_with_sampling_internal(source, &bindings, &sampled) : NULL;
     bool ok = parsed && expr_bindings_count(bindings) == 0;
+    number_t sampled_value = ok && sampled ? expr_eval(parsed) : num_clone(NUM_NAN);
     expr_free(parsed);
     expr_bindings_free(bindings);
     if (!ok) {
+        num_destroy(&sampled_value);
         string_free(source);
         binding_set_error(p, "binding function requires valid numerical constant arguments");
         return NULL;
     }
-    expr_binding_expr_t *result = binding_expr_alloc(EXPR_BINDING_EXPR_NATIVE_CALL);
-    result->u.text = expr_tostring_xstrdup(string_c_str(source));
+    expr_binding_expr_t *result = sampled ? expr_binding_expr_new_sampled_call(string_c_str(source), sampled_value)
+                                         : binding_expr_alloc(EXPR_BINDING_EXPR_NATIVE_CALL);
+    if (!sampled)
+        result->u.text = expr_tostring_xstrdup(string_c_str(source));
+    num_destroy(&sampled_value);
     string_free(source);
     binding_set_pos(p, end);
     return result;
@@ -3562,7 +3613,7 @@ bool expr_binding_expr_split_leading_number(const expr_binding_expr_t *expr, num
     long denom;
     expr_binding_const_id_t const_id;
 
-    if (!expr || !coeff_out || !rest_out)
+    if (!expr || expr->has_samples || !coeff_out || !rest_out)
         return false;
 
     if (expr_binding_expr_number_value(expr, &coeff)) {
@@ -3620,8 +3671,9 @@ expr_binding_expr_t *expr_binding_expr_simplify(expr_binding_expr_t *expr)
 {
     const binding_expr_ops_t *ops;
 
-    if (!expr)
-        return NULL;
+    /* A current draw is not a literal in executable output, even when it matches a special value. */
+    if (!expr || expr->has_samples)
+        return expr;
 
     ops = binding_expr_ops_for_kind(expr->kind);
     return ops && ops->simplify ? ops->simplify(expr) : expr;
@@ -4189,6 +4241,13 @@ static void emit_binding_expr(const expr_binding_expr_t *expr, sbuf_t *b, int pa
 
     if (!expr) {
         sbuf_puts(b, "0");
+        return;
+    }
+
+    if (expr->has_samples) {
+        char *text = expr_number_to_string_local(expr_binding_expr_eval(expr));
+        sbuf_puts(b, text ? text : "NAN");
+        free(text);
         return;
     }
 

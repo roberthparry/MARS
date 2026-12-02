@@ -753,6 +753,7 @@ json_t *lab_pres_editor_action(const json_t *payload, const string_t *text)
         const json_t *changes = lab_eval_get(payload, "bindings");
         const json_t *old = lab_eval_get(model, "bindings");
         bool replace = !strcmp(lab_eval_text(payload, "mode"), "replace");
+        bool kind_edit = !strcmp(operation, "kind"), kind_changed = false;
         json_t *by_name = json_new_object();
         ok = next && by_name &&
              (!strcmp(operation, "kind") || (json_type(changes) == JSON_ARRAY && json_array_size(changes) <= 256u));
@@ -768,14 +769,23 @@ json_t *lab_pres_editor_action(const json_t *payload, const string_t *text)
             const char *name = lab_eval_text(binding, "name");
             const json_t *change = lab_eval_get(by_name, name);
             json_t *copy = json_clone(change ? change : binding);
-            if (!strcmp(operation, "kind") && !strcmp(name, lab_eval_text(payload, "name")))
-                ok = (!strcmp(lab_eval_text(payload, "kind"), "constant") ||
-                      !strcmp(lab_eval_text(payload, "kind"), "variable")) &&
-                     lab_eval_set(copy, "kind", lab_eval_text(payload, "kind"));
+            if (kind_edit && !strcmp(name, lab_eval_text(payload, "name"))) {
+                ok = lab_eval_set(copy, "kind", lab_eval_text(payload, "kind"));
+                kind_changed = true;
+            }
             if (!lab_pres_append(next, copy))
                 ok = false;
             if (change)
                 ok = ok && lab_eval_put(by_name, name, json_new_null());
+        }
+        /* Discovered bindings need not have an authored declaration, notably in bare matrix expressions. */
+        if (ok && kind_edit && !kind_changed) {
+            json_t *binding = json_new_object();
+            ok = binding && lab_eval_set(binding, "name", lab_eval_text(payload, "name")) &&
+                 lab_eval_set(binding, "kind", lab_eval_text(payload, "kind")) &&
+                 lab_eval_set(binding, "value", "?");
+            if (!lab_pres_append(next, binding))
+                ok = false;
         }
         for (size_t i = 0; ok && i < json_array_size(changes); ++i) {
             const json_t *change = json_array_get(changes, i);

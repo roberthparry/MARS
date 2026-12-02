@@ -681,6 +681,11 @@ TeX: \frac{\alpha}{2}
 
 ### Percentage and jurisdiction currency presentations
 
+The numerical `libmarscalc` distribution supports percentages and number masks,
+including literal currency symbols. Jurisdiction-aware `currency` and `currency_*`
+presentations require full `libmars`; the numerical distribution returns
+`FMT_ERROR_TYPE` for them and has no jurisdiction or database dependency.
+
 `percent` and `currency` are distinct numeric presentations. `percent` multiplies by 100, appends `%` and shows
 two decimal places by default; `.1percent` requests one. The existing `0.0%` mask remains available.
 

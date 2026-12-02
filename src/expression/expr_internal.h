@@ -360,8 +360,10 @@ typedef struct _expr_binding_expr_t expr_binding_expr_t;
 struct _expr_binding_expr_t {
     expr_binding_expr_kind_t kind;               /**< Discriminant selecting the active union member. */
     number_t cached_value;                       /**< Owned cached value when cached_value_valid is true. */
-    size_t cached_precision_bits;                /**< Working precision used to compute cached_value. */
+    size_t cached_precision_bits;                /**< Working precision, or SIZE_MAX for an immutable sampled value. */
     bool cached_value_valid;                     /**< Whether the numerical cache is initialised. */
+    bool has_samples;                            /**< Whether Function output must retain sampled native calls. */
+    uint64_t sample_id;                          /**< Identity of one sampled call, retained when cloning; zero otherwise. */
     union {
         char *text;                              /**< Owned source spelling of a numerical literal. */
         struct {
@@ -821,6 +823,17 @@ expr_t *expr_alias_inverse(const expr_t *argument);
 bool expr_stringin_has_function(string_view_t name);
 
 /**
+ * @brief Parse an expression while reporting whether construction sampled a random constant.
+ * @param[in] text Borrowed native expression source, retained for the duration of this call only.
+ * @param[out] bindings Optional destination receiving owned bindings, released with expr_bindings_free().
+ * @param[out] sampled_out Optional destination receiving true if any successful nested call drew a value.
+ * @return Owned expression released with expr_free(), or NULL on syntax, allocation or random-source failure.
+ * Sampling observations are scoped to the current thread and propagate to an enclosing observed parse.
+ * Used by binding construction to freeze sampled values while preserving replay of deterministic native calls.
+ */
+expr_t *expr_from_text_with_sampling_internal(const string_t *text, expr_bindings_t **bindings, bool *sampled_out);
+
+/**
  * @brief Lower the square parser alias into native scalar operations.
  * @param[in] argument Borrowed argument expression, not consumed; retained where needed by the result.
  * @return Owned expression released with expr_free(), or NULL for invalid operands or component selection.
@@ -942,14 +955,44 @@ extern const expr_ops_t ops_shl;
 extern const expr_ops_t ops_shr;
 extern const expr_ops_t ops_factors;
 
-static inline int expr_const_is_zero(const expr_t *expr) {
-    return expr && expr->ops == &ops_const && num_eq(expr->c, NUM_ZERO);
+/**
+ * @brief Recognise retained sampled-call history without inspecting or evaluating its tree.
+ * @param[in] expr Borrowed expression, or NULL; its binding metadata must remain alive for this read.
+ * @return True when native Function output must preserve calls; false otherwise. No allocation, mutation or ownership
+ * transfer occurs. Concurrent reads follow the expression's ordinary lifetime rules.
+ */
+static inline bool expr_has_sampled_call(const expr_t *expr) {
+    return expr && expr->binding_expr && expr->binding_expr->has_samples;
 }
 
-static inline int expr_const_is_one(const expr_t *expr) { return expr && expr->ops == &ops_const && num_eq(expr->c, NUM_ONE); }
+/**
+ * @brief Recognise a numerical zero leaf without sampled-call history.
+ * @param[in] expr Borrowed expression, or NULL, kept alive during this read.
+ * @return Non-zero for a fixed zero constant; zero for other nodes, NULL or retained sampled calls.
+ * No allocation or ownership transfer occurs; callers apply their usual named-constant identity rules.
+ */
+static inline int expr_const_is_zero(const expr_t *expr) {
+    return expr && expr->ops == &ops_const && !expr_has_sampled_call(expr) && num_eq(expr->c, NUM_ZERO);
+}
 
+/**
+ * @brief Recognise a numerical unit leaf without sampled-call history.
+ * @param[in] expr Borrowed expression, or NULL, kept alive during this read.
+ * @return Non-zero for a fixed unit constant; zero for other nodes, NULL or retained sampled calls.
+ * No allocation or ownership transfer occurs; callers apply their usual named-constant identity rules.
+ */
+static inline int expr_const_is_one(const expr_t *expr) {
+    return expr && expr->ops == &ops_const && !expr_has_sampled_call(expr) && num_eq(expr->c, NUM_ONE);
+}
+
+/**
+ * @brief Recognise a numerical negative-unit leaf without sampled-call history.
+ * @param[in] expr Borrowed expression, or NULL, kept alive during this read.
+ * @return Non-zero for a fixed negative-unit constant; zero for other nodes, NULL or retained sampled calls.
+ * No allocation or ownership transfer occurs; callers apply their usual named-constant identity rules.
+ */
 static inline int expr_const_is_minus_one(const expr_t *expr) {
-    return expr && expr->ops == &ops_const && num_eq(expr->c, NUM_NEG_ONE);
+    return expr && expr->ops == &ops_const && !expr_has_sampled_call(expr) && num_eq(expr->c, NUM_NEG_ONE);
 }
 
 static inline int expr_is_op(const expr_t *expr, const expr_ops_t *ops) { return expr && expr->ops == ops; }
@@ -1640,6 +1683,17 @@ typedef struct binding_exact_complex {
 
 /* Binding-expression constructors. */
 expr_binding_expr_t *expr_binding_expr_new_number_text(const char *text);
+
+/**
+ * @brief Retain a native call alongside its immutable sampled numerical result.
+ * @param[in] source Borrowed, valid Function-syntax call copied into the returned tree.
+ * @param[in] value Borrowed finite sample copied without transferring number ownership.
+ * @return Owned binding tree released with expr_binding_expr_free(); allocation failure follows the binding allocator.
+ * Each construction has a distinct identity; clones share that identity without drawing another sample.
+ * Evaluation and mathematical output retain value; Function output retains source. Independent calls are thread-safe.
+ */
+expr_binding_expr_t *expr_binding_expr_new_sampled_call(const char *source, number_t value);
+
 expr_binding_expr_t *expr_binding_expr_new_const(expr_binding_const_id_t const_id);
 expr_binding_expr_t *expr_binding_expr_new_neg(expr_binding_expr_t *child);
 expr_binding_expr_t *expr_binding_expr_new_add(expr_binding_expr_t *left, expr_binding_expr_t *right);

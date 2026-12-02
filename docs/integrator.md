@@ -204,6 +204,12 @@ total_error ≤ max(abs_tol, rel_tol × |result|)
 Work limits can stop refinement earlier; inspect the returned status and error
 estimate rather than assuming that a returned value has converged.
 
+In `make test_integrator`, `abs diff` is the absolute difference from the reference value computed at working
+precision; `estimate` is the integrator's independently computed error estimate. A zero difference at working
+precision does not imply a mathematically exact result. Exact fractional references are converted for display
+at the active working precision, without first rounding them to fixed precision. The reported precision is an
+estimate rather than a guaranteed bound.
+
 ### Symbolic Fast Path (`intg_integral_multi`)
 
 Before falling back to general adaptive numerical evaluation,

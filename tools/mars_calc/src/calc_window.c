@@ -1,0 +1,2510 @@
+/**
+ * @file calc_window.c
+ * @brief Native GTK calculator window, precision controls and cancellable worker transactions.
+ *
+ * Buttons and keyboard entry share the C controller. A worker computes on an independent calculator clone;
+ * the main thread commits it only after success, keeping cancellation and errors from damaging the live stack.
+ * One native display alternates entry, results, diagnostics and stack inspection. Immutable tables dispatch keypad
+ * actions, keyboard events and worker jobs. GTK owns widget lifetimes; each task retains the window until completion.
+ */
+#include <stdlib.h>
+#include <string.h>
+#include <mpfr.h>
+
+#include "computation-t.h"
+#include "file-t.h"
+#include "format-t.h"
+#include "mars_precision.h"
+#include "calc_preferences.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_gui_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_display_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_chooser_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_settings_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_keypad_internal.h"
+
+typedef struct {
+    GtkApplication *application;
+    GtkWidget *window, *body, *footer, *cancel, *enter, *stack_toggle, *functions;
+    calc_display_t *display;
+    GtkWidget *mode, *skin, *precision, *precision_label, *custom, *custom_units, *custom_apply;
+    GtkWidget *settings, *settings_close, *mode_indicator, *angle_indicator, *app_icon;
+    GtkWidget *angles, *dms, *percent;
+    GtkWidget *inverse, *hyperbolic, *factorial, *fraction, *pi, *exponent, *negate, *inverse_keys[CALC_TRIG_KEYS];
+    GtkWidget *mode_keys[3], *answer;
+    GtkPicture *picture;
+    GtkCssProvider *style, *palette;
+    GdkDisplay *native_display;
+    calc_skins_t *skins;
+    calc_t *calculator;
+    computation_t *control;
+    string_t *drafts[2];
+    string_t *preferences_path;
+    string_t *desktop_root, *desktop_template;
+    calc_preferences_t preferences;
+    guint preferences_source;
+    bool preferences_enabled, preferences_dirty, preferences_failed;
+    const char *smoke_path;
+    unsigned smoke_phase, smoke_presentation_stage, smoke_display_phase;
+    int smoke_display_height;
+    graphene_rect_t smoke_keypad_bounds;
+    gint64 smoke_capture_deadline;
+    unsigned function_arguments;
+    unsigned custom_bits, custom_digits, custom_unit;
+    calc_presentation_t requested_presentation;
+    bool busy, closed, updating, failed, smoke_settings;
+} calc_window_t;
+
+typedef enum {
+    CALC_JOB_ENTER, CALC_JOB_OPERATION, CALC_JOB_CONTROL, CALC_JOB_FUNCTION,
+    CALC_JOB_PRESENTATION, CALC_JOB_CONSTANT, CALC_JOB_ANSWER
+} calc_job_kind_t;
+
+typedef struct {
+    calc_window_t *window;
+    calc_t *work;
+    string_t *input, *operation, *presentation;
+    const char *error;
+    calc_job_kind_t kind;
+    unsigned argument_count;
+    calc_presentation_t presentation_kind;
+    bool ok;
+} calc_job_t;
+
+static void calc_start(calc_window_t *window, calc_job_kind_t kind, const char *operation);
+static gboolean calc_smoke_capture(gpointer data);
+static void calc_smoke_next(calc_window_t *window, bool completed);
+static void calc_stack_close(calc_window_t *window);
+static void calc_stack_changed(GtkToggleButton *button, gpointer data);
+static void calc_preferences_changed(calc_window_t *window);
+static gboolean calc_key_pressed(GtkEventControllerKey *controller, guint keyval, guint keycode,
+                                  GdkModifierType modifiers, gpointer data);
+
+enum { CALC_SMOKE_LIFETIMES = 7 };
+
+static void calc_window_show_answer(calc_window_t *window)
+{
+    string_t *result = calc_result_text(window->calculator);
+    calc_display_show_result(window->display, result ? string_c_str(result) : NULL);
+    string_free(result);
+}
+
+static void calc_window_message(calc_window_t *window, const char *message)
+{
+    if (message && *message) {
+        calc_stack_close(window);
+        calc_display_show_error(window->display, message);
+    }
+    gtk_widget_set_visible(window->cancel, window->busy);
+    gtk_widget_set_visible(window->footer, window->busy);
+}
+
+static void calc_window_busy_controls(calc_window_t *window)
+{
+    GtkWidget *controls[] = {window->settings, window->mode_indicator, window->angle_indicator,
+                            calc_display_widget(window->display), gtk_widget_get_parent(window->functions)};
+    for (size_t i = 0; i < sizeof controls / sizeof *controls; ++i)
+        gtk_widget_set_sensitive(controls[i], !window->busy);
+    gtk_widget_set_sensitive(window->cancel, window->busy);
+}
+
+static void calc_presentation_labels_changed(GtkTextBuffer *buffer, gpointer data)
+{
+    (void)buffer;
+    calc_window_t *window = data;
+    static const struct { const char *dms, *percent, *fraction; } labels[CALC_PRESENTATION_COUNT] = {
+        [CALC_DECIMAL ] = {"° ′ ″", "%",   "Frac"},
+        [CALC_FRACTION] = {"° ′ ″", "%",   "Dec" },
+        [CALC_PERCENT ] = {"° ′ ″", "Dec", "Frac"},
+        [CALC_DMS     ] = {"Dec",   "%",   "Frac"}
+    };
+    calc_presentation_t view = calc_display_presentation(window->display);
+    if (window->dms) {
+        gtk_button_set_label(GTK_BUTTON(window->dms), labels[view].dms);
+        gtk_widget_set_tooltip_text(window->dms, view == CALC_DMS ? "Restore decimal display" :
+                                    "Show the angle as degrees, minutes and seconds (converts radians in RAD mode)");
+    }
+    if (window->percent) {
+        gtk_button_set_label(GTK_BUTTON(window->percent), labels[view].percent);
+        gtk_widget_set_tooltip_text(window->percent, view == CALC_PERCENT ? "Restore decimal display" :
+                                    "Display the value as a percentage without changing the stored number");
+    }
+    if (window->fraction) {
+        bool entry = calc_display_editing(window->display);
+        gtk_button_set_label(GTK_BUTTON(window->fraction), entry ? "a/b" : labels[view].fraction);
+        gtk_widget_set_tooltip_text(window->fraction, entry ? "Enter numerator, a/b, denominator (Ctrl+/)" :
+                                    view == CALC_FRACTION ? "Restore decimal display" : "Display exact values as fractions");
+    }
+}
+
+static void calc_window_refresh(calc_window_t *window)
+{
+    bool rpn = calc_mode(window->calculator) == CALC_RPN;
+    gtk_widget_set_visible(window->stack_toggle, rpn);
+    GtkWidget *keypad = gtk_widget_get_parent(window->functions);
+    GtkGridLayoutChild *function_cell = GTK_GRID_LAYOUT_CHILD(gtk_layout_manager_get_layout_child(
+        gtk_widget_get_layout_manager(keypad), window->functions));
+    gtk_grid_layout_child_set_column_span(function_cell, rpn ? 1 : 2);
+    gtk_button_set_label(GTK_BUTTON(window->enter), rpn ? "Enter ↑" : "=");
+    unsigned bits = calc_precision(window->calculator);
+    string_t *precision = fmt_string("{digits} dig. / {bits} bits",
+                                     FMT(digits, mars_precision_digits(bits)), FMT(bits));
+    gtk_label_set_text(GTK_LABEL(window->precision_label), string_c_str(precision));
+    gtk_button_set_label(GTK_BUTTON(window->mode_indicator), rpn ? "RPN" : "INFIX");
+    bool degrees = calc_angle_mode(window->calculator) == CALC_DEGREES;
+    gtk_button_set_label(GTK_BUTTON(window->angle_indicator), degrees ? "DEG" : "RAD");
+    const char *mode_tip = rpn ? "RPN; switch to Infix entry" : "Infix entry; switch to RPN";
+    const char *angle_tip = degrees ? "Degrees; switch to radians" : "Radians; switch to degrees";
+    gtk_widget_set_tooltip_text(window->mode_indicator, mode_tip);
+    gtk_widget_set_tooltip_text(window->angle_indicator, angle_tip);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(window->mode_indicator), GTK_ACCESSIBLE_PROPERTY_LABEL, mode_tip, -1);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(window->angle_indicator), GTK_ACCESSIBLE_PROPERTY_LABEL, angle_tip, -1);
+    calc_window_message(window, window->preferences_failed ?
+                        "Preferences unavailable; check the configuration directory" : NULL);
+    string_free(precision);
+}
+
+static bool calc_job_present(calc_job_t *job)
+{
+    if (*string_c_str(job->input) && !calc_enter(job->work, string_c_str(job->input)))
+        return false;
+    static const char *const errors[CALC_PRESENTATION_COUNT] = {
+        [CALC_DECIMAL ] = "Cannot display this value in decimal",
+        [CALC_FRACTION] = "Cannot display this value as a fraction",
+        [CALC_PERCENT ] = "Percentage display requires a finite real value",
+        [CALC_DMS     ] = "DMS requires a finite real decimal angle"
+    };
+    job->presentation = calc_result_present(job->work, job->presentation_kind);
+    if (!job->presentation)
+        job->error = errors[job->presentation_kind];
+    return job->presentation != NULL;
+}
+
+static bool calc_job_enter(calc_job_t *job)
+{
+    return calc_enter(job->work, string_c_str(job->input));
+}
+
+static bool calc_job_apply(calc_job_t *job)
+{
+    return calc_apply(job->work, string_c_str(job->operation), string_c_str(job->input));
+}
+
+static bool calc_job_action(calc_job_t *job)
+{
+    return calc_action(job->work, string_c_str(job->operation));
+}
+
+static bool calc_job_function(calc_job_t *job)
+{
+    return calc_apply_n(job->work, string_c_str(job->operation), job->argument_count, string_c_str(job->input));
+}
+
+static bool calc_job_constant(calc_job_t *job)
+{
+    return calc_push(job->work, string_c_str(job->operation), string_c_str(job->input));
+}
+
+static bool calc_job_answer(calc_job_t *job)
+{
+    return calc_apply_answer(job->work, string_c_str(job->operation), job->argument_count);
+}
+
+static bool calc_job_execute(void *data)
+{
+    static bool (*const handlers[])(calc_job_t *) = {
+        [CALC_JOB_ENTER]        = calc_job_enter,
+        [CALC_JOB_OPERATION]    = calc_job_apply,
+        [CALC_JOB_CONTROL]      = calc_job_action,
+        [CALC_JOB_FUNCTION]     = calc_job_function,
+        [CALC_JOB_PRESENTATION] = calc_job_present,
+        [CALC_JOB_CONSTANT]     = calc_job_constant,
+        [CALC_JOB_ANSWER]       = calc_job_answer,
+    };
+    calc_job_t *job = data;
+    return (unsigned)job->kind < sizeof handlers / sizeof *handlers && handlers[job->kind](job);
+}
+
+static void calc_job_worker(GTask *task, gpointer source, gpointer data, GCancellable *cancellable)
+{
+    (void)source;
+    (void)cancellable;
+    calc_job_t *job = data;
+    job->work = calc_clone(job->window->calculator);
+    job->ok = job->work && computation_run(job->window->control, calc_job_execute, job) &&
+              computation_complete(job->window->control);
+    /* MPFR's thread caches otherwise outlive the numerical work and are lost when GTK retires a worker. */
+    mpfr_free_cache2(MPFR_FREE_LOCAL_CACHE);
+    g_task_return_boolean(task, job->ok);
+}
+
+static void calc_job_free(gpointer data)
+{
+    calc_job_t *job = data;
+    calc_free(job->work);
+    string_free(job->input);
+    string_free(job->operation);
+    string_free(job->presentation);
+    g_free(job);
+}
+
+static void calc_job_finished(GObject *source, GAsyncResult *result, gpointer data)
+{
+    (void)source;
+    calc_window_t *window = data;
+    calc_job_t *job = g_task_get_task_data(G_TASK(result));
+    bool ok = g_task_propagate_boolean(G_TASK(result), NULL);
+    window->busy = false;
+    if (!window->closed) {
+        if (ok) {
+            calc_free(window->calculator);
+            window->calculator = job->work;
+            job->work = NULL;
+            if (job->presentation)
+                calc_display_show_presentation(window->display, string_c_str(job->presentation), job->presentation_kind);
+            else if (job->kind != CALC_JOB_CONTROL || !strcmp(string_c_str(job->operation), "clear") ||
+                     !*string_c_str(job->input))
+                calc_window_show_answer(window);
+            calc_window_refresh(window);
+        } else {
+            const char *error = job->error ? job->error :
+                                job->work ? calc_error(job->work) : "Cannot allocate calculator transaction";
+            calc_window_message(window, *error ? error : "Calculation cancelled or timed out");
+        }
+        calc_window_busy_controls(window);
+        gtk_widget_grab_focus(calc_display_editor(window->display));
+    }
+    computation_free(window->control);
+    window->control = NULL;
+    if (window->smoke_path && !window->closed)
+        calc_smoke_next(window, ok);
+    g_application_release(G_APPLICATION(window->application));
+}
+
+static void calc_start(calc_window_t *window, calc_job_kind_t kind, const char *operation)
+{
+    if (window->busy || window->closed)
+        return;
+    calc_display_dismiss_error(window->display);
+    calc_stack_close(window);
+    if (kind != CALC_JOB_PRESENTATION && calc_display_presentation(window->display) != CALC_DECIMAL)
+        calc_window_show_answer(window);
+    calc_job_t *job = g_new0(calc_job_t, 1);
+    job->window = window;
+    job->kind = kind;
+    job->argument_count = window->function_arguments;
+    job->presentation_kind = window->requested_presentation;
+    const char *input = calc_display_input(window->display);
+    if (kind == CALC_JOB_ENTER && calc_mode(window->calculator) == CALC_INFIX &&
+        calc_display_showing_result(window->display)) {
+        number_t answer = calc_result(window->calculator);
+        input = num_is_finite(answer) ? "ans" : "0";
+        num_destroy(&answer);
+    }
+    job->input = string_new_with(input);
+    job->operation = string_new_with(operation);
+    computation_options_t options = {.work_limit = 10000000, .timeout_ms = 10000};
+    window->control = computation_new(&options);
+    if (!job->input || !job->operation || !window->control) {
+        calc_job_free(job);
+        computation_free(window->control);
+        window->control = NULL;
+        calc_window_message(window, "Cannot allocate calculation");
+        return;
+    }
+    window->busy = true;
+    gtk_menu_button_popdown(GTK_MENU_BUTTON(window->settings));
+    calc_window_busy_controls(window);
+    calc_window_message(window, NULL);
+    g_application_hold(G_APPLICATION(window->application));
+    GTask *task = g_task_new(window->window, NULL, calc_job_finished, window);
+    g_task_set_task_data(task, job, calc_job_free);
+    g_task_run_in_thread(task, calc_job_worker);
+    g_object_unref(task);
+}
+
+static void calc_presentation_toggle(calc_window_t *window, calc_presentation_t presentation)
+{
+    if (window->busy || window->closed)
+        return;
+    calc_stack_close(window);
+    if (calc_display_presentation(window->display) == presentation) {
+        calc_window_show_answer(window);
+        calc_window_message(window, NULL);
+        gtk_widget_grab_focus(calc_display_editor(window->display));
+    } else {
+        window->requested_presentation = presentation;
+        calc_start(window, CALC_JOB_PRESENTATION, "");
+    }
+}
+
+static void calc_fraction_insert(calc_window_t *window)
+{
+    if (window->busy || window->closed)
+        return;
+    calc_display_dismiss_error(window->display);
+    calc_stack_close(window);
+    if (calc_display_showing_result(window->display)) {
+        number_t answer = calc_result(window->calculator);
+        calc_display_set_input(window->display, num_is_finite(answer) ? "ans⁄" : "0⁄");
+        num_destroy(&answer);
+        gtk_widget_grab_focus(calc_display_editor(window->display));
+    } else
+        calc_display_insert(window->display, "⁄");
+}
+
+static gboolean calc_keyboard_escape(calc_window_t *window, gunichar key)
+{
+    (void)key;
+    /* Inspect only the two owned menus: a transition may leave one mapped after focus has moved outside it. */
+    GtkWidget *menus[] = {window->settings, window->functions};
+    for (size_t i = 0; !window->busy && i < sizeof menus / sizeof *menus; ++i) {
+        GtkWidget *popover = GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(menus[i])));
+        if (gtk_widget_get_visible(popover)) {
+            gtk_menu_button_popdown(GTK_MENU_BUTTON(menus[i]));
+            return true;
+        }
+    }
+    if (window->busy)
+        computation_cancel(window->control);
+    else if (calc_display_showing_stack(window->display))
+        calc_stack_close(window);
+    else if (calc_display_dismiss_error(window->display))
+        gtk_widget_grab_focus(calc_display_editor(window->display));
+    else
+        calc_window_show_answer(window);
+    return true;
+}
+
+static gboolean calc_keyboard_undo(calc_window_t *window, gunichar key)
+{
+    (void)key;
+    calc_start(window, CALC_JOB_CONTROL, "undo");
+    return true;
+}
+
+static gboolean calc_keyboard_fraction(calc_window_t *window, gunichar key)
+{
+    (void)key;
+    calc_fraction_insert(window);
+    return true;
+}
+
+static gboolean calc_keyboard_enter(calc_window_t *window, gunichar key)
+{
+    (void)key;
+    calc_start(window, CALC_JOB_ENTER, "");
+    return true;
+}
+
+static gboolean calc_keyboard_percent(calc_window_t *window, gunichar key)
+{
+    (void)key;
+    calc_presentation_toggle(window, CALC_PERCENT);
+    return true;
+}
+
+static gboolean calc_keyboard_factorial(calc_window_t *window, gunichar key)
+{
+    (void)key;
+    if (calc_mode(window->calculator) != CALC_RPN)
+        return false;
+    calc_start(window, CALC_JOB_OPERATION, "factorial");
+    return true;
+}
+
+static gboolean calc_keyboard_binary(calc_window_t *window, gunichar key)
+{
+    if (calc_mode(window->calculator) == CALC_INFIX) {
+        if (!calc_display_showing_result(window->display))
+            return false;
+        char operation[2] = {(char)key, 0};
+        calc_display_insert(window->display, operation);
+        return true;
+    }
+    const char *input = calc_display_input(window->display);
+    size_t length = strlen(input);
+    if ((key == '-' && !length && calc_depth(window->calculator) < 2) ||
+        ((key == '-' || key == '+') && length && (input[length - 1] == 'e' || input[length - 1] == 'E')))
+        return false;
+    char operation[2] = {(char)key, 0};
+    calc_start(window, CALC_JOB_OPERATION, operation);
+    return true;
+}
+
+enum {
+    CALC_COMMAND_MODIFIERS = GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK,
+    CALC_ALTERNATE_MODIFIERS = GDK_ALT_MASK | GDK_SUPER_MASK,
+    CALC_UNDO_FORBIDDEN = GDK_SHIFT_MASK | GDK_ALT_MASK | GDK_SUPER_MASK,
+    CALC_SHORTCUT_EDITOR = 1,
+    CALC_SHORTCUT_BUSY = 2
+};
+
+typedef struct {
+    guint keyval, required, forbidden;
+    unsigned flags;
+    gboolean (*run)(calc_window_t *, gunichar);
+} calc_shortcut_t;
+
+static const calc_shortcut_t calc_shortcuts[] = {
+    [0] = {GDK_KEY_Escape,   0,                0,                        CALC_SHORTCUT_BUSY,   calc_keyboard_escape},
+    [1] = {GDK_KEY_slash,    GDK_CONTROL_MASK, CALC_ALTERNATE_MODIFIERS, CALC_SHORTCUT_EDITOR, calc_keyboard_fraction},
+    [2] = {GDK_KEY_Return,   0,                CALC_COMMAND_MODIFIERS,   CALC_SHORTCUT_EDITOR, calc_keyboard_enter},
+    [3] = {GDK_KEY_z,        GDK_CONTROL_MASK, CALC_UNDO_FORBIDDEN,      0,                    calc_keyboard_undo},
+    [4] = {GDK_KEY_KP_Enter, 0,                CALC_COMMAND_MODIFIERS,   CALC_SHORTCUT_EDITOR, calc_keyboard_enter},
+};
+
+typedef struct {
+    gunichar key;
+    gboolean (*run)(calc_window_t *, gunichar);
+} calc_keyboard_operator_t;
+
+static const calc_keyboard_operator_t calc_keyboard_operators[] = {
+    [0] = {'%', calc_keyboard_percent},
+    [1] = {'*', calc_keyboard_binary},
+    [2] = {'!', calc_keyboard_factorial},
+    [3] = {'/', calc_keyboard_binary},
+    [4] = {'-', calc_keyboard_binary},
+    [5] = {'+', calc_keyboard_binary},
+    [6] = {'^', calc_keyboard_binary},
+};
+
+static gboolean calc_key_pressed(GtkEventControllerKey *controller, guint keyval, guint keycode,
+                                  GdkModifierType modifiers, gpointer data)
+{
+    (void)controller;
+    (void)keycode;
+    calc_window_t *window = data;
+    GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(window->window));
+    /* Popovers, including nested selectors, own their keyboard bindings before calculator shortcuts. */
+    if (!window->busy && focus && gtk_widget_get_ancestor(focus, GTK_TYPE_POPOVER))
+        return false;
+    GtkWidget *editor = calc_display_editor(window->display);
+    bool entry_focus = focus && (focus == editor || gtk_widget_is_ancestor(focus, editor));
+    /* Five fixed keyvals occupy all five slots; compare the complete key before accepting a collision. */
+    unsigned slot = ((keyval * 9u) >> 4) % (sizeof calc_shortcuts / sizeof *calc_shortcuts);
+    const calc_shortcut_t *shortcut = &calc_shortcuts[slot];
+    if (shortcut->keyval == keyval && (modifiers & shortcut->required) == shortcut->required &&
+        !(modifiers & shortcut->forbidden) && (entry_focus || !(shortcut->flags & CALC_SHORTCUT_EDITOR)) &&
+        (!window->busy || (shortcut->flags & CALC_SHORTCUT_BUSY)))
+        return shortcut->run(window, 0);
+    if (window->busy || !entry_focus || (modifiers & CALC_COMMAND_MODIFIERS))
+        return false;
+    gunichar key = gdk_keyval_to_unicode(keyval);
+    if (calc_display_showing_stack(window->display) &&
+        (g_unichar_isprint(key) || keyval == GDK_KEY_BackSpace || keyval == GDK_KEY_Delete))
+        calc_stack_close(window);
+    /* The seven operator characters also use a fully occupied perfect hash. */
+    slot = ((key * 195u) >> 6) % (sizeof calc_keyboard_operators / sizeof *calc_keyboard_operators);
+    const calc_keyboard_operator_t *operation = &calc_keyboard_operators[slot];
+    return operation->key == key ? operation->run(window, key) : false;
+}
+
+static void calc_insert(calc_window_t *window, const char *text)
+{
+    calc_stack_close(window);
+    calc_display_insert(window->display, text);
+}
+
+static bool calc_function_from_answer(calc_window_t *window, const char *operation, unsigned argument_count)
+{
+    if (calc_mode(window->calculator) != CALC_INFIX || !calc_display_showing_result(window->display))
+        return false;
+    number_t answer = calc_result(window->calculator);
+    bool available = num_is_finite(answer);
+    num_destroy(&answer);
+    if (!available)
+        return false;
+    if (argument_count <= 1) {
+        window->function_arguments = argument_count;
+        calc_start(window, CALC_JOB_ANSWER, operation);
+    } else {
+        string_t *input = fmt_string("{operation}(ans,", FMT(operation));
+        if (!input || !calc_display_set_input(window->display, string_c_str(input)))
+            calc_window_message(window, "Cannot insert this function");
+        string_free(input);
+        gtk_widget_grab_focus(calc_display_editor(window->display));
+    }
+    return true;
+}
+
+static void calc_function_selected(void *context, const calc_function_t *function, unsigned argument_count)
+{
+    calc_window_t *window = context;
+    if (window->busy || window->closed)
+        return;
+    if (calc_mode(window->calculator) == CALC_RPN) {
+        window->function_arguments = argument_count;
+        calc_start(window, CALC_JOB_FUNCTION, function->name);
+        return;
+    }
+    if (strlen(function->name) == 1 && strchr("+-*/^%", *function->name)) {
+        calc_insert(window, function->name);
+        return;
+    }
+    if (calc_function_from_answer(window, function->name, argument_count))
+        return;
+    string_t *text = fmt_string("{name}({closing}", FMT(name, function->name),
+                                FMT(closing, argument_count ? "" : ")"));
+    if (text)
+        calc_insert(window, string_c_str(text));
+    string_free(text);
+}
+
+static void calc_insert_constant(calc_window_t *window, const char *key)
+{
+    number_t constant = NUM_NAN;
+    if (!num_constant_value(key, &constant)) {
+        calc_insert(window, key);
+        return;
+    }
+    number_t value = num_const_prec(constant, calc_precision(window->calculator));
+    string_t *text = num_is_finite(value) ? num_to_string(value) : NULL;
+    calc_stack_close(window);
+    if (!text || !calc_display_insert_number(window->display, string_c_str(text)))
+        calc_window_message(window, "Cannot insert this numerical constant");
+    string_free(text);
+    num_destroy(&value);
+    num_destroy(&constant);
+}
+
+static void calc_key_exponent(calc_window_t *window, const char *key)
+{
+    (void)key;
+    calc_stack_close(window);
+    if (!calc_display_insert_exponent(window->display))
+        gtk_widget_error_bell(calc_display_editor(window->display));
+}
+
+static void calc_key_fraction(calc_window_t *window, const char *key)
+{
+    (void)key;
+    if (calc_display_editing(window->display))
+        calc_fraction_insert(window);
+    else
+        calc_presentation_toggle(window, CALC_FRACTION);
+}
+
+static void calc_key_percent(calc_window_t *window, const char *key)
+{
+    (void)key;
+    calc_presentation_toggle(window, CALC_PERCENT);
+}
+
+static void calc_key_constant(calc_window_t *window, const char *key)
+{
+    if (calc_mode(window->calculator) == CALC_RPN)
+        calc_start(window, CALC_JOB_CONSTANT, key);
+    else
+        calc_insert_constant(window, key);
+}
+
+static void calc_key_enter(calc_window_t *window, const char *key)
+{
+    (void)key;
+    calc_start(window, CALC_JOB_ENTER, "");
+}
+
+static void calc_key_control(calc_window_t *window, const char *key)
+{
+    calc_start(window, CALC_JOB_CONTROL, key);
+}
+
+static void calc_key_operation(calc_window_t *window, const char *key)
+{
+    static const struct {
+        const char *name, *format, *empty;
+        bool exponent_sign;
+    } forms[] = {
+        [0] = {"square",    "({input})^2", NULL,         false},
+        [1] = {"factorial", "({input})!",  "factorial(", false},
+        [2] = {"inv",       "1/({input})", NULL,         false},
+        [3] = {"neg",       "-({input})",  "-",          true },
+    };
+    /* The four initial letters select distinct slots; full comparison rejects every other operation. */
+    unsigned slot = ((unsigned char)*key >> 2) & 3u;
+    bool form = !strcmp(forms[slot].name, key);
+    if (form && forms[slot].exponent_sign && calc_display_toggle_exponent_sign(window->display)) {
+        calc_stack_close(window);
+        return;
+    }
+    if (calc_mode(window->calculator) == CALC_RPN) {
+        calc_start(window, CALC_JOB_OPERATION, key);
+        return;
+    }
+    calc_stack_close(window);
+    const calc_function_t *function = calc_function_find(key);
+    if (function && function->minimum_arity == function->maximum_arity && function->maximum_arity <= 1 &&
+        calc_function_from_answer(window, key, function->minimum_arity))
+        return;
+    if (form) {
+        const char *input = calc_display_input(window->display);
+        if (calc_display_showing_result(window->display)) {
+            number_t answer = calc_result(window->calculator);
+            input = num_is_finite(answer) ? "ans" : "0";
+            num_destroy(&answer);
+        }
+        const char *format = !*input && forms[slot].empty ? forms[slot].empty : forms[slot].format;
+        string_t *text = fmt_string(format, FMT(input));
+        if (text) {
+            calc_display_set_input(window->display, string_c_str(text));
+            string_free(text);
+        }
+        return;
+    }
+    if (*key && !key[1]) {
+        calc_insert(window, key);
+    } else {
+        string_t *text = fmt_string("{key}({closing}", FMT(key),
+                                    FMT(closing, function && !function->maximum_arity ? ")" : ""));
+        if (text)
+            calc_insert(window, string_c_str(text));
+        string_free(text);
+    }
+}
+
+static void calc_key_clicked(GtkButton *button, gpointer data)
+{
+    calc_window_t *window = data;
+    const char *key = g_object_get_data(G_OBJECT(button), "calc-key");
+    unsigned trig = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button), "calc-trig-key"));
+    if (trig) {
+        unsigned mode = (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(window->inverse)) ? CALC_TRIG_INVERSE : 0) |
+                        (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(window->hyperbolic)) ? CALC_TRIG_HYPERBOLIC : 0);
+        key = calc_keypad_trig(mode, trig - 1)->operation;
+    }
+    static void (*const handlers[])(calc_window_t *, const char *) = {
+        [CALC_KEY_INPUT]     = calc_insert,
+        [CALC_KEY_OPERATION] = calc_key_operation,
+        [CALC_KEY_CONTROL]   = calc_key_control,
+        [CALC_KEY_ENTER]     = calc_key_enter,
+        [CALC_KEY_CONSTANT]  = calc_key_constant,
+        [CALC_KEY_FRACTION]  = calc_key_fraction,
+        [CALC_KEY_PERCENT]   = calc_key_percent,
+        [CALC_KEY_EXPONENT]  = calc_key_exponent,
+    };
+    unsigned kind = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button), "calc-kind"));
+    if (key)
+        (kind < sizeof handlers / sizeof *handlers ? handlers[kind] : calc_insert)(window, key);
+}
+
+static void calc_inverse_changed(GtkToggleButton *button, gpointer data)
+{
+    (void)button;
+    calc_window_t *window = data;
+    unsigned mode = (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(window->inverse)) ? CALC_TRIG_INVERSE : 0) |
+                    (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(window->hyperbolic)) ? CALC_TRIG_HYPERBOLIC : 0);
+    /* Only the fixed visible function keys change; numerical dispatch remains in the controller. */
+    for (unsigned i = 0; i < CALC_TRIG_KEYS; ++i) {
+        const calc_trig_key_t *key = calc_keypad_trig(mode, i);
+        gtk_button_set_label(GTK_BUTTON(window->inverse_keys[i]), key->label);
+        gtk_widget_set_tooltip_text(window->inverse_keys[i], key->operation);
+    }
+}
+
+static void calc_smoke_inverse_labels(calc_window_t *window, unsigned mode)
+{
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->inverse), (mode & CALC_TRIG_INVERSE) != 0);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->hyperbolic), (mode & CALC_TRIG_HYPERBOLIC) != 0);
+    for (unsigned i = 0; i < CALC_TRIG_KEYS; ++i) {
+        const char *expected = calc_keypad_trig(mode, i)->label;
+        window->failed = strcmp(gtk_button_get_label(GTK_BUTTON(window->inverse_keys[i])), expected) || window->failed;
+    }
+}
+
+static unsigned calc_smoke_display_count(GtkWidget *widget)
+{
+    unsigned count = GTK_IS_TEXT_VIEW(widget);
+    for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child))
+        count += calc_smoke_display_count(child);
+    return count;
+}
+
+static bool calc_smoke_stack_registers(calc_window_t *window)
+{
+    static const char *const inputs[] = {"1", "2", "3", "4", "5"};
+    static const struct { size_t depth; const char *text; } cases[] = {
+        [0] = {5, "R5: 1\nT: 2\nZ: 3\nY: 4\nX: 5"},
+        [1] = {4, "T: 1\nZ: 2\nY: 3\nX: 4"},
+        [2] = {3, "Z: 1\nY: 2\nX: 3"},
+        [3] = {1, "X: 1"},
+        [4] = {0, "Stack is empty"},
+    };
+    calc_t *live = window->calculator, *fixture = calc_new();
+    GtkWidget *editor = calc_display_editor(window->display);
+    GtkScrolledWindow *scroll = GTK_SCROLLED_WINDOW(gtk_overlay_get_child(
+        GTK_OVERLAY(calc_display_widget(window->display))));
+    bool ok = fixture && calc_set_mode(fixture, CALC_RPN);
+    for (size_t i = 0; ok && i < sizeof inputs / sizeof *inputs; ++i)
+        ok = calc_enter(fixture, inputs[i]);
+    if (ok) {
+        window->calculator = fixture;
+        calc_display_set_input(window->display, "12.5");
+        for (size_t i = 0; ok && i < sizeof cases / sizeof *cases; ++i) {
+            while (ok && calc_depth(fixture) > cases[i].depth)
+                ok = calc_action(fixture, "drop");
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->stack_toggle), true);
+            GtkPolicyType horizontal, vertical;
+            gtk_scrolled_window_get_policy(scroll, &horizontal, &vertical);
+            ok = calc_display_showing_stack(window->display) &&
+                 gtk_widget_has_css_class(editor, "stack") && horizontal == GTK_POLICY_NEVER &&
+                 vertical == GTK_POLICY_ALWAYS && !gtk_scrolled_window_get_overlay_scrolling(scroll) &&
+                 !strcmp(calc_display_text(window->display), cases[i].text) &&
+                 !strcmp(calc_display_input(window->display), "12.5") &&
+                 calc_depth(fixture) == cases[i].depth && ok;
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->stack_toggle), false);
+            gtk_scrolled_window_get_policy(scroll, &horizontal, &vertical);
+            ok = !strcmp(calc_display_input(window->display), "12.5") &&
+                 !gtk_widget_has_css_class(editor, "stack") && vertical == GTK_POLICY_AUTOMATIC && ok;
+        }
+        window->calculator = live;
+    }
+    calc_free(fixture);
+    g_print("Calculator stack registers: %s (X at the bottom, labelled levels and retained entry)\n",
+            ok ? "passed" : "failed");
+    return ok;
+}
+
+static void calc_smoke_single_display(calc_window_t *window)
+{
+    calc_display_t *display = window->display;
+    window->failed = !calc_smoke_stack_registers(window) || window->failed;
+    window->failed = calc_smoke_display_count(window->window) != 1 || window->failed;
+    calc_display_show_dms(display, "12°30′00″");
+    window->failed = strcmp(gtk_button_get_label(GTK_BUTTON(window->dms)), "Dec") || window->failed;
+    calc_display_insert(display, "7");
+    window->failed = strcmp(gtk_button_get_label(GTK_BUTTON(window->dms)), "° ′ ″") ||
+                     calc_display_showing_dms(display) || strcmp(calc_display_input(display), "7") || window->failed;
+    calc_display_set_input(display, "12.5");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->stack_toggle), true);
+    window->failed = !calc_display_showing_stack(display) || strcmp(calc_display_input(display), "12.5") || window->failed;
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->stack_toggle), false);
+    window->failed = strcmp(calc_display_input(display), "12.5") || window->failed;
+    calc_window_message(window, "Operation failed");
+    calc_window_message(window, "Another diagnostic");
+    window->failed = !calc_display_showing_error(display) || strcmp(calc_display_text(display), "Another diagnostic") ||
+                     strcmp(calc_display_input(display), "12.5") || gtk_widget_get_visible(window->footer) || window->failed;
+    window->failed = !calc_key_pressed(NULL, GDK_KEY_Escape, 0, 0, window) ||
+                     strcmp(calc_display_text(display), "12.5") || calc_display_showing_error(display) || window->failed;
+    calc_window_message(window, "Operation failed");
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(calc_display_editor(display)));
+    gtk_text_buffer_insert_at_cursor(buffer, "7", -1);
+    window->failed = strcmp(calc_display_input(display), "7") || calc_display_showing_error(display) ||
+                     gtk_widget_has_css_class(calc_display_editor(display), "error") || window->failed;
+    calc_display_show_dms(display, "12°30′00″");
+    calc_window_message(window, "Operation failed");
+    window->failed = !calc_display_dismiss_error(display) || !calc_display_showing_dms(display) ||
+                     strcmp(calc_display_text(display), "12°30′00″") || window->failed;
+    calc_window_show_answer(window);
+    gtk_text_buffer_insert_at_cursor(buffer, "7", -1);
+    window->failed = strcmp(calc_display_input(display), "7") || window->failed;
+    calc_display_set_infix(display, true);
+    calc_display_set_input(display, "23");
+    GtkTextIter start, end;
+    gtk_text_buffer_get_iter_at_offset(buffer, &start, 1);
+    gtk_text_buffer_place_cursor(buffer, &start);
+    window->failed = !calc_display_insert_number(display, "0.5") ||
+                     strcmp(calc_display_input(display), "2*0.5*3") || window->failed;
+    gtk_text_buffer_get_bounds(buffer, &start, &end);
+    gtk_text_buffer_select_range(buffer, &start, &end);
+    window->failed = !calc_display_insert_number(display, "0.5") ||
+                     strcmp(calc_display_input(display), "0.5") || window->failed;
+    calc_display_set_input(display, "2 ");
+    window->failed = !calc_display_insert_number(display, "0.5") ||
+                     strcmp(calc_display_input(display), "2 *0.5") || window->failed;
+    number_t pi = num_const_prec(NUM_PI, 262144);
+    string_t *digits = num_to_string(pi);
+    calc_t *check = calc_new();
+    calc_display_set_input(display, "");
+    bool maximum = digits && strlen(string_c_str(digits)) > 65536 &&
+                   calc_display_insert_number(display, string_c_str(digits)) &&
+                   calc_set_precision(check, 262144) && calc_enter(check, calc_display_input(display));
+    number_t roundtrip = calc_result(check);
+    window->failed = !maximum || !num_eq(pi, roundtrip) || num_get_prec_bits(roundtrip) != 262144 || window->failed;
+    num_destroy(&roundtrip);
+    calc_free(check);
+    string_free(digits);
+    num_destroy(&pi);
+    calc_window_show_answer(window);
+    calc_display_insert(display, "+");
+    calc_display_insert(display, "1");
+    window->failed = strcmp(calc_display_input(display), "ans+1") || window->failed;
+    calc_display_set_infix(display, false);
+    calc_window_show_answer(window);
+}
+
+static guint calc_smoke_icon(calc_window_t *window, unsigned index)
+{
+    string_t *svg = calc_skin_icon_svg(window->skins, index);
+    GdkTexture *texture = g_object_get_data(G_OBJECT(window->window), "calc-icon-texture");
+    GIcon *header = gtk_image_get_gicon(GTK_IMAGE(window->app_icon));
+    bool ok = svg && texture && G_IS_BYTES_ICON(header) && gtk_image_get_pixel_size(GTK_IMAGE(window->app_icon)) == 24 &&
+              gdk_texture_get_width(texture) == 128 && gdk_texture_get_height(texture) == 128;
+    if (ok) {
+        GBytes *bytes = g_bytes_icon_get_bytes(G_BYTES_ICON(header));
+        ok = g_bytes_get_size(bytes) == string_byte_length(svg) &&
+             !memcmp(g_bytes_get_data(bytes, NULL), string_c_str(svg), string_byte_length(svg));
+    }
+    string_t *launcher_path = fmt_string("{root}/applications/org.mars.marscalc.desktop", FMT(root, window->desktop_root));
+    file_t *launcher = launcher_path ? file_new(launcher_path) : NULL;
+    string_t *entry_text = launcher ? file_read_all_text(launcher) : NULL;
+    GKeyFile *entry = g_key_file_new();
+    ok = ok && entry_text && g_key_file_load_from_data(entry, string_c_str(entry_text), string_byte_length(entry_text), 0, NULL);
+    char *dock_path = ok ? g_key_file_get_string(entry, "Desktop Entry", "Icon", NULL) : NULL;
+    char *command = g_key_file_get_string(entry, "Desktop Entry", "Exec", NULL);
+    char *name = g_key_file_get_string(entry, "Desktop Entry", "Name", NULL);
+    char *wm_class = g_key_file_get_string(entry, "Desktop Entry", "StartupWMClass", NULL);
+    ok = ok && command && !strcmp(command, "marscalc") && name && !strcmp(name, "Mars Desktop Calculator") &&
+         wm_class && !strcmp(wm_class, "marscalc");
+    g_free(wm_class);
+    g_free(name);
+    g_free(command);
+    string_t *dock_name = dock_path ? string_new_with(dock_path) : NULL;
+    file_t *dock = dock_name ? file_new(dock_name) : NULL;
+    string_t *dock_svg = dock ? file_read_all_text(dock) : NULL;
+    string_t *icons_path = fmt_string("{root}/marscalc/icons", FMT(root, window->desktop_root));
+    file_t *icons = icons_path ? file_new(icons_path) : NULL;
+    bool listed = icons && file_open_directory(icons);
+    unsigned file_count = 0;
+    while (listed && file_count < 3) {
+        file_info_t *info = NULL;
+        listed = file_read_directory(icons, &info);
+        if (!listed || !info)
+            break;
+        ++file_count;
+        file_info_free(info);
+    }
+    if (icons)
+        listed = file_close(icons) && listed;
+    ok = ok && dock_svg && string_byte_length(dock_svg) == string_byte_length(svg) &&
+         !memcmp(string_c_str(dock_svg), string_c_str(svg), string_byte_length(svg)) && listed && file_count == 2;
+    file_info_t *before = launcher ? file_get_info(launcher) : NULL;
+    int64_t before_seconds = 0, after_seconds = 0;
+    long before_nanoseconds = 0, after_nanoseconds = 0;
+    ok = ok && before && file_info_last_write_time(before, &before_seconds, &before_nanoseconds) &&
+         calc_desktop_icon_publish(svg, window->desktop_root, window->desktop_template);
+    file_info_t *after = launcher ? file_get_info(launcher) : NULL;
+    ok = ok && after && file_info_last_write_time(after, &after_seconds, &after_nanoseconds) &&
+         before_seconds == after_seconds && before_nanoseconds == after_nanoseconds;
+    file_info_free(after);
+    file_info_free(before);
+    file_free(icons);
+    string_free(icons_path);
+    string_free(dock_svg);
+    file_free(dock);
+    string_free(dock_name);
+    g_free(dock_path);
+    g_key_file_unref(entry);
+    string_free(entry_text);
+    file_free(launcher);
+    string_free(launcher_path);
+    string_t *svg_path = fmt_string("{base}.icon-{index}.svg", FMT(base, window->smoke_path), FMT(index));
+    string_t *png_path = fmt_string("{base}.icon-{index}.png", FMT(base, window->smoke_path), FMT(index));
+    file_t *output = svg_path ? file_new(svg_path) : NULL;
+    ok = ok && output && png_path && file_create(output);
+    size_t written = 0;
+    while (ok && written < string_byte_length(svg)) {
+        size_t count = 0;
+        ok = file_write(output, string_c_str(svg) + written, string_byte_length(svg) - written, &count) && count > 0;
+        written += count;
+    }
+    if (output)
+        ok = file_close(output) && ok;
+    ok = ok && gdk_texture_save_to_png(texture, string_c_str(png_path));
+    guint fingerprint = 0;
+    if (ok) {
+        unsigned char pixels[128 * 128 * 4];
+        gdk_texture_download(texture, pixels, 128 * 4);
+        GBytes *bytes = g_bytes_new_static(pixels, sizeof pixels);
+        fingerprint = g_bytes_hash(bytes);
+        g_bytes_unref(bytes);
+    }
+    if (!ok)
+        g_printerr("Calculator GUI icon verification failed for skin %u\n", index);
+    window->failed = !ok || window->failed;
+    file_free(output);
+    string_free(png_path);
+    string_free(svg_path);
+    string_free(svg);
+    return fingerprint;
+}
+
+static bool calc_smoke_restore_decimal(calc_window_t *window, GtkWidget *toggle, number_t value)
+{
+    calc_presentation_t view = calc_display_presentation(window->display);
+    if (view == CALC_DECIMAL || strcmp(gtk_button_get_label(GTK_BUTTON(toggle)), "Dec"))
+        return false;
+    size_t depth = calc_depth(window->calculator);
+    bool valid = true;
+    if (calc_mode(window->calculator) == CALC_RPN) {
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->stack_toggle), true);
+        valid = calc_display_showing_stack(window->display) && calc_display_presentation(window->display) == view &&
+                !strcmp(gtk_button_get_label(GTK_BUTTON(toggle)), "Dec");
+    }
+    g_signal_emit_by_name(toggle, "clicked");
+    number_t restored = calc_result(window->calculator);
+    string_t *decimal = calc_result_text(window->calculator);
+    valid = num_eq(restored, value) && num_get_prec_bits(restored) == num_get_prec_bits(value) &&
+            calc_depth(window->calculator) == depth && calc_display_presentation(window->display) == CALC_DECIMAL &&
+            decimal && !strcmp(calc_display_text(window->display), string_c_str(decimal)) && valid;
+    string_free(decimal);
+    num_destroy(&restored);
+    return valid;
+}
+
+static void calc_smoke_next(calc_window_t *window, bool completed)
+{
+    enum {
+        smoke_return = -27, smoke_keypad_enter = -28, smoke_percent = -29, smoke_factorial = -30,
+        smoke_plus = -31, smoke_minus = -32, smoke_multiply = -33, smoke_divide = -34, smoke_power = -35
+    };
+    static const guint keyboard_keys[] = {
+        [0] = GDK_KEY_Return,
+        [1] = GDK_KEY_KP_Enter,
+        [2] = GDK_KEY_percent,
+        [3] = GDK_KEY_exclam,
+        [4] = GDK_KEY_plus,
+        [5] = GDK_KEY_minus,
+        [6] = GDK_KEY_asterisk,
+        [7] = GDK_KEY_slash,
+        [8] = GDK_KEY_asciicircum,
+    };
+    /* Negative keys select Enter or keyboard division; non-negative keys select a visible trigonometric button. */
+    static const struct {
+        calc_mode_t mode;
+        const char *input;
+        int key, numerator, denominator;
+        bool pi;
+        const char *function;
+        unsigned arguments;
+        calc_angle_mode_t angles;
+        unsigned trig_mode;
+    } steps[] = {
+        {CALC_INFIX, "2+3*4",    -2,  14, 1, false, NULL,                  0, CALC_RADIANS, 0},
+        {CALC_RPN, "1", -2, 1, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "2", -1, 1, 2, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "", -19, 1, 2, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "0.355", -20, 71, 200, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "0.355", -20, 71, 200, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "1⁄3", -21, 1, 3, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "1⁄3", -21, 1, 3, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "0.5", -22, 30, 1, false, NULL, 0, CALC_DEGREES, 1},
+        {CALC_RPN, "0.5", -22, 30, 1, false, NULL, 0, CALC_DEGREES, 1},
+        {CALC_INFIX, "-1", -23, -1, 1, false, NULL, 0, CALC_DEGREES, 0},
+        {CALC_RPN, "-1", -23, -1, 1, false, NULL, 0, CALC_DEGREES, 0},
+        {CALC_INFIX, "1", -15, 1, 3, false, NULL, 3, CALC_RADIANS, 0},
+        {CALC_INFIX, "", -17, 1, 6, false, NULL, 2, CALC_RADIANS, 0},
+        {CALC_RPN, "1", -15, 1, 3, false, NULL, 3, CALC_RADIANS, 0},
+        {CALC_RPN, "1⁄6", -7, 1, 2, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "1", -16, 1, 6, false, NULL, 6, CALC_RADIANS, 0},
+        {CALC_RPN, "1", -16, 1, 6, false, NULL, 6, CALC_RADIANS, 0},
+        {CALC_INFIX, "",        -8,   1, 1, true,  NULL,                  0, CALC_RADIANS, 0},
+        {CALC_INFIX, "1",       -8,   1, 1, true,  NULL,                  0, CALC_RADIANS, 0},
+        {CALC_RPN,   "",        -8,   1, 1, true,  NULL,                  0, CALC_RADIANS, 0},
+        {CALC_RPN,   "2",       -8,   1, 1, true,  NULL,                  0, CALC_RADIANS, 0},
+        {CALC_INFIX, "pi/2", -10, 1, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "pi/2", -10, 1, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "6", -11, 120, 1, false, "gamma", 1, CALC_DEGREES, 0},
+        {CALC_RPN, "6", -11, 120, 1, false, "gamma", 1, CALC_DEGREES, 0},
+        {CALC_INFIX, "-1", -12, -1, 1, false, NULL, 0, CALC_DEGREES, 0},
+        {CALC_RPN, "-1", -12, -1, 1, false, NULL, 0, CALC_DEGREES, 0},
+        {CALC_INFIX, "2.5", -13, 7, 2, false, NULL, 0, CALC_DEGREES, 0},
+        {CALC_INFIX, "10", -14, 120, 1, false, "binomial", 2, CALC_DEGREES, 0},
+        {CALC_RPN,   "9",        -2,   9, 1, false, NULL,                  0, CALC_RADIANS, 0},
+        {CALC_RPN,   "4",        -1,   9, 4, false, NULL,                  0, CALC_RADIANS, 0},
+        {CALC_RPN,   "0.5",       0,   1, 6, true,  NULL,                  0, CALC_RADIANS, 1},
+        {CALC_RPN,   "0.5",       1,   1, 3, true,  NULL,                  0, CALC_RADIANS, 1},
+        {CALC_RPN,   "1",         2,   1, 4, true,  NULL,                  0, CALC_RADIANS, 1},
+        {CALC_INFIX, "0.5",       0,   1, 6, true,  NULL,                  0, CALC_RADIANS, 1},
+        {CALC_INFIX, "0.5",       1,   1, 3, true,  NULL,                  0, CALC_RADIANS, 1},
+        {CALC_INFIX, "1",         2,   1, 4, true,  NULL,                  0, CALC_RADIANS, 1},
+        {CALC_INFIX, "6",        -3, 120, 1, false, "gamma",               1, CALC_RADIANS, 0},
+        {CALC_INFIX, "1,0,0.5,2",-3,   4, 1, false, "hypergeometric_pfq",  4, CALC_RADIANS, 0},
+        {CALC_RPN,   "6",        -3, 120, 1, false, "gamma",               1, CALC_RADIANS, 0},
+        {CALC_RPN,   "2",        -2,   2, 1, false, NULL,                  0, CALC_RADIANS, 0},
+        {CALC_RPN,   "10",       -2,  10, 1, false, NULL,                  0, CALC_RADIANS, 0},
+        {CALC_RPN,   "17",       -3,   4, 1, false, "powmod",              3, CALC_RADIANS, 0},
+        {CALC_RPN,   "1",        -2,   1, 1, false, NULL,                  0, CALC_RADIANS, 0},
+        {CALC_RPN,   "0",        -2,   0, 1, false, NULL,                  0, CALC_RADIANS, 0},
+        {CALC_RPN,   "0.5",      -2,   1, 2, false, NULL,                  0, CALC_RADIANS, 0},
+        {CALC_RPN,   "2",        -3,   4, 1, false, "hypergeometric_pfq",  4, CALC_RADIANS, 0},
+        {CALC_INFIX, "0.5", 0, 30, 1, false, NULL, 0, CALC_DEGREES, 1},
+        {CALC_RPN, "0.5", 1, 60, 1, false, NULL, 0, CALC_DEGREES, 1},
+        {CALC_INFIX, "0.5", 0, 1, 6, true, NULL, 0, CALC_RADIANS, 1},
+        {CALC_INFIX, "12,34,56.789", -3, 45296789, 3600000, false, "dms", 3, CALC_DEGREES, 0},
+        {CALC_INFIX, "ln(2)", 0, 3, 4, false, NULL, 0, CALC_DEGREES, 2},
+        {CALC_INFIX, "ln(2)", 1, 5, 4, false, NULL, 0, CALC_DEGREES, 2},
+        {CALC_INFIX, "ln(2)", 2, 3, 5, false, NULL, 0, CALC_DEGREES, 2},
+        {CALC_RPN, "ln(2)", 0, 3, 4, false, NULL, 0, CALC_DEGREES, 2},
+        {CALC_RPN, "ln(2)", 1, 5, 4, false, NULL, 0, CALC_DEGREES, 2},
+        {CALC_RPN, "ln(2)", 2, 3, 5, false, NULL, 0, CALC_DEGREES, 2},
+        {CALC_INFIX, "sinh(1)", 0, 1, 1, false, NULL, 0, CALC_DEGREES, 3},
+        {CALC_INFIX, "cosh(1)", 1, 1, 1, false, NULL, 0, CALC_DEGREES, 3},
+        {CALC_INFIX, "tanh(1)", 2, 1, 1, false, NULL, 0, CALC_DEGREES, 3},
+        {CALC_RPN, "sinh(1)", 0, 1, 1, false, NULL, 0, CALC_DEGREES, 3},
+        {CALC_RPN, "cosh(1)", 1, 1, 1, false, NULL, 0, CALC_DEGREES, 3},
+        {CALC_RPN, "tanh(1)", 2, 1, 1, false, NULL, 0, CALC_DEGREES, 3},
+        {CALC_INFIX, "5", -6, 120, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "", -24, 1, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "5", -6, 120, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "3", -6, 6, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "", -6, 720, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "pi/2", -9, 1, 2, true, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "pi/2", -9, 1, 2, true, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "12.5", -4, 25, 2, false, NULL, 0, CALC_DEGREES, 0},
+        {CALC_INFIX, "1+1", -2, 2, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "12.5", -4, 25, 2, false, NULL, 0, CALC_DEGREES, 0},
+        {CALC_RPN, "0", -2, 0, 1, false, NULL, 0, CALC_DEGREES, 0},
+        {CALC_RPN, "", -7, 25, 2, false, NULL, 0, CALC_DEGREES, 0},
+        {CALC_RPN, "1+i", -5, 25, 2, false, NULL, 0, CALC_DEGREES, 0},
+        {CALC_RPN, "", -4, 25, 2, false, NULL, 0, CALC_DEGREES, 0},
+        {CALC_RPN, "1000001", -25, 25, 2, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "1/0", -26, 25, 2, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "2+3", smoke_return, 5, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_INFIX, "7*8", smoke_keypad_enter, 56, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "0.5", smoke_percent, 1, 2, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "5", smoke_factorial, 120, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "2", smoke_plus, 122, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "3", smoke_minus, 119, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "2", smoke_multiply, 238, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "7", smoke_divide, 34, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "2", smoke_power, 1156, 1, false, NULL, 0, CALC_RADIANS, 0},
+        {CALC_RPN, "12.5", smoke_return, 25, 2, false, NULL, 0, CALC_RADIANS, 0}
+    };
+    unsigned count = sizeof steps / sizeof *steps;
+    if (window->smoke_phase) {
+        unsigned previous = window->smoke_phase - 1;
+        int action = steps[previous].key;
+        if (completed && action == -21 && !window->smoke_presentation_stage) {
+            window->smoke_presentation_stage = 1;
+            window->failed = calc_display_presentation(window->display) != CALC_DECIMAL ||
+                             strcmp(gtk_button_get_label(GTK_BUTTON(window->fraction)), "Frac") || window->failed;
+            g_signal_emit_by_name(window->fraction, "clicked");
+            return;
+        }
+        if (completed && (action == -22 || action == -23) && !window->smoke_presentation_stage &&
+            calc_display_presentation(window->display) == CALC_PERCENT) {
+            window->smoke_presentation_stage = 1;
+            const char *percentage = action == -23 ? "-100%" : "50%";
+            window->failed = strcmp(calc_display_text(window->display), percentage) || window->failed;
+            g_signal_emit_by_name(action == -22 ? window->inverse_keys[0] : window->factorial, "clicked");
+            return;
+        }
+        if (completed && action <= -10 && action >= -14 && calc_display_showing_dms(window->display)) {
+            window->failed = strcmp(gtk_button_get_label(GTK_BUTTON(window->dms)), "Dec") || window->failed;
+            if (action == -10)
+                g_signal_emit_by_name(window->inverse_keys[0], "clicked");
+            else if (action == -12)
+                g_signal_emit_by_name(window->factorial, "clicked");
+            else if (action == -13) {
+                calc_key_pressed(NULL, GDK_KEY_plus, 0, 0, window);
+                calc_insert(window, "1");
+                g_signal_emit_by_name(window->enter, "clicked");
+            } else {
+                window->failed = !calc_chooser_select(window->functions, steps[previous].function,
+                                                       steps[previous].arguments) || window->failed;
+                if (action == -14) {
+                    window->failed = strcmp(calc_display_input(window->display), "binomial(ans,") || window->failed;
+                    calc_insert(window, "3)");
+                    g_signal_emit_by_name(window->enter, "clicked");
+                }
+            }
+            return;
+        }
+        number_t numerator = steps[previous].pi ? num_const_prec(NUM_PI, 512) :
+                             num_create_from_long(steps[previous].numerator);
+        number_t denominator = num_create_from_long(steps[previous].denominator);
+        number_t expected = num_div(numerator, denominator), actual = calc_result(window->calculator);
+        number_t difference = num_sub(actual, expected), error = num_abs(difference);
+        number_t tolerance = num_create_from_string("1e-65");
+        bool valid = completed == (action != -5 && action != -12 && action != -23 && action != -25 && action != -26) &&
+                     num_is_finite(actual) && num_le(error, tolerance);
+        if (action <= -15 && action >= -17)
+            valid = num_is_exact(actual) && calc_display_presentation(window->display) == CALC_DECIMAL && valid;
+        if ((action <= -10 && action >= -14) || action == -22 || action == -23)
+            valid = calc_display_presentation(window->display) == CALC_DECIMAL &&
+                    !strcmp(gtk_button_get_label(GTK_BUTTON(window->dms)), "° ′ ″") &&
+                    !strcmp(gtk_button_get_label(GTK_BUTTON(window->percent)), "%") && valid;
+        if (steps[previous].key == -8) {
+            number_t constant = num_const_prec(NUM_PI, calc_precision(window->calculator));
+            valid = num_eq(actual, constant) && num_get_prec_bits(actual) == calc_precision(window->calculator) &&
+                    !*calc_display_input(window->display) && valid;
+            num_destroy(&constant);
+        }
+        if (!completed) {
+            string_t *pending = string_new_with(calc_display_input(window->display));
+            valid = pending && calc_display_showing_error(window->display) &&
+                    *calc_display_text(window->display) && !gtk_widget_get_visible(window->footer) && valid;
+            if (action == -5)
+                valid = strstr(calc_display_text(window->display), "real decimal") && valid;
+            if (action == -25)
+                valid = strstr(calc_display_text(window->display), "work limit") && valid;
+            valid = calc_key_pressed(NULL, GDK_KEY_Escape, 0, 0, window) &&
+                    !calc_display_showing_error(window->display) && pending &&
+                    !strcmp(calc_display_input(window->display), string_c_str(pending)) && valid;
+            string_free(pending);
+        } else if (action == -19 || action == -20 || action == -21 || action == smoke_percent) {
+            const char *expected_text = action == -21 ? "⅓" : action == -20 ? "35.5%" : "50%";
+            valid = !strcmp(calc_display_text(window->display), expected_text) &&
+                    calc_smoke_restore_decimal(window, action == -21 ? window->fraction : window->percent, actual) && valid;
+        } else if (steps[previous].key == -4 || steps[previous].key == -9) {
+            const char *dms = steps[previous].key == -9 ? "90°00′00″" : "12°30′00″";
+            valid = !strcmp(calc_display_text(window->display), dms) &&
+                    !strcmp(gtk_button_get_label(GTK_BUTTON(window->dms)), "Dec") && valid;
+            valid = calc_smoke_restore_decimal(window, window->dms, actual) && valid;
+        } else {
+            string_t *text = calc_result_text(window->calculator);
+            valid = text && !strcmp(calc_display_text(window->display), string_c_str(text)) && valid;
+            string_free(text);
+        }
+        if (!valid) {
+            string_t *actual_text = num_to_string(actual), *expected_text = num_to_string(expected);
+            g_printerr("Calculator GUI step %u: actual=%s expected=%s; %s\n", window->smoke_phase,
+                       actual_text ? string_c_str(actual_text) : "invalid",
+                       expected_text ? string_c_str(expected_text) : "invalid", calc_error(window->calculator));
+            string_free(expected_text);
+            string_free(actual_text);
+        }
+        if (action == -25 || action == -26)
+            g_print("Calculator error display: %s (%s; pending input and stored value retained)\n",
+                    valid ? "passed" : "failed", action == -25 ? "factorial limit" : "undefined division");
+        if (action <= smoke_return && action >= smoke_power)
+            g_print("Calculator keyboard action %u: %s\n", (unsigned)(smoke_return - action), valid ? "passed" : "failed");
+        window->failed = !valid || window->failed;
+        num_destroy(&tolerance);
+        num_destroy(&error);
+        num_destroy(&difference);
+        num_destroy(&actual);
+        num_destroy(&expected);
+        num_destroy(&denominator);
+        num_destroy(&numerator);
+    }
+    if (window->smoke_phase == count) {
+        number_t before = calc_result(window->calculator);
+        calc_smoke_inverse_labels(window, 0);
+        calc_smoke_inverse_labels(window, 3);
+        guint previous_icon = 0;
+        for (unsigned i = 0; i < calc_skins_count(window->skins); ++i) {
+            gtk_drop_down_set_selected(GTK_DROP_DOWN(window->skin), i);
+            guint icon = calc_smoke_icon(window, i);
+            if (i && icon == previous_icon)
+                g_printerr("Calculator GUI skin %u produced the previous icon fingerprint\n", i);
+            window->failed = (i && icon == previous_icon) || window->failed;
+            previous_icon = icon;
+        }
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(window->skin), 1);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(window->mode), CALC_RPN);
+        calc_smoke_single_display(window);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(window->angles), CALC_DEGREES);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(window->custom_units), 0);
+        gtk_spin_button_set_value(GTK_SPIN_BUTTON(window->custom), 1000);
+        g_signal_emit_by_name(window->custom_apply, "clicked");
+        window->failed = calc_precision(window->calculator) != 1000 || window->failed;
+        string_t *converted = calc_result_dms_text(window->calculator, 6);
+        if (converted)
+            calc_display_show_dms(window->display, string_c_str(converted));
+        window->failed = !converted || strcmp(calc_display_text(window->display), "12°30′00″") || window->failed;
+        string_free(converted);
+        number_t after = calc_result(window->calculator);
+        window->failed = !num_eq(before, after) || num_get_prec_bits(before) != num_get_prec_bits(after) ||
+                         !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(window->inverse)) ||
+                         !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(window->hyperbolic)) || window->failed;
+        num_destroy(&after);
+        num_destroy(&before);
+        g_timeout_add_full(G_PRIORITY_DEFAULT, 400, calc_smoke_capture,
+                           g_object_ref(window->window), g_object_unref);
+        return;
+    }
+    unsigned next = window->smoke_phase++;
+    window->smoke_presentation_stage = 0;
+    calc_smoke_inverse_labels(window, steps[next].trig_mode);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(window->mode), steps[next].mode);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(window->angles), steps[next].angles);
+    window->failed = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(window->inverse)) !=
+                         ((steps[next].trig_mode & CALC_TRIG_INVERSE) != 0) ||
+                     gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(window->hyperbolic)) !=
+                         ((steps[next].trig_mode & CALC_TRIG_HYPERBOLIC) != 0) ||
+                     window->failed;
+    if (steps[next].function && steps[next].key > -10 && steps[next].mode == CALC_INFIX) {
+        calc_display_set_input(window->display, "");
+        window->failed = !calc_chooser_select(window->functions, steps[next].function, steps[next].arguments) ||
+                         window->failed;
+        calc_insert(window, steps[next].input);
+        calc_insert(window, ")");
+        g_signal_emit_by_name(window->enter, "clicked");
+    } else if (steps[next].key >= 0 && steps[next].mode == CALC_INFIX) {
+        calc_display_set_input(window->display, "");
+        g_signal_emit_by_name(window->inverse_keys[steps[next].key], "clicked");
+        string_t *prefix = fmt_string("{name}(",
+                                     FMT(name, calc_keypad_trig(steps[next].trig_mode, steps[next].key)->operation));
+        window->failed = strcmp(calc_display_input(window->display), string_c_str(prefix)) ||
+                         window->failed;
+        string_free(prefix);
+        calc_insert(window, steps[next].input);
+        calc_insert(window, ")");
+        g_signal_emit_by_name(window->enter, "clicked");
+    } else {
+        if (steps[next].key == -17 || steps[next].key == -19)
+            calc_window_show_answer(window);
+        else
+            calc_display_set_input(window->display, steps[next].input);
+        if (steps[next].key == -19 || (steps[next].key == -22 && steps[next].mode == CALC_INFIX)) {
+            gtk_widget_grab_focus(calc_display_editor(window->display));
+            window->failed = !calc_key_pressed(NULL, GDK_KEY_percent, 0, 0, window) || window->failed;
+        } else if (steps[next].key == -20 || steps[next].key == -22 || steps[next].key == -23)
+            g_signal_emit_by_name(window->percent, "clicked");
+        else if (steps[next].key <= -15 && steps[next].key >= -17) {
+            if (steps[next].key == -16 || steps[next].key == -17) {
+                gtk_widget_grab_focus(calc_display_editor(window->display));
+                window->failed = !calc_key_pressed(NULL, GDK_KEY_slash, 0, GDK_CONTROL_MASK, window) || window->failed;
+            } else
+                g_signal_emit_by_name(window->fraction, "clicked");
+            if (steps[next].key == -17)
+                window->failed = strcmp(calc_display_input(window->display), "ans⁄") || window->failed;
+            string_t *denominator = fmt_string("{value}", FMT(value, steps[next].arguments));
+            calc_insert(window, string_c_str(denominator));
+            string_free(denominator);
+            g_signal_emit_by_name(window->enter, "clicked");
+        } else if (steps[next].key == -8) {
+            g_signal_emit_by_name(window->pi, "clicked");
+            if (steps[next].mode == CALC_INFIX) {
+                window->failed = !strstr(calc_display_input(window->display), "3.141592653589793") ||
+                                 strstr(calc_display_input(window->display), "pi") || window->failed;
+                g_signal_emit_by_name(window->enter, "clicked");
+            }
+        } else if (steps[next].key == -6 || steps[next].key == -25) {
+            g_signal_emit_by_name(window->factorial, "clicked");
+            if (steps[next].mode == CALC_INFIX)
+                g_signal_emit_by_name(window->enter, "clicked");
+        } else if (steps[next].key <= smoke_return && steps[next].key >= smoke_power) {
+            gtk_widget_grab_focus(calc_display_editor(window->display));
+            guint keyval = keyboard_keys[smoke_return - steps[next].key];
+            window->failed = !calc_key_pressed(NULL, keyval, 0, 0, window) || window->failed;
+        } else if (steps[next].key == -7)
+            calc_key_pressed(NULL, GDK_KEY_plus, 0, 0, window);
+        else if (steps[next].key == -4 || steps[next].key == -5 || steps[next].key == -9 ||
+                 (steps[next].key <= -10 && steps[next].key >= -14))
+            g_signal_emit_by_name(window->dms, "clicked");
+        else if (steps[next].function)
+            window->failed = !calc_chooser_select(window->functions, steps[next].function, steps[next].arguments) ||
+                             window->failed;
+        else if (steps[next].key >= 0)
+            g_signal_emit_by_name(window->inverse_keys[steps[next].key], "clicked");
+        else if (steps[next].key == -24)
+            window->failed = !calc_key_pressed(NULL, GDK_KEY_z, 0, GDK_CONTROL_MASK, window) || window->failed;
+        else if (steps[next].key == -1)
+            calc_key_pressed(NULL, GDK_KEY_slash, 0, 0, window);
+        else
+            g_signal_emit_by_name(window->enter, "clicked");
+    }
+}
+
+static void calc_mode_key_set(GtkWidget *button, const calc_key_t *key)
+{
+    gtk_button_set_label(GTK_BUTTON(button), key->label);
+    g_object_set_data(G_OBJECT(button), "calc-key", (gpointer)key->operation);
+    g_object_set_data(G_OBJECT(button), "calc-kind", GUINT_TO_POINTER(key->kind));
+}
+
+static void calc_mode_keys_changed(calc_window_t *window)
+{
+    bool rpn = calc_mode(window->calculator) == CALC_RPN;
+    static const char *const tips[] = {
+        "Rotate the stored RPN stack down: top to bottom",
+        "Rotate the stored RPN stack up: bottom to top",
+        "Raise Y (the next-to-top operand) to X (the top operand)"
+    };
+    for (unsigned i = 0; i < 3; ++i) {
+        calc_mode_key_set(window->mode_keys[i], calc_keypad_key(i + 3, rpn));
+        if (i < 2) {
+            gtk_widget_remove_css_class(window->mode_keys[i], rpn ? "digit" : "utility");
+            gtk_widget_add_css_class(window->mode_keys[i], rpn ? "utility" : "digit");
+        }
+        gtk_widget_set_tooltip_text(window->mode_keys[i], rpn ? tips[i] : NULL);
+    }
+    calc_mode_key_set(window->answer, calc_keypad_answer(rpn));
+    gtk_widget_set_tooltip_text(window->answer, rpn ? "Duplicate the top stored RPN operand" :
+                                                   "Reuse the previous numerical answer");
+}
+
+static void calc_mode_changed(GObject *object, GParamSpec *spec, gpointer data)
+{
+    (void)spec;
+    calc_window_t *window = data;
+    calc_stack_close(window);
+    unsigned old = (unsigned)calc_mode(window->calculator), next = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
+    string_free(window->drafts[old]);
+    window->drafts[old] = string_new_with(calc_display_input(window->display));
+    calc_set_mode(window->calculator, (calc_mode_t)next);
+    calc_mode_keys_changed(window);
+    calc_display_set_infix(window->display, next == CALC_INFIX);
+    if (window->drafts[next] && string_byte_length(window->drafts[next]))
+        calc_display_set_input(window->display, string_c_str(window->drafts[next]));
+    else
+        calc_window_show_answer(window);
+    calc_window_refresh(window);
+    calc_preferences_changed(window);
+}
+
+static void calc_angle_settings(calc_window_t *window)
+{
+    if (window->updating)
+        return;
+    calc_set_angle_mode(window->calculator, gtk_drop_down_get_selected(GTK_DROP_DOWN(window->angles)));
+    if (calc_display_showing_result(window->display) || calc_display_showing_dms(window->display)) {
+        calc_stack_close(window);
+        calc_window_show_answer(window);
+    }
+    calc_window_refresh(window);
+    calc_preferences_changed(window);
+}
+
+static void calc_angles_changed(GObject *object, GParamSpec *spec, gpointer data)
+{
+    (void)object;
+    (void)spec;
+    calc_angle_settings(data);
+}
+
+static void calc_indicator_clicked(GtkButton *button, gpointer data)
+{
+    calc_window_t *window = data;
+    if (window->busy || window->closed)
+        return;
+    GtkDropDown *selector = GTK_DROP_DOWN(GTK_WIDGET(button) == window->mode_indicator ? window->mode : window->angles);
+    gtk_drop_down_set_selected(selector, gtk_drop_down_get_selected(selector) == 0 ? 1 : 0);
+    gtk_widget_grab_focus(calc_display_editor(window->display));
+}
+
+static void calc_dms_clicked(GtkButton *button, gpointer data)
+{
+    (void)button;
+    calc_presentation_toggle(data, CALC_DMS);
+}
+
+static void calc_settings_closed(GtkPopover *popover, gpointer data)
+{
+    calc_window_t *window = data;
+    GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(window->window));
+    /* Restore editing without taking focus away from another menu or an outside-click target. */
+    if (!window->closed && !window->busy && (!focus || focus == window->settings ||
+        gtk_widget_is_ancestor(focus, GTK_WIDGET(popover)) || gtk_widget_is_ancestor(focus, window->settings)))
+        gtk_widget_grab_focus(calc_display_editor(window->display));
+}
+
+static void calc_settings_outside_pressed(GtkGestureClick *gesture, int count, double x, double y, gpointer data)
+{
+    (void)count;
+    calc_window_t *window = data;
+    GtkPopover *popover = gtk_menu_button_get_popover(GTK_MENU_BUTTON(window->settings));
+    GdkEvent *event = gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(gesture));
+    if (!gtk_widget_get_visible(GTK_WIDGET(popover)) || !event ||
+        gdk_event_get_surface(event) != gtk_native_get_surface(GTK_NATIVE(window->window)))
+        return;
+    GtkWidget *target = gtk_widget_pick(window->window, x, y, GTK_PICK_DEFAULT);
+    /* The cog toggles itself; clicks in other calculator controls dismiss Settings without consuming the click. */
+    if (target && target != window->settings && !gtk_widget_is_ancestor(target, window->settings))
+        gtk_menu_button_popdown(GTK_MENU_BUTTON(window->settings));
+}
+
+static bool calc_window_apply_skin(calc_window_t *window, unsigned index)
+{
+    bool ok = calc_skin_apply(window->skins, index, window->palette, window->picture);
+    string_t *svg = calc_skin_icon_svg(window->skins, index);
+    ok = svg && calc_icon_apply(GTK_WINDOW(window->window), GTK_IMAGE(window->app_icon), svg) && ok;
+    bool isolated = !window->smoke_path || (window->desktop_root && window->desktop_template);
+    bool desktop_ok = svg && isolated && calc_desktop_icon_publish(svg, window->desktop_root, window->desktop_template);
+    if (!desktop_ok)
+        g_printerr("marscalc: could not update the desktop launcher icon\n");
+    ok = desktop_ok && ok;
+    string_free(svg);
+    return ok;
+}
+
+static void calc_skin_changed(GObject *object, GParamSpec *spec, gpointer data)
+{
+    (void)spec;
+    calc_window_t *window = data;
+    unsigned index = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
+    if (!calc_window_apply_skin(window, index))
+        window->failed = true;
+    calc_preferences_changed(window);
+}
+
+static void calc_custom_show_bits(calc_window_t *window, unsigned bits)
+{
+    window->custom_bits = bits;
+    window->custom_digits = mars_precision_digits(bits);
+    bool updating = window->updating;
+    window->updating = true;
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(window->custom),
+                              window->custom_unit ? window->custom_digits : window->custom_bits);
+    window->updating = updating;
+}
+
+static void calc_custom_value_changed(GtkSpinButton *spin, gpointer data)
+{
+    calc_window_t *window = data;
+    if (window->updating)
+        return;
+    double value = gtk_spin_button_get_value(spin);
+    window->custom_bits = mars_precision_bits(value, window->custom_unit);
+    window->custom_digits = window->custom_unit ? (unsigned)value :
+                            window->custom_bits ? mars_precision_digits(window->custom_bits) : 0;
+}
+
+static void calc_custom_units_changed(GObject *object, GParamSpec *spec, gpointer data)
+{
+    (void)spec;
+    calc_window_t *window = data;
+    if (window->updating)
+        return;
+    gtk_spin_button_update(GTK_SPIN_BUTTON(window->custom));
+    unsigned next = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
+    unsigned value = next ? window->custom_digits : window->custom_bits;
+    window->updating = true;
+    if (!window->custom_bits || !value) {
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(object), window->custom_unit);
+        calc_window_message(window, "Enter a valid precision before changing units");
+    } else {
+        window->custom_unit = next;
+        gtk_spin_button_set_value(GTK_SPIN_BUTTON(window->custom), value);
+    }
+    window->updating = false;
+}
+
+static string_t *calc_precision_entry(calc_window_t *window, unsigned bits)
+{
+    if (!calc_display_editing(window->display))
+        return NULL;
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_bits(calc_precision(window->calculator));
+    /* Literal parsing never evaluates functions, unfinished expressions or rand(). */
+    number_t value = num_create_from_string(calc_display_input(window->display));
+    num_set_default_prec_bits(saved);
+    string_t *text = NULL;
+    if (num_is_finite(value) && !num_is_exact(value) && num_get_prec_bits(value) > bits &&
+        num_set_prec_bits(&value, bits) == 0)
+        text = calc_value_text(value, bits);
+    num_destroy(&value);
+    return text;
+}
+
+static bool calc_precision_apply(calc_window_t *window, unsigned bits)
+{
+    bool reducing = bits < calc_precision(window->calculator);
+    string_t *entry = reducing ? calc_precision_entry(window, bits) : NULL;
+    if (!calc_set_precision(window->calculator, bits)) {
+        string_free(entry);
+        calc_window_message(window, calc_error(window->calculator));
+        return false;
+    }
+    bool stack = calc_display_showing_stack(window->display);
+    if (reducing && !calc_display_showing_error(window->display)) {
+        if (stack)
+            calc_display_hide_stack(window->display);
+        if (entry)
+            calc_display_set_input(window->display, string_c_str(entry));
+        else if (!calc_display_editing(window->display)) {
+            calc_presentation_t view = calc_display_presentation(window->display);
+            string_t *text = calc_result_present(window->calculator, view);
+            if (text)
+                calc_display_show_presentation(window->display, string_c_str(text), view);
+            string_free(text);
+        }
+        if (stack)
+            calc_stack_changed(GTK_TOGGLE_BUTTON(window->stack_toggle), window);
+    }
+    string_free(entry);
+    return true;
+}
+
+static void calc_precision_changed(GtkRange *range, gpointer data)
+{
+    calc_window_t *window = data;
+    if (!window->updating) {
+        if (!calc_precision_apply(window, mars_precision_slider_bits(gtk_range_get_value(range)))) {
+            window->updating = true;
+            gtk_range_set_value(range, mars_precision_slider_position(calc_precision(window->calculator)));
+            window->updating = false;
+        }
+        calc_custom_show_bits(window, calc_precision(window->calculator));
+        calc_window_refresh(window);
+        calc_preferences_changed(window);
+    }
+}
+
+static void calc_custom_apply(GtkButton *button, gpointer data)
+{
+    (void)button;
+    calc_window_t *window = data;
+    gtk_spin_button_update(GTK_SPIN_BUTTON(window->custom));
+    unsigned bits = window->custom_bits;
+    if (!bits) {
+        calc_window_message(window, "Custom precision must be 53–262144 bits or 17–78913 digits");
+        return;
+    }
+    if (!calc_precision_apply(window, bits))
+        return;
+    window->updating = true;
+    gtk_range_set_value(GTK_RANGE(window->precision), mars_precision_slider_position(bits));
+    window->updating = false;
+    calc_window_refresh(window);
+    calc_preferences_changed(window);
+}
+
+static void calc_stack_changed(GtkToggleButton *button, gpointer data)
+{
+    calc_window_t *window = data;
+    bool inspect = gtk_toggle_button_get_active(button);
+    if (!inspect) {
+        calc_display_hide_stack(window->display);
+        gtk_widget_grab_focus(calc_display_editor(window->display));
+        return;
+    }
+    static const char *const registers[] = {"X", "Y", "Z", "T"};
+    size_t depth = calc_depth(window->calculator);
+    string_t *stack = string_new();
+    bool ok = stack != NULL;
+    /* The deepest operand appears first, leaving the top operand in X on the bottom display line. */
+    for (size_t i = 0; ok && i < depth; ++i) {
+        size_t level = depth - i;
+        number_t value = calc_stack_value(window->calculator, i);
+        string_t *text = calc_value_text(value, calc_precision(window->calculator));
+        const char *separator = i ? "\n" : "";
+        if (level <= sizeof registers / sizeof *registers)
+            ok = text && fmt_append(stack, "{separator}{label}: {text}", FMT(separator),
+                                    FMT(label, registers[level - 1]), FMT(text)) >= 0;
+        else
+            ok = text && fmt_append(stack, "{separator}R{level}: {text}", FMT(separator), FMT(level), FMT(text)) >= 0;
+        string_free(text);
+        num_destroy(&value);
+    }
+    if (ok)
+        calc_display_show_stack(window->display, depth ? string_c_str(stack) : "Stack is empty");
+    else
+        calc_window_message(window, "Cannot display the stack");
+    string_free(stack);
+}
+
+static void calc_stack_close(calc_window_t *window)
+{
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->stack_toggle), false);
+    calc_display_hide_stack(window->display);
+}
+
+static void calc_display_expanded_changed(GtkToggleButton *button, gpointer data)
+{
+    calc_window_t *window = data;
+    gtk_widget_set_vexpand(gtk_widget_get_parent(window->functions), !gtk_toggle_button_get_active(button));
+    gtk_widget_grab_focus(calc_display_editor(window->display));
+}
+
+static gboolean calc_preferences_flush(gpointer data)
+{
+    calc_window_t *window = data;
+    window->preferences_source = 0;
+    if (window->preferences_enabled && window->preferences_dirty) {
+        bool ok = window->preferences_path && calc_preferences_save(window->preferences_path, &window->preferences);
+        window->preferences_failed = !ok;
+        window->preferences_dirty = !ok;
+        if (!ok)
+            g_printerr("marscalc: could not save calculator preferences\n");
+        if (!window->closed)
+            calc_window_refresh(window);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static void calc_preferences_changed(calc_window_t *window)
+{
+    if (!window->preferences_enabled || window->updating)
+        return;
+    window->preferences = (calc_preferences_t){.mode = calc_mode(window->calculator),
+        .precision = calc_precision(window->calculator), .skin = gtk_drop_down_get_selected(GTK_DROP_DOWN(window->skin)),
+        .angles = calc_angle_mode(window->calculator)};
+    window->preferences_dirty = true;
+    if (!window->preferences_source)
+        window->preferences_source = g_timeout_add(250, calc_preferences_flush, window);
+}
+
+static void calc_copy(GtkButton *button, gpointer data)
+{
+    (void)button;
+    calc_window_t *window = data;
+    string_t *text = calc_display_showing_result(window->display) ? calc_result_input_text(window->calculator) :
+                     string_new_with(calc_display_showing_stack(window->display) ||
+                                     calc_display_showing_error(window->display) ? calc_display_text(window->display) :
+                                     calc_display_input(window->display));
+    if (!text)
+        text = string_new_with(calc_display_text(window->display));
+    if (text)
+        gdk_clipboard_set_text(gtk_widget_get_clipboard(window->window), string_c_str(text));
+    string_free(text);
+}
+
+static void calc_cancel(GtkButton *button, gpointer data)
+{
+    (void)button;
+    calc_window_t *window = data;
+    computation_cancel(window->control);
+}
+
+static gboolean calc_close(GtkWindow *widget, gpointer data)
+{
+    (void)widget;
+    calc_window_t *window = data;
+    window->closed = true;
+    if (window->preferences_source) {
+        g_source_remove(window->preferences_source);
+        window->preferences_source = 0;
+    }
+    calc_preferences_flush(window);
+    computation_cancel(window->control);
+    return false;
+}
+
+static void calc_window_free(gpointer data)
+{
+    calc_window_t *window = data;
+    if (window->preferences_source)
+        g_source_remove(window->preferences_source);
+    g_signal_handlers_disconnect_by_data(gtk_text_view_get_buffer(GTK_TEXT_VIEW(calc_display_editor(window->display))),
+                                         window);
+    g_signal_handlers_disconnect_by_data(calc_display_expander(window->display), window);
+    calc_display_free(window->display);
+    calc_free(window->calculator);
+    calc_skins_free(window->skins);
+    string_free(window->drafts[0]);
+    string_free(window->drafts[1]);
+    string_free(window->preferences_path);
+    string_free(window->desktop_root);
+    string_free(window->desktop_template);
+    gtk_style_context_remove_provider_for_display(window->native_display, GTK_STYLE_PROVIDER(window->style));
+    gtk_style_context_remove_provider_for_display(window->native_display, GTK_STYLE_PROVIDER(window->palette));
+    g_object_unref(window->style);
+    g_object_unref(window->palette);
+    g_object_unref(window->native_display);
+    g_free(window);
+}
+
+static GtkWidget *calc_button(calc_window_t *window, const char *label, const char *key, unsigned kind)
+{
+    GtkWidget *button = gtk_button_new_with_label(label);
+    gtk_widget_add_css_class(button, "key");
+    g_object_set_data(G_OBJECT(button), "calc-key", (gpointer)key);
+    g_object_set_data(G_OBJECT(button), "calc-kind", GUINT_TO_POINTER(kind));
+    g_signal_connect(button, "clicked", G_CALLBACK(calc_key_clicked), window);
+    gtk_widget_set_hexpand(button, true);
+    return button;
+}
+
+static bool calc_smoke_image(GtkWidget *widget, const char *path)
+{
+    GdkPaintable *paintable = gtk_widget_paintable_new(widget);
+    GtkSnapshot *snapshot = gtk_snapshot_new();
+    gdk_paintable_snapshot(paintable, snapshot, gtk_widget_get_width(widget), gtk_widget_get_height(widget));
+    GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
+    GtkNative *native = gtk_widget_get_native(widget);
+    GskRenderer *renderer = native ? gtk_native_get_renderer(native) : NULL;
+    GdkTexture *texture = node && renderer ? gsk_renderer_render_texture(renderer, node, NULL) : NULL;
+    bool saved = texture && gdk_texture_save_to_png(texture, path);
+    g_clear_object(&texture);
+    if (node)
+        gsk_render_node_unref(node);
+    g_object_unref(paintable);
+    return saved;
+}
+
+static bool calc_smoke_precision_units(calc_window_t *window)
+{
+    number_t before = calc_result(window->calculator);
+    size_t stored_bits = num_get_prec_bits(before), depth = calc_depth(window->calculator);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(window->custom_units), 0);
+    gtk_range_set_value(GTK_RANGE(window->precision), mars_precision_slider_position(256));
+    bool ok = calc_precision(window->calculator) == 256 &&
+              gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(window->custom)) == 256;
+    static const struct { unsigned units, edit, shown, bits; bool apply; } steps[] = {
+        {1,      0,     78,    256, false},
+        {0,      0,    256,    256, false},
+        {1,      0,     78,    256, true },
+        {0,      0,    256,    256, false},
+        {1,    512,    155,    256, false},
+        {0,      0,    512,    256, false},
+        {1,      0,    155,    512, true },
+        {0,    100,    333,    512, false},
+        {1,      0,    100,    333, true },
+        {0,      0,    333,    333, false},
+        {1,     53,     17,     53, true },
+        {0,      0,     53,     53, false},
+        {1, 262144,  78914, 262144, true },
+        {0,      0, 262144, 262144, false},
+        {1,      0,  78914, 262144, true },
+        {0,      0, 262144, 262144, false}
+    };
+    for (unsigned i = 0; i < sizeof steps / sizeof *steps; ++i) {
+        if (steps[i].edit)
+            gtk_spin_button_set_value(GTK_SPIN_BUTTON(window->custom), steps[i].edit);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(window->custom_units), steps[i].units);
+        if (steps[i].apply)
+            g_signal_emit_by_name(window->custom_apply, "clicked");
+        bool valid = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(window->custom)) == (int)steps[i].shown &&
+                     calc_precision(window->calculator) == steps[i].bits;
+        if (!valid)
+            g_printerr("Precision unit case %u: displayed %.0f; working %u bits\n", i,
+                        gtk_spin_button_get_value(GTK_SPIN_BUTTON(window->custom)), calc_precision(window->calculator));
+        ok = valid && ok;
+    }
+    gtk_editable_set_text(GTK_EDITABLE(window->custom), "512");
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(window->custom_units), 1);
+    ok = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(window->custom)) == 155 &&
+         calc_precision(window->calculator) == 262144 && ok;
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(window->custom_units), 0);
+    g_signal_emit_by_name(window->custom_apply, "clicked");
+    ok = calc_precision(window->calculator) == 512 && ok;
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(window->custom), 17);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(window->custom_units), 1);
+    ok = !gtk_drop_down_get_selected(GTK_DROP_DOWN(window->custom_units)) &&
+         gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(window->custom)) == 17 &&
+         calc_precision(window->calculator) == 512 && ok;
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(window->custom), 1000);
+    g_signal_emit_by_name(window->custom_apply, "clicked");
+    number_t after = calc_result(window->calculator);
+    size_t after_bits = num_get_prec_bits(after);
+    if (!num_eq(before, after) || after_bits != (stored_bits > 53 ? 53 : stored_bits) ||
+        calc_depth(window->calculator) != depth)
+        g_printerr("Precision retained value: equal=%d; precision=%zu -> %zu; depth=%zu -> %zu\n",
+                    num_eq(before, after), stored_bits, after_bits, depth, calc_depth(window->calculator));
+    ok = num_eq(before, after) && after_bits == (stored_bits > 53 ? 53 : stored_bits) &&
+         calc_depth(window->calculator) == depth && ok;
+    num_destroy(&after);
+    num_destroy(&before);
+    g_print("Calculator precision units: %s (round trips, pending edits and bounds)\n", ok ? "passed" : "failed");
+    return ok;
+}
+
+static bool calc_smoke_precision_display(calc_window_t *window)
+{
+    calc_t *live = window->calculator, *fixture = calc_new();
+    bool editing = calc_display_editing(window->display);
+    calc_presentation_t view = calc_display_presentation(window->display);
+    string_t *saved = string_new_with(calc_display_text(window->display));
+    bool ok = saved && fixture && calc_set_mode(fixture, CALC_RPN);
+    if (ok) {
+        window->calculator = fixture;
+        for (unsigned i = 0; i < 4; ++i) {
+            bool valid = calc_set_precision(fixture, 512) && calc_enter(fixture, "sqrt(2)");
+            calc_window_show_answer(window);
+            if (i == 1) {
+                string_t *text = calc_result_present(fixture, CALC_PERCENT);
+                valid = text && valid;
+                if (text)
+                    calc_display_show_presentation(window->display, string_c_str(text), CALC_PERCENT);
+                string_free(text);
+            } else if (i == 2)
+                gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->stack_toggle), true);
+            else if (i == 3)
+                calc_display_set_input(window->display, "1.23456789012345678901234567890123456789");
+            if (i == 0) {
+                window->updating = true;
+                gtk_range_set_value(GTK_RANGE(window->precision), 1);
+                window->updating = false;
+                gtk_range_set_value(GTK_RANGE(window->precision), 0);
+            } else {
+                gtk_spin_button_set_value(GTK_SPIN_BUTTON(window->custom), 53);
+                g_signal_emit_by_name(window->custom_apply, "clicked");
+            }
+            number_t value = calc_result(fixture), x = calc_stack_value(fixture, calc_depth(fixture) - 1);
+            valid = num_get_prec_bits(value) == 53 && num_eq(value, x) && valid;
+            if (i == 2) {
+                valid = calc_display_showing_stack(window->display) && valid;
+                gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->stack_toggle), false);
+            }
+            string_t *expected = i == 3 ? NULL : calc_result_present(fixture, i == 1 ? CALC_PERCENT : CALC_DECIMAL);
+            if (i == 3) {
+                size_t previous = num_get_default_prec_bits();
+                num_set_default_prec_bits(53);
+                number_t literal = num_create_from_string("1.23456789012345678901234567890123456789");
+                expected = calc_value_text(literal, 53);
+                num_destroy(&literal);
+                num_set_default_prec_bits(previous);
+            }
+            valid = expected && !strcmp(calc_display_text(window->display), string_c_str(expected)) && valid;
+            string_free(expected);
+            num_destroy(&x);
+            num_destroy(&value);
+            ok = valid && ok;
+        }
+        calc_display_set_input(window->display, "rand()+");
+        ok = calc_set_precision(fixture, 512) && calc_precision_apply(window, 53) &&
+             !strcmp(calc_display_input(window->display), "rand()+") && ok;
+        window->calculator = live;
+    }
+    if (saved) {
+        if (editing)
+            calc_display_set_input(window->display, string_c_str(saved));
+        else
+            calc_display_show_presentation(window->display, string_c_str(saved), view);
+    }
+    window->updating = true;
+    gtk_range_set_value(GTK_RANGE(window->precision), mars_precision_slider_position(calc_precision(live)));
+    window->updating = false;
+    calc_custom_show_bits(window, calc_precision(live));
+    calc_window_refresh(window);
+    string_free(saved);
+    calc_free(fixture);
+    g_print("Calculator precision display: %s (slider, Apply, percentage, stack and pending literal)\n",
+            ok ? "passed" : "failed");
+    return ok;
+}
+
+static bool calc_smoke_exponent_entry(calc_window_t *window)
+{
+    calc_mode_t saved_mode = calc_mode(window->calculator);
+    size_t depth = calc_depth(window->calculator);
+    bool ok = true;
+    for (unsigned mode = CALC_INFIX; mode <= CALC_RPN; ++mode) {
+        ok = calc_set_mode(window->calculator, mode) && ok;
+        calc_display_set_infix(window->display, mode == CALC_INFIX);
+        calc_display_set_input(window->display, "1");
+        g_signal_emit_by_name(window->exponent, "clicked");
+        ok = !strcmp(calc_display_input(window->display), "1e") && ok;
+        ok = calc_display_insert(window->display, "122") && ok;
+        g_signal_emit_by_name(window->negate, "clicked");
+        ok = !strcmp(calc_display_input(window->display), "1e-122") &&
+             !window->busy && calc_depth(window->calculator) == depth && ok;
+        g_signal_emit_by_name(window->negate, "clicked");
+        ok = !strcmp(calc_display_input(window->display), "1e122") && ok;
+    }
+    static const struct { const char *input, *expected; } signs[] = {
+        {"1E+122", "1E-122"}, {"-2.5e", "-2.5e-"}, {"π+1e-122", "π+1e122"}
+    };
+    for (size_t i = 0; i < sizeof signs / sizeof *signs; ++i) {
+        calc_display_set_input(window->display, signs[i].input);
+        ok = calc_display_toggle_exponent_sign(window->display) &&
+             !strcmp(calc_display_input(window->display), signs[i].expected) && ok;
+    }
+    calc_display_set_input(window->display, "2+1e122*3");
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(calc_display_editor(window->display)));
+    GtkTextIter at;
+    gtk_text_buffer_get_iter_at_offset(buffer, &at, 7);
+    gtk_text_buffer_place_cursor(buffer, &at);
+    ok = calc_display_toggle_exponent_sign(window->display) &&
+         !strcmp(calc_display_input(window->display), "2+1e-122*3") && ok;
+    static const char *const rejected[] = {"e", "rate1", "1e2", ".", "1.2.3"};
+    for (size_t i = 0; i < sizeof rejected / sizeof *rejected; ++i) {
+        calc_display_set_input(window->display, rejected[i]);
+        ok = !calc_display_insert_exponent(window->display) &&
+             !strcmp(calc_display_input(window->display), rejected[i]) && ok;
+    }
+    calc_display_set_input(window->display, "");
+    ok = calc_display_insert_exponent(window->display) &&
+         !strcmp(calc_display_input(window->display), "1e") && ok;
+    ok = calc_set_mode(window->calculator, saved_mode) && ok;
+    calc_display_set_infix(window->display, saved_mode == CALC_INFIX);
+    calc_display_set_input(window->display, "17+4");
+    g_print("Calculator EE entry: %s (Infix, RPN, exponent signs and cursor edits)\n", ok ? "passed" : "failed");
+    return ok;
+}
+
+static bool calc_smoke_mode_keys(calc_window_t *window)
+{
+    unsigned saved = gtk_drop_down_get_selected(GTK_DROP_DOWN(window->mode));
+    size_t depth = calc_depth(window->calculator);
+    number_t before = calc_result(window->calculator);
+    bool ok = true;
+    GtkWidget *buttons[] = {window->mode_keys[0], window->mode_keys[1], window->mode_keys[2], window->answer};
+    for (unsigned rpn = 0; rpn < 2; ++rpn) {
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(window->mode), rpn ? CALC_RPN : CALC_INFIX);
+        for (unsigned i = 0; i < 4; ++i) {
+            const calc_key_t *key = i < 3 ? calc_keypad_key(i + 3, rpn) : calc_keypad_answer(rpn);
+            ok = !g_strcmp0(gtk_button_get_label(GTK_BUTTON(buttons[i])), key->label) &&
+                 !g_strcmp0(g_object_get_data(G_OBJECT(buttons[i]), "calc-key"), key->operation) &&
+                 GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(buttons[i]), "calc-kind")) == key->kind && ok;
+        }
+        string_t *entry = string_new_with(calc_display_input(window->display));
+        g_signal_emit_by_name(window->mode_indicator, "clicked");
+        unsigned opposite = rpn ? CALC_INFIX : CALC_RPN;
+        ok = (unsigned)calc_mode(window->calculator) == opposite &&
+             gtk_drop_down_get_selected(GTK_DROP_DOWN(window->mode)) == opposite &&
+             !strcmp(gtk_button_get_label(GTK_BUTTON(window->mode_indicator)), rpn ? "INFIX" : "RPN") && ok;
+        g_signal_emit_by_name(window->mode_indicator, "clicked");
+        ok = (unsigned)calc_mode(window->calculator) == rpn && entry &&
+             !strcmp(calc_display_input(window->display), string_c_str(entry)) && ok;
+        string_free(entry);
+    }
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(window->mode), saved);
+    unsigned angles = gtk_drop_down_get_selected(GTK_DROP_DOWN(window->angles));
+    g_signal_emit_by_name(window->angle_indicator, "clicked");
+    unsigned opposite = angles == CALC_RADIANS ? CALC_DEGREES : CALC_RADIANS;
+    ok = (unsigned)calc_angle_mode(window->calculator) == opposite &&
+         gtk_drop_down_get_selected(GTK_DROP_DOWN(window->angles)) == opposite &&
+         !strcmp(gtk_button_get_label(GTK_BUTTON(window->angle_indicator)), angles == CALC_RADIANS ? "DEG" : "RAD") && ok;
+    g_signal_emit_by_name(window->angle_indicator, "clicked");
+    ok = (unsigned)calc_angle_mode(window->calculator) == angles && ok;
+    window->busy = true;
+    g_signal_emit_by_name(window->mode_indicator, "clicked");
+    g_signal_emit_by_name(window->angle_indicator, "clicked");
+    ok = (unsigned)calc_mode(window->calculator) == saved && (unsigned)calc_angle_mode(window->calculator) == angles && ok;
+    window->busy = false;
+    number_t after = calc_result(window->calculator);
+    ok = calc_depth(window->calculator) == depth && num_eq(before, after) && ok;
+    num_destroy(&after);
+    num_destroy(&before);
+    g_print("Calculator mode keys: %s (header toggles, retained entries, angle selector and busy guard; "
+            "Infix parentheses/ans/xʸ; RPN rolls/Dup/yˣ)\n", ok ? "passed" : "failed");
+    return ok;
+}
+
+static bool calc_smoke_keyboard_guards(calc_window_t *window)
+{
+    static const struct { guint key; GdkModifierType modifiers; } cases[] = {
+        [0] = {GDK_KEY_a,        0},
+        [1] = {GDK_KEY_7,        0},
+        [2] = {GDK_KEY_Greek_pi, 0},
+        [3] = {GDK_KEY_Return,   GDK_CONTROL_MASK},
+        [4] = {GDK_KEY_z,        GDK_CONTROL_MASK | GDK_SHIFT_MASK},
+        [5] = {GDK_KEY_slash,    GDK_CONTROL_MASK | GDK_ALT_MASK},
+        [6] = {GDK_KEY_percent,  GDK_CONTROL_MASK},
+        [7] = {GDK_KEY_c,        GDK_CONTROL_MASK},
+    };
+    string_t *input = string_new_with(calc_display_input(window->display));
+    size_t depth = calc_depth(window->calculator);
+    bool ok = input != NULL;
+    gtk_widget_grab_focus(calc_display_editor(window->display));
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i)
+        ok = !calc_key_pressed(NULL, cases[i].key, 0, cases[i].modifiers, window) && ok;
+    window->busy = true;
+    ok = !calc_key_pressed(NULL, GDK_KEY_Return, 0, 0, window) && ok;
+    window->busy = false;
+    gtk_widget_grab_focus(window->enter);
+    ok = !calc_key_pressed(NULL, GDK_KEY_KP_Enter, 0, 0, window) && ok;
+    gtk_widget_grab_focus(calc_display_editor(window->display));
+    ok = input && !strcmp(calc_display_input(window->display), string_c_str(input)) &&
+         calc_depth(window->calculator) == depth && !window->busy && ok;
+    string_free(input);
+    g_print("Calculator keyboard guards: %s (ordinary text, modifiers, focus and busy state)\n", ok ? "passed" : "failed");
+    return ok;
+}
+
+static bool calc_smoke_capture_retry(calc_window_t *window, GtkWidget *widget)
+{
+    gint64 now = g_get_monotonic_time();
+    if (!window->smoke_capture_deadline)
+        window->smoke_capture_deadline = now + 5 * G_TIME_SPAN_SECOND;
+    if (now >= window->smoke_capture_deadline)
+        return false;
+    gtk_widget_queue_draw(widget);
+    g_timeout_add_full(G_PRIORITY_DEFAULT, 25, calc_smoke_capture, g_object_ref(window->window), g_object_unref);
+    return true;
+}
+
+static bool calc_smoke_display_expansion(calc_window_t *window)
+{
+    GtkWidget *display = calc_display_widget(window->display);
+    GtkWidget *keypad = gtk_widget_get_parent(window->functions);
+    GtkToggleButton *expander = GTK_TOGGLE_BUTTON(calc_display_expander(window->display));
+    if (window->smoke_display_phase == 0) {
+        window->smoke_display_height = gtk_widget_get_height(display);
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->stack_toggle), true);
+        gtk_toggle_button_set_active(expander, true);
+    } else if (window->smoke_display_phase == 1) {
+        GtkScrolledWindow *scroll = GTK_SCROLLED_WINDOW(gtk_overlay_get_child(GTK_OVERLAY(display)));
+        GtkAdjustment *adjustment = gtk_scrolled_window_get_vadjustment(scroll);
+        graphene_rect_t bounds;
+        bool visible = gtk_widget_compute_bounds(keypad, window->body, &bounds);
+        bool ok = gtk_widget_get_height(display) > window->smoke_display_height &&
+                  gtk_widget_get_vexpand(display) && !gtk_widget_get_vexpand(keypad) && visible &&
+                  bounds.origin.y >= 0 && bounds.origin.y + bounds.size.height <= gtk_widget_get_height(window->body) &&
+                  gtk_adjustment_get_upper(adjustment) > gtk_adjustment_get_page_size(adjustment) &&
+                  gtk_adjustment_get_value(adjustment) + gtk_adjustment_get_page_size(adjustment) >=
+                      gtk_adjustment_get_upper(adjustment) - 1;
+        window->failed = !ok || window->failed;
+        if (!ok)
+            g_printerr("Expanded stack geometry: height=%d -> %d; expand=%d/%d; keypad=%g+%g/%d; "
+                        "scroll=%g+%g/%g; mapped=%d\n", window->smoke_display_height, gtk_widget_get_height(display),
+                        gtk_widget_get_vexpand(display), gtk_widget_get_vexpand(keypad),
+                        visible ? bounds.origin.y : -1.0, visible ? bounds.size.height : -1.0,
+                        gtk_widget_get_height(window->body), gtk_adjustment_get_value(adjustment),
+                        gtk_adjustment_get_page_size(adjustment), gtk_adjustment_get_upper(adjustment), visible);
+        g_print("Calculator expanded stack: %s (larger display, visible keypad and scrolling to X)\n",
+                ok ? "passed" : "failed");
+        gtk_toggle_button_set_active(expander, false);
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(window->stack_toggle), false);
+    } else if (window->smoke_display_phase == 2) {
+        bool ok = gtk_widget_get_height(display) == window->smoke_display_height &&
+                  !gtk_widget_get_vexpand(display) && gtk_widget_get_vexpand(keypad) &&
+                  calc_display_showing_dms(window->display) && !strcmp(calc_display_text(window->display), "12°30′00″");
+        window->failed = !ok || window->failed;
+        g_print("Calculator compact display: %s (keypad expansion and previous answer restored)\n",
+                ok ? "passed" : "failed");
+        window->failed = !gtk_widget_compute_bounds(keypad, window->body, &window->smoke_keypad_bounds) || window->failed;
+        window->busy = true;
+        calc_window_busy_controls(window);
+        calc_window_message(window, NULL);
+    } else if (window->smoke_display_phase == 3 || window->smoke_display_phase == 4) {
+        graphene_rect_t bounds;
+        bool ok = gtk_widget_compute_bounds(keypad, window->body, &bounds) &&
+                  graphene_rect_equal(&bounds, &window->smoke_keypad_bounds) &&
+                  gtk_widget_get_height(display) == window->smoke_display_height &&
+                  gtk_widget_get_visible(window->footer) == window->busy &&
+                  gtk_widget_is_sensitive(window->cancel) == window->busy;
+        window->failed = !ok || window->failed;
+        g_print("Calculator %s layout: %s (display and keypad keep their size and position)\n",
+                window->busy ? "busy" : "ready", ok ? "passed" : "failed");
+        window->busy = false;
+        calc_window_busy_controls(window);
+        calc_window_message(window, NULL);
+    }
+    if (window->smoke_display_phase++ >= 4)
+        return false;
+    g_timeout_add_full(G_PRIORITY_DEFAULT, 400, calc_smoke_capture, g_object_ref(window->window), g_object_unref);
+    return true;
+}
+
+static gboolean calc_smoke_capture(gpointer data)
+{
+    calc_window_t *window = g_object_get_data(G_OBJECT(data), "calc-window");
+    if (window->closed)
+        return G_SOURCE_REMOVE;
+    if (window->smoke_display_phase < 5 && calc_smoke_display_expansion(window))
+        return G_SOURCE_REMOVE;
+    GtkWidget *popover = GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(window->settings)));
+    if (!window->smoke_settings) {
+        bool image_saved = calc_smoke_image(window->window, window->smoke_path);
+        if (!image_saved && calc_smoke_capture_retry(window, window->window))
+            return G_SOURCE_REMOVE;
+        window->smoke_capture_deadline = 0;
+        if (!image_saved)
+            g_printerr("Calculator GUI could not capture the main window\n");
+        window->failed = !image_saved || window->failed;
+        window->failed = strcmp(gtk_button_get_label(GTK_BUTTON(window->mode_indicator)), "RPN") ||
+                         strcmp(gtk_button_get_label(GTK_BUTTON(window->angle_indicator)), "DEG") ||
+                         strcmp(gtk_label_get_text(GTK_LABEL(window->precision_label)), "302 dig. / 1000 bits") ||
+                         window->failed;
+        GtkWidget *controls[] = {window->mode, window->skin, window->angles, window->precision,
+                                window->custom, window->custom_units, window->custom_apply};
+        for (size_t i = 0; i < sizeof controls / sizeof *controls; ++i)
+            window->failed = !gtk_widget_is_ancestor(controls[i], popover) || window->failed;
+        window->failed = !gtk_widget_get_ancestor(window->settings, GTK_TYPE_HEADER_BAR) ||
+                         GTK_IS_TOGGLE_BUTTON(window->dms) || gtk_widget_is_ancestor(window->dms, popover) ||
+                         strcmp(gtk_button_get_label(GTK_BUTTON(window->dms)), "Dec") ||
+                         gtk_widget_get_parent(window->dms) != gtk_widget_get_parent(window->inverse) ||
+                         gtk_widget_get_parent(window->inverse) != gtk_widget_get_parent(window->inverse_keys[0]) ||
+                         gtk_widget_get_parent(window->functions) != gtk_widget_get_parent(window->inverse_keys[0]) ||
+                         gtk_widget_get_parent(window->stack_toggle) != gtk_widget_get_parent(window->inverse_keys[0]) ||
+                         window->failed;
+        for (unsigned mode = 0; mode < 4; ++mode)
+            for (unsigned key = 0; key < CALC_TRIG_KEYS; ++key)
+                window->failed = calc_chooser_contains(window->functions, calc_keypad_trig(mode, key)->operation) ||
+                                 window->failed;
+        window->failed = calc_chooser_contains(window->functions, "factorial") ||
+                         calc_chooser_contains(window->functions, "fact") ||
+                         calc_chooser_contains(window->functions, "lg") ||
+                         calc_chooser_contains(window->functions, "arcsin") ||
+                         !calc_chooser_contains(window->functions, "gamma") ||
+                         !calc_chooser_contains(window->functions, "rand") ||
+                         !calc_chooser_contains(window->functions, "dms") ||
+                         !calc_chooser_contains(window->functions, "mod") || window->failed;
+        window->smoke_settings = true;
+        gtk_menu_button_popup(GTK_MENU_BUTTON(window->settings));
+        g_timeout_add_full(G_PRIORITY_DEFAULT, 400, calc_smoke_capture,
+                           g_object_ref(window->window), g_object_unref);
+        return G_SOURCE_REMOVE;
+    }
+    string_t *path = fmt_string("{base}.settings.png", FMT(base, window->smoke_path));
+    bool saved = path && gtk_widget_get_mapped(popover) && calc_smoke_image(popover, string_c_str(path));
+    if (path && !saved && calc_smoke_capture_retry(window, popover)) {
+        string_free(path);
+        return G_SOURCE_REMOVE;
+    }
+    window->smoke_capture_deadline = 0;
+    if (!saved)
+        g_printerr("Calculator GUI could not capture the mapped settings popover\n");
+    string_free(path);
+    /* A real editor inside the open popover must receive Escape before calculator shortcuts can alter the draft. */
+    calc_display_set_input(window->display, "17+4");
+    gtk_widget_grab_focus(window->custom);
+    window->failed = calc_key_pressed(NULL, GDK_KEY_Escape, 0, 0, window) ||
+                     strcmp(calc_display_input(window->display), "17+4") ||
+                     gtk_popover_get_autohide(GTK_POPOVER(popover)) || window->failed;
+    g_signal_emit_by_name(window->settings_close, "clicked");
+    window->failed = !calc_smoke_precision_display(window) || window->failed;
+    window->failed = !calc_smoke_precision_units(window) || window->failed;
+    window->failed = !calc_smoke_exponent_entry(window) || window->failed;
+    window->failed = !calc_smoke_mode_keys(window) || window->failed;
+    window->failed = !calc_smoke_keyboard_guards(window) || window->failed;
+    bool ok = saved && !window->failed && calc_depth(window->calculator) == 33;
+    g_object_set_data(G_OBJECT(window->application), "calc-smoke-failed", GINT_TO_POINTER(!ok));
+    g_print("Calculator GUI smoke test: %s (%u shared skins)\n", ok ? "passed" : "failed",
+            calc_skins_count(window->skins));
+    /* Closing an error view must release its retained draft along with the sole display. */
+    calc_window_message(window, "Verification diagnostic");
+    gtk_window_close(GTK_WINDOW(window->window));
+    return G_SOURCE_REMOVE;
+}
+
+static void calc_window_css_error(GtkCssProvider *provider, GtkCssSection *section, const GError *error, gpointer data)
+{
+    (void)provider;
+    (void)section;
+    calc_window_t *window = data;
+    window->failed = true;
+    g_printerr("Calculator widget CSS: %s\n", error->message);
+}
+
+static void calc_activate(GtkApplication *application, gpointer data)
+{
+    GtkWindow *existing = gtk_application_get_active_window(application);
+    if (existing) {
+        gtk_window_present(existing);
+        return;
+    }
+    const char *smoke_path = data;
+    bool persistent = !smoke_path || getenv("MARS_CALCULATOR_CONFIG");
+    string_t *preferences_path = persistent ? calc_preferences_path() : NULL;
+    calc_preferences_t preferences;
+    calc_preferences_defaults(&preferences);
+    bool preferences_ok = !persistent || (preferences_path && calc_preferences_load(preferences_path, &preferences));
+    string_t *assets = calc_assets_directory();
+    calc_skins_t *skins = assets ? calc_skins_new(string_c_str(assets)) : NULL;
+    calc_t *calculator = calc_new();
+    if (!skins || !calculator) {
+        g_printerr("Calculator: cannot load native calculator state or shared skin assets\n");
+        g_object_set_data(G_OBJECT(application), "calc-smoke-failed", GINT_TO_POINTER(1));
+        calc_free(calculator);
+        calc_skins_free(skins);
+        string_free(preferences_path);
+        string_free(assets);
+        g_application_quit(G_APPLICATION(application));
+        return;
+    }
+    calc_window_t *window = g_new0(calc_window_t, 1);
+    window->application = application;
+    window->calculator = calculator;
+    window->skins = skins;
+    window->smoke_path = smoke_path;
+    if (smoke_path) {
+        char *absolute = g_canonicalize_filename(smoke_path, NULL);
+        window->desktop_root = absolute ? fmt_string("{absolute}.desktop", FMT(absolute)) : NULL;
+        window->desktop_template = fmt_string("{assets}/org.mars.marscalc.desktop", FMT(assets));
+        g_free(absolute);
+    }
+    window->preferences_path = preferences_path;
+    window->preferences_enabled = persistent;
+    window->preferences_failed = !preferences_ok;
+    if (preferences.skin >= calc_skins_count(skins))
+        preferences.skin = 0;
+    window->preferences = preferences;
+    calc_set_mode(calculator, preferences.mode);
+    calc_set_precision(calculator, preferences.precision);
+    calc_set_angle_mode(calculator, preferences.angles);
+    window->display = calc_display_new();
+    calc_display_set_infix(window->display, preferences.mode == CALC_INFIX);
+    window->palette = gtk_css_provider_new();
+    window->window = gtk_application_window_new(application);
+    gtk_window_set_title(GTK_WINDOW(window->window), "Mars Desktop Calculator");
+    gtk_window_set_default_size(GTK_WINDOW(window->window), 640, 720);
+    gtk_widget_add_css_class(window->window, "calculator");
+    g_object_set_data_full(G_OBJECT(window->window), "calc-window", window, calc_window_free);
+    g_signal_connect(window->window, "close-request", G_CALLBACK(calc_close), window);
+    GtkWidget *header = gtk_header_bar_new();
+    window->app_icon = gtk_image_new();
+    gtk_widget_set_tooltip_text(window->app_icon, "Mars Desktop Calculator in the selected skin");
+    gtk_header_bar_pack_start(GTK_HEADER_BAR(header), window->app_icon);
+    const char **skin_names = g_new0(const char *, calc_skins_count(skins) + 1);
+    for (unsigned i = 0; i < calc_skins_count(skins); ++i)
+        skin_names[i] = calc_skin_name(skins, i);
+    calc_settings_widgets_t settings = calc_settings_new(&preferences, skin_names);
+    g_free(skin_names);
+    window->settings = settings.button;
+    window->settings_close = settings.close_button;
+    window->mode = settings.mode;
+    window->skin = settings.skin;
+    window->angles = settings.angles;
+    window->precision = settings.precision;
+    window->custom = settings.custom;
+    window->custom_units = settings.custom_units;
+    window->custom_apply = settings.custom_apply;
+    calc_custom_show_bits(window, preferences.precision);
+    gtk_header_bar_pack_end(GTK_HEADER_BAR(header), window->settings);
+    GtkWidget *title_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    GtkWidget *title = gtk_label_new(gtk_window_get_title(GTK_WINDOW(window->window)));
+    gtk_widget_add_css_class(title, "title");
+    gtk_box_append(GTK_BOX(title_box), title);
+    GtkWidget *indicators = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_widget_set_halign(indicators, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(indicators, "setting-indicators");
+    window->mode_indicator = gtk_button_new();
+    window->angle_indicator = gtk_button_new();
+    GtkWidget *toggles[] = {window->mode_indicator, window->angle_indicator};
+    for (size_t i = 0; i < sizeof toggles / sizeof *toggles; ++i) {
+        gtk_widget_add_css_class(toggles[i], "setting-indicator");
+        gtk_widget_set_focus_on_click(toggles[i], false);
+        gtk_widget_set_cursor_from_name(toggles[i], "pointer");
+        g_signal_connect(toggles[i], "clicked", G_CALLBACK(calc_indicator_clicked), window);
+    }
+    window->precision_label = gtk_label_new("");
+    gtk_box_append(GTK_BOX(indicators), window->mode_indicator);
+    gtk_box_append(GTK_BOX(indicators), window->angle_indicator);
+    gtk_box_append(GTK_BOX(indicators), window->precision_label);
+    gtk_box_append(GTK_BOX(title_box), indicators);
+    gtk_header_bar_set_title_widget(GTK_HEADER_BAR(header), title_box);
+    gtk_window_set_titlebar(GTK_WINDOW(window->window), header);
+    GtkWidget *overlay = gtk_overlay_new();
+    gtk_window_set_child(GTK_WINDOW(window->window), overlay);
+    window->picture = GTK_PICTURE(gtk_picture_new());
+    gtk_picture_set_content_fit(window->picture, GTK_CONTENT_FIT_COVER);
+    gtk_widget_set_opacity(GTK_WIDGET(window->picture), 0.45);
+    gtk_overlay_set_child(GTK_OVERLAY(overlay), GTK_WIDGET(window->picture));
+    GtkWidget *outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_add_css_class(outer, "content");
+    gtk_widget_set_hexpand(outer, true);
+    gtk_widget_set_vexpand(outer, true);
+    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), outer);
+    gtk_overlay_set_measure_overlay(GTK_OVERLAY(overlay), outer, true);
+    window->body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_set_vexpand(window->body, true);
+    gtk_box_append(GTK_BOX(outer), window->body);
+    gtk_widget_set_tooltip_text(calc_display_editor(window->display),
+                                "Enter a calculation; Enter evaluates it. Results and stack inspection share this display.");
+    GtkWidget *display_frame = gtk_overlay_new();
+    gtk_overlay_set_child(GTK_OVERLAY(display_frame), calc_display_widget(window->display));
+    gtk_box_append(GTK_BOX(window->body), display_frame);
+    GtkWidget *grid = gtk_grid_new();
+    gtk_widget_set_vexpand(grid, true);
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 8);
+    gtk_grid_set_column_homogeneous(GTK_GRID(grid), true);
+    gtk_grid_set_row_homogeneous(GTK_GRID(grid), true);
+    const char *action_names[] = {"Swap", "Drop", "MS", "MR", "AC"};
+    const char *action_keys[] = {"swap", "drop", "ms", "mr", "clear"};
+    for (unsigned i = 0; i < sizeof action_keys / sizeof *action_keys; ++i) {
+        GtkWidget *button = calc_button(window, action_names[i], action_keys[i], CALC_KEY_CONTROL);
+        gtk_widget_add_css_class(button, "utility");
+        gtk_widget_set_vexpand(button, true);
+        gtk_grid_attach(GTK_GRID(grid), button, (int)i, 0, 1, 1);
+    }
+    GtkWidget *copy = gtk_button_new_with_label("Copy");
+    gtk_widget_set_tooltip_text(copy, "Copy the current entry or complete result at its stored precision");
+    gtk_widget_add_css_class(copy, "key");
+    gtk_widget_add_css_class(copy, "utility");
+    gtk_widget_set_hexpand(copy, true);
+    gtk_widget_set_vexpand(copy, true);
+    gtk_grid_attach(GTK_GRID(grid), copy, 5, 0, 1, 1);
+    const calc_key_t *answer = calc_keypad_answer(preferences.mode == CALC_RPN);
+    window->answer = calc_button(window, answer->label, answer->operation, answer->kind);
+    gtk_widget_add_css_class(window->answer, "utility");
+    gtk_widget_set_vexpand(window->answer, true);
+    gtk_grid_attach(GTK_GRID(grid), window->answer, 5, 1, 1, 1);
+    window->inverse = gtk_toggle_button_new_with_label("Inv");
+    gtk_widget_add_css_class(window->inverse, "key");
+    gtk_widget_add_css_class(window->inverse, "utility");
+    gtk_widget_add_css_class(window->inverse, "inv-toggle");
+    gtk_widget_set_tooltip_text(window->inverse, "Toggle inverse sine, cosine and tangent in the selected angle mode");
+    gtk_widget_set_hexpand(window->inverse, true);
+    gtk_widget_set_vexpand(window->inverse, true);
+    gtk_grid_attach(GTK_GRID(grid), window->inverse, 0, 1, 1, 1);
+    window->hyperbolic = gtk_toggle_button_new_with_label("Hyp");
+    gtk_widget_add_css_class(window->hyperbolic, "key");
+    gtk_widget_add_css_class(window->hyperbolic, "utility");
+    gtk_widget_add_css_class(window->hyperbolic, "inv-toggle");
+    gtk_widget_set_tooltip_text(window->hyperbolic, "Switch to hyperbolic functions; combine with Inv for their inverses");
+    gtk_widget_set_hexpand(window->hyperbolic, true);
+    gtk_widget_set_vexpand(window->hyperbolic, true);
+    gtk_grid_attach(GTK_GRID(grid), window->hyperbolic, 1, 1, 1, 1);
+    window->dms = gtk_button_new_with_label("° ′ ″");
+    gtk_widget_add_css_class(window->dms, "key");
+    gtk_widget_add_css_class(window->dms, "utility");
+    calc_presentation_labels_changed(NULL, window);
+    gtk_widget_set_hexpand(window->dms, true);
+    gtk_widget_set_vexpand(window->dms, true);
+    gtk_grid_attach(GTK_GRID(grid), window->dms, 2, 1, 1, 1);
+    window->functions = calc_chooser_new(calc_function_selected, window);
+    gtk_widget_add_css_class(window->functions, "key-menu");
+    gtk_widget_add_css_class(window->functions, "utility");
+    gtk_widget_set_hexpand(window->functions, true);
+    gtk_widget_set_vexpand(window->functions, true);
+    gtk_grid_attach(GTK_GRID(grid), window->functions, 3, 1, 1, 1);
+    window->stack_toggle = gtk_toggle_button_new_with_label("Stack");
+    gtk_widget_set_tooltip_text(window->stack_toggle, "Inspect the RPN stack in the same display");
+    gtk_widget_add_css_class(window->stack_toggle, "key");
+    gtk_widget_add_css_class(window->stack_toggle, "utility");
+    gtk_widget_set_hexpand(window->stack_toggle, true);
+    gtk_widget_set_vexpand(window->stack_toggle, true);
+    gtk_grid_attach(GTK_GRID(grid), window->stack_toggle, 4, 1, 1, 1);
+    size_t key_count = 0;
+    calc_keypad_keys(&key_count);
+    for (unsigned i = 0; i < key_count; ++i) {
+        bool paired = i < CALC_TRIG_KEYS;
+        const calc_key_t *description = calc_keypad_key(i, preferences.mode == CALC_RPN);
+        const char *key = description->operation;
+        const char *label = description->label;
+        unsigned kind = description->kind;
+        GtkWidget *button = calc_button(window, label, key, kind);
+        gtk_widget_set_vexpand(button, true);
+        if (paired) {
+            window->inverse_keys[i] = button;
+            g_object_set_data(G_OBJECT(button), "calc-trig-key", GUINT_TO_POINTER(i + 1));
+        }
+        if (i >= 3 && i < 6)
+            window->mode_keys[i - 3] = button;
+        if (!strcmp(key, "factorial"))
+            window->factorial = button;
+        if (kind == CALC_KEY_PERCENT)
+            window->percent = button;
+        if (kind == CALC_KEY_FRACTION) {
+            window->fraction = button;
+            gtk_widget_set_tooltip_text(button, "Enter numerator, a/b, denominator (Ctrl+/); ÷ still divides");
+        }
+        if (!strcmp(key, "pi"))
+            window->pi = button;
+        if (kind == CALC_KEY_EXPONENT) {
+            window->exponent = button;
+            gtk_widget_set_tooltip_text(button, "Enter a power-of-ten exponent; ± changes the exponent sign");
+        }
+        if (!strcmp(key, "neg"))
+            window->negate = button;
+        bool operation = kind == CALC_KEY_OPERATION && strlen(key) == 1 && strchr("+-*/^%", *key);
+        gtk_widget_add_css_class(button, operation || kind == CALC_KEY_ENTER || kind == CALC_KEY_PERCENT ? "operator" :
+                                 kind == CALC_KEY_OPERATION || kind == CALC_KEY_FRACTION || kind == CALC_KEY_EXPONENT ?
+                                 "function" : "digit");
+        gtk_grid_attach(GTK_GRID(grid), button, (int)(i % 6), (int)(i / 6 + 2), 1, 1);
+        if (kind == CALC_KEY_ENTER)
+            window->enter = button;
+    }
+    calc_mode_keys_changed(window);
+    gtk_box_append(GTK_BOX(window->body), grid);
+    GtkWidget *footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    window->footer = footer;
+    gtk_widget_set_halign(footer, GTK_ALIGN_END);
+    gtk_widget_set_valign(footer, GTK_ALIGN_END);
+    gtk_widget_set_margin_end(footer, 20);
+    gtk_widget_set_margin_bottom(footer, 8);
+    window->cancel = gtk_button_new_with_label("Cancel");
+    gtk_widget_set_tooltip_text(window->cancel, "Stop the current calculation (Escape)");
+    gtk_widget_set_sensitive(window->cancel, false);
+    gtk_box_append(GTK_BOX(footer), window->cancel);
+    gtk_overlay_add_overlay(GTK_OVERLAY(display_frame), footer);
+    gtk_overlay_set_measure_overlay(GTK_OVERLAY(display_frame), footer, false);
+    GtkCssProvider *style = window->style = gtk_css_provider_new();
+    string_t *css = fmt_string("{assets}/calculator.css", FMT(assets));
+    gulong css_handler = g_signal_connect(style, "parsing-error", G_CALLBACK(calc_window_css_error), window);
+    gtk_css_provider_load_from_path(style, string_c_str(css));
+    g_signal_handler_disconnect(style, css_handler);
+    GdkDisplay *display = window->native_display = g_object_ref(gtk_widget_get_display(window->window));
+    gtk_style_context_add_provider_for_display(display, GTK_STYLE_PROVIDER(style), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    gtk_style_context_add_provider_for_display(display, GTK_STYLE_PROVIDER(window->palette),
+                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+    string_free(css);
+    string_free(assets);
+    g_signal_connect(window->mode, "notify::selected", G_CALLBACK(calc_mode_changed), window);
+    g_signal_connect(window->inverse, "toggled", G_CALLBACK(calc_inverse_changed), window);
+    g_signal_connect(window->hyperbolic, "toggled", G_CALLBACK(calc_inverse_changed), window);
+    g_signal_connect(window->angles, "notify::selected", G_CALLBACK(calc_angles_changed), window);
+    g_signal_connect(window->dms, "clicked", G_CALLBACK(calc_dms_clicked), window);
+    g_signal_connect(gtk_text_view_get_buffer(GTK_TEXT_VIEW(calc_display_editor(window->display))), "changed",
+                     G_CALLBACK(calc_presentation_labels_changed), window);
+    g_signal_connect(settings.popover, "closed", G_CALLBACK(calc_settings_closed), window);
+    g_signal_connect(window->stack_toggle, "toggled", G_CALLBACK(calc_stack_changed), window);
+    g_signal_connect(calc_display_expander(window->display), "toggled", G_CALLBACK(calc_display_expanded_changed), window);
+    g_signal_connect(window->skin, "notify::selected", G_CALLBACK(calc_skin_changed), window);
+    g_signal_connect(window->precision, "value-changed", G_CALLBACK(calc_precision_changed), window);
+    g_signal_connect(window->custom, "value-changed", G_CALLBACK(calc_custom_value_changed), window);
+    g_signal_connect(window->custom_units, "notify::selected", G_CALLBACK(calc_custom_units_changed), window);
+    g_signal_connect(window->custom_apply, "clicked", G_CALLBACK(calc_custom_apply), window);
+    g_signal_connect(copy, "clicked", G_CALLBACK(calc_copy), window);
+    g_signal_connect(window->cancel, "clicked", G_CALLBACK(calc_cancel), window);
+    GtkEventController *keyboard = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(keyboard, GTK_PHASE_CAPTURE);
+    g_signal_connect(keyboard, "key-pressed", G_CALLBACK(calc_key_pressed), window);
+    gtk_widget_add_controller(window->window, keyboard);
+    GtkGesture *outside_click = gtk_gesture_click_new();
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(outside_click), GTK_PHASE_CAPTURE);
+    g_signal_connect(outside_click, "pressed", G_CALLBACK(calc_settings_outside_pressed), window);
+    gtk_widget_add_controller(window->window, GTK_EVENT_CONTROLLER(outside_click));
+    window->failed = !calc_window_apply_skin(window, preferences.skin) || window->failed;
+    calc_window_show_answer(window);
+    calc_window_refresh(window);
+    gtk_window_present(GTK_WINDOW(window->window));
+    gtk_widget_grab_focus(calc_display_editor(window->display));
+    if (smoke_path) {
+        GWeakRef *lifetimes = g_object_get_data(G_OBJECT(application), "calc-smoke-lifetimes");
+        GObject *objects[CALC_SMOKE_LIFETIMES] = {
+            G_OBJECT(window->window), G_OBJECT(window->style), G_OBJECT(window->palette),
+            G_OBJECT(calc_display_widget(window->display)), G_OBJECT(window->functions),
+            G_OBJECT(g_object_get_data(G_OBJECT(window->window), "calc-icon-texture")),
+            G_OBJECT(pango_cairo_font_map_get_default())
+        };
+        for (unsigned i = 0; i < CALC_SMOKE_LIFETIMES; ++i)
+            g_weak_ref_set(&lifetimes[i], objects[i]);
+        if (!g_strcmp0(getenv("MARS_CALCULATOR_TEST_CLOSE_BUSY"), "1")) {
+            calc_display_set_input(window->display, "gamma(0.5)");
+            calc_start(window, CALC_JOB_ENTER, "");
+            gtk_window_close(GTK_WINDOW(window->window));
+            return;
+        }
+        window->failed = calc_mode(calculator) != preferences.mode || calc_precision(calculator) != preferences.precision ||
+                         calc_angle_mode(calculator) != preferences.angles ||
+                         gtk_drop_down_get_selected(GTK_DROP_DOWN(window->angles)) != (unsigned)preferences.angles ||
+                         gtk_drop_down_get_selected(GTK_DROP_DOWN(window->mode)) != (unsigned)preferences.mode ||
+                         gtk_drop_down_get_selected(GTK_DROP_DOWN(window->skin)) != preferences.skin ||
+                         gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(window->custom)) != (int)preferences.precision ||
+                         gtk_range_get_value(GTK_RANGE(window->precision)) !=
+                             mars_precision_slider_position(preferences.precision) || window->failed;
+        g_print("Calculator restored preferences: mode=%s precision=%u skin=%u angles=%s\n",
+                preferences.mode == CALC_RPN ? "rpn" : "infix", preferences.precision, preferences.skin,
+                preferences.angles == CALC_DEGREES ? "degrees" : "radians");
+        /* Numerical smoke references use 256 bits; startup restoration is checked first. */
+        calc_set_precision(calculator, 256);
+        window->updating = true;
+        calc_set_angle_mode(calculator, CALC_RADIANS);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(window->angles), CALC_RADIANS);
+        gtk_range_set_value(GTK_RANGE(window->precision), mars_precision_slider_position(256));
+        window->updating = false;
+        calc_smoke_next(window, true);
+    }
+}
+
+/* Run one native application, with no HTTP server or embedded browser. */
+int calc_gui_run(int argc, char **argv, const char *smoke_path)
+{
+    calc_gui_prepare_runtime();
+    GWeakRef lifetimes[CALC_SMOKE_LIFETIMES];
+    if (smoke_path)
+        for (unsigned i = 0; i < CALC_SMOKE_LIFETIMES; ++i)
+            g_weak_ref_init(&lifetimes[i], NULL);
+    GtkApplication *application = gtk_application_new("org.mars.marscalc", G_APPLICATION_NON_UNIQUE);
+    if (smoke_path)
+        g_object_set_data(G_OBJECT(application), "calc-smoke-lifetimes", lifetimes);
+    g_signal_connect(application, "activate", G_CALLBACK(calc_activate), (gpointer)smoke_path);
+    int status = g_application_run(G_APPLICATION(application), argc, argv);
+    if (g_object_get_data(G_OBJECT(application), "calc-smoke-failed"))
+        status = 1;
+    g_object_unref(application);
+    calc_gui_release_runtime();
+    if (smoke_path) {
+        /* Finish already queued destruction work; never wait for arbitrary future sources or worker threads. */
+        for (unsigned i = 0; i < 64 && g_main_context_pending(NULL); ++i)
+            g_main_context_iteration(NULL, false);
+        bool released = true;
+        for (unsigned i = 0; i < CALC_SMOKE_LIFETIMES; ++i) {
+            GObject *object = g_weak_ref_get(&lifetimes[i]);
+            if (object) {
+                g_printerr("Calculator retained GUI object at shutdown: %u (%s)\n", i, G_OBJECT_TYPE_NAME(object));
+                released = false;
+                g_object_unref(object);
+            }
+            g_weak_ref_clear(&lifetimes[i]);
+        }
+        g_print("Calculator GUI ownership: %s (window, styles, display, chooser, icon and font map)\n",
+                released ? "passed" : "failed");
+        if (!released)
+            status = 1;
+    }
+    return status;
+}

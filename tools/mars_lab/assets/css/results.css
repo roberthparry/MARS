@@ -30,6 +30,11 @@
   display: none !important;
 }
 
+/* Failed calculations have one diagnostic card; clearing the error restores ordinary card visibility. */
+#resultPane.evaluation-error:has(#rendered.error) > .result-card:not(:has(#rendered)) {
+  display: none !important;
+}
+
 .card.expanded-card {
   display: flex;
   flex-direction: column;

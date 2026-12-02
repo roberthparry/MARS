@@ -4,7 +4,8 @@
  *
  * qcomplex_t represents a complex value using qfloat_t real and imaginary parts.
  * The API provides construction, arithmetic, comparisons where defined, conversion
- * and complex mathematical functions, using the fixed precision of its components.
+ * and complex mathematical functions, using the fixed precision of its components. Uniform random sampling
+ * supplies independent full-width real and imaginary coordinates in the half-open unit square.
  *
  * Use this module for complex numerical calculations that need more precision than
  * ordinary double components without a configurable multiprecision representation.
@@ -239,6 +240,15 @@ extern const qcomplex_t QC_EULER_MASCHERONI;
 static inline qcomplex_t qc_make(qfloat_t re, qfloat_t im) { return (qcomplex_t){re, im}; }
 
 /**
+ * @brief Draw a complex value with independent uniform real and imaginary components in [0, 1).
+ * @return A point uniformly sampled on the Cartesian square, with each component an exact multiple of 2^-106.
+ * Returns QC_NAN if the random source cannot be initialised. This is not a uniform unit-disc distribution.
+ * @note Uses qf_rand() and its automatically seeded libsodium source. Independent calls are thread-safe with
+ * the default source. The by-value result requires no release and ignores the configured number_t precision.
+ */
+qcomplex_t qc_rand(void);
+
+/**
  * @brief Return the real component of a complex value.
  */
 static inline qfloat_t qc_real(qcomplex_t z) { return z.re; }
@@ -255,7 +265,19 @@ static inline qfloat_t qc_imag(qcomplex_t z) { return z.im; }
 qcomplex_t qc_add(qcomplex_t a, qcomplex_t b); /**< a + b */
 qcomplex_t qc_sub(qcomplex_t a, qcomplex_t b); /**< a - b */
 qcomplex_t qc_mul(qcomplex_t a, qcomplex_t b); /**< a * b */
-qcomplex_t qc_div(qcomplex_t a, qcomplex_t b); /**< a / b */
+
+/**
+ * @brief Divide two native double-double complex values.
+ * @param[in] a Numerator, passed by value with normalised qfloat components.
+ * @param[in] b Denominator, passed by value with normalised qfloat components.
+ * @return By-value quotient; a zero denominator yields NaN components. An exact unit numerator uses a
+ * scaled reciprocal kernel that avoids intermediate norm overflow and underflow for finite denominators.
+ * Other quotients retain native intermediate exponent limits. Result coordinates may underflow to zero
+ * or overflow; non-finite arithmetic may produce NaN. Allocates no storage and requires no release.
+ * @note Reentrant; retains no pointers and does not change precision or global state.
+ */
+qcomplex_t qc_div(qcomplex_t a, qcomplex_t b);
+
 qcomplex_t qc_neg(qcomplex_t a);               /**< -a */
 qcomplex_t qc_conj(qcomplex_t a);              /**< conjugate(a) */
 
@@ -310,8 +332,27 @@ qcomplex_t qc_log10(qcomplex_t z);             /**< log10(z) */
  * @return The same value as qc_log10(z).
  */
 qcomplex_t qc_lg(qcomplex_t z);
-qcomplex_t qc_pow(qcomplex_t a, qcomplex_t b); /**< a^b */
-qcomplex_t qc_sqrt(qcomplex_t z);              /**< sqrt(z) */
+/**
+ * @brief Evaluate a principal complex power without discarding fractional exponent components.
+ * @param a Base value, passed by value without transferring ownership.
+ * @param b Exponent value, passed by value without transferring ownership.
+ * @return a^b at fixed double-double precision. Exact real exponents in the native int range use binary powering;
+ * other exponents use the principal logarithmic branch. Real bases with larger exactly integral real exponents
+ * retain their real branch. Overflow, underflow and ill-conditioning follow the native component operations.
+ * No allocation or release is required, and the operation is reentrant.
+ */
+qcomplex_t qc_pow(qcomplex_t a, qcomplex_t b);
+
+/**
+ * @brief Return the principal complex square root using scaled Cartesian arithmetic.
+ * @param z Complex input, passed by value without transferring ownership.
+ * @return A double-double complex root with non-negative real part. Signed imaginary zero selects the side
+ * of the negative-real branch cut. Independent component scaling preserves representable small results for
+ * highly unequal input magnitudes; components below the double exponent range underflow to signed zero.
+ * Non-finite inputs retain the existing polar-path behaviour. No allocation or release is required, and the
+ * operation is reentrant without changing global precision.
+ */
+qcomplex_t qc_sqrt(qcomplex_t z);
 
 /** @brief Return the single principal cube root of @p z. */
 qcomplex_t qc_cubrt(qcomplex_t z);

@@ -9,6 +9,11 @@ header or runtime registration is needed. Capturing allocates no memory;
 the immutable module-owned adapter validates presentations and preserves native
 rendering and borrowing rules.
 
+In MARS Lab, matrix Expression cards use the selected theme's variable and constant binding colours,
+including the shared binding footer in multiline matrix layouts. Native renderers supply these roles without
+changing the matrix, its bindings or the plain source used for copying and execution. Function cards retain
+their ordinary code syntax highlighting.
+
 `mat_round(A)` applies nearest-integer rounding to supported matrix spectra,
 using the same spectral engine as `mat_sgn`. Exact halfway eigenvalues round
 away from zero; complex eigenvalues are rounded component-wise. This is not

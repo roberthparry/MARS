@@ -14,6 +14,7 @@
 #define MARS_SHARED_LAB_EVALUATE_INTERNAL_ACCESS
 #include "internal/lab_evaluate_internal.h"
 #include "test_harness.h"
+#include "test_database.h"
 #include "test_lab_support.h"
 
 static bool diagnostic_matches(const diagnostic_t *error, const char *domain, int code)
@@ -115,9 +116,36 @@ static void test_lab_request_diagnostics(void)
     TEST_ASSERT_TRUE(test_lab_isolated(request_diagnostics), "validation, spawning, child exits and empty replies remain distinct");
 }
 
+static void equation_input_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    json_t *payload = json_from_text(row->input), *expected = json_from_text(row->expected);
+    string_t *route = string_new_with("/equation-eval");
+    unsigned status = 0u;
+    json_t *result = payload && route ? lab_eval_request(route, payload, &status) : NULL;
+    bool ok = expected && result && status == (unsigned)atoi(test_lab_text(expected, "status")) &&
+              test_lab_ok(result, status < 400u) &&
+              (status < 400u || !strcmp(test_lab_text(result, "error"), test_lab_text(expected, "error"))) &&
+              !strstr(test_lab_text(result, "raw"), "equ_from_text:");
+    if (!ok)
+        printf("Equation input %s: HTTP %u; error: %s; raw: %s\n", string_c_str(row->name), status,
+                test_lab_text(result, "error"), test_lab_text(result, "raw"));
+    json_free(result);
+    string_free(route);
+    json_free(expected);
+    json_free(payload);
+    TEST_ASSERT_TRUE(ok, "equation input validation reports one actionable message before solver dispatch");
+}
+
+static void test_lab_equation_input(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "mars_lab.equation_input", NULL, equation_input_row);
+}
+
 /* Run these fixtures sequentially with the normal native Lab suite. */
 void test_lab_diagnostic_cases(void)
 {
     TEST_RUN_IN_GROUP(test_lab_process_diagnostics, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_request_diagnostics, tests, NULL);
+    TEST_RUN_IN_GROUP(test_lab_equation_input, tests, "equation,input,diagnostic");
 }

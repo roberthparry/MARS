@@ -5,16 +5,21 @@
  * Monetary policy belongs to jurisdiction; this compiler copies its literal affixes and retains static punctuation.
  * Renderers consume ordinary immutable numeric tokens, preserving arbitrary precision and requiring no SQL,
  * locale parsing, floating-point conversion or jurisdiction lookup on repeated renders.
+ * The numerical distribution compiles this unit with MARS_FORMAT_NUMERIC_ONLY: percentage formatting remains
+ * identical, while currency requests fail explicitly without linking jurisdiction or database facilities.
  */
 #include <stdio.h>
 #include <string.h>
 
+#ifndef MARS_FORMAT_NUMERIC_ONLY
 #include "jurisdiction-t.h"
+#endif
 #define MARS_FORMAT_INTERNAL_ACCESS
 #include "format_internal.h"
 #define MARS_FORMAT_INTERNAL_ACCESS
 #include "format_mask_internal.h"
 
+#ifndef MARS_FORMAT_NUMERIC_ONLY
 static bool style_literal(string_t *out, const char *text, size_t length, const char *symbol)
 {
     /* Quote every literal byte for the MARS lexer, while removing CLDR apostrophe quoting. */
@@ -40,6 +45,7 @@ static bool style_literal(string_t *out, const char *text, size_t length, const 
     }
     return ok;
 }
+#endif
 
 static bool style_places(string_t *out, unsigned places)
 {
@@ -50,6 +56,7 @@ static bool style_places(string_t *out, unsigned places)
     return length > 0 && (size_t)length < sizeof(run) && string_append_bytes(out, run, (size_t)length) == 0;
 }
 
+#ifndef MARS_FORMAT_NUMERIC_ONLY
 static bool style_section(string_t *out, const char *pattern, size_t length, const jurisdict_currency_t *currency,
                           unsigned places, char sign, unsigned *primary, unsigned *secondary)
 {
@@ -108,6 +115,7 @@ static fmt_mask_t *style_currency(const jurisdict_currency_t *currency, const fm
     }
     return plan;
 }
+#endif
 
 bool fmt_numeric_style(fmt_part_t *part, const fmt_layout_t *layout, fmt_error_t *error)
 {
@@ -136,6 +144,10 @@ bool fmt_numeric_style(fmt_part_t *part, const fmt_layout_t *layout, fmt_error_t
         plan = ok ? fmt_mask_compile(string_c_str(code), error) : NULL;
         string_free(code);
     } else {
+#ifdef MARS_FORMAT_NUMERIC_ONLY
+        return fmt_error_set(error, FMT_ERROR_TYPE, part->offset, part->argument,
+                             "jurisdiction currency formatting requires the full MARS library");
+#else
         char jurisdiction[32] = {0};
         const char *requested = NULL;
         if (style[8] == '_') {
@@ -155,6 +167,7 @@ bool fmt_numeric_style(fmt_part_t *part, const fmt_layout_t *layout, fmt_error_t
             return fmt_error_set(error, FMT_ERROR_TYPE, part->offset, part->argument,
                                  "currency presentation requires an available jurisdiction monetary profile");
         plan = style_currency(&info, options, error);
+#endif
     }
     if (!plan) {
         if (fmt_last_error()->code == FMT_OK)

@@ -7,6 +7,7 @@
  * binary precision survives unit changes, including non-decimal saved settings.
  * The ordinary slider remains bounded independently of the custom-entry ceiling.
  */
+#include "mars_precision.h"
 #include "lab_dom.h"
 #include "lab_workspace.h"
 #include "lab_precision.h"
@@ -14,13 +15,7 @@
 /* The existing persisted and transport precision ceiling; no allocation is attempted here. */
 unsigned lab_precision_bits(double value, lab_precision_unit_t unit)
 {
-    if (!(value >= (unit ? 17 : 53)) || value > 262144 ||
-        (unsigned)unit > LAB_PRECISION_UNIT_DIGITS || value != (unsigned)value)
-        return 0;
-    double converted = unit ? value * 3.32192809488736234787 : value;
-    unsigned bits = (unsigned)converted;
-    bits += converted > bits;
-    return bits <= 262144 ? bits : 0;
+    return mars_precision_bits(value, (unsigned)unit);
 }
 
 static unsigned draft_bits(void)

@@ -2,7 +2,7 @@
  * @file lab_worker_colours.c
  * @brief Preserve native binding roles alongside plain Lab result source.
  *
- * Uses the expression and equation renderers' structural binding prefixes to
+ * Uses the expression, equation and matrix renderers' structural binding prefixes to
  * collect exact text segments. The worker emits bounded JSON records; the
  * presentation adapter escapes them and the selected browser theme supplies
  * colours. No mathematical text is parsed, evaluated or substituted here.
@@ -16,6 +16,8 @@
 #include "internal/expr_internal.h"
 #define MARS_SHARED_EQUATION_INTERNAL_ACCESS
 #include "internal/equation_internal.h"
+#define MARS_SHARED_MATRIX_INTERNAL_ACCESS
+#include "internal/matrix_internal.h"
 #define MARS_LAB_WORKER_INTERNAL_ACCESS
 #include "lab_worker_internal.h"
 
@@ -110,7 +112,7 @@ static char *binding_text(string_t *rendered)
 /* Render source and semantic binding segments through the same native traversal. */
 char *lab_worker_expression_text(const expr_t *expression, style_t style)
 {
-    if (style != style_EXPRESSION && style != style_FUNCTION)
+    if (style != style_EXPRESSION)
         return expr_to_string(expression, style);
     return binding_text(expr_to_text_coloured(expression, style, &binding_markers));
 }
@@ -119,5 +121,40 @@ char *lab_worker_expression_text(const expr_t *expression, style_t style)
 char *lab_worker_equation_text(const equation_t *equation, style_t style)
 {
     return binding_text(equ_to_text_coloured(equation, style,
-                        style == style_EXPRESSION || style == style_FUNCTION ? &binding_markers : NULL));
+                        style == style_EXPRESSION ? &binding_markers : NULL));
+}
+
+static string_t *matrix_binding_text(const matrix_t *matrix, mat_string_style_t style, const char *name)
+{
+    string_t *text = mat_to_text_coloured(matrix, style, style == MAT_STRING_FUNCTION ? NULL : &binding_markers);
+    if (text && style == MAT_STRING_FUNCTION && name) {
+        string_t *declaration = string_sprintf("matrix %s(", name), *output = string_sprintf("output(%s(", name);
+        bool ok = declaration && output && string_replace(text, "matrix mat(", string_c_str(declaration)) >= 0 &&
+                  string_replace(text, "output(mat(", string_c_str(output)) >= 0;
+        string_free(declaration);
+        string_free(output);
+        if (!ok) {
+            string_free(text);
+            return NULL;
+        }
+    }
+    return text;
+}
+
+/* Preserve matrix binding roles for every card, including named decomposition Functions. */
+char *lab_worker_matrix_text(const matrix_t *matrix, mat_string_style_t style, const char *name)
+{
+    return binding_text(matrix_binding_text(matrix, style, name));
+}
+
+/* Assemble decomposition cards before extracting roles so their complete source has matching metadata. */
+char *lab_worker_matrix_pair_text(const matrix_t *values, const matrix_t *vectors, mat_string_style_t style)
+{
+    string_t *first = matrix_binding_text(values, style, "eigenvalues");
+    string_t *second = matrix_binding_text(vectors, style, "eigenvectors");
+    string_t *combined = first && second ? string_sprintf(style == MAT_STRING_FUNCTION ? "%S\n\n%S" :
+                                                         "eigenvalues\n%S\neigenvectors\n%S", first, second) : NULL;
+    string_free(first);
+    string_free(second);
+    return binding_text(combined);
 }

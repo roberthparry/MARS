@@ -4,16 +4,21 @@
  *
  * Registers arithmetic, function, parsing and formatting groups and checks difficult numeric cases. Documented
  * examples are included after ordinary assertions.
- * Independent exponential reference rows live in the module SQL table; their numerical assertions remain in C.
+ * Independent elementary and arithmetic reference rows live in the module SQL table; their assertions remain in C.
  *
  * Used by the project test harness for regression verification. Select cases through tests/test_config.json and
  * run suites sequentially; this source is not part of the installed library.
  */
 
+#include <math.h>
+#include <inttypes.h>
+#include <stdio.h>
+
 #include "format-t.h"
 #include "string-t.h"
 #include "test_harness.h"
 #include "test_database.h"
+#include "test_random.h"
 #include "test_qfloat.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
@@ -52,6 +57,278 @@ static void test_qf_exp_references(void)
 {
     test_run_database_cases(__FILE__, __LINE__, "qfloat.exp_references", "tests.test_qf_exp_references",
                             test_qf_exp_reference_case);
+}
+
+static void test_qf_random_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    uint64_t words[2] = {0};
+    qfloat_t expected = QF_NAN;
+    bool parsed = sscanf(string_c_str(row->input), "%" SCNx64 " %" SCNx64, words, words + 1) == 2 &&
+                  sscanf(string_c_str(row->expected), "%la %la", &expected.hi, &expected.lo) == 2;
+    test_random_begin(words, sizeof words);
+    qfloat_t result = qf_rand();
+    size_t used = test_random_end();
+    TEST_ASSERT_TRUE(parsed && used == sizeof words && qf_eq(result, expected) &&
+                     qf_ge(result, QF_ZERO) && qf_lt(result, QF_ONE),
+                     "random real preserves all 106 bits, normalisation and the half-open endpoints");
+}
+
+static void test_qf_random(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "qfloat.random", "tests.test_qf_random", test_qf_random_case);
+    unsigned char unused = 0;
+    test_random_begin(&unused, 0);
+    test_random_fail_init(true);
+    qfloat_t failed = qf_rand();
+    TEST_ASSERT_TRUE(test_random_end() == 0 && qf_isnan(failed), "random source initialisation failure returns NaN");
+    bool in_range = true;
+    for (unsigned i = 0; i < 128; ++i) {
+        qfloat_t value = qf_rand();
+        in_range = in_range && !qf_isnan(value) && qf_ge(value, QF_ZERO) && qf_lt(value, QF_ONE);
+    }
+    TEST_ASSERT_TRUE(in_range, "live random real draws stay in the half-open unit interval");
+}
+
+static void test_qf_log_reference_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    qfloat_t input, expected = QF_NAN;
+    bool parsed = sscanf(string_c_str(row->input), "%la %la", &input.hi, &input.lo) == 2 &&
+                  sscanf(string_c_str(row->expected), "%la %la", &expected.hi, &expected.lo) == 2;
+    qfloat_t got = parsed ? qf_log(input) : QF_NAN;
+    qfloat_t error = qf_abs(qf_sub(got, expected));
+    if (!qf_eq(expected, QF_ZERO))
+        error = qf_abs(qf_div(error, expected));
+    bool ok = parsed && !qf_isnan(got) && !qf_isinf(got) &&
+              qf_le(error, qf_pow10(-(int)row->precision));
+    if (!ok)
+        fmt_print("log reference {name}: got {got:q}; expected {expected:q}; relative error {error:q}\n",
+                  FMT(name, row->name), FMT(got), FMT(expected), FMT(error));
+    TEST_ASSERT_TRUE(ok, "native logarithm retains both components and meets an independent MPFR reference");
+}
+
+static void test_qf_log_references(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "qfloat.log_references", "tests.test_qf_log_references",
+                            test_qf_log_reference_case);
+    TEST_ASSERT_TRUE(qf_isneginf(qf_log(QF_ZERO)), "logarithm at positive zero is negative infinity");
+    TEST_ASSERT_TRUE(qf_isneginf(qf_log(qf_neg(QF_ZERO))), "logarithm at negative zero is negative infinity");
+    TEST_ASSERT_TRUE(qf_isposinf(qf_log(QF_INF)), "logarithm at positive infinity is positive infinity");
+    TEST_ASSERT_TRUE(qf_isnan(qf_log(QF_NEG_ONE)), "real logarithm rejects negative arguments");
+    TEST_ASSERT_TRUE(qf_isnan(qf_log(QF_NINF)), "real logarithm rejects negative infinity");
+    TEST_ASSERT_TRUE(qf_isnan(qf_log(QF_NAN)), "logarithm preserves NaN");
+}
+
+static qfloat_t reference_mul_double(qfloat_t left, qfloat_t right)
+{
+    return qf_mul_double(left, right.hi);
+}
+
+static qfloat_t reference_square(qfloat_t left, qfloat_t unused)
+{
+    (void)unused;
+    return qf_sqr(left);
+}
+
+static qfloat_t reference_sqrt(qfloat_t left, qfloat_t unused)
+{
+    (void)unused;
+    return qf_sqrt(left);
+}
+
+static qfloat_t reference_integer_power(qfloat_t base, qfloat_t exponent)
+{
+    return qf_pow_int(base, (int)exponent.hi);
+}
+
+static qfloat_t reference_chebyshev_Tn(qfloat_t x, qfloat_t degree)
+{
+    return qf_chebyshev_Tn((unsigned long)degree.hi, x);
+}
+
+static qfloat_t reference_chebyshev_Un(qfloat_t x, qfloat_t degree)
+{
+    return qf_chebyshev_Un((unsigned long)degree.hi, x);
+}
+
+static qfloat_t reference_hermite_Hn(qfloat_t x, qfloat_t degree)
+{
+    return qf_hermite_Hn((unsigned long)degree.hi, x);
+}
+
+static void test_qf_arithmetic_reference_case(const void *data)
+{
+    enum {
+        REFERENCE_MUL, REFERENCE_MUL_DOUBLE, REFERENCE_SQUARE, REFERENCE_SQRT,
+        REFERENCE_GAMMA_P, REFERENCE_GAMMA_Q, REFERENCE_GAMMA_LOWER, REFERENCE_GAMMA_UPPER,
+        REFERENCE_DIVIDE, REFERENCE_POWER, REFERENCE_ATAN2, REFERENCE_INTEGER_POWER,
+        REFERENCE_CHEBYSHEV_T, REFERENCE_CHEBYSHEV_U, REFERENCE_HERMITE
+    };
+    static qfloat_t (*const operations[])(qfloat_t, qfloat_t) = {
+        [REFERENCE_MUL]              = qf_mul,
+        [REFERENCE_MUL_DOUBLE]       = reference_mul_double,
+        [REFERENCE_SQUARE]           = reference_square,
+        [REFERENCE_SQRT]             = reference_sqrt,
+        [REFERENCE_GAMMA_P]          = qf_gammainc_P,
+        [REFERENCE_GAMMA_Q]          = qf_gammainc_Q,
+        [REFERENCE_GAMMA_LOWER]      = qf_gammainc_lower,
+        [REFERENCE_GAMMA_UPPER]      = qf_gammainc_upper,
+        [REFERENCE_DIVIDE]           = qf_div,
+        [REFERENCE_POWER]            = qf_pow,
+        [REFERENCE_ATAN2]            = qf_atan2,
+        [REFERENCE_INTEGER_POWER]    = reference_integer_power,
+        [REFERENCE_CHEBYSHEV_T]      = reference_chebyshev_Tn,
+        [REFERENCE_CHEBYSHEV_U]      = reference_chebyshev_Un,
+        [REFERENCE_HERMITE]          = reference_hermite_Hn
+    };
+    const test_database_case_t *row = data;
+    unsigned operation = 0;
+    qfloat_t left, right, expected = QF_NAN;
+    bool parsed = sscanf(string_c_str(row->input), "%u %la %la %la %la", &operation, &left.hi, &left.lo,
+                         &right.hi, &right.lo) == 5 && operation < sizeof operations / sizeof *operations &&
+                  sscanf(string_c_str(row->expected), "%la %la", &expected.hi, &expected.lo) == 2;
+    qfloat_t got = parsed ? operations[operation](left, right) : QF_NAN;
+    if (qf_isnan(expected) || qf_isinf(expected)) {
+        bool matches = qf_isnan(expected) ? qf_isnan(got) :
+                       qf_isinf(got) && !!qf_signbit(got) == !!qf_signbit(expected);
+        TEST_ASSERT_TRUE(parsed && matches, "arithmetic reference retains the specified non-finite domain result");
+        return;
+    }
+    int exponent = 0;
+    frexp(expected.hi, &exponent);
+    /* Compare in a common safe exponent frame; the checker must not overflow or underflow its own arithmetic. */
+    qfloat_t scaled = {ldexp(got.hi, -exponent), ldexp(got.lo, -exponent)};
+    qfloat_t wanted = {ldexp(expected.hi, -exponent), ldexp(expected.lo, -exponent)};
+    qfloat_t error = qf_abs(qf_sub(scaled, wanted));
+    /* A native quotient of the scaled error keeps the division oracle independent of qf_div itself. */
+    double relative_error = qf_to_double(error);
+    if (!qf_eq(wanted, QF_ZERO))
+        relative_error /= fabs(qf_to_double(wanted));
+    bool ok = parsed && !qf_isnan(got) && !qf_isinf(got) &&
+              isfinite(relative_error) && relative_error <= pow(10.0, -(int)row->precision);
+    if (!ok)
+        fmt_print("arithmetic reference {name}: got {got:q}; expected {expected:q}; relative error {relative_error:.6e}\n",
+                  FMT(name, row->name), FMT(got), FMT(expected), FMT(relative_error));
+    TEST_ASSERT_TRUE(ok, "native arithmetic meets independent MPFR component references across its exponent range");
+}
+
+static void test_qf_arithmetic_references(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "qfloat.arithmetic_references", "tests.test_qf_arithmetic_references",
+                            test_qf_arithmetic_reference_case);
+    TEST_ASSERT_TRUE(qf_isposinf(qf_sqrt(QF_INF)), "square root preserves positive infinity");
+    TEST_ASSERT_TRUE(qf_isnan(qf_sqrt(QF_NINF)), "real square root rejects negative infinity");
+    TEST_ASSERT_TRUE(qf_isnan(qf_sqrt(QF_NAN)), "square root preserves NaN");
+    TEST_ASSERT_TRUE(qf_isnan(qf_sqrt(QF_NEG_ONE)), "real square root rejects negative inputs");
+    TEST_ASSERT_TRUE(qf_eq(qf_sqrt(qf_neg(QF_ZERO)), QF_ZERO), "square root at zero remains zero");
+}
+
+static bool transcendental_reference_close(qfloat_t got, qfloat_t expected, qfloat_t tolerance)
+{
+    if (qf_isnan(expected))
+        return qf_isnan(got);
+    if (qf_isinf(expected))
+        return qf_isinf(got) && !!qf_signbit(got) == !!qf_signbit(expected);
+    if (qf_isnan(got) || qf_isinf(got))
+        return false;
+    if (qf_eq(expected, QF_ZERO) || fabs(expected.hi) < 0x1p-1022)
+        return got.hi == expected.hi && got.lo == expected.lo;
+    int exponent;
+    frexp(expected.hi, &exponent);
+    qfloat_t actual = {ldexp(got.hi, -exponent), ldexp(got.lo, -exponent)};
+    qfloat_t wanted = {ldexp(expected.hi, -exponent), ldexp(expected.lo, -exponent)};
+    return qf_le(qf_abs(qf_div(qf_sub(actual, wanted), wanted)), tolerance);
+}
+
+static void test_qf_transcendental_reference_case(const void *data)
+{
+    static qfloat_t (*const operations[])(qfloat_t) = {
+        qf_exp, qf_sinh, qf_cosh, qf_tanh, qf_sech, qf_cosech, qf_coth, qf_atan, qf_asin, qf_acos,
+        qf_asinh, qf_acosh, qf_atanh
+    };
+    const test_database_case_t *row = data;
+    unsigned operation = 0;
+    qfloat_t input, expected = QF_NAN;
+    bool parsed = sscanf(string_c_str(row->input), "%u %la %la", &operation, &input.hi, &input.lo) == 3 &&
+                  operation < sizeof operations / sizeof *operations &&
+                  sscanf(string_c_str(row->expected), "%la %la", &expected.hi, &expected.lo) == 2;
+    qfloat_t got = parsed ? operations[operation](input) : QF_NAN;
+    bool ok = parsed && transcendental_reference_close(got, expected, qf_pow10(-(int)row->precision));
+    if (!ok)
+        fmt_print("transcendental reference {name}: got {got:q}; expected {expected:q}\n",
+                  FMT(name, row->name), FMT(got), FMT(expected));
+    TEST_ASSERT_TRUE(ok, "elementary real functions meet independent MPFR references");
+}
+
+static qfloat_t reference_normal_complement(qfloat_t x)
+{
+    return qf_sub(QF_ONE, qf_normal_cdf(x));
+}
+
+static qfloat_t reference_erf_complement(qfloat_t x)
+{
+    return qf_sub(QF_ONE, qf_erf(x));
+}
+
+static qfloat_t reference_negative_erf_complement(qfloat_t x)
+{
+    return qf_add(QF_ONE, qf_erf(qf_neg(x)));
+}
+
+static qfloat_t reference_negative_erfc_complement(qfloat_t x)
+{
+    return qf_sub(QF_TWO, qf_erfc(qf_neg(x)));
+}
+
+static void test_qf_error_reference_case(const void *data)
+{
+    static qfloat_t (*const operations[])(qfloat_t) = {
+        qf_erf, qf_erfc, qf_normal_cdf, qf_normal_pdf, qf_normal_logpdf, reference_normal_complement,
+        qf_erfinv, qf_erfcinv, reference_erf_complement, reference_negative_erf_complement,
+        reference_negative_erfc_complement
+    };
+    const test_database_case_t *row = data;
+    unsigned operation;
+    qfloat_t input, expected = QF_NAN;
+    bool parsed = sscanf(string_c_str(row->input), "%u %la %la", &operation, &input.hi, &input.lo) == 3 &&
+                  operation < sizeof operations / sizeof *operations &&
+                  sscanf(string_c_str(row->expected), "%la %la", &expected.hi, &expected.lo) == 2;
+    qfloat_t result = parsed ? operations[operation](input) : QF_NAN;
+    qfloat_t tolerance = qf_pow10(-(int)row->precision);
+    bool ok;
+    if (!qf_isnan(expected) && !qf_eq(expected, QF_ZERO) && fabs(expected.hi) < 0x1p-968) {
+        /* The exponent floor permits one subnormal quantum beyond the relative native error budget. */
+        qfloat_t budget = qf_add(qf_mul(qf_abs(expected), tolerance), (qfloat_t){0x1p-1074, 0});
+        ok = parsed && !qf_isnan(result) && !qf_isinf(result) && qf_le(qf_abs(qf_sub(result, expected)), budget);
+    } else {
+        ok = parsed && transcendental_reference_close(result, expected, tolerance);
+    }
+    if (!ok)
+        fmt_print("error reference {name}: actual {result:q}; expected {expected:q}\n",
+                  FMT(name, row->name), FMT(result), FMT(expected));
+    TEST_ASSERT_TRUE(ok, "native error functions and Gaussian probabilities meet independent MPFR references");
+}
+
+static void test_qf_error_references(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "qfloat.error_references", "tests.test_qf_error_references",
+                            test_qf_error_reference_case);
+    TEST_ASSERT_TRUE(qf_signbit(qf_erf(qf_neg(QF_ZERO))), "erf preserves negative zero");
+    TEST_ASSERT_TRUE(qf_signbit(qf_erfinv(qf_neg(QF_ZERO))), "inverse erf preserves negative zero");
+}
+
+static void test_qf_transcendental_references(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "qfloat.transcendental_references",
+                            "tests.test_qf_transcendental_references", test_qf_transcendental_reference_case);
+    qfloat_t negative_zero = qf_neg(QF_ZERO);
+    TEST_ASSERT_TRUE(qf_signbit(qf_sinh(negative_zero)), "hyperbolic sine preserves negative zero");
+    TEST_ASSERT_TRUE(qf_signbit(qf_tanh(negative_zero)), "hyperbolic tangent preserves negative zero");
+    TEST_ASSERT_TRUE(qf_isnan(qf_coth(QF_ZERO)), "hyperbolic cotangent retains its zero-pole convention");
+    TEST_ASSERT_TRUE(qf_isnan(qf_cosech(QF_ZERO)), "hyperbolic cosecant retains its zero-pole convention");
+    TEST_ASSERT_TRUE(qf_signbit(qf_atan(negative_zero)), "inverse tangent preserves negative zero");
+    TEST_ASSERT_TRUE(qf_signbit(qf_asinh(negative_zero)), "inverse hyperbolic sine preserves negative zero");
 }
 
 /* Helper to print qfloat_t */
@@ -226,7 +503,12 @@ int tests_main()
     TEST_SECTION("Core and Elementary");
 
     TEST_RUN_IN_GROUP(test_arithmetic, tests, NULL);
+    TEST_RUN_IN_GROUP(test_qf_random, tests, "qfloat,random,precision");
     TEST_RUN_IN_GROUP(test_qf_exp_references, tests, "qfloat,exp,reference,precision");
+    TEST_RUN_IN_GROUP(test_qf_log_references, tests, "qfloat,log,reference,precision");
+    TEST_RUN_IN_GROUP(test_qf_arithmetic_references, tests, "qfloat,arithmetic,reference,precision");
+    TEST_RUN_IN_GROUP(test_qf_transcendental_references, tests, "qfloat,transcendental,reference,precision");
+    TEST_RUN_IN_GROUP(test_qf_error_references, tests, "qfloat,error,normal,reference,precision");
     TEST_RUN_IN_GROUP(test_arithmetic_extensions, tests, NULL);
     TEST_RUN_IN_GROUP(test_strings, tests, NULL);
     TEST_RUN_IN_GROUP(test_printf, tests, NULL);

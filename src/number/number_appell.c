@@ -13,7 +13,8 @@
  * Bounded rising-factorial cases can shorten late coefficient state while propagating absolute recurrence errors;
  * a failed error check retries the original full-precision recurrence before touching the output.
  * Domain checks and cancellation guards remain native number-module responsibilities.
- * The principal convergent series is supported for |x|, |y| < 0.95, matching the established numerical domain.
+ * The principal convergent series is supported for |x|, |y| < 0.95. Bounded terminating polynomials also
+ * accept finite arguments outside that region, subject to the same pole and cancellation checks.
  *
  * @par Guarded Appell F2, F3 and F4 series at the active scalar precision.
  *
@@ -32,6 +33,23 @@
 #include "number_internal.h"
 
 enum { APPELL_MAX_TERMS = 100000, APPELL_MAX_WORK_BITS = 65536 };
+
+/* A bounded non-positive integer upper parameter terminates its rising factorial exactly. */
+static unsigned long appell_upper_degree(mpfr_srcptr value)
+{
+    if (!mpfr_number_p(value) || mpfr_sgn(value) > 0 || !mpfr_integer_p(value) ||
+        mpfr_cmp_si(value, 1L - APPELL_MAX_TERMS) < 0)
+        return ULONG_MAX;
+    return (unsigned long)-mpfr_get_si(value, MPFR_RNDN);
+}
+
+/* Either the common upper parameter or both finite axes bound the total degree. */
+static unsigned long appell_total_degree(unsigned long common, unsigned long first, unsigned long second)
+{
+    if (first != ULONG_MAX && second != ULONG_MAX && first + second < APPELL_MAX_TERMS && first + second < common)
+        return first + second;
+    return common;
+}
 
 typedef struct _appell_error_t appell_error_t;
 struct _appell_error_t {
@@ -191,10 +209,14 @@ static int appell_mpc_evaluate(mpc_ptr out, mpc_srcptr a, mpc_srcptr b1, mpc_src
     mpfr_inits2(rising ? compact : exact_ratio ? 2 * cp + 1 : MPFR_PREC_MIN, norm, norm_step, (mpfr_ptr)0);
     bool converged = false;
     bool shortened = false;
+    unsigned long last = appell_total_degree(
+        mpfr_zero_p(mpc_imagref(a)) ? appell_upper_degree(mpc_realref(a)) : ULONG_MAX,
+        !mpc_cmp_si(x, 0) ? 0 : mpfr_zero_p(mpc_imagref(b1)) ? appell_upper_degree(mpc_realref(b1)) : ULONG_MAX,
+        !mpc_cmp_si(y, 0) ? 0 : mpfr_zero_p(mpc_imagref(b2)) ? appell_upper_degree(mpc_realref(b2)) : ULONG_MAX);
     appell_error_t error;
     mpc_t rounded_forward, rounded_backward;
     mpc_abs(radius, x, MPFR_RNDU);
-    if (mpfr_cmp_d(radius, 0.95) >= 0) goto done;
+    if (last == ULONG_MAX && mpfr_cmp_d(radius, 0.95) >= 0) goto done;
     bool small_arguments = mpfr_cmp_d(radius, 0.4375) <= 0;
     if (rising) {
         mpc_set_ui(numerator, 1u, MPC_RNDNN);
@@ -214,7 +236,7 @@ static int appell_mpc_evaluate(mpc_ptr out, mpc_srcptr a, mpc_srcptr b1, mpc_src
         mpfr_add_ui(norm_step, norm_step, 1u, MPFR_RNDN);
     }
     mpc_abs(radius, y, MPFR_RNDU);
-    if (mpfr_cmp_d(radius, 0.95) >= 0) goto done;
+    if (last == ULONG_MAX && mpfr_cmp_d(radius, 0.95) >= 0) goto done;
     small_arguments = small_arguments && mpfr_cmp_d(radius, 0.4375) <= 0;
     if (!mpc_cmp(a, c) && !(mpfr_zero_p(mpc_imagref(c)) &&
         mpfr_integer_p(mpc_realref(c)) && mpfr_sgn(mpc_realref(c)) <= 0) &&
@@ -251,6 +273,7 @@ static int appell_mpc_evaluate(mpc_ptr out, mpc_srcptr a, mpc_srcptr b1, mpc_src
     mpfr_set_ui(absolute_sum, 1u, MPFR_RNDN);
     unsigned small = 0;
     for (unsigned long n = 0; n < APPELL_MAX_TERMS; ++n) {
+        if (n == last) { converged = true; break; }
         mpc_add_ui(upper, a, n, MPC_RNDNN);
         if (mpfr_zero_p(mpc_realref(upper)) && mpfr_zero_p(mpc_imagref(upper))) {
             converged = true;
@@ -397,10 +420,12 @@ static int appell_mpfr_evaluate(mpfr_ptr out, mpfr_srcptr a, mpfr_srcptr b1, mpf
     }
     bool converged = false;
     bool shortened = false;
+    unsigned long last = appell_total_degree(appell_upper_degree(a),
+        mpfr_zero_p(x) ? 0 : appell_upper_degree(b1), mpfr_zero_p(y) ? 0 : appell_upper_degree(b2));
     appell_error_t error;
     mpfr_t rounded_forward, rounded_backward;
     mpfr_set_d(cutoff, 0.95, MPFR_RNDN);
-    if (mpfr_cmpabs(x, cutoff) >= 0 || mpfr_cmpabs(y, cutoff) >= 0) goto done;
+    if (last == ULONG_MAX && (mpfr_cmpabs(x, cutoff) >= 0 || mpfr_cmpabs(y, cutoff) >= 0)) goto done;
     if (mpfr_equal_p(a, c) && !(mpfr_integer_p(c) && mpfr_sgn(c) <= 0) &&
         !mpfr_ui_sub(scratch, 1u, x, MPFR_RNDN) && !mpfr_ui_sub(xy, 1u, y, MPFR_RNDN)) {
         mpfr_neg(next, b1, MPFR_RNDN); mpfr_pow(sum, scratch, next, MPFR_RNDN);
@@ -436,6 +461,7 @@ static int appell_mpfr_evaluate(mpfr_ptr out, mpfr_srcptr a, mpfr_srcptr b1, mpf
     mpfr_set_ui(absolute_sum, 1u, MPFR_RNDN);
     unsigned small = 0;
     for (unsigned long n = 0; n < APPELL_MAX_TERMS; ++n) {
+        if (n == last) { converged = true; break; }
         mpfr_add_ui(upper, a, n, MPFR_RNDN);
         if (mpfr_zero_p(upper)) { converged = true; break; }
         mpfr_add_ui(denominator, c, n, MPFR_RNDN);

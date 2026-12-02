@@ -6,6 +6,91 @@ CREATE TABLE IF NOT EXISTS mars_lab_cases (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS mars_lab_cases_operation ON mars_lab_cases(operation, name);
 
+INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
+    ('equation_surface_height_default_input', 'equation_parameters',
+     '{"equation":"z=acos(sin(2-x*y))","precision":17}',
+     '{"route":"/equation-eval","status":"200","parameters":{},"horizontal":"x"}'),
+    ('equation_surface_inverse_trig_centre', 'equation_parameters',
+     '{"expression":"z=acos(sin(2-x*y))","wrt":"x","action":"plot","plot_source_mode":"equation","precision":17}',
+     '{"status":"200","parameters":{},"axes":["x","y","z"],"plot_marker":"data-mesh=\"false\"","surface_points":[[0,0,0.4292036732051034],[0.5,0.5,0.1792036732051034],[-0.5,0.5,0.6792036732051034]]}'),
+    ('equation_surface_inverse_trig_zoom', 'equation_parameters',
+     '{"expression":"z=acos(sin(2-x*y))","wrt":"x","plot_second":"y","action":"plot","plot_source_mode":"equation","plot_lower":"-1","plot_upper":"1","plot_second_lower":"-1","plot_second_upper":"1","precision":17}',
+     '{"status":"200","parameters":{},"axes":["x","y","z"],"plot_marker":"data-mesh=\"false\"","surface_points":[[0,0,0.4292036732051034],[0.5,0.5,0.1792036732051034],[-0.5,0.5,0.6792036732051034]]}'),
+    ('equation_surface_height_reversed_parameter', 'equation_parameters',
+     '{"expression":"{acos(sin(a-x*y))=z | x=?,y=?,z=?;a=2}","wrt":"x","plot_second":"y","action":"plot","plot_source_mode":"equation","precision":17}',
+     '{"status":"200","parameters":{},"axes":["x","y","z"],"plot_marker":"data-mesh=\"false\"","surface_points":[[0,0,0.4292036732051034],[0.5,0.5,0.1792036732051034]],"values":{"a":"2"},"title_contains":"acos"}'),
+    ('equation_surface_height_named', 'equation_parameters',
+     '{"expression":"h=2*u+v","wrt":"u","plot_second":"v","action":"plot","plot_source_mode":"equation","precision":17}',
+     '{"status":"200","parameters":{},"axes":["u","v","h"],"plot_marker":"data-mesh=\"false\"","surface_points":[[0,0,0],[0.5,0.5,1.5]]}'),
+    ('equation_surface_height_manual', 'equation_parameters',
+     '{"expression":"z=acos(sin(2-x*y))","wrt":"x","plot_second":"y","action":"plot","plot_source_mode":"equation","plot_lower":"-1","plot_upper":"1","plot_second_lower":"-1","plot_second_upper":"1","plot_scale":"manual","plot_y_lower":"0.6","plot_y_upper":"1.5","precision":17}',
+     '{"status":"200","parameters":{},"axes":["x","y","z"],"plot_marker":"data-mesh=\"false\"","surface_bounds":[-1,1,-1,1,0.6,1.5],"surface_points":[[-0.5,0.5,0.6792036732051034]]}'),
+    ('equation_surface_height_self_reference', 'equation_parameters',
+     '{"expression":"z=sin(z)+x*y","wrt":"x","plot_second":"y","action":"plot","plot_source_mode":"equation","plot_quality":"preview","precision":17}',
+     '{"status":"200","parameters":{},"axes":["x","y","z"],"plot_marker":"data-mesh=\"true\""}'),
+    ('equation_surface_height_curve_only', 'equation_parameters',
+     '{"expression":"z=acos(2-sin(x*y))","wrt":"x","plot_second":"y","action":"plot","plot_source_mode":"equation","plot_quality":"preview","precision":17}',
+     '{"status":"422","parameters":{},"plot_unavailable":"no","error_contains":"solutions may be curves or isolated points"}')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
+
+INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
+    ('equation_surface_curve_only_unavailable', 'equation_parameters',
+     '{"expression":"z=acos(2-sin(x*y))","wrt":"x","action":"plot","plot_source_mode":"equation","plot_quality":"preview","precision":17}',
+     '{"status":"422","parameters":{},"plot_unavailable":"no","error_contains":"solutions may be curves or isolated points"}'),
+    ('equation_contour_no_geometry_unavailable', 'equation_parameters',
+     '{"expression":"1/(x+y)=0","wrt":"x","action":"plot","plot_source_mode":"equation","plot_quality":"preview","precision":17}',
+     '{"status":"422","parameters":{},"plot_unavailable":"no","error_contains":"No real contour found"}')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
+
+INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES (
+    'mars_lab.equation_input', 'tools/mars_lab/tests/test_lab_diagnostics.c',
+    'tests.test_lab_equation_input', 'mars_lab_cases', 'equation_input')
+ON CONFLICT(module) DO UPDATE SET source=excluded.source, parent=excluded.parent,
+    table_name=excluded.table_name, operation=excluded.operation;
+INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
+    ('equation_input_formula', 'equation_input', '{"equation":"acos(2 - sin(xy))"}',
+     '{"status":"422","error":"Enter an equation with ''='' or ''==''. To evaluate a formula, use Expression mode."}'),
+    ('equation_input_formula_paged', 'equation_input', '{"equation":"acos(2 - sin(xy))","solution_pages":true}',
+     '{"status":"422","error":"Enter an equation with ''='' or ''==''. To evaluate a formula, use Expression mode."}'),
+    ('equation_input_bindings_not_equality', 'equation_input', '{"equation":"{acos(2-sin(xy))|x=1;y=2}"}',
+     '{"status":"422","error":"Enter an equation with ''='' or ''==''. To evaluate a formula, use Expression mode."}'),
+    ('equation_input_chain', 'equation_input', '{"equation":"x=y=1"}',
+     '{"status":"422","error":"Use one ''='' or ''=='' between the two sides of the equation."}'),
+    ('equation_input_inequality', 'equation_input', '{"equation":"x<1"}',
+     '{"status":"422","error":"Use one ''='' or ''=='' between the two sides of the equation."}'),
+    ('equation_input_empty_left', 'equation_input', '{"equation":"=1"}',
+     '{"status":"422","error":"Enter an expression on both sides of ''=''."}'),
+    ('equation_input_empty_right', 'equation_input', '{"equation":"x="}',
+     '{"status":"422","error":"Enter an expression on both sides of ''=''."}'),
+    ('equation_input_valid', 'equation_input', '{"equation":"{x==1|x=?;c=2}"}', '{"status":"200","error":""}')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
+
+INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES (
+    'mars_lab.editor_kinds', 'tools/mars_lab/tests/test_lab_presentation.c',
+    'tests.test_lab_presentation_editor_kinds', 'mars_lab_cases', 'editor_kind')
+ON CONFLICT(module) DO UPDATE SET source=excluded.source, parent=excluded.parent,
+    table_name=excluded.table_name, operation=excluded.operation;
+INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
+    ('editor_kind_matrix_bare', 'editor_kind',
+     '{"action":"editor","operation":"kind","text":"(1, 2; 3, 4)^x","name":"x","kind":"constant"}',
+     '{"expression":"{ (1, 2; 3, 4)^x | ; x = ? }","roundtrip":"{ (1, 2; 3, 4)^x | x = ? }"}'),
+    ('editor_kind_scalar_bare', 'editor_kind',
+     '{"action":"editor","operation":"kind","text":"x^2+1","name":"x","kind":"constant"}',
+     '{"expression":"{ x^2+1 | ; x = ? }","roundtrip":"{ x^2+1 | x = ? }"}'),
+    ('editor_kind_partial_declarations', 'editor_kind',
+     '{"action":"editor","operation":"kind","text":"{x+c|;c=2/7;c>0}","name":"x","kind":"constant"}',
+     '{"expression":"{ x+c | ; c = 2/7, x = ?; c>0 }","roundtrip":"{ x+c | x = ?; c = 2/7; c>0 }"}'),
+    ('editor_kind_matrix_unicode', 'editor_kind',
+     '{"action":"editor","operation":"kind","text":"(α,0;0,1)","name":"α","kind":"constant"}',
+     '{"expression":"{ (α,0;0,1) | ; α = ? }","roundtrip":"{ (α,0;0,1) | α = ? }"}'),
+    ('editor_kind_implicit_constant', 'editor_kind',
+     '{"action":"editor","operation":"kind","text":"c₁*x","name":"c₁","kind":"variable"}',
+     '{"expression":"{ c₁*x | c₁ = ? }","roundtrip":"{ c₁*x | ; c₁ = ? }"}'),
+    ('editor_kind_exact_value', 'editor_kind',
+     '{"action":"editor","operation":"kind","text":"{x+c|x=-1/3;c=2/7;c>0}","name":"x","kind":"constant"}',
+     '{"expression":"{ x+c | ; c = 2/7, x = -1/3; c>0 }","roundtrip":"{ x+c | x = -1/3; c = 2/7; c>0 }"}')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
+
 INSERT INTO mars_lab_cases(name, operation, input, expected, precision) VALUES
     ('progression_sample_rational_pretty_real_negative', 'progression_sample',
      '{"expression":"{ Σ_(k=1)^1000 k/(k²x² + 1) | x = ? }","point":"-1/170","real":"yes","reference":"{sum(k,1,1000,k/(1+k^2*x^2))|x=-1/170}"}', '0', 128),
@@ -38,7 +123,22 @@ INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
      '{"constant":"c = ²⁄₇","variable":"x = -⅓","function":{"constant":"c = 2/7","variable":"x = -1/3"}}'),
     ('binding_colours_equation', 'binding_colour',
      '{"route":"/equation-eval","payload":{"equation":"{x+c=0|x=?;c=4}"}}',
-     '{"constant":"c = 4","variable":"x = ?","function":{"constant":"const c","variable":"x = ?"}}')
+     '{"constant":"c = 4","variable":"x = ?","function":{"constant":"const c","variable":"x = ?"}}'),
+    ('binding_colours_matrix_power', 'binding_colour',
+     '{"route":"/matrix-eval","payload":{"matrix":"(1,2;3,4)^x","operation":"eval","precision":78}}',
+     '{"variable":"x = ?"}'),
+    ('binding_colours_matrix_mixed', 'binding_colour',
+     '{"route":"/matrix-eval","payload":{"matrix":"{(x,c;0,x)|x=?;c=2/7}","operation":"eval"}}',
+     '{"constant":"c = ²⁄₇","variable":"x = ?","function":{"constant":"c = 2/7","variable":"x = ?"}}'),
+    ('binding_colours_matrix_unicode', 'binding_colour',
+     '{"route":"/matrix-eval","payload":{"matrix":"{(α,β;0,α)|α=?;β=4}","operation":"eval"}}',
+     '{"constant":"β = 4","variable":"α = ?","function":{"constant":"@beta = 4","variable":"@alpha = ?"}}'),
+    ('binding_colours_matrix_scalar', 'binding_colour',
+     '{"route":"/matrix-eval","payload":{"matrix":"{(x,0;0,c)|x=?;c=4}","operation":"det"}}',
+     '{"constant":"c = 4","variable":"x = ?"}'),
+    ('binding_colours_matrix_eigen', 'binding_colour',
+     '{"route":"/matrix-eval","payload":{"matrix":"{(x,1;0,c)|x=?;c=?}","operation":"eigendecompose"}}',
+     '{"constant":"c = ?","variable":"x = ?"}')
 ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
 
 INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES

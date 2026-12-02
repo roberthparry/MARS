@@ -1,4 +1,63 @@
 -- expression regression inputs and expectations. Checking logic remains in the module's C tests.
+-- Sampling fixtures use their own registry and table; precision is binary bits for these exact stream cases.
+CREATE TABLE IF NOT EXISTS expression_random_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 128 CHECK (precision BETWEEN 2 AND 4096),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES (
+    'expression.random', 'tests/expression/test_expr_random.c', 'tests.test_expr_random',
+    'expression_random_cases', 'sample')
+ON CONFLICT(module) DO UPDATE SET source=excluded.source, parent=excluded.parent,
+    table_name=excluded.table_name, operation=excluded.operation;
+INSERT INTO expression_random_cases(name, operation, input, expected, precision) VALUES
+    ('rand_real', 'sample', '["rand()",[2],true]', '1/2', 128),
+    ('rand_alias', 'sample', '["random()",[1],true]', '1/4', 333),
+    ('rand_full_precision', 'sample', '["rand()",[3],true]', '3/4', 1024),
+    ('rand_last_bit', 'sample', '["rand()",[4],true]', '1/340282366920938463463374607431768211456', 128),
+    ('rand_two_occurrences', 'sample', '["rand()-random()",[2,1]]', '1/4', 129),
+    ('rand_implicit_retry', 'sample', '["rand()+x",[2]]', 'unbound', 128),
+    ('rand_bound_last_bit', 'sample', '["{x | x=rand()}",[4]]', '1/340282366920938463463374607431768211456', 128),
+    ('rand_bound_full_128', 'sample', '["{x | x=rand()}",[5]]', '220182708007666064593948275397026489765/340282366920938463463374607431768211456', 128),
+    ('rand_bound_full_333', 'sample', '["{x | x=rand()}",[5]]', '3087883376164252128525885497107230162851533314202182263189323209049345410634413068080253896973723045/17498005798264095394980017816940970922825355447145699491406164851279623993595007385788105416184430592', 333),
+    ('rand_bound', 'sample', '["{x | x=rand()}",[2]]', '1/2', 128),
+    ('rand_reused_binding', 'sample', '["{x+x | x=rand()}",[1]]', '1/2', 128),
+    ('rand_constant_binding', 'sample', '["{c | ; c=random()}",[3]]', '3/4', 128),
+    ('rand_nested_binding', 'sample', '["{x | x=sin(rand())*0+random()}",[2,1]]', '1/4', 128),
+    ('rand_packed_binding', 'sample', '["{x | x=1-F_1(-1,1,1,2,rand(),0)}",[2]]', '1/4', 128),
+    ('rand_packed_boundary', 'sample', '["{x | x=1-F_1(-1,1,1,2,rand(),0)}",[6]]', '31/64', 333),
+    ('rand_constant_derivative', 'sample', '["Dx(rand())",[2]]', '0', 128),
+    ('rand_constant_sum', 'sample', '["sum(k,1,5,rand())",[1]]', '5/4', 128),
+    ('rand_constant_integral', 'sample', '["integral(rand(),x,0,1)",[2]]', '1/2', 128),
+    ('rand_invalid_one_argument', 'sample', '["rand(1)",[]]', 'invalid', 128),
+    ('rand_invalid_two_arguments', 'sample', '["random(1,2)",[]]', 'invalid', 128)
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected, precision=excluded.precision;
+
+-- Function output retains independent calls; reparsing it consumes the following scripted samples.
+INSERT INTO expression_random_cases(name, operation, input, expected, precision) VALUES
+    ('rand_function_fresh', 'sample', '["rand()",[1,3],true,"rand()","3/4"]', '1/4', 333),
+    ('rand_function_alias', 'sample', '["random()",[2,1],true,"rand()","1/4"]', '1/2', 128),
+    ('rand_function_pair', 'sample', '["rand()-rand()",[3,1,2,1],false,"rand() - rand()","1/4"]', '1/2', 128),
+    ('rand_function_equal_draws', 'sample', '["rand()-rand()",[1,1,3,1],false,"rand() - rand()","1/2"]', '0', 128),
+    ('rand_function_zero_draw', 'sample', '["rand()+1",[0,2],false,"rand()","3/2"]', '1', 128),
+    ('rand_function_nested', 'sample', '["abs(rand()-1)",[1,3],false,"rand()","1/4"]', '3/4', 128),
+    ('rand_function_packed', 'sample', '["1-F_1(-1,1,1,2,rand(),0)",[2,1],false,"rand()","1/8"]', '1/4', 128)
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected, precision=excluded.precision;
+
+INSERT INTO expression_random_cases(name, operation, input, expected, precision) VALUES
+    ('rand_function_negative', 'sample', '["rand()-rand()",[1,3,3,1],false,"rand() - rand()","1/2"]', '-1/2', 128),
+    ('rand_function_factor', 'sample', '["{x*(rand()+1) | x=2}",[1,3],false,"rand()","7/2"]', '5/2', 128),
+    ('rand_function_negative_term', 'sample', '["{x+(rand()-1) | x=2}",[1,3],false,"rand()","7/4"]', '5/4', 128),
+    ('rand_function_sine', 'sample', '["sin(rand())",[2],false,"sin(rand())"]', 'sin(1/2)', 128),
+    ('rand_function_bound_reuse', 'sample', '["{x+x | x=rand()}",[1],false,"rand()"]', '1/2', 128),
+    ('rand_function_inverse', 'sample', '["sin^-1(rand())",[2],false,"asin(rand())"]', 'asin(1/2)', 128),
+    ('rand_function_zero_factor', 'sample', '["{rand()*x | x=2}",[0,2],false,"rand()","1"]', '0', 128),
+    ('rand_function_scaled_factor', 'sample', '["{(2*rand())*x | x=2}",[1,3],false,"rand()","3"]', '1', 128),
+    ('rand_function_one_factor', 'sample', '["{(4*rand())*x | x=2}",[1,3],false,"rand()","6"]', '2', 128),
+    ('rand_function_minus_one_factor', 'sample', '["{(-4*rand())*x | x=2}",[1,3],false,"rand()","-6"]', '-2', 128),
+    ('rand_function_zero_exponent', 'sample', '["{x^rand() | x=2}",[0],false,"rand()"]', '1', 128)
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected, precision=excluded.precision;
+
 CREATE TABLE IF NOT EXISTS expression_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
     precision INTEGER NOT NULL DEFAULT 32 CHECK (precision BETWEEN 1 AND 10000),
@@ -1530,6 +1589,18 @@ INSERT INTO test_case_runner(module,source,parent,table_name,operation)
 SELECT 'expression.' || operation, 'tests/expression/test_expr_appell.c', 'tests.test_expr_appell',
        'expression_cases', operation FROM modes WHERE true
 ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name, operation=excluded.operation;
+
+WITH precisions(digits) AS (VALUES(80),(300),(1234)),
+cases(name,input,expected) AS (VALUES
+    ('upper_boundary','F_1(-1,1,1,2,31/32,0)','33/64'),
+    ('upper_outside','F_1(-1,1,1,2,5/4,-1/2)','5/8'),
+    ('upper_complex','F_1(-1,1,1,2,1+i/2,-1/4+i/4)','5/8-3i/8'),
+    ('upper_quadratic','F_1(-2,1,1,2,2,3)','7/3'),
+    ('both_axes','F_1(1/2,-1,-1,3/2,2,3)','8/15'),
+    ('zero_axis','F_1(1/2,-1,1,3/2,2,0)','1/3'))
+INSERT OR IGNORE INTO expression_cases(name,operation,input,expected,precision)
+SELECT 'appell_f1_polynomial_' || name || '_' || digits, 'appell_value', input, expected, digits
+FROM cases CROSS JOIN precisions;
 
 WITH families(family,arguments) AS (VALUES
     (2,'1,1,1,1,1,0,0'),(3,'1,1,1,1,2,0,0'),(4,'1,1,1,1,0,0')),

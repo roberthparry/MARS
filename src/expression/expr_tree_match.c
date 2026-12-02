@@ -30,7 +30,7 @@ static bool expr_is_op_kind(const expr_t *expr, expr_op_kind_t kind)
 
 bool expr_is_exact_zero(const expr_t *expr)
 {
-    return expr_is_op_kind(expr, EXPR_KIND_CONST) && !expr->name && num_eq(expr->c, NUM_ZERO);
+    return expr_is_op_kind(expr, EXPR_KIND_CONST) && !expr->name && !expr_has_sampled_call(expr) && num_eq(expr->c, NUM_ZERO);
 }
 
 bool expr_is_named_const(const expr_t *expr)
@@ -77,7 +77,8 @@ static bool expr_is_named_leaf(const expr_t *expr)
 
 static bool expr_has_composite_preserved_binding_leaf(const expr_t *expr)
 {
-    return expr_is_const(expr) && expr->binding_expr && expr->binding_expr->kind != EXPR_BINDING_EXPR_NUMBER &&
+    return expr_is_const(expr) && expr->binding_expr && !expr->binding_expr->has_samples &&
+           expr->binding_expr->kind != EXPR_BINDING_EXPR_NUMBER &&
            expr->binding_expr->kind != EXPR_BINDING_EXPR_CONST && !expr_binding_expr_is_array(expr->binding_expr);
 }
 

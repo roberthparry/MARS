@@ -9,6 +9,7 @@
  * is not arbitrary precision or a universal accuracy guarantee.
  */
 
+#include <limits.h>
 #include <math.h>
 
 #define MARS_QFLOAT_INTERNAL_ACCESS
@@ -32,37 +33,16 @@ qfloat_t qf_sub(qfloat_t a, qfloat_t b)
     return qf_renorm(s, e2);
 }
 
-/* Multiply double-double values using Dekker splitting and cross terms. */
+/* Recover the leading product's residual with one fused operation, then include both cross terms. */
 qfloat_t qf_mul(qfloat_t a, qfloat_t b)
 {
-    double hx, tx, hy, ty, C, c;
-
-    /* Split a.hi */
-    C = QF_SPLIT * a.hi;
-    hx = C - a.hi;
-    hx = C - hx;
-    tx = a.hi - hx;
-
-    /* Split b.hi */
-    double d = QF_SPLIT * b.hi;
-    hy = d - b.hi;
-    hy = d - hy;
-    ty = b.hi - hy;
-
-    /* High product */
-    C = a.hi * b.hi;
-
-    /* Error term from Dekker split + cross terms */
-    c = ((((hx * hy - C) + hx * ty) + tx * hy) + tx * ty) + (a.hi * b.lo + a.lo * b.hi) + (a.lo * b.lo);
-
-    /* Renormalise: (C + c) as double-double */
-    double hi, lo;
-    qf_two_sum(C, c, &hi, &lo);
-
-    return (qfloat_t){hi, lo};
+    double product = a.hi * b.hi;
+    double residual = fma(a.hi, b.hi, -product) + (a.hi * b.lo + a.lo * b.hi) + a.lo * b.lo;
+    double high = product + residual;
+    return (qfloat_t){high, residual - (high - product)};
 }
 
-/* Correct double-double division */
+/* Recover the quotient residual directly with fused operations when all intermediates are safely normal. */
 qfloat_t qf_div(qfloat_t a, qfloat_t b)
 {
     qfloat_t zero = QF_ZERO;
@@ -71,6 +51,13 @@ qfloat_t qf_div(qfloat_t a, qfloat_t b)
         return QF_NAN;
 
     double q1 = a.hi / b.hi;
+    double numerator = fabs(a.hi), denominator = fabs(b.hi);
+    if (numerator >= 0x1p-450 && numerator <= 0x1p450 &&
+        denominator >= 0x1p-450 && denominator <= 0x1p450) {
+        double residual = fma(-q1, b.hi, a.hi) + fma(-q1, b.lo, a.lo);
+        return qf_renorm(q1, residual / b.hi);
+    }
+    /* Retain the established path outside the guarded normal range and for zero or non-finite inputs. */
     qfloat_t q1q = qf_from_double(q1);
 
     qfloat_t qb = qf_mul(q1q, b);
@@ -82,7 +69,7 @@ qfloat_t qf_div(qfloat_t a, qfloat_t b)
     return qf_add(q1q, q2q);
 }
 
-/* Evaluate integer powers without a discarded final square or signed-magnitude overflow. */
+/* Bootstrap from the first selected power, avoiding a unit multiplication and using specialised squares. */
 qfloat_t qf_pow_int(qfloat_t x, int n)
 {
     if (n == 0) {
@@ -90,20 +77,24 @@ qfloat_t qf_pow_int(qfloat_t x, int n)
     }
 
     unsigned int exponent = n < 0 ? 0u - (unsigned int)n : (unsigned int)n;
-    qfloat_t result = QF_ONE;
     qfloat_t base = x;
-
-    while (exponent > 0u) {
+    while ((exponent & 1u) == 0u) {
+        base = qf_sqr(base);
+        exponent >>= 1;
+    }
+    qfloat_t result = base;
+    exponent >>= 1;
+    while (exponent != 0u) {
+        base = qf_sqr(base);
         if (exponent & 1u)
             result = qf_mul(result, base);
         exponent >>= 1;
-        if (exponent > 0u)
-            base = qf_mul(base, base);
     }
 
     return n < 0 ? qf_div(QF_ONE, result) : result;
 }
 
+/* Select binary powering only for exact bounded integers, retaining every fractional exponent bit. */
 qfloat_t qf_pow(qfloat_t x, qfloat_t y)
 {
     /* x == 0 handling */
@@ -114,30 +105,16 @@ qfloat_t qf_pow(qfloat_t x, qfloat_t y)
         return QF_ZERO;
     }
 
-    /* x < 0: y must be (close to) an integer, and we use integer power */
+    if (y.lo == 0 && y.hi >= INT_MIN && y.hi <= INT_MAX && trunc(y.hi) == y.hi)
+        return qf_pow_int(x, (int)y.hi);
+
+    /* Larger finite integer exponents retain the real branch and their true parity. */
     if (x.hi < 0.0) {
-        double yd = qf_to_double(y);
-        double yi = nearbyint(yd); /* nearest integer */
-
-        /* if y is not an integer within a tight tolerance → NaN */
-        if (fabs(yd - yi) > 1e-30)
+        if (!isfinite(y.hi) || !isfinite(y.lo) || !qf_eq(y, qf_floor(y)))
             return QF_NAN;
-
-        int n = (int)yi;
-
-        /* compute |x|^n using integer power */
-        qfloat_t ax = x;
-        ax.hi = fabs(ax.hi); /* assuming normalised qfloat_t, this is enough */
-
-        qfloat_t r = qf_pow_int(ax, n);
-
-        /* if n is odd, result is negative */
-        if (n & 1) {
-            r.hi = -r.hi;
-            r.lo = -r.lo;
-        }
-
-        return r;
+        qfloat_t magnitude = qf_exp(qf_mul(y, qf_log(qf_neg(x))));
+        double parity = fmod(fmod(y.hi, 2.0) + fmod(y.lo, 2.0), 2.0);
+        return parity != 0 ? qf_neg(magnitude) : magnitude;
     }
 
     /* x > 0: general case x^y = exp(y * log(x)) */
@@ -157,31 +134,30 @@ qfloat_t qf_ldexp(qfloat_t x, int e)
     return r;
 }
 
-/* Retain four Newton steps as the upper bound, stopping only at an unchanged native value. */
+/* Refine a hardware square root with fused and double-double residual corrections in a safe exponent range. */
 qfloat_t qf_sqrt(qfloat_t x)
 {
-    qfloat_t zero = QF_ZERO;
-
-    if (qf_eq(x, zero))
-        return zero;
-
-    if (qf_lt(x, zero))
+    if (qf_isnan(x) || qf_lt(x, QF_ZERO))
         return QF_NAN;
+    if (qf_eq(x, QF_ZERO))
+        return QF_ZERO;
+    if (qf_isinf(x))
+        return QF_INF;
 
-    double approx = sqrt(x.hi);
-    qfloat_t y = qf_from_double(approx);
-
-    /* 3–4 Newton steps: y_{n+1} = 0.5 * (y_n + x / y_n) */
-    for (int i = 0; i < 4; ++i) {
-        qfloat_t x_over_y = qf_div(x, y);
-        qfloat_t sum = qf_add(y, x_over_y);
-        qfloat_t next = qf_mul(QF_HALF, sum);
-        if (next.hi == y.hi && next.lo == y.lo)
-            return next;
-        y = next;
+    int half_exponent = 0;
+    if (x.hi < 0.25 || x.hi > 4) {
+        int exponent;
+        frexp(x.hi, &exponent);
+        half_exponent = exponent / 2;
+        /* The scale itself need not fit in a double for tiny inputs; scale the components directly. */
+        x = (qfloat_t){ldexp(x.hi, -2 * half_exponent), ldexp(x.lo, -2 * half_exponent)};
     }
-
-    return y;
+    double high = sqrt(x.hi);
+    double low = (fma(-high, high, x.hi) + x.lo) / (2 * high);
+    qfloat_t root = qf_renorm(high, low);
+    qfloat_t residual = qf_sub(x, qf_sqr(root));
+    root = qf_add_double(root, (residual.hi + residual.lo) / (2 * root.hi));
+    return half_exponent ? (qfloat_t){ldexp(root.hi, half_exponent), ldexp(root.lo, half_exponent)} : root;
 }
 
 /* Return the principal real n-th root. */
@@ -220,38 +196,20 @@ qfloat_t qf_add_double(qfloat_t x, double y)
     return r;
 }
 
+/* Multiply by a native double without splitting either leading operand. */
 qfloat_t qf_mul_double(qfloat_t x, double a)
 {
-    double xh, xl, ah, al;
-    qf_split_double(x.hi, &xh, &xl);
-    qf_split_double(a, &ah, &al);
-
-    double p = x.hi * a;
-
-    double err = ((xh * ah - p) + xh * al + xl * ah) + xl * al;
-    err += x.lo * a;
-
-    qfloat_t r;
-    r.hi = p + err;
-    r.lo = err - (r.hi - p);
-    return r;
+    double product = x.hi * a;
+    double residual = fma(x.hi, a, -product) + x.lo * a;
+    double high = product + residual;
+    return (qfloat_t){high, residual - (high - product)};
 }
 
+/* Form the square's residual directly, retaining the low-component square as well. */
 qfloat_t qf_sqr(qfloat_t x)
 {
-    double hx, tx, C, c;
-
-    C = QF_SPLIT * x.hi;
-    hx = C - x.hi;
-    hx = C - hx;
-    tx = x.hi - hx;
-    C = x.hi * x.hi;
-    c = ((((hx * hx - C) + 2.0 * hx * tx)) + tx * tx) + 2.0 * x.hi * x.lo;
-    hx = C + c;
-
-    qfloat_t r;
-    r.hi = hx;
-    r.lo = c + (C - hx);
-
-    return r;
+    double product = x.hi * x.hi;
+    double residual = fma(x.hi, x.hi, -product) + 2 * x.hi * x.lo + x.lo * x.lo;
+    double high = product + residual;
+    return (qfloat_t){high, residual - (high - product)};
 }

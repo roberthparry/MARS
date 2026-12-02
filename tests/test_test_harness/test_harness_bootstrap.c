@@ -178,6 +178,7 @@ static void test_core_subprocesses(void)
         char line[4096];
         bool found = false;
         bool run = false, diagnostic_input = false, diagnostic_output = false, bytes = false, domain = false;
+        bool previous_domain = false, previous_scalar = false, scalar = false;
         bool unicode = false;
         while (fgets(line, sizeof line, input)) {
             if (strstr(line, i == 0u ? "want value=90, got value=7" :
@@ -185,9 +186,12 @@ static void test_core_subprocesses(void)
                 found = true;
             run = run || strstr(line, "   " C_BOLD C_YELLOW "RUN:" C_RESET " ");
             diagnostic_input = diagnostic_input || strstr(line, " " C_BOLD C_MAGENTA "INPUT:" C_RESET " ");
-            diagnostic_output = diagnostic_output || strstr(line, C_BOLD C_CYAN "OUTPUT:" C_RESET " actual = ");
+            diagnostic_output = diagnostic_output || strstr(line, C_BOLD C_CYAN "OUTPUT:" C_RESET "   actual = ");
             bytes = bytes || strstr(line, "a\\0\033[31mred\033[0m");
-            domain = domain || strstr(line, "actual = value=4; expected = value=5 [independent]");
+            domain = domain || (previous_domain && !strcmp(line, "        expected = value=5 [independent]\n"));
+            scalar = scalar || (previous_scalar && !strcmp(line, "        expected = 2\n"));
+            previous_domain = strstr(line, "   actual = value=4\n") != NULL;
+            previous_scalar = strstr(line, "   actual = 2\n") != NULL;
             unicode = unicode || strstr(line, "€Z\n");
         }
         fclose(input);
@@ -195,9 +199,9 @@ static void test_core_subprocesses(void)
         if (i >= 2u) {
             TEST_ASSERT_TRUE(run, "RUN retains its yellow label and aligned colon");
             TEST_ASSERT_TRUE(unicode, "stdout and diagnostic descriptors cannot interleave a UTF-8 character");
-            TEST_ASSERT_TRUE(i == 2u ? diagnostic_input && diagnostic_output && bytes && domain :
-                                      !diagnostic_input && !diagnostic_output && !bytes && !domain,
-                "detailed mode shows every value with aligned coloured labels; compact mode bypasses diagnostics");
+            TEST_ASSERT_TRUE(i == 2u ? diagnostic_input && diagnostic_output && bytes && domain && scalar :
+                                      !diagnostic_input && !diagnostic_output && !bytes && !domain && !scalar,
+                "expected values occupy a separate line aligned with actual; compact mode bypasses diagnostics");
         }
     }
 }

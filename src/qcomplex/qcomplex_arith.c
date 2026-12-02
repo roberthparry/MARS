@@ -10,6 +10,7 @@
  * multiprecision complex arithmetic in the number module.
  */
 
+#include <limits.h>
 #include <math.h>
 
 #include "qcomplex-t.h"
@@ -21,24 +22,92 @@
 /* Native conversion of 1e-18, preserving the existing branch threshold exactly. */
 static const qfloat_t QC_LOG_AXIS_TOLERANCE = {0x1.2725dd1d243acp-60, -0x1.7c628066e8ceep-114};
 
-static qcomplex_t qc_pow_int(qcomplex_t z, int n)
+/* Both limbs matter: a zero high limb alone does not identify an axis. */
+static inline bool coordinate_is_zero(qfloat_t value) { return value.hi == 0 && value.lo == 0; }
+
+static qfloat_t scale_components(qfloat_t value, int exponent)
 {
-    qcomplex_t result = QC_ONE;
-    qcomplex_t base = z;
+    return (qfloat_t){ldexp(value.hi, exponent), ldexp(value.lo, exponent)};
+}
 
-    if (n == 0)
+/* Normalise each projected numerator independently so a tiny coordinate retains its quotient residual. */
+static qfloat_t reciprocal_coordinate(qfloat_t value, qfloat_t norm, int norm_exponent)
+{
+    if (coordinate_is_zero(value))
+        return QF_ZERO;
+    int exponent;
+    frexp(fabs(value.hi), &exponent);
+    qfloat_t normal = scale_components(value, -exponent);
+    qfloat_t result = scale_components(qf_div(normal, norm), exponent - 2 * norm_exponent);
+    if (isinf(result.hi))
+        result.lo = 0;
+    return result;
+}
+
+/* Scale before forming the norm, preserving widely unequal original coordinates independently. */
+static qcomplex_t reciprocal_scaled(qcomplex_t z, double largest)
+{
+    if (!isfinite(largest) || largest == 0 || qc_isnan(z))
+        return QC_NAN;
+    int exponent;
+    frexp(largest, &exponent);
+    qcomplex_t normal = qc_make(scale_components(z.re, -exponent), scale_components(z.im, -exponent));
+    qfloat_t norm = qf_add(qf_sqr(normal.re), qf_sqr(normal.im));
+    return qc_make(reciprocal_coordinate(z.re, norm, exponent),
+                   reciprocal_coordinate(qf_neg(z.im), norm, exponent));
+}
+
+/* Form the conjugate over the squared norm using only two products and two real divisions. */
+qcomplex_t qci_inv(qcomplex_t z)
+{
+    double real = fabs(z.re.hi), imaginary = fabs(z.im.hi);
+    double largest = real > imaginary ? real : imaginary;
+    double smallest = real < imaginary ? real : imaginary;
+    if (!(largest >= 0x1p-450 && largest <= 0x1p450 && (smallest == 0 || smallest >= 0x1p-450)))
+        return reciprocal_scaled(z, largest);
+    qfloat_t norm = qf_add(qf_sqr(z.re), qf_sqr(z.im));
+    return qc_make(qf_div(z.re, norm), qf_div(qf_neg(z.im), norm));
+}
+
+/* Factor the real component and double the smaller factor before forming the imaginary product. */
+qcomplex_t qci_sqr(qcomplex_t z)
+{
+    qfloat_t real = qc_real(z), imaginary = qc_imag(z), product;
+    if (fabs(real.hi) <= fabs(imaginary.hi)) {
+        qfloat_t twice = {2 * real.hi, 2 * real.lo};
+        product = qf_mul(twice, imaginary);
+    } else {
+        qfloat_t twice = {2 * imaginary.hi, 2 * imaginary.lo};
+        product = qf_mul(real, twice);
+    }
+    return qc_make(qf_mul(qf_sub(real, imaginary), qf_add(real, imaginary)), product);
+}
+
+/* Bootstrap the first selected power, sharing this implementation across all native complex consumers. */
+qcomplex_t qci_pow_uint(qcomplex_t base, unsigned int exponent)
+{
+    if (exponent == 0u)
         return QC_ONE;
-
-    unsigned int exponent = n < 0 ? 0u - (unsigned int)n : (unsigned int)n;
-    while (exponent > 0u) {
+    while ((exponent & 1u) == 0u) {
+        base = qci_sqr(base);
+        exponent >>= 1;
+    }
+    qcomplex_t result = base;
+    exponent >>= 1;
+    while (exponent != 0u) {
+        base = qci_sqr(base);
         if (exponent & 1u)
             result = qc_mul(result, base);
         exponent >>= 1;
-        if (exponent > 0u)
-            base = qc_mul(base, base);
     }
+    return result;
+}
 
-    return n < 0 ? qc_div(QC_ONE, result) : result;
+static qcomplex_t qc_pow_int(qcomplex_t z, int n)
+{
+    unsigned int exponent = n < 0 ? 0u - (unsigned int)n : (unsigned int)n;
+    qcomplex_t result = qci_pow_uint(z, exponent);
+    return n < 0 ? qci_inv(result) : result;
 }
 
 qcomplex_t qc_add(qcomplex_t a, qcomplex_t b)
@@ -70,9 +139,12 @@ qcomplex_t qc_mul(qcomplex_t a, qcomplex_t b)
     qfloat_t im = qf_add(qf_mul(qc_real(a), qc_imag(b)), qf_mul(qc_imag(a), qc_real(b)));
     return qc_make(re, im);
 }
+/* Dispatch exact reciprocals to their scaled kernel; retain the general quotient otherwise. */
 qcomplex_t qc_div(qcomplex_t a, qcomplex_t b)
 {
-    qfloat_t denom = qf_add(qf_mul(qc_real(b), qc_real(b)), qf_mul(qc_imag(b), qc_imag(b)));
+    if (a.re.hi == 1 && a.re.lo == 0 && coordinate_is_zero(a.im))
+        return qci_inv(b);
+    qfloat_t denom = qf_add(qf_sqr(qc_real(b)), qf_sqr(qc_imag(b)));
     qfloat_t re = qf_div(qf_add(qf_mul(qc_real(a), qc_real(b)), qf_mul(qc_imag(a), qc_imag(b))), denom);
     qfloat_t im = qf_div(qf_sub(qf_mul(qc_imag(a), qc_real(b)), qf_mul(qc_real(a), qc_imag(b))), denom);
     return qc_make(re, im);
@@ -111,6 +183,7 @@ qcomplex_t qc_lg(qcomplex_t z)
 {
     return qc_log10(z);
 }
+/* Preserve fractional low components and avoid converting out-of-range real exponents to int. */
 qcomplex_t qc_pow(qcomplex_t a, qcomplex_t b)
 {
     if (qc_eq(b, QC_ZERO))
@@ -123,15 +196,18 @@ qcomplex_t qc_pow(qcomplex_t a, qcomplex_t b)
         return a;
 
     if (qf_eq(qc_imag(b), QF_ZERO)) {
-        double yd = qf_to_double(qc_real(b));
-        double yi = nearbyint(yd);
-
-        if (fabs(yd - yi) <= 1e-30)
-            return qc_pow_int(a, (int)yi);
+        qfloat_t exponent = qc_real(b);
+        if (exponent.lo == 0 && exponent.hi >= INT_MIN && exponent.hi <= INT_MAX &&
+            trunc(exponent.hi) == exponent.hi)
+            return qc_pow_int(a, (int)exponent.hi);
     }
 
     if (qf_eq(qc_imag(a), QF_ZERO) && qf_eq(qc_imag(b), QF_ZERO)) {
         if (!qf_signbit(qc_real(a)))
+            return qc_make(qf_pow(qc_real(a), qc_real(b)), QF_ZERO);
+        qfloat_t exponent = qc_real(b);
+        bool real_integer = isfinite(exponent.hi) && isfinite(exponent.lo) && qf_eq(exponent, qf_floor(exponent));
+        if (real_integer)
             return qc_make(qf_pow(qc_real(a), qc_real(b)), QF_ZERO);
 
         qfloat_t mag = qf_pow(qf_abs(qc_real(a)), qc_real(b));
@@ -143,12 +219,37 @@ qcomplex_t qc_pow(qcomplex_t a, qcomplex_t b)
     qcomplex_t prod = qc_mul(b, log_a);
     return qc_exp(prod);
 }
+/* Evaluate the principal square root in Cartesian coordinates with power-of-two scaling. */
 qcomplex_t qc_sqrt(qcomplex_t z)
 {
-    qfloat_t r = qc_abs(z);
-    qfloat_t sqrt_r = qf_sqrt(r);
-    qfloat_t half_theta = qf_ldexp(qc_arg(z), -1);
-    return qc_from_polar(sqrt_r, half_theta);
+    if (qc_isnan(z) || qc_isinf(z)) {
+        qfloat_t magnitude = qf_sqrt(qc_abs(z));
+        return qc_from_polar(magnitude, qf_ldexp(qc_arg(z), -1));
+    }
+    qfloat_t real = qc_real(z), imaginary = qc_imag(z);
+    bool negative_imaginary = qf_signbit(imaginary);
+    if (qc_eq(z, QC_ZERO))
+        return qc_make(QF_ZERO, negative_imaginary ? qf_neg(QF_ZERO) : QF_ZERO);
+
+    int exponent;
+    frexp(fmax(fabs(real.hi), fabs(imaginary.hi)), &exponent);
+    int half_exponent = exponent / 2;
+    qcomplex_t scaled = qc_make(scale_components(real, -2 * half_exponent),
+                                scale_components(imaginary, -2 * half_exponent));
+    qfloat_t large = qf_sqrt(qf_ldexp(qf_add(qc_abs(scaled), qf_abs(qc_real(scaled))), -1));
+    qfloat_t small = QF_ZERO;
+    if (!qf_eq(imaginary, QF_ZERO)) {
+        /* Normalise the original imaginary component independently, so an extreme component ratio cannot
+         * erase a representable small root component when constructing the scaled magnitude. */
+        int imaginary_exponent;
+        frexp(fabs(imaginary.hi), &imaginary_exponent);
+        small = qf_div(scale_components(qf_abs(imaginary), -imaginary_exponent), qf_ldexp(large, 1));
+        small = scale_components(small, imaginary_exponent - half_exponent);
+    }
+    large = scale_components(large, half_exponent);
+    if (qf_lt(real, QF_ZERO))
+        return qc_make(small, negative_imaginary ? qf_neg(large) : large);
+    return qc_make(large, negative_imaginary ? qf_neg(small) : small);
 }
 
 /* Return the single principal n-th root. */
@@ -163,7 +264,7 @@ qcomplex_t qc_root(qcomplex_t z, unsigned int n)
     if (qc_eq(z, QC_ZERO) || qc_eq(z, QC_ONE))
         return z;
     reciprocal = qf_div(QF_ONE, qf_from_double((double)n));
-    return qc_exp(qc_mul(qc_make(reciprocal, QF_ZERO), qc_log(z)));
+    return qc_exp(qci_mul_real(qc_log(z), reciprocal));
 }
 
 /* Return the single principal cube root. */
@@ -177,6 +278,18 @@ qcomplex_t qc_cubrt(qcomplex_t z)
 void qci_sin_cos(qcomplex_t z, qcomplex_t *sine, qcomplex_t *cosine)
 {
     qfloat_t s, c, sh, ch;
+    if (coordinate_is_zero(qc_imag(z))) {
+        qfi_sin_cos(qc_real(z), &s, &c);
+        *sine = qc_make(s, QF_ZERO);
+        *cosine = qc_make(c, qf_neg(QF_ZERO));
+        return;
+    }
+    if (coordinate_is_zero(qc_real(z))) {
+        qfi_sinh_cosh(qc_imag(z), &sh, &ch);
+        *sine = qc_make(QF_ZERO, sh);
+        *cosine = qc_make(ch, qf_neg(QF_ZERO));
+        return;
+    }
     qfi_sin_cos(qc_real(z), &s, &c);
     qfi_sinh_cosh(qc_imag(z), &sh, &ch);
 
@@ -184,18 +297,26 @@ void qci_sin_cos(qcomplex_t z, qcomplex_t *sine, qcomplex_t *cosine)
     *cosine = qc_make(qf_mul(c, ch), qf_neg(qf_mul(s, sh)));
 }
 
-/* Evaluate complex sine with a shared pair of real exponentials. */
+/* Use the scalar kernel on either axis and shared real factors elsewhere. */
 qcomplex_t qc_sin(qcomplex_t z)
 {
+    if (coordinate_is_zero(qc_imag(z)))
+        return qc_make(qf_sin(qc_real(z)), QF_ZERO);
+    if (coordinate_is_zero(qc_real(z)))
+        return qc_make(QF_ZERO, qf_sinh(qc_imag(z)));
     qfloat_t s, c, sh, ch;
     qfi_sin_cos(qc_real(z), &s, &c);
     qfi_sinh_cosh(qc_imag(z), &sh, &ch);
     return qc_make(qf_mul(s, ch), qf_mul(c, sh));
 }
 
-/* Evaluate complex cosine with a shared pair of real exponentials. */
+/* Avoid redundant factors on the axes, retaining cosine's negative imaginary zero. */
 qcomplex_t qc_cos(qcomplex_t z)
 {
+    if (coordinate_is_zero(qc_imag(z)))
+        return qc_make(qf_cos(qc_real(z)), qf_neg(QF_ZERO));
+    if (coordinate_is_zero(qc_real(z)))
+        return qc_make(qf_cosh(qc_imag(z)), qf_neg(QF_ZERO));
     qfloat_t s, c, sh, ch;
     qfi_sin_cos(qc_real(z), &s, &c);
     qfi_sinh_cosh(qc_imag(z), &sh, &ch);
@@ -205,21 +326,25 @@ qcomplex_t qc_cos(qcomplex_t z)
 /* Form the complex tangent from one paired sine/cosine evaluation. */
 qcomplex_t qc_tan(qcomplex_t z)
 {
+    if (coordinate_is_zero(qc_real(z)))
+        return qc_make(QF_ZERO, qf_tanh(qc_imag(z)));
     qcomplex_t sine, cosine;
     qci_sin_cos(z, &sine, &cosine);
     return qc_div(sine, cosine);
 }
 qcomplex_t qc_sec(qcomplex_t z)
 {
-    return qc_div(QC_ONE, qc_cos(z));
+    return qci_inv(qc_cos(z));
 }
 qcomplex_t qc_cosec(qcomplex_t z)
 {
-    return qc_div(QC_ONE, qc_sin(z));
+    return qci_inv(qc_sin(z));
 }
 /* Form the complex cotangent from one paired sine/cosine evaluation. */
 qcomplex_t qc_cot(qcomplex_t z)
 {
+    if (coordinate_is_zero(qc_real(z)) && !coordinate_is_zero(qc_imag(z)))
+        return qc_make(QF_ZERO, qf_neg(qf_coth(qc_imag(z))));
     qcomplex_t sine, cosine;
     qci_sin_cos(z, &sine, &cosine);
     return qc_div(cosine, sine);
@@ -268,7 +393,7 @@ qcomplex_t qc_asin(qcomplex_t z)
     /* asin(z) = -i log(iz + sqrt(1-z^2)) */
     /* -i*(a+bi) = b - ai, so re=qc_imag(ln), im=-qc_real(ln) */
     qcomplex_t iz = qc_make(qf_neg(qc_imag(z)), qc_real(z));
-    qcomplex_t sqrt_term = qc_sqrt(qc_sub(QC_ONE, qc_mul(z, z)));
+    qcomplex_t sqrt_term = qc_sqrt(qc_sub(QC_ONE, qci_sqr(z)));
     qcomplex_t ln = qc_log(qc_add(iz, sqrt_term));
     return qc_make(qc_imag(ln), qf_neg(qc_real(ln)));
 }
@@ -282,7 +407,7 @@ qcomplex_t qc_acos(qcomplex_t z)
     }
     /* acos(z) = -i log(z + i sqrt(1-z^2)) */
     /* -i*(a+bi) = b - ai, so re=qc_imag(ln), im=-qc_real(ln) */
-    qcomplex_t sqrt_term = qc_sqrt(qc_sub(QC_ONE, qc_mul(z, z)));
+    qcomplex_t sqrt_term = qc_sqrt(qc_sub(QC_ONE, qci_sqr(z)));
     qcomplex_t iz = qc_make(qf_neg(qc_imag(sqrt_term)), qc_real(sqrt_term));
     qcomplex_t ln = qc_log(qc_add(z, iz));
     return qc_make(qc_imag(ln), qf_neg(qc_real(ln)));
@@ -301,7 +426,7 @@ qcomplex_t qc_asec(qcomplex_t z)
         return QC_NAN;
     if (qf_isinf(qc_real(z)) && qf_eq(qc_imag(z), QF_ZERO))
         return QC_PI_2;
-    return qc_acos(qc_div(QC_ONE, z));
+    return qc_acos(qci_inv(z));
 }
 qcomplex_t qc_acosec(qcomplex_t z)
 {
@@ -309,7 +434,7 @@ qcomplex_t qc_acosec(qcomplex_t z)
         return QC_NAN;
     if (qf_isinf(qc_real(z)) && qf_eq(qc_imag(z), QF_ZERO))
         return QC_ZERO;
-    return qc_asin(qc_div(QC_ONE, z));
+    return qc_asin(qci_inv(z));
 }
 qcomplex_t qc_acot(qcomplex_t z)
 {
@@ -345,19 +470,19 @@ qcomplex_t qc_arccovercos(qcomplex_t z)
 }
 qcomplex_t qc_archaversin(qcomplex_t z)
 {
-    return qc_acos(qc_sub(QC_ONE, qc_mul(QC_TWO, z)));
+    return qc_acos(qc_sub(QC_ONE, qci_mul_double(z, 2.0)));
 }
 qcomplex_t qc_archavercos(qcomplex_t z)
 {
-    return qc_acos(qc_sub(qc_mul(QC_TWO, z), QC_ONE));
+    return qc_acos(qc_sub(qci_mul_double(z, 2.0), QC_ONE));
 }
 qcomplex_t qc_archacoversin(qcomplex_t z)
 {
-    return qc_asin(qc_sub(QC_ONE, qc_mul(QC_TWO, z)));
+    return qc_asin(qc_sub(QC_ONE, qci_mul_double(z, 2.0)));
 }
 qcomplex_t qc_archacovercos(qcomplex_t z)
 {
-    return qc_asin(qc_sub(qc_mul(QC_TWO, z), QC_ONE));
+    return qc_asin(qc_sub(qci_mul_double(z, 2.0), QC_ONE));
 }
 qcomplex_t qc_atan2(qcomplex_t y, qcomplex_t x)
 {
@@ -371,6 +496,18 @@ qcomplex_t qc_atan2(qcomplex_t y, qcomplex_t x)
 void qci_sinh_cosh(qcomplex_t z, qcomplex_t *sine, qcomplex_t *cosine)
 {
     qfloat_t s, c, sh, ch;
+    if (coordinate_is_zero(qc_imag(z))) {
+        qfi_sinh_cosh(qc_real(z), &sh, &ch);
+        *sine = qc_make(sh, QF_ZERO);
+        *cosine = qc_make(ch, QF_ZERO);
+        return;
+    }
+    if (coordinate_is_zero(qc_real(z))) {
+        qfi_sin_cos(qc_imag(z), &s, &c);
+        *sine = qc_make(QF_ZERO, s);
+        *cosine = qc_make(c, QF_ZERO);
+        return;
+    }
     qfi_sin_cos(qc_imag(z), &s, &c);
     qfi_sinh_cosh(qc_real(z), &sh, &ch);
 
@@ -378,18 +515,26 @@ void qci_sinh_cosh(qcomplex_t z, qcomplex_t *sine, qcomplex_t *cosine)
     *cosine = qc_make(qf_mul(ch, c), qf_mul(sh, s));
 }
 
-/* Evaluate complex hyperbolic sine with shared real elementary factors. */
+/* Use real hyperbolic or trigonometric kernels directly for inputs on either axis. */
 qcomplex_t qc_sinh(qcomplex_t z)
 {
+    if (coordinate_is_zero(qc_imag(z)))
+        return qc_make(qf_sinh(qc_real(z)), QF_ZERO);
+    if (coordinate_is_zero(qc_real(z)))
+        return qc_make(QF_ZERO, qf_sin(qc_imag(z)));
     qfloat_t s, c, sh, ch;
     qfi_sin_cos(qc_imag(z), &s, &c);
     qfi_sinh_cosh(qc_real(z), &sh, &ch);
     return qc_make(qf_mul(sh, c), qf_mul(ch, s));
 }
 
-/* Evaluate complex hyperbolic cosine with shared real elementary factors. */
+/* Avoid zero and unit products on the axes, including overflowing real hyperbolic values. */
 qcomplex_t qc_cosh(qcomplex_t z)
 {
+    if (coordinate_is_zero(qc_imag(z)))
+        return qc_make(qf_cosh(qc_real(z)), QF_ZERO);
+    if (coordinate_is_zero(qc_real(z)))
+        return qc_make(qf_cos(qc_imag(z)), QF_ZERO);
     qfloat_t s, c, sh, ch;
     qfi_sin_cos(qc_imag(z), &s, &c);
     qfi_sinh_cosh(qc_real(z), &sh, &ch);
@@ -399,49 +544,62 @@ qcomplex_t qc_cosh(qcomplex_t z)
 /* Form complex hyperbolic tangent from one paired evaluation. */
 qcomplex_t qc_tanh(qcomplex_t z)
 {
+    if (coordinate_is_zero(qc_imag(z)))
+        return qc_make(qf_tanh(qc_real(z)), QF_ZERO);
     qcomplex_t sine, cosine;
     qci_sinh_cosh(z, &sine, &cosine);
     return qc_div(sine, cosine);
 }
 qcomplex_t qc_sech(qcomplex_t z)
 {
-    return qc_div(QC_ONE, qc_cosh(z));
+    return qci_inv(qc_cosh(z));
 }
 qcomplex_t qc_cosech(qcomplex_t z)
 {
-    return qc_div(QC_ONE, qc_sinh(z));
+    return qci_inv(qc_sinh(z));
 }
 /* Form complex hyperbolic cotangent from one paired evaluation. */
 qcomplex_t qc_coth(qcomplex_t z)
 {
+    if (coordinate_is_zero(qc_imag(z)) && !coordinate_is_zero(qc_real(z)))
+        return qc_make(qf_coth(qc_real(z)), QF_ZERO);
     qcomplex_t sine, cosine;
     qci_sinh_cosh(z, &sine, &cosine);
     return qc_div(cosine, sine);
 }
+/* Real inputs share the stable scalar kernel; non-real inputs retain the principal complex formula. */
 qcomplex_t qc_asinh(qcomplex_t z)
 {
+    if (qf_eq(qc_imag(z), QF_ZERO))
+        return qc_make(qf_asinh(qc_real(z)), QF_ZERO);
     /* asinh(z) = log(z + sqrt(z^2 + 1)) */
-    return qc_log(qc_add(z, qc_sqrt(qc_add(qc_mul(z, z), QC_ONE))));
+    return qc_log(qc_add(z, qc_sqrt(qc_add(qci_sqr(z), QC_ONE))));
 }
+/* Use the scalar endpoint and large-input paths where the principal result is real. */
 qcomplex_t qc_acosh(qcomplex_t z)
 {
+    if (qf_eq(qc_imag(z), QF_ZERO) && qf_ge(qc_real(z), QF_ONE))
+        return qc_make(qf_acosh(qc_real(z)), QF_ZERO);
     /* acosh(z) = log(z + sqrt(z+1) * sqrt(z-1)) */
     return qc_log(qc_add(z, qc_mul(qc_sqrt(qc_add(z, QC_ONE)), qc_sqrt(qc_sub(z, QC_ONE)))));
 }
+/* Real inputs within the unit interval retain full scalar precision without a complex ratio. */
 qcomplex_t qc_atanh(qcomplex_t z)
 {
+    if (qf_eq(qc_imag(z), QF_ZERO) && qf_lt(qf_abs(qc_real(z)), QF_ONE))
+        return qc_make(qf_atanh(qc_real(z)), QF_ZERO);
     /* atanh(z) = 0.5 * log((1+z)/(1-z)) */
     return qc_ldexp(qc_log(qc_div(qc_add(QC_ONE, z), qc_sub(QC_ONE, z))), -1);
 }
 qcomplex_t qc_asech(qcomplex_t z)
 {
-    return qc_acosh(qc_div(QC_ONE, z));
+    return qc_acosh(qci_inv(z));
 }
 qcomplex_t qc_acosech(qcomplex_t z)
 {
-    return qc_asinh(qc_div(QC_ONE, z));
+    return qc_asinh(qci_inv(z));
 }
 qcomplex_t qc_acoth(qcomplex_t z)
 {
-    return qc_atanh(qc_div(QC_ONE, z));
+    return qc_atanh(qci_inv(z));
 }

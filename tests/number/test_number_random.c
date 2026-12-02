@@ -1,0 +1,112 @@
+/**
+ * @file test_number_random.c
+ * @brief Exact scripted and live checks of configurable-precision uniform sampling.
+ *
+ * SQL cases select precision, source-bit patterns and independently constructed exact references. Linker-wrapped
+ * fixtures exercise endpoints, low bits and unused limb bits without probabilistic assertions. Stateful C checks
+ * cover source failure, default-precision changes and numeric-scope ownership; live draws check the public range.
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "number-t.h"
+#include "string-t.h"
+#include "test_harness.h"
+#include "test_database.h"
+#include "test_random.h"
+#include "test_number.h"
+#define MARS_NUMBER_INTERNAL_ACCESS
+#include "number/number_internal.h"
+
+static void test_num_random_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    size_t precision = 0, saved = num_get_default_prec_bits();
+    unsigned pattern = 0;
+    bool parsed = sscanf(string_c_str(row->input), "%zu %u", &precision, &pattern) == 2 &&
+                  precision > 0 && precision <= 10000 && pattern <= 4;
+    TEST_ASSERT_TRUE(parsed, "random precision fixture is valid");
+    if (!parsed)
+        return;
+    size_t count = (precision - 1) / GMP_NUMB_BITS + 1;
+    mp_limb_t *limbs = calloc(count, sizeof *limbs);
+    TEST_ASSERT_TRUE(limbs != NULL, "allocate scripted multiprecision random bytes");
+    if (!limbs)
+        return;
+    if (pattern == 1) {
+        for (size_t i = 0; i < count; ++i)
+            limbs[i] = ~(mp_limb_t)0;
+    } else if (pattern == 2 || pattern == 3) {
+        limbs[0] = 1;
+        if (pattern == 3)
+            limbs[(precision - 1) / GMP_NUMB_BITS] |= (mp_limb_t)1 << ((precision - 1) % GMP_NUMB_BITS);
+    } else if (pattern == 4 && precision % GMP_NUMB_BITS) {
+        limbs[count - 1] = GMP_NUMB_MASK ^ (((mp_limb_t)1 << (precision % GMP_NUMB_BITS)) - 1);
+    }
+    mpfr_t expected;
+    mpfr_init2(expected, (mpfr_prec_t)precision);
+    bool ok = mpfr_set_str(expected, string_c_str(row->expected), 0, MPFR_RNDN) == 0 &&
+              num_set_default_prec_bits(precision) == 0;
+    test_random_begin(limbs, count * sizeof *limbs);
+    number_t result = num_rand();
+    size_t consumed = test_random_end();
+    ok = ok && consumed == count * sizeof *limbs && num_get_prec_bits(result) == precision &&
+         number_kind_value(&result) == NUMBER_MPFR && num_ge(result, NUM_ZERO) && num_lt(result, NUM_ONE);
+    if (ok)
+        ok = mpfr_equal_p(number_mpfr_value(number_impl_const(&result)->value.mpfr), expected);
+    TEST_ASSERT_TRUE(ok, "random number matches every independently expected bit at the requested precision");
+    num_destroy(&result);
+    num_set_default_prec_bits(saved);
+    mpfr_clear(expected);
+    free(limbs);
+}
+
+/* Run exact SQL fixtures and stateful public ownership, range and source-failure checks sequentially. */
+void run_number_random_tests(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "number.random", "tests.run_number_random_tests",
+                            test_num_random_case);
+    size_t saved = num_get_default_prec_bits();
+    unsigned char unused = 0;
+    test_random_begin(&unused, 0);
+    test_random_fail_init(true);
+    number_t failed = num_rand();
+    TEST_ASSERT_TRUE(test_random_end() == 0 && !num_is_finite(failed) && num_get_prec_bits(failed) == 0,
+                     "random number source initialisation failure returns an invalid value");
+    num_destroy(&failed);
+
+    num_set_default_prec_bits(512);
+    number_t wide = num_rand();
+    num_set_default_prec_bits(64);
+    number_t narrow = num_rand();
+    TEST_ASSERT_TRUE(num_get_prec_bits(wide) == 512 && num_get_prec_bits(narrow) == 64 &&
+                     num_is_finite(wide) && num_is_finite(narrow),
+                     "changing the default precision changes new draws and preserves existing random values");
+    num_destroy(&wide);
+    num_destroy(&narrow);
+
+    num_scope_t *scope = num_scope_enter();
+    number_t scoped = num_rand();
+    number_t detached = num_scope_detach(scoped);
+    num_scope_leave(&scope);
+    TEST_ASSERT_TRUE(num_is_finite(detached) && num_get_prec_bits(detached) == 64,
+                     "random multiprecision values can be detached from their numeric ownership scope");
+    num_destroy(&detached);
+
+    num_set_default_prec_bits(SIZE_MAX);
+    number_t unsupported = num_rand();
+    TEST_ASSERT_TRUE(!num_is_finite(unsupported) && num_get_prec_bits(unsupported) == 0,
+                     "unsupported random precision fails without entering MPFR allocation");
+    num_destroy(&unsupported);
+    num_set_default_prec_bits(saved);
+
+    bool in_range = true;
+    for (unsigned i = 0; i < 64; ++i) {
+        number_t value = num_rand();
+        in_range = in_range && num_is_finite(value) && num_get_prec_bits(value) == saved &&
+                   num_ge(value, NUM_ZERO) && num_lt(value, NUM_ONE);
+        num_destroy(&value);
+    }
+    TEST_ASSERT_TRUE(in_range, "live random numbers retain the configured precision and half-open range");
+}

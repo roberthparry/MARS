@@ -4,7 +4,7 @@
  *
  * Use qfloat_t for real numerical calculations needing more precision than a single
  * double while retaining a fixed-size, by-value representation. The module provides
- * arithmetic, comparisons, conversions and mathematical functions over this type.
+ * arithmetic, comparisons, conversions, full-width uniform random sampling and mathematical functions over this type.
  *
  * This is fixed double-double arithmetic, not arbitrary-precision or exact rational
  * arithmetic. Use number_t when a calculation needs those facilities, or qcomplex_t
@@ -244,6 +244,16 @@ extern const qfloat_t QF_ONE_TENTH;
 qfloat_t qf_from_double(double x);
 
 /**
+ * @brief Draw a uniformly distributed double-double value in [0, 1).
+ * @return An exact multiple of 2^-106, selected using 106 independent random bits, or QF_NAN if
+ * the random source cannot be initialised. Zero is included and one is excluded, even when hi rounds to one.
+ * @note Uses the automatically seeded libsodium random source; no srand() call or caller-owned state is needed.
+ * Independent calls are thread-safe with the default source. The by-value result requires no release.
+ * The configured number_t precision does not change this fixed 106-bit sampling grid.
+ */
+qfloat_t qf_rand(void);
+
+/**
  * @brief Convert a qfloat_t to a double.
  *
  * Returns `hi + lo`, rounded to nearest double.
@@ -393,10 +403,11 @@ int qf_signbit(qfloat_t x);
 long qf_get_exponent2(qfloat_t x);
 
 /**
- * @brief Square of a qfloat_t.
- *
- * @param x Input qfloat_t.
- * @return Square of `x`, exactly.
+ * @brief Square a normalised double-double value using a fused leading-product residual.
+ * @param x Input value, passed by value without transferring ownership.
+ * @return The square at double-double precision, including the low-component square. Overflow and underflow
+ * follow the stored double components; the result is not an exact rational product. No allocation or release
+ * is required. The operation is reentrant and does not change global precision.
  */
 qfloat_t qf_sqr(qfloat_t x);
 
@@ -582,20 +593,24 @@ qfloat_t qf_sub(qfloat_t a, qfloat_t b);
 /**
  * @brief Multiply two qfloat_t values.
  *
- * Uses Dekker's TwoProd algorithm with correction terms.
+ * A fused multiply-add recovers the leading product's residual, followed by both cross products and the
+ * low-component product. This avoids an intermediate operand-splitting overflow for finite products.
  *
- * @param a First operand.
- * @param b Second operand.
- * @return a * b (double‑double precision).
+ * @param a First normalised operand, passed by value without transferring ownership.
+ * @param b Second normalised operand, passed by value without transferring ownership.
+ * @return a * b at double-double precision, subject to the stored doubles' overflow and underflow. No allocation
+ * or release is required; the operation is reentrant and does not change global precision.
  */
 qfloat_t qf_mul(qfloat_t a, qfloat_t b);
 
 /**
  * @brief Multiply a qfloat_t by a double.
  *
- * @param x   Input qfloat_t.
- * @param a   Input double.
- * @return `x * a` exactly.
+ * @param x Normalised input value, passed by value without transferring ownership.
+ * @param a Native double multiplier.
+ * @return x * a at double-double precision using a fused leading-product residual, subject to the stored
+ * doubles' overflow and underflow. No allocation or release is required; the operation is reentrant and does
+ * not change global precision.
  */
 qfloat_t qf_mul_double(qfloat_t x, double a);
 
@@ -640,14 +655,14 @@ qfloat_t qf_pow_int(qfloat_t x, int n);
 /**
  * @brief Raise a qfloat_t to a qfloat_t power.
  *
- * Computes @f$ x^y @f$ using the identity:
+ * Exact exponents in the native int range use binary powering. Other positive-base powers use the identity:
  *
  *      x^y = exp( y * log(x) )
  *
- * Full double‑double precision is maintained through the use of
- * qf_log(), qf_mul(), and qf_exp().
+ * Fractional low components remain part of the exponent. Negative bases require an exactly integral exponent;
+ * larger finite integers use the logarithm of the magnitude and the parity of both stored components.
  *
- * Domain rules (matching standard pow()):
+ * Domain rules:
  *   - If @f$x < 0@f$ and @f$y@f$ is not an integer, the result is NaN.
  *   - If @f$x = 0@f$ and @f$y \le 0@f$, the result is NaN.
  *   - If @f$x = 0@f$ and @f$y > 0@f$, the result is @f$0@f$.
@@ -670,13 +685,13 @@ qfloat_t qf_ldexp(qfloat_t x, int k);
 /**
  * @brief Square root of a qfloat_t.
  *
- * Uses one Newton iteration:
+ * Starts from the leading component's native square root and corrects its fused and double-double residuals.
+ * Power-of-two scaling keeps finite positive inputs, including subnormals, inside a safe arithmetic range.
  *
- *      y = sqrt(hi)
- *      y = 0.5 * (y + x/y)
- *
- * @param x Input value.
- * @return sqrt(x) (double‑double precision).
+ * @param x Real input, passed by value without transferring ownership.
+ * @return sqrt(x) at double-double precision. Zero returns positive zero; positive infinity remains infinity.
+ * Negative inputs and NaN return NaN. No allocation or release is required; the operation is reentrant and
+ * does not change global precision.
  */
 qfloat_t qf_sqrt(qfloat_t x);
 
@@ -700,22 +715,28 @@ qfloat_t qf_root(qfloat_t x, unsigned int n);
 /**
  * @brief Natural exponential function.
  *
- * Uses a 40‑term Taylor series, sufficient for full double‑double precision.
+ * Reduces by ln(2), evaluates a 13-coefficient polynomial for a small exponential increment and reconstructs
+ * with five squarings. The increment form retains small arguments without subtracting nearly equal values.
  *
- * @param x Input value.
- * @return exp(x) (double‑double precision).
+ * @param x Real input, passed by value without transferring ownership.
+ * @return exp(x) at double-double precision. Positive infinity and overflow return positive infinity;
+ * negative infinity and underflow return positive zero. NaN remains NaN, and either zero returns one.
+ * Finite results near the exponent limits may have fewer representable trailing bits. No allocation or release
+ * is required; the operation is reentrant and does not change global precision.
  */
 qfloat_t qf_exp(qfloat_t x);
 
 /**
  * @brief Natural logarithm.
  *
- * Uses Newton iteration:
+ * Reduces both components by powers of two and a directly indexed dyadic anchor, then evaluates a
+ * ten-coefficient symmetric series. Small offsets from one are retained without an exponential correction;
+ * finite positive subnormal values and representable subnormal offsets from one are supported.
  *
- *      y_{n+1} = y_n + (x - exp(y_n)) / exp(y_n)
- *
- * @param x Input value (must be > 0).
- * @return log(x) (double‑double precision).
+ * @param x Real input, passed by value without transferring ownership.
+ * @return log(x) at double-double precision. Either signed zero returns negative infinity; positive infinity
+ * remains positive infinity. Negative arguments and NaN return NaN. No allocation or release is required;
+ * the operation is reentrant and does not change global precision.
  */
 qfloat_t qf_log(qfloat_t x);
 
@@ -880,9 +901,9 @@ qfloat_t qf_hacovercos(qfloat_t x);
 /**
  * @brief Inverse tangent function.
  *
- * Computes atan(x) to full quad‑double precision using a 40‑term Taylor
- * series and the identity atan(x) = atan(x / sqrt(1 + x^2)) + atan(x
- * / sqrt(1 + x^2)) / (1 + x) .
+ * Reduces the magnitude around a directly indexed dyadic anchor, then evaluates a short Taylor tail.
+ * Native double-double constants and arithmetic retain approximately 106-bit precision. NaN returns NaN,
+ * infinite arguments return signed pi/2, and tiny arguments retain their input, including signed zero.
  *
  * @param x Input value.
  * @return atan(x) (double‑double precision).
@@ -892,7 +913,8 @@ qfloat_t qf_atan(qfloat_t x);
 /**
  * @brief Inverse tangent function of two arguments.
  *
- * Computes atan2(y, x) to full quad‑double precision.
+ * Computes the double-double quadrant angle using a quotient whose magnitude is at most one.
+ * The established axis convention returns +pi for x < 0 and y = 0, and +0 when both coordinates are zero.
  *
  * @param y First argument.
  * @param x Second argument.
@@ -903,8 +925,8 @@ qfloat_t qf_atan2(qfloat_t y, qfloat_t x);
 /**
  * @brief High-precision inverse sine.
  *
- * Computes asin(x) to full quad-double precision using a 40-term Taylor
- * series and the identity asin(x) = atan(sqrt(1 - x^2) + x) / sqrt(1 - x^2) .
+ * Uses atan2(x, sqrt((1-x)*(1+x))) in double-double arithmetic. Factoring the complement avoids
+ * cancellation in a rounded x*x near either endpoint. Inputs outside [-1,1] and NaN return NaN.
  *
  * @param x Input value.
  * @return asin(x) (double-double precision).
@@ -914,7 +936,8 @@ qfloat_t qf_asin(qfloat_t x);
 /**
  * @brief High-precision inverse cosine.
  *
- * computes acos(x) to full quad-double precision.
+ * Uses atan2(sqrt((1-x)*(1+x)), x) in double-double arithmetic, avoiding subtraction from pi/2
+ * when the result is small. Inputs outside [-1,1] and NaN return NaN.
  *
  * @param x Input value.
  * @return acos(x) (double-double precision).
@@ -960,69 +983,75 @@ qfloat_t qf_archacoversin(qfloat_t x);
 qfloat_t qf_archacovercos(qfloat_t x);
 
 /**
- * @brief High-precision hyperbolic sine.
- *
- * computes sinh(x) to full quad-double precision.
- *
- * @param x Input value.
- * @return sinh(x) (double-double precision).
+ * @brief Evaluate hyperbolic sine with the shared cancellation-free exponential kernel.
+ * @param x Real input, passed by value without transferring ownership.
+ * @return sinh(x) at double-double precision, preserving signed zero. Signed infinity and overflow retain
+ * their signs; NaN remains NaN. No allocation or release is required, and the operation is reentrant.
  */
 qfloat_t qf_sinh(qfloat_t x);
 
 /**
  * @brief Hyperbolic cosine function.
  *
- * Computes cosh(x) to full quad‑double precision.
+ * Shares one exponential with hyperbolic sine and preserves small-argument corrections.
  *
- * @param x Input value.
- * @return cosh(x) (double‑double precision).
+ * @param x Real input, passed by value without transferring ownership.
+ * @return cosh(x) at double-double precision. Either infinity and overflow return positive infinity; NaN
+ * remains NaN. No allocation or release is required, and the operation is reentrant.
  */
 qfloat_t qf_cosh(qfloat_t x);
 
 /**
  * @brief High-precision hyperbolic tangent function.
  *
- * computes tanh(x) to full quad-double precision.
+ * Uses a stable small-argument ratio or a decaying exponential, avoiding growing-exponential overflow.
  *
- * @param x Input value.
- * @return tanh(x) (double-double precision).
+ * @param x Real input, passed by value without transferring ownership.
+ * @return tanh(x) at double-double precision, preserving signed zero and tending to signed one at infinity.
+ * NaN remains NaN. No allocation or release is required, and the operation is reentrant.
  */
 qfloat_t qf_tanh(qfloat_t x);
 
 /**
  * @brief High-precision hyperbolic secant.
  *
- * Computes sech(x) = 1 / cosh(x) to full quad-double precision.
+ * Computes sech(x) = 1 / cosh(x), using a decaying exponential for large magnitudes.
  *
- * @param x Input value.
- * @return sech(x) (double-double precision).
+ * @param x Real input, passed by value without transferring ownership.
+ * @return sech(x) at double-double precision, retaining representable tails even when cosh(x) overflows.
+ * Either infinity returns positive zero; NaN remains NaN. No allocation or release is required; it is reentrant.
  */
 qfloat_t qf_sech(qfloat_t x);
 
 /**
  * @brief High-precision hyperbolic cosecant.
  *
- * Computes cosech(x) = 1 / sinh(x) to full quad-double precision.
+ * Computes cosech(x) = 1 / sinh(x), using a signed decaying exponential for large magnitudes.
  *
- * @param x Input value.
- * @return cosech(x) (double-double precision).
+ * @param x Real input, passed by value without transferring ownership.
+ * @return cosech(x) at double-double precision, retaining representable tails when sinh(x) overflows. Infinity
+ * and underflow produce signed zero; tiny non-zero arguments can overflow to signed infinity. Zero and NaN
+ * return NaN. No allocation or release is required; the operation is reentrant.
  */
 qfloat_t qf_cosech(qfloat_t x);
 
 /**
  * @brief High-precision hyperbolic cotangent.
  *
- * Computes coth(x) = 1 / tanh(x) to full quad-double precision.
+ * Computes coth(x) = 1 / tanh(x) using the stable real tangent kernel.
  *
- * @param x Input value.
- * @return coth(x) (double-double precision).
+ * @param x Real input, passed by value without transferring ownership.
+ * @return coth(x) at double-double precision. Either infinity tends to signed one; zero and NaN return NaN.
+ * Overflow at tiny non-zero arguments produces signed infinity. No allocation or release is required; it is reentrant.
  */
 qfloat_t qf_coth(qfloat_t x);
 
 /**
  * @brief High-precision inverse hyperbolic sine.
  *
- * computes asinh(x) to full quad-double precision.
+ * Evaluates the positive magnitude and restores odd symmetry to avoid cancellation for negative inputs.
+ * Tiny arguments retain their input, including signed zero. Large magnitudes use log(|x|)+log(2), avoiding
+ * overflowing a square or doubling the input. NaN and signed infinities propagate; precision is double-double.
  *
  * @param x Input value.
  * @return asinh(x) (double-double precision).
@@ -1032,7 +1061,8 @@ qfloat_t qf_asinh(qfloat_t x);
 /**
  * @brief High-precision inverse hyperbolic cosine.
  *
- * computes acosh(x) to full quad-double precision.
+ * Uses one factored square root near the endpoint and log(x)+log(2) for large inputs, at double-double precision.
+ * One returns zero, positive infinity returns infinity, and inputs below one or NaN return NaN.
  *
  * @param x Input value.
  * @return acosh(x) (double-double precision).
@@ -1042,7 +1072,7 @@ qfloat_t qf_acosh(qfloat_t x);
 /**
  * @brief Inverse hyperbolic tangent function.
  *
- * computes atanh(x) to full quad-double precision.
+ * Computes log((1+x)/(1-x))/2 at double-double precision. Inputs with |x| >= 1 and NaN return NaN.
  *
  * @param x Input value.
  * @return atanh(x) (double-double precision).
@@ -1088,40 +1118,42 @@ qfloat_t qf_acoth(qfloat_t x);
 qfloat_t qf_gamma(qfloat_t x);
 
 /**
- * @brief High-precision error function.
- *
- * computes erf(x) to full quad-double precision.
- *
- * @param x Input value.
- * @return erf(x) (double-double precision).
+ * @brief Evaluate the real error function with native double-double arithmetic.
+ * @param[in] x Normalised by-value argument; signed zero is preserved.
+ * @return By-value erf(x). Infinities yield signed one and NaN yields NaN. Small arguments use an odd
+ * polynomial; larger arguments share the complementary-tail kernel. Accuracy is limited by native
+ * double-double rounding and exponent range, rather than arbitrary precision or guaranteed correct rounding.
+ * @note Reentrant; allocates no storage, retains no pointers and requires no release.
  */
 qfloat_t qf_erf(qfloat_t x);
 
 /**
- * @brief Compute the complementary error function for a qfloat_t argument.
- *
- * @param x Input value.
- * @return erfc(x) (double-double precision).
+ * @brief Evaluate the real complementary error function without discarding representable positive tails.
+ * @param[in] x Normalised by-value argument.
+ * @return By-value erfc(x). Positive infinity yields zero, negative infinity yields two, and NaN yields NaN.
+ * Directly indexed central expansions and a shared continued fraction avoid complementary cancellation;
+ * delayed scaling preserves subnormal tails until final rounding. Native accuracy and exponent limits apply.
+ * @note Reentrant; allocates no storage, retains no pointers and requires no release.
  */
 qfloat_t qf_erfc(qfloat_t x);
 
 /**
- * @brief High-precision inverse error function.
- *
- * computes erfinv(x) to full quad-double precision.
- *
- * @param x Input value.
- * @return erfinv(x) (double-double precision).
+ * @brief Evaluate the inverse error function with native double-double arithmetic.
+ * @param[in] x Normalised by-value probability argument.
+ * @return By-value erfinv(x), subject to native conditioning and exponent limits. Values whose leading
+ * component reaches either endpoint -1 or 1 are rejected with NaN, including inward low-component offsets.
+ * @note Reentrant; allocates no storage, retains no pointers and requires no release.
  */
 qfloat_t qf_erfinv(qfloat_t x);
 
 /**
- * @brief Compute the inverse of the complementary error function.
- *
- * computes erfcinv(x) to full quad-double precision.
- *
- * @param x Input value.
- * @return erfcinv(x) (double-double precision).
+ * @brief Evaluate the inverse complementary error function with native double-double arithmetic.
+ * @param[in] x Normalised by-value probability argument in [0, 2].
+ * @return By-value erfcinv(x). Leading zero and two yield positive and negative infinity respectively;
+ * out-of-range inputs yield NaN. Central inputs use inverse polynomials; remaining inputs share an inverse-error
+ * starting estimate and retain the inverse-erf leading-endpoint restrictions. Small probabilities are refined
+ * directly with erfc to avoid cancellation.
+ * @note Reentrant; allocates no storage, retains no pointers and requires no release.
  */
 qfloat_t qf_erfcinv(qfloat_t x);
 

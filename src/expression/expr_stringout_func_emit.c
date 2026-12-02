@@ -35,6 +35,16 @@
 
 static _Thread_local bool preserve_function_operations;
 
+/* A sampled value's current sign cannot determine the sign of its executable call. */
+static bool function_renders_negative(const expr_t *expression)
+{
+    if (expression && expression->binding_expr && expression->binding_expr->has_samples)
+        return false;
+    if (expr_is_mul(expression) || expr_is_op(expression, &ops_div))
+        return function_renders_negative(expression->a) != function_renders_negative(expression->b);
+    return expr_renders_negative(expression);
+}
+
 void emit_func_abs(const expr_t *f, sbuf_t *b, int parent_prec)
 {
     sbuf_t tmp;
@@ -57,7 +67,7 @@ void emit_func_abs(const expr_t *f, sbuf_t *b, int parent_prec)
         return;
     }
 
-    if (!expr_renders_negative(f)) {
+    if (!function_renders_negative(f)) {
         emit_func(f, b, parent_prec);
         return;
     }
@@ -219,7 +229,7 @@ static void emit_func_additive_chain(const expr_t *expr, sbuf_t *b, bool subtrac
         return;
     }
 
-    negative = !temporary_name && expr_renders_negative(expr);
+    negative = !temporary_name && function_renders_negative(expr);
     effective_subtract = subtract != negative;
     if (*emitted)
         sbuf_puts(b, effective_subtract ? " - " : " + ");
@@ -354,11 +364,21 @@ void emit_func(const expr_t *f, sbuf_t *b, int parent_prec)
     }
 
     if (expr_is_const(f)) {
-        if (expr_tostring_should_emit_binding_expr(f)) {
+        if (expr_tostring_should_emit_binding_expr(f) || (f->binding_expr && f->binding_expr->has_samples)) {
             char *text = expr_binding_expr_to_function_string(f->binding_expr);
 
             if (text) {
-                emit_func_numeric_atom(f, b, text, parent_prec);
+                if (f->binding_expr->has_samples) {
+                    bool grouped = parent_prec > PREC_LOWEST &&
+                                   f->binding_expr->kind != EXPR_BINDING_EXPR_NATIVE_CALL;
+                    if (grouped)
+                        sbuf_putc(b, '(');
+                    emit_func_fragment(b, text);
+                    if (grouped)
+                        sbuf_putc(b, ')');
+                } else {
+                    emit_func_numeric_atom(f, b, text, parent_prec);
+                }
                 free(text);
             }
         } else if (f->name && *f->name) {

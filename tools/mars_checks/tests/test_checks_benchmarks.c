@@ -1079,6 +1079,8 @@ static void test_benchmarks_expression_coverage(void)
         bool component = !strcmp(name, "divmod") || !strcmp(name, "gcdext") ||
                          !strcmp(name, "sincos") || !strcmp(name, "sinhcosh");
         const char *callable = !strcmp(name, "zatahp_integral") ? "zatahp" : name;
+        /* This benchmark selects an integer exponent for the ordinary public power operation. */
+        if (!strcmp(name, "pow_integer")) callable = "pow";
         if (!strncmp(name, "lerch_phi_", 10)) callable = "lerch_phi";
         if (!strncmp(name, "lambert_S_", 10)) callable = "lambert_S";
         string_t *source = string_sprintf("%s(%s%s)", callable, sqlite_stmt_column_text(rows, 1),

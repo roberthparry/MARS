@@ -1,0 +1,801 @@
+/**
+ * @file test_calculator.c
+ * @brief Headless SQL-driven numeric calculator regressions and stateful ownership checks.
+ *
+ * Covers precedence, function dispatch, RPN operand order and error recovery independently of GTK. SQL owns
+ * mathematical input/expected data; C retains stateful memory, undo, precision and cancellation fixtures.
+ * The shared harness records inputs, expectations and timing, with the documented README example last.
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "computation-t.h"
+#include "format-t.h"
+#include "mars_precision.h"
+#include "calc_engine.h"
+#include "calc_functions.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "../src/calc_keypad_internal.h"
+#include "test_harness.h"
+#include "test_database.h"
+#include "test_calc_preferences.h"
+#include "test_calc_angles.h"
+#include "test_calc_guide.h"
+
+TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
+
+static bool test_calculator_script(calc_t *calculator, const char *input)
+{
+    calc_set_mode(calculator, CALC_RPN);
+    const char *cursor = input;
+    while (*cursor) {
+        const char *end = strchr(cursor, ' ');
+        size_t length = end ? (size_t)(end - cursor) : strlen(cursor);
+        string_t *token = string_new();
+        string_append_bytes(token, cursor, length);
+        const char *text = string_c_str(token);
+        char function[64];
+        unsigned count;
+        int used = 0;
+        bool counted = sscanf(text, "%63[^:]:%u%n", function, &count, &used) == 2 && !text[used];
+        bool ok = *text == '=' ? calc_enter(calculator, text + 1) :
+                  *text == '@' ? calc_action(calculator, text + 1) :
+                  counted ? calc_apply_n(calculator, function, count, "") : calc_apply(calculator, text, "");
+        string_free(token);
+        if (!ok)
+            return false;
+        cursor += length;
+        if (*cursor)
+            ++cursor;
+    }
+    return true;
+}
+
+static bool test_calculator_close(number_t actual, number_t expected)
+{
+    number_t difference = num_sub(actual, expected), error = num_abs(difference);
+    number_t tolerance = num_create_from_string("1e-65");
+    bool ok = num_is_finite(actual) && num_is_finite(expected) && num_le(error, tolerance);
+    num_destroy(&tolerance);
+    num_destroy(&error);
+    num_destroy(&difference);
+    return ok;
+}
+
+static bool test_calculator_exact(number_t value)
+{
+    if (num_is_exact(value))
+        return true;
+    number_t real = num_real_part(value), imaginary = num_imag_part(value);
+    bool exact = num_is_exact(real) && num_is_exact(imaginary);
+    num_destroy(&imaginary);
+    num_destroy(&real);
+    return exact;
+}
+
+static void test_calculator_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    calc_t *calculator = calc_new();
+    const char *operation = string_c_str(row->operation), *input = string_c_str(row->input);
+    bool script = !strcmp(operation, "rpn") || !strcmp(operation, "rpn_degrees") || !strcmp(operation, "rpn_exact");
+    bool reject = !strcmp(operation, "reject") || !strcmp(operation, "reject_degrees");
+    bool configured = calculator && calc_set_precision(calculator, mars_precision_bits(row->precision, 1));
+    if (!strcmp(operation, "degrees") || !strcmp(operation, "rpn_degrees") ||
+        !strcmp(operation, "exact_degrees") || !strcmp(operation, "reject_degrees"))
+        configured = calc_set_angle_mode(calculator, CALC_DEGREES) && configured;
+    bool ok = configured && (script ? test_calculator_script(calculator, input) : calc_enter(calculator, input));
+    if (ok && !strncmp(operation, "answer:", 7)) {
+        string_t *dms = calc_result_dms_text(calculator, 6);
+        const calc_function_t *function = calc_function_find(operation + 7);
+        ok = dms && function && calc_apply_answer(calculator, function->name, function->minimum_arity);
+        string_free(dms);
+    }
+    if (ok && !strcmp(operation, "roundtrip")) {
+        number_t original = calc_result(calculator);
+        string_t *copy = calc_result_input_text(calculator);
+        ok = copy && calc_enter(calculator, string_c_str(copy));
+        number_t pasted = calc_result(calculator);
+        ok = num_eq(original, pasted) && ok;
+        num_destroy(&pasted);
+        string_free(copy);
+        num_destroy(&original);
+    }
+    if (reject) {
+        TEST_ASSERT_TRUE(!ok && *calc_error(calculator), "unsupported or invalid numeric input is rejected");
+    } else {
+        number_t actual = calc_result(calculator), expected = num_create_from_text(row->expected);
+        if (!strcmp(operation, "exact_degrees"))
+            ok = num_is_exact(actual) && ok;
+        if (!strcmp(operation, "exact") || !strcmp(operation, "rpn_exact")) {
+            string_t *shown = calc_result_present(calculator, CALC_FRACTION);
+            calc_t *pasted = calc_new();
+            bool parsed = shown && calc_set_precision(pasted, calc_precision(calculator)) &&
+                          calc_enter(pasted, string_c_str(shown));
+            number_t copy = calc_result(pasted);
+            ok = test_calculator_exact(actual) && parsed && test_calculator_exact(copy) && num_eq(actual, copy) && ok;
+            num_destroy(&copy);
+            calc_free(pasted);
+            string_free(shown);
+        }
+        string_t *actual_text = num_to_string(actual), *expected_text = num_to_string(expected);
+        test_detail_output("  actual = %s\n        expected = %s",
+                           actual_text ? string_c_str(actual_text) : "invalid",
+                           expected_text ? string_c_str(expected_text) : "invalid");
+        TEST_ASSERT_TRUE(ok && test_calculator_close(actual, expected), "calculator result matches independent SQL expectation");
+        string_free(expected_text);
+        string_free(actual_text);
+        num_destroy(&expected);
+        num_destroy(&actual);
+    }
+    calc_free(calculator);
+}
+
+static void test_calculator_cases(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "calculator", "tests.test_calculator_cases", test_calculator_case);
+}
+
+static void test_calculator_presentation_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    const char *operation = string_c_str(row->operation);
+    calc_presentation_t view = operation[0] == 'f' ? CALC_FRACTION : operation[0] == 'p' ? CALC_PERCENT :
+                               strlen(operation) == 3 ? CALC_DMS : CALC_DECIMAL;
+    static const char *const names[CALC_PRESENTATION_COUNT] = {
+        [CALC_DECIMAL ] = "decimal",
+        [CALC_FRACTION] = "fraction",
+        [CALC_PERCENT ] = "percent",
+        [CALC_DMS     ] = "dms"
+    };
+    calc_t *calculator = calc_new();
+    bool ok = !strcmp(operation, names[view]) && calc_set_precision(calculator, mars_precision_bits(row->precision, 1)) &&
+              calc_enter(calculator, string_c_str(row->input));
+    string_t *text = ok ? calc_result_present(calculator, view) : NULL;
+    bool expected = string_byte_length(row->expected) ? text && !string_compare(text, row->expected) : text == NULL;
+    test_detail_output("actual = %s\n        expected = %s", text ? string_c_str(text) : "unavailable",
+                        string_byte_length(row->expected) ? string_c_str(row->expected) : "unavailable");
+    TEST_ASSERT_TRUE(ok && expected, "answer presentation matches the independent decimal, fraction and percent transcript");
+    string_free(text);
+    calc_free(calculator);
+}
+
+static void test_calculator_presentations(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "calculator.presentations", "tests.test_calculator_presentations",
+                            test_calculator_presentation_case);
+}
+
+static void test_calculator_presentation_state(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    calc_t *calculator = calc_new();
+    bool ok = calc_set_mode(calculator, CALC_RPN) && calc_set_precision(calculator, 512) && calc_enter(calculator, "0.355");
+    number_t original = calc_result(calculator);
+    string_t *before = calc_result_input_text(calculator);
+    for (unsigned repeat = 0; repeat < 4; ++repeat) {
+        for (unsigned view = 0; view < CALC_PRESENTATION_COUNT; ++view) {
+            string_t *text = calc_result_present(calculator, (calc_presentation_t)view);
+            ok = text && calc_depth(calculator) == 1 && num_get_default_prec_bits() == saved && ok;
+            string_free(text);
+        }
+    }
+    string_t *percent = calc_result_present(calculator, CALC_PERCENT), *after = calc_result_input_text(calculator);
+    number_t retained = calc_result(calculator);
+    ok = percent && !strcmp(string_c_str(percent), "35.5%") && before && after && !string_compare(before, after) &&
+         num_eq(original, retained) && num_get_prec_bits(retained) == 512 &&
+         !calc_result_present(calculator, CALC_PRESENTATION_COUNT) && !calc_value_text(NUM_ONE, 52) &&
+         calc_action(calculator, "undo") && calc_depth(calculator) == 0 && ok;
+    string_free(after);
+    string_free(percent);
+    string_free(before);
+    num_destroy(&retained);
+    num_destroy(&original);
+    ok = calc_set_mode(calculator, CALC_INFIX) && calc_set_precision(calculator, 2048) && calc_enter(calculator, "1/3") && ok;
+    string_t *decimal = calc_result_text(calculator), *fraction = calc_result_present(calculator, CALC_FRACTION);
+    number_t exact = calc_result(calculator), third = num_create_from_frac(1, 3);
+    ok = decimal && string_byte_length(decimal) > 600 && !strncmp(string_c_str(decimal), "0.", 2) &&
+         strspn(string_c_str(decimal) + 2, "3") >= 600 && fraction && !strcmp(string_c_str(fraction), "⅓") &&
+         num_is_exact(exact) && num_eq(exact, third) && num_get_default_prec_bits() == saved && ok;
+    TEST_ASSERT_TRUE(ok, "presentation changes preserve exact values, stored precision, clipboard, stack and undo history");
+    num_destroy(&third);
+    num_destroy(&exact);
+    string_free(fraction);
+    string_free(decimal);
+    calc_free(calculator);
+}
+
+static void test_calculator_catalogue(void)
+{
+    bool ok = calc_function_count() >= 185 && !calc_function_find(NULL) && !calc_function_find("unknown_function") &&
+              !calc_function_find("gamma_") && !calc_function_at(calc_function_count()) &&
+              !calc_function_canonical(NULL) && !calc_function_canonical("unknown_function") &&
+              calc_function_index(NULL) == SIZE_MAX && calc_function_index("unknown_function") == SIZE_MAX &&
+              !calc_keypad_has_function(NULL);
+    for (size_t i = 0; i < calc_function_count(); ++i) {
+        const calc_function_t *function = calc_function_at(i);
+        ok = function && calc_function_find(function->name) == function && calc_function_index(function->name) == i &&
+             *function->category &&
+             *function->signature && function->minimum_arity <= function->maximum_arity &&
+             function->maximum_arity <= CALC_STACK_LIMIT && calc_function_canonical(function->name) &&
+             calc_function_canonical(calc_function_canonical(function->name)->name) ==
+                 calc_function_canonical(function->name) && ok;
+        if (i)
+            ok = strcmp(calc_function_at(i - 1)->name, function->name) < 0 && ok;
+        /* Independently derive membership from the real descriptors to catch stale generated bits or aliases. */
+        bool reachable = false;
+        const calc_function_t *canonical = calc_function_canonical(function->name);
+        size_t key_count = 0;
+        const calc_key_t *keys = calc_keypad_keys(&key_count);
+        for (size_t key = 0; key < key_count; ++key)
+            if (keys[key].kind == CALC_KEY_OPERATION || keys[key].kind == CALC_KEY_PERCENT)
+                reachable = reachable || canonical == calc_function_canonical(keys[key].operation);
+        for (unsigned mode = 0; mode < 4; ++mode)
+            for (unsigned key = 0; key < CALC_TRIG_KEYS; ++key)
+                reachable = reachable || canonical == calc_function_canonical(calc_keypad_trig(mode, key)->operation);
+        ok = calc_keypad_has_function(function->name) == reachable && ok;
+    }
+    ok = !calc_keypad_trig(4, 0) && !calc_keypad_trig(0, CALC_TRIG_KEYS) && ok;
+    TEST_ASSERT_TRUE(ok, "every immutable catalogue name is discoverable and reachable through the compact perfect hash");
+}
+
+static void test_calculator_alias_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    if (!strcmp(string_c_str(row->operation), "keypad")) {
+        bool expected = !strcmp(string_c_str(row->expected), "yes");
+        TEST_ASSERT_TRUE(calc_keypad_has_function(string_c_str(row->input)) == expected,
+                         "static keypad membership includes aliases and excludes unrelated functions and entry keys");
+        return;
+    }
+    const calc_function_t *first = calc_function_canonical(string_c_str(row->input));
+    const calc_function_t *second = calc_function_canonical(string_c_str(row->expected));
+    bool same = !strcmp(string_c_str(row->operation), "same");
+    TEST_ASSERT_TRUE(first && second && (first == second) == same,
+                     "canonical aliases share one operation while distinct mathematical functions remain separate");
+}
+
+static void test_calculator_function_aliases(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "calculator.functions", "tests.test_calculator_function_aliases",
+                            test_calculator_alias_case);
+}
+
+static void test_calculator_keypad_modes(void)
+{
+    size_t count = 0;
+    const calc_key_t *keys = calc_keypad_keys(&count);
+    bool ok = count == 36 && !calc_keypad_key(count, false) && !calc_keypad_key(count, true);
+    for (size_t i = 0; i < count; ++i) {
+        const calc_key_t *rpn = calc_keypad_key(i, true);
+        ok = calc_keypad_key(i, false) == &keys[i] && rpn && ok;
+        if (i == 3 || i == 4)
+            ok = rpn->kind == CALC_KEY_CONTROL && !strcmp(rpn->operation, i == 3 ? "roll_down" : "roll_up") &&
+                 !strcmp(rpn->label, i == 3 ? "Roll ↓" : "Roll ↑") &&
+                 keys[i].kind == CALC_KEY_INPUT && !strcmp(keys[i].operation, i == 3 ? "(" : ")") && ok;
+        else if (i == 5)
+            ok = rpn->kind == CALC_KEY_OPERATION && !strcmp(rpn->operation, "^") &&
+                 !strcmp(rpn->label, "yˣ") && !strcmp(keys[i].label, "xʸ") && ok;
+        else
+            ok = rpn == &keys[i] && ok;
+    }
+    const calc_key_t *infix = calc_keypad_answer(false), *rpn = calc_keypad_answer(true);
+    ok = infix->kind == CALC_KEY_CONSTANT && !strcmp(infix->operation, "ans") &&
+         rpn->kind == CALC_KEY_CONTROL && !strcmp(rpn->operation, "dup") && !strcmp(rpn->label, "Dup") && ok;
+    TEST_ASSERT_TRUE(ok, "entry modes select stack controls, power labels and Infix syntax with matching operand order");
+}
+
+static void test_calculator_roll_state(void)
+{
+    size_t saved_precision = num_get_default_prec_bits(), stored = 0;
+    calc_t *calculator = calc_new();
+    number_t values[CALC_STACK_LIMIT];
+    bool ok = calc_set_mode(calculator, CALC_RPN) && calc_set_precision(calculator, 512);
+    while (ok && stored < CALC_STACK_LIMIT) {
+        string_t *input = fmt_string("sqrt(2)+{stored}", FMT(stored));
+        ok = input && calc_enter(calculator, string_c_str(input));
+        string_free(input);
+        if (ok)
+            values[stored++] = calc_result(calculator);
+    }
+    ok = ok && calc_set_precision(calculator, 1024) && calc_action(calculator, "roll_down");
+    for (size_t i = 0; ok && i < stored; ++i) {
+        number_t value = calc_stack_value(calculator, i);
+        ok = num_eq(value, values[(i + stored - 1) % stored]) && num_get_prec_bits(value) == 512;
+        num_destroy(&value);
+    }
+    ok = ok && calc_action(calculator, "roll_up") && calc_action(calculator, "undo") &&
+         calc_action(calculator, "undo");
+    for (size_t i = 0; ok && i < stored; ++i) {
+        number_t value = calc_stack_value(calculator, i);
+        ok = num_eq(value, values[i]);
+        num_destroy(&value);
+    }
+    ok = ok && calc_set_mode(calculator, CALC_INFIX) && !calc_action(calculator, "roll_down") &&
+         calc_depth(calculator) == stored && num_get_default_prec_bits() == saved_precision;
+    for (size_t i = 0; i < stored; ++i)
+        num_destroy(&values[i]);
+    calc_free(calculator);
+    calculator = calc_new();
+    ok = calc_set_mode(calculator, CALC_RPN) && !calc_action(calculator, "roll_up") &&
+         calc_enter(calculator, "3") && !calc_action(calculator, "unknown") &&
+         calc_action(calculator, "roll_up") && !*calc_error(calculator) &&
+         calc_action(calculator, "undo") && calc_depth(calculator) == 0 && ok;
+    calc_free(calculator);
+    TEST_ASSERT_TRUE(ok, "rolls preserve all 64 operands, precision and undo; singleton rolls do not add history");
+}
+
+static void test_calculator_counted_transactions(void)
+{
+    calc_t *calculator = calc_new();
+    calc_set_mode(calculator, CALC_RPN);
+    bool ok = calc_enter(calculator, "2") && calc_enter(calculator, "10");
+    ok = !calc_apply_n(calculator, "powmod", 2, "17") && calc_depth(calculator) == 2 && ok;
+    ok = calc_apply_n(calculator, "powmod", 3, "17") && calc_depth(calculator) == 1 && ok;
+    number_t actual = calc_result(calculator), four = num_create_from_long(4);
+    ok = num_eq(actual, four) && calc_action(calculator, "undo") && calc_depth(calculator) == 2 && ok;
+    ok = !calc_apply_n(calculator, "factorial", 1, "-1") && calc_depth(calculator) == 2 &&
+         !calc_apply(calculator, "hypergeometric_pfq", "") && calc_depth(calculator) == 2 && ok;
+    TEST_ASSERT_TRUE(ok, "counted functions preserve operand order, pending input, atomic failure and undo");
+    num_destroy(&four);
+    num_destroy(&actual);
+    calc_free(calculator);
+}
+
+static void test_calculator_transactions(void)
+{
+    calc_t *calculator = calc_new();
+    calc_set_mode(calculator, CALC_RPN);
+    bool ok = calc_enter(calculator, "9") && !calc_apply(calculator, "/", "0") && calc_depth(calculator) == 1;
+    number_t nine = num_create_from_long(9), actual = calc_result(calculator);
+    ok = num_eq(actual, nine) && !calc_apply(calculator, "+", "bad") && calc_depth(calculator) == 1 && ok;
+    num_destroy(&actual);
+    ok = calc_apply(calculator, "/", "4") && calc_depth(calculator) == 1 && ok;
+    actual = calc_result(calculator);
+    number_t fraction = num_create_from_frac(9, 4);
+    ok = num_eq(actual, fraction) && calc_action(calculator, "undo") && calc_depth(calculator) == 1 && ok;
+    num_destroy(&actual);
+    actual = calc_result(calculator);
+    ok = num_eq(actual, nine) && ok;
+    calc_t *copy = calc_clone(calculator);
+    ok = copy && calc_enter(copy, "2") && calc_depth(copy) == 2 && calc_depth(calculator) == 1 && ok;
+    TEST_ASSERT_TRUE(ok, "pending RPN input, failure, undo and worker clones preserve independent owning values");
+    calc_free(copy);
+    num_destroy(&fraction);
+    num_destroy(&actual);
+    num_destroy(&nine);
+    calc_free(calculator);
+}
+
+static void test_calculator_answer_transactions(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    calc_t *calculator = calc_new();
+    bool ok = !calc_apply_answer(calculator, "sqrt", 1) && calc_enter(calculator, "9") &&
+              calc_apply_answer(calculator, "sqrt", 1);
+    number_t actual = calc_result(calculator), three = num_create_from_long(3), nine = num_create_from_long(9);
+    ok = num_eq(actual, three) && calc_action(calculator, "undo") &&
+         !calc_apply_answer(calculator, "sqrt", 0) && !calc_apply_answer(calculator, "pow", 2) &&
+         !calc_apply_answer(calculator, "unknown", 1) && calc_apply_answer(calculator, "rand", 0) && ok;
+    num_destroy(&actual);
+    actual = calc_result(calculator);
+    ok = num_ge(actual, NUM_ZERO) && num_lt(actual, NUM_ONE) && calc_action(calculator, "undo") && ok;
+    num_destroy(&actual);
+    actual = calc_result(calculator);
+    ok = num_eq(actual, nine) && calc_enter(calculator, "-1") &&
+         !calc_apply_answer(calculator, "factorial", 1) && calc_action(calculator, "undo") && ok;
+    num_destroy(&actual);
+    actual = calc_result(calculator);
+    ok = num_eq(actual, nine) && calc_set_mode(calculator, CALC_RPN) &&
+         !calc_apply_answer(calculator, "sqrt", 1) && calc_depth(calculator) == 0 &&
+         num_get_default_prec_bits() == saved && ok;
+    TEST_ASSERT_TRUE(ok, "answer functions use native operands, preserve failed transactions and restore one action with Undo");
+    num_destroy(&actual);
+    num_destroy(&nine);
+    num_destroy(&three);
+    calc_free(calculator);
+}
+
+static void test_calculator_factorial_precision(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    calc_t *calculator = calc_new();
+    bool ok = calc_set_precision(calculator, 512) && calc_enter(calculator, "0.5!*2/sqrt(pi)-1");
+    number_t difference = calc_result(calculator), error = num_abs(difference);
+    number_t tolerance = num_create_from_string("1e-145");
+    ok = num_le(error, tolerance) && num_get_default_prec_bits() == saved && ok;
+    ok = calc_enter(calculator, "0.5") && calc_apply_answer(calculator, "factorial", 1) && ok;
+    number_t factorial = calc_result(calculator);
+    ok = num_get_prec_bits(factorial) == 512 && calc_action(calculator, "undo") && ok;
+    number_t restored = calc_result(calculator), half = num_create_from_string("0.5");
+    TEST_ASSERT_TRUE(ok && num_eq(restored, half) && num_get_default_prec_bits() == saved,
+                     "fractional factorial honours 512-bit working precision, restores caller precision and supports undo");
+    num_destroy(&half);
+    num_destroy(&restored);
+    num_destroy(&factorial);
+    num_destroy(&tolerance);
+    num_destroy(&error);
+    num_destroy(&difference);
+    calc_free(calculator);
+}
+
+static void test_calculator_precision(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    calc_t *calculator = calc_new();
+    bool ok = calc_set_precision(calculator, 512) && calc_enter(calculator, "rand()");
+    number_t original = calc_result(calculator);
+    number_t expected = num_clone(original);
+    ok = num_set_prec_bits(&expected, 53) == 0 && ok;
+    string_t *before = calc_result_text(calculator);
+    ok = num_is_finite(original) && num_get_prec_bits(original) == 512 && calc_set_precision(calculator, 53) && ok;
+    number_t after = calc_result(calculator);
+    string_t *text = calc_result_text(calculator);
+    ok = num_eq(expected, after) && num_get_prec_bits(after) == 53 && before && text &&
+         string_byte_length(text) < string_byte_length(before) &&
+         num_get_default_prec_bits() == saved && !calc_set_precision(calculator, 52) &&
+         !calc_set_precision(calculator, 262145) && ok;
+    ok = calc_action(calculator, "undo") && ok;
+    number_t restored = calc_result(calculator);
+    ok = num_eq(original, restored) && num_get_prec_bits(restored) == 512 && calc_precision(calculator) == 53 && ok;
+    ok = calc_set_precision(calculator, 2048) && ok;
+    number_t raised = calc_result(calculator);
+    ok = num_eq(original, raised) && num_get_prec_bits(raised) == 512 && calc_enter(calculator, "pi") && ok;
+    number_t constant = calc_result(calculator), expected_constant = num_const_prec(NUM_PI, 2048);
+    ok = num_get_prec_bits(constant) == 2048 && num_eq(constant, expected_constant) && ok;
+    TEST_ASSERT_TRUE(ok, "lower precision rounds the existing sample without resampling; "
+                         "Undo restores it and raising adds no accuracy");
+    string_free(text);
+    string_free(before);
+    num_destroy(&expected_constant);
+    num_destroy(&constant);
+    num_destroy(&restored);
+    num_destroy(&raised);
+    num_destroy(&expected);
+    num_destroy(&after);
+    num_destroy(&original);
+    calc_free(calculator);
+}
+
+static void test_calculator_precision_rpn(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    calc_t *calculator = calc_new();
+    bool ok = calc_set_mode(calculator, CALC_RPN) && calc_set_precision(calculator, 512) &&
+              calc_enter(calculator, "sqrt(2)") && calc_action(calculator, "ms");
+    number_t lower = calc_result(calculator);
+    ok = calc_enter(calculator, "sqrt(3)+sqrt(5)*i") && ok;
+    number_t original = calc_result(calculator), expected = num_clone(original);
+    ok = num_set_prec_bits(&expected, 53) == 0 && calc_set_precision(calculator, 53) && ok;
+    number_t rounded = calc_result(calculator), x = calc_stack_value(calculator, 1);
+    number_t real = num_real_part(rounded), imaginary = num_imag_part(rounded);
+    number_t retained = calc_stack_value(calculator, 0);
+    string_t *text = calc_result_present(calculator, CALC_DECIMAL);
+    ok = num_eq(expected, rounded) && num_eq(rounded, x) && num_get_prec_bits(real) == 53 &&
+         num_get_prec_bits(imaginary) == 53 && num_eq(lower, retained) && num_get_prec_bits(retained) == 512 &&
+         text && calc_depth(calculator) == 2 && calc_action(calculator, "undo") && ok;
+    number_t restored = calc_result(calculator), restored_x = calc_stack_value(calculator, 1);
+    ok = num_eq(original, restored) && num_eq(original, restored_x) && num_get_prec_bits(restored) == 512 &&
+         calc_action(calculator, "mr") && ok;
+    number_t memory = calc_result(calculator);
+    ok = num_eq(lower, memory) && num_get_prec_bits(memory) == 512 &&
+         calc_set_precision(calculator, 512) && calc_enter(calculator, "1/3") &&
+         calc_set_precision(calculator, 53) && ok;
+    number_t exact = calc_result(calculator), third = num_create_from_frac(1, 3);
+    ok = num_is_exact(exact) && num_eq(exact, third) && num_get_default_prec_bits() == saved && ok;
+    TEST_ASSERT_TRUE(ok, "precision reduction synchronises complex X and answer, preserves lower operands and memory, "
+                         "and supports Undo and exact fractions");
+    string_free(text);
+    num_destroy(&third);
+    num_destroy(&exact);
+    num_destroy(&memory);
+    num_destroy(&restored_x);
+    num_destroy(&restored);
+    num_destroy(&retained);
+    num_destroy(&imaginary);
+    num_destroy(&real);
+    num_destroy(&x);
+    num_destroy(&rounded);
+    num_destroy(&expected);
+    num_destroy(&original);
+    num_destroy(&lower);
+    calc_free(calculator);
+}
+
+static void test_calculator_operation_precision(void)
+{
+    static const char *const operations[] = {"sin", "sqrt", "square", "neg", "factorial"};
+    size_t saved = num_get_default_prec_bits();
+    bool ok = true;
+    for (unsigned mode = CALC_INFIX; mode <= CALC_RPN; ++mode) {
+        for (size_t i = 0; i < sizeof operations / sizeof *operations; ++i) {
+            calc_t *calculator = calc_new();
+            bool valid = calc_set_mode(calculator, mode) && calc_set_precision(calculator, 106) &&
+                         calc_enter(calculator, "1.25");
+            number_t operand = calc_result(calculator);
+            valid = calc_set_precision(calculator, 2304) &&
+                    (mode == CALC_RPN ? calc_apply(calculator, operations[i], "") :
+                                       calc_apply_answer(calculator, operations[i], 1)) && valid;
+            number_t result = calc_result(calculator);
+            valid = num_is_finite(result) && num_get_prec_bits(result) == 2304 &&
+                    calc_action(calculator, "undo") && valid;
+            number_t restored = calc_result(calculator);
+            valid = num_eq(operand, restored) && num_get_prec_bits(restored) == 106 &&
+                    num_get_default_prec_bits() == saved && valid;
+            test_detail_output("mode=%u; operation=%s; operand=%zu bits; result=%zu bits", mode, operations[i],
+                                num_get_prec_bits(operand), num_get_prec_bits(result));
+            ok = valid && ok;
+            num_destroy(&restored);
+            num_destroy(&result);
+            num_destroy(&operand);
+            calc_free(calculator);
+        }
+    }
+    calc_t *calculator = calc_new();
+    ok = calc_set_precision(calculator, 106) && calc_enter(calculator, "1.25") &&
+         calc_set_precision(calculator, 2304) && calc_enter(calculator, "sin(ans)") && ok;
+    number_t parsed = calc_result(calculator);
+    ok = num_get_prec_bits(parsed) == 2304 && calc_set_mode(calculator, CALC_RPN) &&
+         calc_set_precision(calculator, 512) && calc_enter(calculator, "1.25") &&
+         calc_enter(calculator, "2.5") && calc_set_precision(calculator, 53) && calc_apply(calculator, "+", "") && ok;
+    number_t reduced = calc_result(calculator);
+    TEST_ASSERT_TRUE(ok && num_get_prec_bits(reduced) == 53 && num_get_default_prec_bits() == saved,
+                     "operations use the selected precision with older operands in both modes and preserve Undo");
+    num_destroy(&reduced);
+    num_destroy(&parsed);
+    calc_free(calculator);
+}
+
+static void test_calculator_constant_push(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    calc_t *calculator = calc_new();
+    bool ok = calc_set_mode(calculator, CALC_RPN) && calc_set_precision(calculator, 2048) &&
+              calc_push(calculator, "pi", "3") && calc_depth(calculator) == 2;
+    number_t actual = calc_result(calculator), pi = num_const_prec(NUM_PI, 2048);
+    number_t bottom = calc_stack_value(calculator, 0), three = num_create_from_long(3);
+    ok = num_eq(actual, pi) && num_get_prec_bits(actual) == 2048 && num_eq(bottom, three) &&
+         calc_action(calculator, "undo") && calc_depth(calculator) == 0 && ok;
+    num_destroy(&actual);
+    num_destroy(&bottom);
+    ok = calc_set_precision(calculator, 512) && calc_enter(calculator, "7") &&
+         calc_push(calculator, "ans", "2") && calc_depth(calculator) == 3 && ok;
+    actual = calc_result(calculator);
+    number_t seven = num_create_from_long(7), two = num_create_from_long(2);
+    number_t pending = calc_stack_value(calculator, 1);
+    ok = num_eq(actual, seven) && num_eq(pending, two) && calc_action(calculator, "undo") &&
+         calc_depth(calculator) == 1 && calc_push(calculator, "i", "") && ok;
+    num_destroy(&actual);
+    actual = calc_result(calculator);
+    number_t imaginary = num_create_from_string("i");
+    ok = num_eq(actual, imaginary) && !calc_push(calculator, "e", "bad") &&
+         !calc_push(calculator, "unknown_constant", "2") && calc_depth(calculator) == 2 &&
+         calc_action(calculator, "undo") && calc_depth(calculator) == 1 &&
+         calc_push(calculator, "e", "") && ok;
+    num_destroy(&actual);
+    actual = calc_result(calculator);
+    number_t e = num_const_prec(NUM_E, 512);
+    ok = num_eq(actual, e) && num_get_prec_bits(actual) == 512 && calc_action(calculator, "undo") && ok;
+    for (size_t i = calc_depth(calculator); i < CALC_STACK_LIMIT - 1; ++i)
+        ok = calc_enter(calculator, "1") && ok;
+    ok = !calc_push(calculator, "pi", "2") && calc_depth(calculator) == CALC_STACK_LIMIT - 1 &&
+         calc_push(calculator, "pi", "") && calc_depth(calculator) == CALC_STACK_LIMIT &&
+         !calc_push(calculator, "e", "") && calc_depth(calculator) == CALC_STACK_LIMIT &&
+         calc_action(calculator, "undo") && calc_depth(calculator) == CALC_STACK_LIMIT - 1 &&
+         num_get_default_prec_bits() == saved && ok;
+    TEST_ASSERT_TRUE(ok, "constant keys push native values at working precision with atomic pending input and undo");
+    num_destroy(&e);
+    num_destroy(&imaginary);
+    num_destroy(&pending);
+    num_destroy(&two);
+    num_destroy(&seven);
+    num_destroy(&three);
+    num_destroy(&pi);
+    num_destroy(&actual);
+    calc_free(calculator);
+}
+
+static void test_calculator_bounds(void)
+{
+    calc_t *calculator = calc_new();
+    calc_set_mode(calculator, CALC_RPN);
+    bool ok = true;
+    for (unsigned i = 0; i < CALC_STACK_LIMIT; ++i)
+        ok = calc_enter(calculator, "1") && ok;
+    ok = calc_depth(calculator) == CALC_STACK_LIMIT && !calc_enter(calculator, "2") &&
+         !calc_action(calculator, "dup") && calc_depth(calculator) == CALC_STACK_LIMIT && ok;
+    unsigned undo = 0;
+    while (calc_action(calculator, "undo"))
+        ++undo;
+    ok = undo == 16 && calc_depth(calculator) == CALC_STACK_LIMIT - 16 && ok;
+    char nested[260];
+    memset(nested, '(', 129);
+    nested[129] = '1';
+    memset(nested + 130, ')', 129);
+    nested[259] = 0;
+    calc_set_mode(calculator, CALC_INFIX);
+    ok = !calc_enter(calculator, nested) && ok;
+    char *oversized = malloc(CALC_INPUT_LIMIT + 2);
+    if (oversized) {
+        memset(oversized, '1', CALC_INPUT_LIMIT + 1);
+        oversized[CALC_INPUT_LIMIT + 1] = 0;
+        ok = !calc_enter(calculator, oversized) && ok;
+        free(oversized);
+    } else
+        ok = false;
+    TEST_ASSERT_TRUE(ok, "stack, undo and parser nesting have fixed bounds without silently discarding live operands");
+    calc_free(calculator);
+}
+
+static bool test_calculator_cancelled_entry(void *data)
+{
+    return calc_enter(data, "2+2");
+}
+
+static void test_calculator_cancellation(void)
+{
+    calc_t *calculator = calc_new();
+    calc_enter(calculator, "9");
+    computation_t *control = computation_new(NULL);
+    computation_cancel(control);
+    bool ok = !computation_run(control, test_calculator_cancelled_entry, calculator);
+    number_t value = calc_result(calculator), nine = num_create_from_long(9);
+    TEST_ASSERT_TRUE(ok && num_eq(value, nine), "cancelled work cannot replace the previous result");
+    num_destroy(&nine);
+    num_destroy(&value);
+    computation_free(control);
+    calc_free(calculator);
+}
+
+static void test_calculator_precision_policy(void)
+{
+    bool ok = mars_precision_slider_bits(0) == 53 && mars_precision_slider_bits(1) == 106 &&
+              mars_precision_slider_bits(2) == 192 && mars_precision_slider_bits(103) == 6656;
+    for (unsigned i = 0; i <= 103; ++i)
+        ok = mars_precision_slider_position(mars_precision_slider_bits(i)) == i && ok;
+    ok = mars_precision_bits(17, 1) == 57 && mars_precision_bits(262144, 0) == 262144 &&
+         !mars_precision_bits(NAN, 0) && !mars_precision_bits(INFINITY, 1) &&
+         !mars_precision_bits(53.5, 0) && !mars_precision_bits(100, 2) &&
+         mars_precision_step(53, 1) == 106 && mars_precision_step(192, -1) == 106 &&
+         mars_precision_digits(256) == 78 && ok;
+    TEST_ASSERT_TRUE(ok, "shared Lab and calculator precision policy preserves steps, conversions and custom limits");
+}
+
+static void readme_calculator_first_steps(void)
+{
+    calc_t *calculator = calc_new();
+    bool ok = calc_enter(calculator, "1/3+2/3");
+    string_t *text = calc_result_text(calculator);
+    fmt_print("Infix: {text}\n", FMT(text));
+    ok = text && !strcmp(string_c_str(text), "1") && ok;
+    ok = calc_set_mode(calculator, CALC_RPN) && calc_enter(calculator, "9") &&
+         calc_apply(calculator, "/", "4") && ok;
+    string_free(text);
+    number_t value = calc_result(calculator);
+    text = fmt_string("{value:0.00}", FMT(value));
+    fmt_print("RPN: {text}\n", FMT(text));
+    ok = text && !strcmp(string_c_str(text), "2.25") && ok;
+    string_free(text);
+    num_destroy(&value);
+    ok = calc_apply(calculator, "asin", "0.5") && ok;
+    value = calc_result(calculator);
+    text = fmt_string("{value:0.000000000000}", FMT(value));
+    fmt_print("Inverse sine: {text}\n", FMT(text));
+    ok = text && !strcmp(string_c_str(text), "0.523598775598") && ok;
+    TEST_ASSERT_TRUE(ok, "documented native calculator entry modes use the same numerical controller");
+    string_free(text);
+    num_destroy(&value);
+    calc_free(calculator);
+}
+
+/* Exercise the documented scientific catalogue and multi-operand RPN example verbatim. */
+static void readme_calculator_functions(void)
+{
+    const char *inputs[] = {
+        "gamma(6)+binomial(10,3)",
+        "appell_f2(-1,2,3,4,5,0.1,0.2)",
+        "hypergeometric_pfq(1,0,0.5,2)"
+    };
+    const char *expected[] = {"240.00", "0.83", "4.00"};
+    calc_t *calculator = calc_new();
+    bool ok = calculator != NULL;
+    for (size_t i = 0; ok && i < sizeof inputs / sizeof *inputs; ++i) {
+        ok = calc_enter(calculator, inputs[i]);
+        if (ok) {
+            number_t value = calc_result(calculator);
+            string_t *text = fmt_string("{value:0.00}", FMT(value));
+            ok = fmt_print("{input} = {value:0.00}\n", FMT(input, inputs[i]), FMT(value)) >= 0 &&
+                 text && !strcmp(string_c_str(text), expected[i]);
+            string_free(text);
+            num_destroy(&value);
+        }
+    }
+    ok = calc_set_mode(calculator, CALC_RPN) && calc_enter(calculator, "2") &&
+         calc_enter(calculator, "10") && calc_apply(calculator, "powmod", "17") && ok;
+    number_t result = calc_result(calculator);
+    string_t *text = fmt_string("{result}", FMT(result));
+    fmt_print("RPN powmod: {result}\n", FMT(result));
+    ok = text && !strcmp(string_c_str(text), "4") && ok;
+    string_free(text);
+    num_destroy(&result);
+    calc_free(calculator);
+    TEST_ASSERT_TRUE(ok, "documented special functions and three-operand RPN operation produce the shown output");
+}
+
+static void readme_calculator_fractions(void)
+{
+    calc_t *calculator = calc_new();
+    bool ok = calc_enter(calculator, "1/2+1/3");
+    string_t *text = calc_result_present(calculator, CALC_FRACTION);
+    fmt_print("Infix: {text}\n", FMT(text));
+    ok = text && !strcmp(string_c_str(text), "⅚") && ok;
+    string_free(text);
+    ok = calc_enter(calculator, "2½+1⁄3") && ok;
+    text = calc_result_present(calculator, CALC_FRACTION);
+    fmt_print("Mixed: {text}\n", FMT(text));
+    ok = text && !strcmp(string_c_str(text), "¹⁷⁄₆") && ok;
+    string_free(text);
+    ok = calc_set_mode(calculator, CALC_RPN) && calc_enter(calculator, "1⁄3") &&
+         calc_apply(calculator, "+", "1⁄6") && ok;
+    text = calc_result_present(calculator, CALC_FRACTION);
+    fmt_print("RPN: {text}\n", FMT(text));
+    ok = text && !strcmp(string_c_str(text), "½") && ok;
+    string_free(text);
+    ok = calc_set_mode(calculator, CALC_INFIX) && calc_enter(calculator, "1/2") && ok;
+    text = calc_result_text(calculator);
+    fmt_print("Decimal: {text}\n", FMT(text));
+    ok = text && !strcmp(string_c_str(text), "0.5") && ok;
+    string_free(text);
+    text = calc_result_present(calculator, CALC_PERCENT);
+    fmt_print("Percent: {text}\n", FMT(text));
+    ok = text && !strcmp(string_c_str(text), "50%") && ok;
+    string_free(text);
+    text = calc_result_present(calculator, CALC_FRACTION);
+    fmt_print("Fraction: {text}\n", FMT(text));
+    ok = text && !strcmp(string_c_str(text), "½") && ok;
+    string_free(text);
+    text = calc_result_text(calculator);
+    fmt_print("Restored decimal: {text}\n", FMT(text));
+    ok = text && !strcmp(string_c_str(text), "0.5") && ok;
+    string_free(text);
+    ok = calc_enter(calculator, "0.355") && ok;
+    text = calc_result_present(calculator, CALC_PERCENT);
+    fmt_print("Decimal input as percent: {text}\n", FMT(text));
+    ok = text && !strcmp(string_c_str(text), "35.5%") && ok;
+    string_free(text);
+    calc_free(calculator);
+    TEST_ASSERT_TRUE(ok, "documented fraction entry, mixed numbers and RPN arithmetic retain exact fractional answers");
+}
+
+/* Run ordinary headless checks before the synchronised README examples. */
+int tests_main(void)
+{
+    TEST_RUN_IN_GROUP(test_calculator_cases, tests, "calculator,numeric");
+    TEST_RUN_IN_GROUP(test_calculator_presentations, tests, "calculator,presentation,percent,fraction");
+    TEST_RUN_IN_GROUP(test_calculator_presentation_state, tests, "calculator,presentation,state,precision");
+    TEST_RUN_IN_GROUP(test_calculator_catalogue, tests, "calculator,catalogue");
+    TEST_RUN_IN_GROUP(test_calculator_function_aliases, tests, "calculator,catalogue,aliases");
+    TEST_RUN_IN_GROUP(test_calculator_keypad_modes, tests, "calculator,keypad,modes");
+    TEST_RUN_IN_GROUP(test_calculator_roll_state, tests, "calculator,stack,precision,undo");
+    TEST_RUN_IN_GROUP(test_calculator_counted_transactions, tests, "calculator,state");
+    TEST_RUN_IN_GROUP(test_calculator_transactions, tests, "calculator,state");
+    TEST_RUN_IN_GROUP(test_calculator_answer_transactions, tests, "calculator,answer,state");
+    TEST_RUN_IN_GROUP(test_calculator_precision, tests, "calculator,precision");
+    TEST_RUN_IN_GROUP(test_calculator_precision_rpn, tests, "calculator,precision,stack,undo");
+    TEST_RUN_IN_GROUP(test_calculator_operation_precision, tests, "calculator,precision,operations,undo");
+    TEST_RUN_IN_GROUP(test_calculator_factorial_precision, tests, "calculator,factorial,precision,state");
+    TEST_RUN_IN_GROUP(test_calculator_constant_push, tests, "calculator,constants,state,precision");
+    TEST_RUN_IN_GROUP(test_calculator_bounds, tests, "calculator,bounds");
+    TEST_RUN_IN_GROUP(test_calculator_cancellation, tests, "calculator,cancel");
+    TEST_RUN_IN_GROUP(test_calculator_precision_policy, tests, "calculator,precision");
+    run_calc_preferences_tests();
+    run_calc_angles_tests();
+    TEST_RUN_IN_GROUP(readme_calculator_first_steps, readme_examples, "calculator,readme,output");
+    TEST_RUN_IN_GROUP(readme_calculator_functions, readme_examples, "calculator,readme,functions,output");
+    run_calc_angles_readme_examples();
+    TEST_RUN_IN_GROUP(readme_calculator_fractions, readme_examples, "calculator,readme,fractions,percent,output");
+    run_calc_guide_readme_examples();
+    return TEST_EXIT_CODE();
+}

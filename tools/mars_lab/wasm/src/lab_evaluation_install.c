@@ -139,7 +139,7 @@ static void lab_evaluation_install_matrix_begin(const lab_evaluation_install_t *
         int body = lab_dom_get(lab_evaluation_install_metadata(state, text), "body");
         if (!lab_dom_type(body))
             body = lab_dom_clean(text, LAB_DOM_CLEAN_TRIM);
-        lab_evaluation_install_emit(state->calls, "setExpressionEditor", 3, body,
+        lab_evaluation_install_emit(state->calls, "setExpressionEditor", 3, text,
                                     lab_evaluation_install_bindings(state, text, 0), body);
     } else {
         lab_evaluation_install_emit(state->calls, "clearVariableValues", 0);

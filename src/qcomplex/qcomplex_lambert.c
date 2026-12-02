@@ -12,19 +12,8 @@
 
 #include "computation-t.h"
 #include "qcomplex-t.h"
-
-static qcomplex_t lambert_power(qcomplex_t base, unsigned exponent)
-{
-    if (exponent == 1)
-        return base;
-    qcomplex_t result = QC_ONE;
-    while (exponent) {
-        if (exponent & 1u) result = qc_mul(result, base);
-        exponent >>= 1;
-        if (exponent) base = qc_mul(base, base);
-    }
-    return result;
-}
+#define MARS_QCOMPLEX_INTERNAL_ACCESS
+#include "qcomplex_internal.h"
 
 static bool lambert_integer(qcomplex_t input, double minimum, double maximum, long *value)
 {
@@ -38,7 +27,7 @@ static bool lambert_integer(qcomplex_t input, double minimum, double maximum, lo
 static qcomplex_t lambert_difference(qcomplex_t w)
 {
     qcomplex_t difference = qc_sub(w, QC_ONE);
-    return qc_div(qc_mul(difference, difference), w);
+    return qc_div(qci_sqr(difference), w);
 }
 
 /* Evaluate the explicitly defined Lambert sum without reducing double-double precision. */
@@ -64,7 +53,7 @@ qcomplex_t qc_lambert_S(qcomplex_t a, qcomplex_t q, qcomplex_t z, qcomplex_t wei
     if (stationary && weight)
         moment = qc_add(qc_mul(moment, z), qc_make(qf_from_double((double)count * (count - 1) / 2), QF_ZERO));
     qcomplex_t delta = recurrence ? lambert_difference(q) : QC_ZERO;
-    qcomplex_t step = recurrence ? lambert_power(q, 32) : QC_ZERO;
+    qcomplex_t step = recurrence ? qci_pow_uint(q, 32) : QC_ZERO;
     qcomplex_t current = QC_ZERO, next = QC_ZERO;
     qfloat_t coefficients[33] = {QF_ONE};
     for (unsigned j = 1; j <= p; ++j) coefficients[j] = QF_ZERO;
@@ -83,20 +72,20 @@ qcomplex_t qc_lambert_S(qcomplex_t a, qcomplex_t q, qcomplex_t z, qcomplex_t wei
                 next = lambert_difference(qc_mul(w, q));
             }
             if (fabs(qf_to_double(current.re)) < 0x1p-16 && fabs(qf_to_double(current.im)) < 0x1p-16) {
-                if (n & 31u) w = qc_mul(w, lambert_power(q, (unsigned)n & 31u));
+                if (n & 31u) w = qc_mul(w, qci_pow_uint(q, (unsigned)n & 31u));
                 recurrence = false;
             }
         }
         if (recurrence) {
-            li = qc_div(QC_ONE, current);
+            li = qci_inv(current);
         } else if (order > 0) li = qc_polylog(qc_make(qf_from_double((double)order), QF_ZERO), w);
         else {
             qcomplex_t polynomial = qc_make(coefficients[p ? p - 1 : 0], QF_ZERO);
             for (unsigned j = p ? p - 1 : 0; j > 0; --j)
                 polynomial = qc_add(qc_mul(polynomial, w), qc_make(coefficients[j - 1], QF_ZERO));
-            li = qc_div(qc_mul(w, polynomial), lambert_power(qc_sub(QC_ONE, w), p + 1));
+            li = qc_div(qc_mul(w, polynomial), qci_pow_uint(qc_sub(QC_ONE, w), p + 1));
         }
-        sum = qc_add(sum, qc_mul(stationary ? moment : lambert_power(coordinate, (unsigned)weight), li));
+        sum = qc_add(sum, qc_mul(stationary ? moment : qci_pow_uint(coordinate, (unsigned)weight), li));
         if (qc_isnan(sum) || qc_isinf(sum)) return QC_NAN;
         if (stationary || (!infinite && n + 1 == (size_t)count)) return sum;
         if (!recurrence && radius < 1 && n > 0) {

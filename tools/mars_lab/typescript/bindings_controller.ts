@@ -414,6 +414,9 @@ namespace WorksheetBindings {
                 /** @brief Apply native-selected commit effects. */
                 bindingEffects(plan: NativeServicePlan) { return owner.host.dom.services(plan, owner.commitEffects); },
 
+                /** @brief Refresh native result cards once after an accepted binding-role conversion. */
+                bindingRefreshResult() { return owner.host.workspaceMode.evaluateCurrentMode({skipHistoryUpdate: true}); },
+
                 /** @brief Change a binding kind using native expression policy. */
                 bindingReplaceKind(...args: [sourceExpression: string, targetName: string, nextKind: string]) {
                     return owner.host.bindingEditor.replaceBindingKindInExpression(...args);

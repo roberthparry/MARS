@@ -1356,7 +1356,9 @@ Appell F₁ is the two-variable member of `num_lauricella_F(...)`. Its MPFR and
 MPC paths group the defining double series by total degree and generate the
 coefficients with a three-term recurrence. This avoids nested summation and
 retains the participating precision for real and complex parameters. The
-convergent-series domain is `|x|, |y| < 0.95`; poles, exhausted iteration or
+convergent-series domain is `|x|, |y| < 0.95`. A non-positive integer `a`, or terminating upper parameters
+on both nonzero axes, also permits finite polynomial evaluation outside that region when the total degree
+is below 100000. Poles, exhausted iteration or
 cancellation guards, and work above 65536 bits return NaN. General pFq and
 higher-dimensional Lauricella calls use the native qfloat or qcomplex
 implementation after ordinary `number_t` promotion.
@@ -1426,8 +1428,8 @@ complex division. When `a` has positive real part, `c-a` is a positive integer
 at most eight and both parameters have short binary significands, the ratio instead uses a finite
 rising-factorial quotient whose polynomials remain exact. Guarded complex
 products use three real multiplications inside the existing absolute roundoff
-allowance. Terminating numerators, lower-parameter poles, the existing
-`|x|, |y| < 0.95` domain and cancellation checks remain supported.
+allowance. Terminating numerators use their finite degree rather than the infinite-series radius restriction.
+Lower-parameter poles and cancellation checks remain enforced.
 
 For those short rising-factorial quotients, both MPFR and MPC kernels can reduce
 the precision of late coefficient states at 1024–8320 working bits. The checked
@@ -3285,4 +3287,40 @@ x=+0.5: Legendre=0.6666666666666667 + 0.4000000000000000i; Jacobi=0.666666666666
 x=+1.0: Legendre=1.0000000000000000 + 0.5000000000000000i; Jacobi=1.0000000000000000 + 0.5000000000000000i
 Largest errors on 513 points: Legendre=1.136e-22; Jacobi=1.133e-21
 Accuracy target for each: 1e-18
+```
+
+## Random values
+
+`number_t num_rand(void)` returns an owned multiprecision real in `[0, 1)` at
+`num_get_default_prec_bits()`. For precision `p`, it samples uniformly from `k/2^p`, where `0 <= k < 2^p`.
+All `p` bits come directly from the existing libsodium random source; there is no double or qfloat intermediate.
+Set the default precision in bits or decimal digits before drawing. Changing it affects subsequent draws,
+while existing values keep their precision. Release the result with `num_destroy()` or an active numeric scope.
+
+No manual seeding is required, and `srand()` does not control this source. An unsupported precision, source
+initialisation failure or payload allocation failure returns an invalid value. The usual number-module rules
+for shared ownership and process-wide precision apply; do not change the default precision concurrently with draws.
+Sampling creates a concrete value immediately and has no symbolic derivative, integral or sum rule.
+
+```c
+#include "format-t.h"
+#include "number-t.h"
+
+int main(void)
+{
+    num_set_default_prec_bits(256);
+    number_t value = num_rand();
+    size_t precision = num_get_prec_bits(value);
+    bool valid = num_is_finite(value) && num_ge(value, NUM_ZERO) && num_lt(value, NUM_ONE);
+    fmt_print("Precision: {precision} bits; sample in [0, 1): {status}\n",
+              FMT(precision), FMT(status, valid ? "yes" : "no"));
+    num_destroy(&value);
+    return !valid || precision != 256;
+}
+```
+
+Output:
+
+```text
+Precision: 256 bits; sample in [0, 1): yes
 ```

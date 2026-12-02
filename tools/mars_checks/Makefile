@@ -34,6 +34,10 @@ CHECKS_TEST_SRCS := $(sort $(wildcard tools/mars_checks/tests/*.c))
 CHECKS_TEST_OBJS := $(patsubst tools/mars_checks/tests/%.c,$(CHECKS_BUILD_DIR)/tests/%.o,$(CHECKS_TEST_SRCS))
 CHECKS_TEST_BIN := $(CHECKS_BUILD_DIR)/tests/test_mars_checks
 CHECKS_TEST_FIXTURE_BIN := $(CHECKS_BUILD_DIR)/tests/fixtures/checks_process_fixture
+CHECKS_MARSCALC_STATIC_BIN := $(CHECKS_BUILD_DIR)/tests/fixtures/checks_marscalc_static
+CHECKS_MARSCALC_SHARED_BIN := $(CHECKS_BUILD_DIR)/tests/fixtures/checks_marscalc_shared
+CHECKS_MARSCALC_STATIC_LINK := -Wl,--whole-archive $(MARSCALC_STATIC_LIB) -Wl,--no-whole-archive $(MARSCALC_LDLIBS)
+CHECKS_MARSCALC_SHARED_LINK := -L$(abspath $(BUILD_DIR)) -Wl,-rpath,$(abspath $(BUILD_DIR)) -lmarscalc
 CHECKS_HEADERS := $(wildcard tools/mars_checks/include/*.h tools/mars_checks/tests/*.h)
 CHECKS_HEADERS += $(wildcard tools/mars_checks/src/benchmarks/*.h)
 CHECKS_BENCHMARK_FLAGS := $(CC) $(CFLAGS)
@@ -69,11 +73,25 @@ $(CHECKS_BUILD_DIR)/tests/%.o: tools/mars_checks/tests/%.c $(CHECKS_HEADERS) $(T
 	    -DMARS_CHECKS_BENCHMARK_PATH='"$(abspath $(BUILD_DIR)/bench/expression/bench_expr_parse)"' \
 	    -DMARS_CHECKS_PROCESS_FIXTURE_PATH='"$(abspath $(CHECKS_TEST_FIXTURE_BIN))"' -c $< -o $@
 
+$(CHECKS_BUILD_DIR)/tests/test_checks_marscalc.o: CFLAGS += \
+    -DMARS_CHECKS_MARSCALC_STATIC_PATH='"$(abspath $(CHECKS_MARSCALC_STATIC_BIN))"' \
+    -DMARS_CHECKS_MARSCALC_SHARED_PATH='"$(abspath $(CHECKS_MARSCALC_SHARED_BIN))"'
+
+# Independent clients deliberately omit libmars. Whole-archive also checks
+# references in mathematical APIs that the small runtime fixture does not call.
+$(CHECKS_MARSCALC_STATIC_BIN): tools/mars_checks/tests/fixtures/checks_marscalc_fixture.c $(MARSCALC_STATIC_LIB) tools/mars_checks/Makefile
+	@mkdir -p $(dir $@)
+	$(call CHECKS_LINK,$(CFLAGS) $(LDFLAGS) $(INCLUDES),$< $(CHECKS_MARSCALC_STATIC_LINK))
+
+$(CHECKS_MARSCALC_SHARED_BIN): tools/mars_checks/tests/fixtures/checks_marscalc_fixture.c $(MARSCALC_SHARED_LIB) tools/mars_checks/Makefile
+	@mkdir -p $(dir $@)
+	$(call CHECKS_LINK,$(CFLAGS) $(LDFLAGS) $(INCLUDES),$< $(CHECKS_MARSCALC_SHARED_LINK))
+
 $(CHECKS_TEST_FIXTURE_BIN): tools/mars_checks/tests/fixtures/checks_process_fixture.c tools/mars_checks/Makefile Makefile
 	@mkdir -p $(dir $@)
 	$(call CHECKS_LINK,$(CFLAGS) $(LDFLAGS),$<)
 
-$(CHECKS_TEST_BIN): $(CHECKS_TEST_OBJS) $(CHECKS_SUPPORT_OBJS) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(CHECKS_TEST_FIXTURE_BIN)
+$(CHECKS_TEST_BIN): $(CHECKS_TEST_OBJS) $(CHECKS_SUPPORT_OBJS) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(CHECKS_TEST_FIXTURE_BIN) $(CHECKS_MARSCALC_STATIC_BIN) $(CHECKS_MARSCALC_SHARED_BIN)
 	@mkdir -p $(dir $@)
 	$(call CHECKS_LINK,$(LDFLAGS),$(CHECKS_TEST_OBJS) $(CHECKS_SUPPORT_OBJS) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(LDLIBS))
 

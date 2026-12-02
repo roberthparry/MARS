@@ -160,6 +160,12 @@ window.checkLabEvaluationInstall = async function checkLabEvaluationInstall() {
             Array.isArray(values) && values.length ? 'setExpressionEditor' : 'clearVariableValues',
             'Matrix requires a non-empty actual array');
     }
+    const matrixSource = '{ (1,2;3,4)^x | ; x = ? }', matrixBody = '(1,2;3,4)^x';
+    view.editors.set(matrixSource, {body: matrixBody});
+    const matrixEditor = service(plan(3, 0, data, {text: matrixSource}), 'setExpressionEditor');
+    equal(matrixEditor.args[0], matrixSource, 'matrix result installation retains authored binding declarations');
+    equal(matrixEditor.args[2], matrixBody, 'matrix editor displays its body while retaining the full source');
+    view.editors.delete(matrixSource);
     fullReads = expressionReads = 0;
     plan(0, 0);
     plan(3, 0);

@@ -337,6 +337,7 @@ int lab_worker_equation_mesh(equation_t *equation, expr_t *first, expr_t *second
     bool explicit_volume = true;
     for (unsigned i = 0; i < 6; ++i)
         explicit_volume &= *supplied[i] != '\0';
+    bool no_surface = ok && !mesh.count;
     ok = ok && (mesh.count || explicit_volume);
     /* Frame the discovered surface, without replacing any authored coordinate interval. */
     for (unsigned axis = 0; ok && mesh.count && axis < 3; ++axis) {
@@ -393,6 +394,9 @@ int lab_worker_equation_mesh(equation_t *equation, expr_t *first, expr_t *second
                argv[1], argv[1], title_text, title_TeX, string_c_str(svg));
     else if (mesh.excessive_levels || excessive_output)
         printf("error Too many surface sheets in this view; zoom in or narrow the coordinate bounds.\n");
+    else if (no_surface)
+        printf("plot_available no\nplot_notice No real surface was detected; solutions may be curves or isolated points.\n"
+               "error No real isosurface detected on the sampling grid; solutions may be curves or isolated points.\n");
     else
         printf("error No real isosurface found in the sampled volume; supply finite ordered coordinate bounds.\n");
     int rc = svg ? 0 : 1;

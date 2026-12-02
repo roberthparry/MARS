@@ -4,7 +4,8 @@
  *
  * Exercises native plot-local constant choices, supplied values, coordinate limits, specialised captions and
  * the default result orientation through real Lab endpoints. Exact caption values and binding roles are checked
- * together. Inputs and expected metadata live in tests/mars_lab/test_mars_lab.sql.
+ * together. Independent surface coordinates also check native triangle interiors and clipping limits.
+ * Inputs and expected metadata live in tests/mars_lab/test_mars_lab.sql.
  * These checks do not reinterpret equations or change saved worksheets.
  */
 #include <math.h>
@@ -75,6 +76,63 @@ static bool contour_radii(const char *svg, const json_t *expected)
     return points > 20 && found == (1u << count) - 1;
 }
 
+/* Check independently supplied surface points against the native triangle interiors and viewport. */
+static bool surface_geometry(const char *svg, const json_t *expected)
+{
+    const json_t *points = lab_eval_get(expected, "surface_points");
+    const json_t *limits = lab_eval_get(expected, "surface_bounds");
+    size_t count = json_array_size(points);
+    if (!count && !limits) return true;
+    double bounds[6];
+    static const char *const names[] = {"data-x-min", "data-x-max", "data-y-min", "data-y-max",
+                                        "data-z-min", "data-z-max"};
+    for (unsigned i = 0; i < 6; ++i) {
+        if (!svg_number(svg, names[i], &bounds[i])) return false;
+        if (limits) {
+            const string_t *number = json_number_text(json_array_get(limits, i));
+            if (!number || fabs(bounds[i] - strtod(string_c_str(number), NULL)) > 1e-9) return false;
+        }
+    }
+    for (size_t i = 0; i < count; ++i) {
+        double wanted[3], distance = INFINITY;
+        for (unsigned axis = 0; axis < 3; ++axis) {
+            const string_t *number = json_number_text(json_array_get(json_array_get(points, i), axis));
+            if (!number) return false;
+            wanted[axis] = strtod(string_c_str(number), NULL);
+        }
+        for (const char *path = strstr(svg, "data-vertices=\""); path;
+             path = strstr(path + 1, "data-vertices=\"")) {
+            double vertices[3][3];
+            const char *cursor = path + strlen("data-vertices=\"");
+            for (unsigned vertex = 0; vertex < 3; ++vertex)
+                for (unsigned axis = 0; axis < 3; ++axis) {
+                    char *end;
+                    double value = strtod(cursor, &end);
+                    if (end == cursor || !isfinite(value)) return false;
+                    vertices[vertex][axis] = bounds[2 * axis] + value * (bounds[2 * axis + 1] - bounds[2 * axis]);
+                    cursor = end;
+                }
+            double ax = vertices[1][0] - vertices[0][0], ay = vertices[1][1] - vertices[0][1];
+            double bx = vertices[2][0] - vertices[0][0], by = vertices[2][1] - vertices[0][1];
+            double x = wanted[0] - vertices[0][0], y = wanted[1] - vertices[0][1];
+            double determinant = ax * by - ay * bx;
+            if (fabs(determinant) < 1e-14) continue;
+            double u = (x * by - y * bx) / determinant, v = (ax * y - ay * x) / determinant;
+            if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+            double height = vertices[0][2] + u * (vertices[1][2] - vertices[0][2]) +
+                            v * (vertices[2][2] - vertices[0][2]);
+            distance = fmin(distance, fabs(height - wanted[2]));
+        }
+        if (!(distance < 0.03)) {
+            printf("Surface point %.9g, %.9g, %.9g: error %.9g; bounds %.9g..%.9g, %.9g..%.9g, %.9g..%.9g\n",
+                   wanted[0], wanted[1], wanted[2], distance, bounds[0], bounds[1], bounds[2], bounds[3],
+                   bounds[4], bounds[5]);
+            return false;
+        }
+    }
+    return true;
+}
+
 static void equation_parameter_row(const void *data)
 {
     const test_database_case_t *row = data;
@@ -106,6 +164,7 @@ static void equation_parameter_row(const void *data)
     }
     static const struct { const char *expected, *response; bool excluded; } fields[] = {
         {"plot_marker", "plot_svg", false},
+        {"plot_unavailable", "plot_available", false},
         {"error_contains", "error", false},
         {"display_contains", "display_TeX", false},
         {"display_excludes", "display_TeX", true},
@@ -140,7 +199,9 @@ static void equation_parameter_row(const void *data)
     }
     const char *excluded = lab_eval_text(expected, "plot_excludes"), *svg = lab_eval_text(response, "plot_svg");
     if (*excluded) ok = ok && !strstr(svg, excluded);
-    ok = ok && contour_radii(svg, expected);
+    if (*lab_eval_text(expected, "plot_unavailable"))
+        ok = ok && !*svg;
+    ok = ok && contour_radii(svg, expected) && surface_geometry(svg, expected);
     const json_t *axes = lab_eval_get(expected, "axes"), *actual_axes = lab_eval_get(response, "plot_axis_names");
     if (axes) {
         ok = ok && json_array_size(axes) == json_array_size(actual_axes);

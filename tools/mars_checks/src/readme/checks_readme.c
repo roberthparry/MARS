@@ -176,8 +176,20 @@ static const char *checks_readme_execute_example(const string_t *root, const str
                   checks_shell_words(options->cflags, arguments);
     checks_strings_add(arguments, includes);
     checks_strings_add(arguments, source);
-    checks_strings_add(arguments, archive);
-    parsed = parsed && checks_shell_words(options->libs, arguments);
+    bool application = false;
+    checks_strings_t *support = checks_readme_application_inputs(root, code, archive, output, progress, false,
+                                                                 &application);
+    bool support_ok = !application || support;
+    if (application) {
+        for (size_t i = 0; support && i < checks_strings_count(support); ++i)
+            checks_strings_add(arguments, string_clone(checks_strings_get(support, i)));
+        string_free(archive);
+    } else {
+        checks_strings_add(arguments, archive);
+        parsed = parsed && checks_shell_words(options->libs, arguments);
+    }
+    checks_strings_free(support);
+    parsed = parsed && support_ok;
     checks_strings_add(arguments, checks_text("-o"));
     checks_strings_add(arguments, string_clone(binary));
     string_t *stdout_text = NULL, *stderr_text = NULL;
@@ -187,7 +199,9 @@ static const char *checks_readme_execute_example(const string_t *root, const str
     checks_strings_free(arguments);
     string_free(source_name);
     const char *error = NULL;
-    if (!parsed)
+    if (!support_ok)
+        error = "cannot prepare application link inputs";
+    else if (!parsed)
         error = "invalid compiler argument quoting";
     else if (!ran)
         error = "could not execute compiler";
@@ -319,6 +333,21 @@ int checks_readme(const string_t *root, int argc, char **argv)
     checks_strings_add(arguments, string_clone(options.libs));
     checks_strings_add(arguments, string_sprintf("compile-only=%d; timeout=%.17g", options.compile_only, options.timeout));
     checks_strings_add(files, checks_path(root, string_c_str(options.archive)));
+    for (size_t i = 0; !infrastructure_error && i < array_size(jobs); ++i) {
+        const checks_example_t *example = *(const checks_example_t **)array_get(jobs, i);
+        bool application = false;
+        checks_strings_t *support = checks_readme_application_inputs(root, checks_example_code(example), options.archive,
+                                                                     output, progress, true, &application);
+        if (application && !support)
+            infrastructure_error = 2;
+        for (size_t j = 0; support && j < checks_strings_count(support); ++j) {
+            const string_t *word = checks_strings_get(support, j);
+            checks_strings_add(arguments, string_clone(word));
+            if (string_byte_length(word) && *string_c_str(word) != '-')
+                checks_strings_add(files, checks_path(root, string_c_str(word)));
+        }
+        checks_strings_free(support);
+    }
     string_t *compiler = checks_readme_compiler(root, options.cc);
     if (compiler) checks_strings_add(files, compiler);
     checks_checkpoint_t *checkpoint = compiler ?

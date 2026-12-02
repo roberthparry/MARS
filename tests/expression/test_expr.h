@@ -18,6 +18,13 @@
 void test_expr_numeric_callables(void);
 
 /**
+ * @brief Check parsed random calls, exact scripted samples, frozen bindings and constant calculus.
+ * @return Nothing; records sequential SQL-backed assertions and restores precision and the live random source.
+ * Temporary expressions, numbers and fixture buffers are released within each case.
+ */
+void test_expr_random(void);
+
+/**
  * @brief Run database-backed Lambert-sum value, calculus, notation and matrix regressions.
  * @return No value; failures are recorded by the sequential harness. Fixtures remain locally owned.
  */

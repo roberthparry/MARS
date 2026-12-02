@@ -479,7 +479,11 @@ void lab_layout_error(jsref message, bool error)
 {
     int rendered = lab_dom_query(0, "#rendered");
     lab_dom_class(rendered, "error", error);
+    lab_dom_class(lab_dom_query(0, "#resultPane"), "evaluation-error", error);
     if (error) {
+        if (lab_view_card_expanded() >= 0)
+            lab_layout_expand(0, LAB_LAYOUT_EXPANSION_COLLAPSE);
+        lab_dom_write(lab_dom_query(0, "#renderedTitle"), LAB_DOM_TEXT, "", lab_dom_string("Error"));
         lab_result_render_invalidate();
         lab_dom_write(rendered, LAB_DOM_TEXT, "", lab_dom_length(message) ? message : lab_dom_string("Evaluation failed"));
         return;

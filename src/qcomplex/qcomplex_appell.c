@@ -13,6 +13,8 @@
 #include <stdlib.h>
 
 #include "qcomplex-t.h"
+#define MARS_QCOMPLEX_INTERNAL_ACCESS
+#include "qcomplex_internal.h"
 
 enum { QC_APPELL_MAX_DEGREE = 4096, QC_APPELL_MAX_CELLS = 1000000 };
 
@@ -51,15 +53,17 @@ static qcomplex_t appell_fixed_axis_ratio(const qcomplex_t *z, unsigned family, 
     unsigned count = family == 4 ? 6u : 7u;
     qcomplex_t j = qc_make(qf_from_double(index - 1u), QF_ZERO);
     qcomplex_t value = z[count - (first ? 2u : 1u)];
-    qcomplex_t divisor = qc_make(qf_from_double(index), QF_ZERO);
+    qfloat_t real_index = qf_from_double(index);
+    qcomplex_t divisor;
     if (family == 2) {
         value = qc_mul(value, qc_add(z[first ? 1 : 2], j));
-        divisor = qc_mul(divisor, qc_add(z[first ? 3 : 4], j));
+        divisor = qci_mul_real(qc_add(z[first ? 3 : 4], j), real_index);
     } else if (family == 3) {
         value = qc_mul(value, qc_add(z[first ? 0 : 1], j));
         value = qc_mul(value, qc_add(z[first ? 2 : 3], j));
+        return qci_div_real(value, real_index);
     } else {
-        divisor = qc_mul(divisor, qc_add(z[first ? 2 : 3], j));
+        divisor = qci_mul_real(qc_add(z[first ? 2 : 3], j), real_index);
     }
     return qc_div(value, divisor);
 }
@@ -67,7 +71,7 @@ static qcomplex_t appell_fixed_axis_ratio(const qcomplex_t *z, unsigned family, 
 static qcomplex_t appell_fixed_common_ratio(const qcomplex_t *z, unsigned family, unsigned index)
 {
     qcomplex_t j = qc_make(qf_from_double(index - 1u), QF_ZERO);
-    if (family == 3) return qc_div(QC_ONE, qc_add(z[4], j));
+    if (family == 3) return qci_inv(qc_add(z[4], j));
     qcomplex_t value = qc_add(z[0], j);
     return family == 4 ? qc_mul(value, qc_add(z[1], j)) : value;
 }
@@ -141,7 +145,7 @@ static qcomplex_t appell_fixed(unsigned family, const qcomplex_t *z)
         qcomplex_t *swap = row; row = next; next = swap;
     }
     if (qc_isnan(sum) || qc_isinf(sum) ||
-        (!qc_eq(sum, QC_ZERO) && qf_lt(qc_abs(sum), qf_mul(absolute, qf_from_double(1e-8))))) ok = false;
+        (!qc_eq(sum, QC_ZERO) && qci_abs_lt(sum, qf_mul(absolute, qf_from_double(1e-8))))) ok = false;
     free(axis); free(next); free(row);
     return ok ? sum : QC_NAN;
 }

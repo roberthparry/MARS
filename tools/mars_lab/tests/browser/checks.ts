@@ -4030,7 +4030,8 @@
             initialiseLabTestAdapters();
             if (new URLSearchParams(location.search).get('syntax-check') === '1') {
                 await runBrowserGroup('checkLabSyntax', window.checkLabSyntax);
-                await report('PASS: native syntax, binding colours in every theme and lossless result source');
+                await runBrowserGroup('checkLabPayload', window.checkLabPayload);
+                await report('PASS: native syntax, binding colours, lossless result source and exact request fields');
                 return;
             }
             if (new URLSearchParams(location.search).get('appearance-check') === '1') {

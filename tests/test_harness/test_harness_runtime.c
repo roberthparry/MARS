@@ -942,7 +942,7 @@ bool test_request_skip(const char *file, int line, const char *detail)
 
 bool test_assert_true(bool expr, const char *file, int line, const char *detail)
 {
-    test_detail_output("%s; expected = true%s%s", expr ? "true" : "false", detail ? "; " : "", detail ? detail : "");
+    test_detail_output("%s\n        expected = true%s%s", expr ? "true" : "false", detail ? "; " : "", detail ? detail : "");
     if (expr)
         return true;
 
@@ -956,7 +956,7 @@ bool test_assert_true(bool expr, const char *file, int line, const char *detail)
 
 bool test_assert_false(bool expr, const char *file, int line, const char *detail)
 {
-    test_detail_output("%s; expected = false%s%s", expr ? "true" : "false", detail ? "; " : "", detail ? detail : "");
+    test_detail_output("%s\n        expected = false%s%s", expr ? "true" : "false", detail ? "; " : "", detail ? detail : "");
     if (!expr)
         return true;
 
@@ -970,7 +970,7 @@ bool test_assert_false(bool expr, const char *file, int line, const char *detail
 
 bool test_assert_int_eq(int got, int want, const char *file, int line)
 {
-    test_detail_output("%d; expected = %d", got, want);
+    test_detail_output("%d\n        expected = %d", got, want);
     if (got == want)
         return true;
 
@@ -984,7 +984,7 @@ bool test_assert_int_eq(int got, int want, const char *file, int line)
 
 bool test_assert_long_eq(long got, long want, const char *file, int line)
 {
-    test_detail_output("%ld; expected = %ld", got, want);
+    test_detail_output("%ld\n        expected = %ld", got, want);
     if (got == want)
         return true;
 
@@ -998,7 +998,7 @@ bool test_assert_long_eq(long got, long want, const char *file, int line)
 
 bool test_assert_double_eq(double got, double want, double eps, const char *file, int line)
 {
-    test_detail_output("%.17g; expected = %.17g; tolerance = %.17g", got, want, eps);
+    test_detail_output("%.17g\n        expected = %.17g; tolerance = %.17g", got, want, eps);
     if (fabs(got - want) <= eps)
         return true;
 
@@ -1013,7 +1013,7 @@ bool test_assert_double_eq(double got, double want, double eps, const char *file
 
 bool test_assert_not_null(const void *ptr, const char *file, int line)
 {
-    test_detail_output("%p; expected = non-null", ptr);
+    test_detail_output("%p\n        expected = non-null", ptr);
     if (ptr)
         return true;
 
@@ -1027,7 +1027,7 @@ bool test_assert_not_null(const void *ptr, const char *file, int line)
 
 bool test_assert_null(const void *ptr, const char *file, int line)
 {
-    test_detail_output("%p; expected = NULL", ptr);
+    test_detail_output("%p\n        expected = NULL", ptr);
     if (!ptr)
         return true;
 

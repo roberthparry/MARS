@@ -4,7 +4,7 @@
  *
  * Parses equation graphs without browser-side rewriting. Both algebraic sides
  * share one viewport; explicit ODE solution branches are sampled independently.
- * Two-variable algebraic equations use real zero contours; PDE solutions use the
+ * Two-variable algebraic equations use real zero contours; explicit algebraic heights and PDE solutions use the
  * shared surface renderer. Unset authored parameters use labelled, plot-local slider choices before solving;
  * supplied values remain fixed, including a supplied coordinate selected as the first axis.
  * Native replies identify the remaining plotting coordinates for the controls.
@@ -19,6 +19,8 @@
 
 #include "diffequation-t.h"
 #include "equation-t.h"
+#define MARS_SHARED_EXPR_INTERNAL_ACCESS
+#include "internal/expr_internal.h"
 #define MARS_LAB_WORKER_INTERNAL_ACCESS
 #include "lab_worker_internal.h"
 #define MARS_LAB_WORKER_INTERNAL_ACCESS
@@ -222,11 +224,37 @@ static bool equation_parameters(equation_t *equ, const char *first, const expr_t
 }
 
 /* All algebraic plot paths share the caption specialised to the selected coordinates. */
+/* A graph requires an isolated height symbol, without that symbol recurring in its defining expression. */
+const expr_t *lab_worker_equation_height(const equation_t *equ, const expr_t *coordinate)
+{
+    const expr_t *height = equ_lhs(equ) == coordinate ? equ_rhs(equ) :
+                           equ_rhs(equ) == coordinate ? equ_lhs(equ) : NULL;
+    expr_t *symbol = (expr_t *)coordinate;
+    bool used = true;
+    return expr_is_variable(coordinate) && height && expr_collect_var_usage(height, 1, &symbol, &used) && !used
+               ? height : NULL;
+}
+
 static int equation_plot(equation_t *equ, expr_t *variable, expr_t *second, expr_t *third, int argc, char **argv,
                           const char *title_text, const char *title_TeX)
 {
-    if (third)
+    if (third) {
+        const expr_t *height = lab_worker_equation_height(equ, third);
+        if (height) {
+            char *source = expr_to_string(height, style_EXPRESSION);
+            string_t *svg = source ? lab_worker_surface_svg(source, variable, second, third, argc, argv) : NULL;
+            free(source);
+            if (svg) {
+                printf("input %s\nexpression %s\nplot_title %s\nplot_title_TeX %s\nplot_svg %s\ndifferentiable no\n",
+                       argv[1], argv[1], title_text, title_TeX, string_c_str(svg));
+                string_free(svg);
+                return 0;
+            }
+            /* A height expression can have only curves or isolated real points. Let the guarded implicit
+             * sampler decide whether a surface exists before reporting an unavailable plot. */
+        }
         return lab_worker_equation_mesh(equ, variable, second, third, argv, title_text, title_TeX);
+    }
     if (second)
         return lab_worker_equation_contour(equ, variable, second, argv, title_text, title_TeX);
     const char *axis = expr_symbol_name(variable);
@@ -335,7 +363,8 @@ int lab_worker_solver_plot(int argc, char **argv)
             axis = expr_symbol_name(variable);
         }
         expr_t *second = coordinates[1], *third = coordinates[2];
-        if (third && *argv[11] && !strcmp(argv[11], expr_symbol_name(third))) {
+        if (third && ((*argv[11] && !strcmp(argv[11], expr_symbol_name(third))) ||
+                      (!*argv[11] && lab_worker_equation_height(equ, second)))) {
             expr_t *swap = second;
             second = third;
             third = swap;

@@ -57,6 +57,12 @@ void test_checks_build_cases(void);
 void test_checks_link_cases(void);
 
 /**
+ * @brief Register independent static and shared numerical-library client regressions.
+ * @return No value; the sequential harness records results and each case releases its temporary directory.
+ */
+void test_checks_marscalc_cases(void);
+
+/**
  * @brief Register isolated suite and README progress reuse, failure retry and input invalidation regressions.
  * @return No value; fixtures own all checkpoint storage and the sequential harness records only real executions.
  */

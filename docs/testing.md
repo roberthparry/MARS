@@ -64,6 +64,8 @@ observed and expected values for successful and failed assertions. Registered do
 values such as complete datetimes; database-backed cases also show their stored input, operation, precision and
 expectation. The shared `RUN:`, `INPUT:` and `OUTPUT:` labels are right-aligned with their colons in column seven.
 `RUN:` is bold yellow, `INPUT:` bold magenta and `OUTPUT:` bold cyan; label colours reset before the value.
+Expected values appear on the following line, with the right-aligned `actual` and `expected` labels, equals signs
+and values sharing their respective columns. This applies to scalar assertions and native domain comparisons.
 
 Native README cases have the same labels and retain their complete stdout output blocks. `TEST_CALL(expression)`
 and `TEST_VALUE(name, initialiser)` show executable calls and binding initialisers while evaluating each value
@@ -152,6 +154,8 @@ Executables that also serve native subprocess fixtures may define
 `test_program_setup()` to dispatch those commands before test-option parsing.
 Ordinary suite registration and test-database reporting happen afterwards; a
 fixture command that exits from this hook does not start a test run.
+Configuration Make-recipe tests run private copies of their executable, read from the running image through
+procfs. Rebuilding the original executable during a long suite therefore cannot invalidate their fixture paths.
 The configuration and Lab suites log SQLCipher errors for their synthetic encrypted fixtures,
 without repeating memory-lock quota warnings for every allocation. Encryption and
 memory security remain enabled; this test-only log level does not change application diagnostics.
@@ -628,8 +632,12 @@ are not executable examples; SQL, shell and MARS-language blocks retain their
 own languages.
 
 Run `make -j1 test-readme-examples` to extract, compile, link and execute every
-C example sequentially. On success the checker reports that every checked
-README program passed with zero failures. This check also runs **last** in
+documented C programme. Calculator programmes obtain their headless object files,
+`libmarscalc.a` and backend flags from the calculator's own build target, without
+linking GTK or full MARS. Other programmes retain the library compiler settings.
+
+The runner checks examples sequentially. On success the checker reports that every
+README programme passed with zero failures. This check also runs **last** in
 `make -j1 test`, after the native suites and their module README tests.
 
 The checker reads each program directly from its guide rather than maintaining

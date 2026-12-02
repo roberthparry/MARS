@@ -23,6 +23,43 @@ kernels and retain their real-domain checks; the public API is unchanged.
 All four Appell entry points live in `src/qfloat/qfloat_appell.c`; F₁ delegates to
 the real two-variable Lauricella F_D implementation, while F₂–F₄ use the native Appell series.
 
+The natural logarithm reduces both stored components by an exact power of two and one of thirteen directly
+indexed dyadic anchors. It then evaluates a ten-coefficient symmetric series with reduced argument at most
+`1/45` in magnitude; its omitted tail is below `2e-36`. All anchors and coefficients are native constants in C.
+The anchor at one has a zero logarithm, avoiding cancellation for small offsets. Offsets below `2^-108`
+use their linear limit, including subnormal offsets that would be lost by an intermediate division by two.
+Zero returns negative infinity, positive infinity remains positive infinity, and negative arguments or NaN
+return NaN. The finite positive range includes subnormal inputs; accuracy still follows the fixed
+double-double representation rather than a configurable precision.
+
+Multiplication, multiplication by a double and squaring recover the leading product's rounding residual with
+`fma`, avoiding operand splitting and its intermediate overflow. Squaring also retains the low-component square.
+Division recovers its quotient correction with two fused residuals when both leading components are between
+`2^-450` and `2^450`, avoiding intermediate double-double products and subtractions. Other magnitudes keep
+the established division path; the optimisation does not extend its extreme-range guarantees.
+Square roots correct a native square root using fused and double-double residuals instead of repeated
+double-double division. Power-of-two scaling supports finite positive inputs across the stored exponent range,
+including subnormals; negative arguments and NaN return NaN, while positive infinity remains infinity.
+
+The exponential uses a 13-coefficient polynomial for a reduced increment, followed by five squarings.
+Zero returns one; infinities and finite overflow or underflow are handled before an unsafe integer conversion.
+Component-wise scaling preserves finite results when the power-of-two scale itself would overflow.
+Subnormal results have the precision available in their stored doubles.
+
+Hyperbolic sine and cosine share one exponential. Near zero they use the exponential increment directly,
+avoiding cancellation between nearly equal exponentials. Hyperbolic tangent uses a decaying exponential and
+retains its finite large-argument limits. The reciprocal functions preserve representable small tails even
+when sinh or cosh overflows. Sinh and tanh preserve signed zero; cosech and coth retain NaN at their zero poles.
+
+Riemann and Hurwitz zeta kernels use integer powers directly for exact orders from −128 to 128, omitting
+logarithms when no exponent derivative needs them. This also reduces cancellation from exponential round trips
+at non-positive integral orders. Non-integral orders retain their full fractional component.
+
+General powers also select binary powering for exactly integral exponents in the native `int` range.
+Fractional low components are retained, so an exponent close to an integer stays fractional. Negative real bases
+require an exactly integral exponent; larger finite integers use the magnitude logarithm and the parity of both
+stored components, without an out-of-range conversion to `int`.
+
 ## Signal functions
 
 `qf_sgn`, `qf_step`, `qf_rect`, `qf_tri`, `qf_circ` and `qf_sinc` implement the
@@ -131,9 +168,9 @@ Expected output:
 
 ```text
 W0(0) = 0
-W0(1e-6) = 9.999990000014999973333385416558944e-7
+W0(1e-6) = 9.999990000014999973333385416558757e-7
 W0(0.1) = 0.09127652716086226429989572142317946
-W0(1) = 0.5671432904097838729999686622103575
+W0(1) = 0.5671432904097838729999686622103525
 W0(5) = 1.326724665242200223635099297758082
 W0(-0.3678794411714423215955237701614609) = -1
 ```
@@ -167,16 +204,35 @@ pole handling are unchanged.
 Controlled internal helpers also let the native complex module reuse paired
 circular and hyperbolic evaluations without changing the public API.
 
-The exponential kernel hoists invariant scaling out of its polynomial recurrence
-and uses degree 25. Over the conservative reduced interval `|r| <= 0.35`, the
-omitted stored Chebyshev coefficients contribute less than `5e-39` relative error,
-well below the roughly `1e-32` rounding scale of double-double arithmetic.
-Independent 256-bit reference values in `tests/qfloat/test_qfloat.sql` cover
-reduction boundaries and finite arguments from -600 to 600, with assertions in C.
-Square root retains its four-step Newton limit but returns early when both native
-components stop changing, without a tolerance-based convergence shortcut.
-Integer powers omit the final unused square and form negative exponent magnitudes
-without signed overflow, including `INT_MIN`.
+The exponential evaluates a reduced increment with 13 coefficients and reconstructs it with five squarings.
+Square root refines the hardware result with fused and double-double residual corrections.
+Independent reference values in `tests/qfloat/test_qfloat.sql` cover reduction boundaries,
+endpoint cancellation and finite arguments across the stored exponent range, with assertions in C.
+Integer powers start with the first selected power instead of multiplying by an initial one, and use the
+specialised square kernel throughout. They omit the final unused square and form negative exponent magnitudes
+without signed overflow, including `INT_MIN`. Explicit self-products in the real mathematical algorithms also
+use the square kernel rather than general multiplication.
+
+Inverse tangent uses 17 directly indexed anchors `atan(j/16)` and a ten-coefficient Taylor tail.
+Reciprocal reduction bounds the initial magnitude by one; the anchor transformation bounds the final argument
+by `1/32`. The omitted alternating tail is at most `|t|^23/23`, below the rounding scale of the representation.
+All constants are native double-double pairs in the C implementation. Tiny arguments, including signed zero,
+retain their input; infinite arguments return signed pi/2.
+
+`qf_atan2` divides the smaller coordinate by the larger one, avoiding quotient overflow and a second reciprocal.
+Inverse sine and cosine use `sqrt((1-x)*(1+x))` rather than subtracting a rounded square from one.
+Cosine's inverse forms its angle directly, preserving small results near `x = 1` without subtraction from pi/2.
+The existing `atan2` axis convention remains: `y = 0, x < 0` returns +pi, and both coordinates zero return +0.
+
+Inverse hyperbolic sine evaluates the positive magnitude and restores odd symmetry, avoiding cancellation
+for negative arguments. Inverse hyperbolic cosine uses one square root of `(x-1)*(x+1)` near its endpoint.
+Both compensate for low bits lost when forming `1+increment` before taking a logarithm, preserving
+small results. Inverse hyperbolic tangent also uses logarithmic increments, with separate logarithms
+when a subnormal complement would overflow a ratio. Arguments with magnitude at least one still return NaN.
+For magnitudes above `2^54`, `asinh` and `acosh` use `log(|x|)+log(2)` with the appropriate sign, avoiding overflowing squares
+or doubled inputs. Tiny inverse hyperbolic sine arguments retain their input, including signed zero.
+Positive infinity remains infinity for those two functions; inverse hyperbolic sine also preserves negative infinity,
+while inverse hyperbolic cosine rejects inputs below one.
 
 ### Formatting and Parsing
 
@@ -394,6 +450,12 @@ All declarations are in `include/qfloat-t.h`.
 - `qfloat_t qf_gammainc_P(qfloat_t s, qfloat_t x)` — regularised P(s, x) = γ(s,x)/Γ(s)
 - `qfloat_t qf_gammainc_Q(qfloat_t s, qfloat_t x)` — regularised Q(s, x) = Γ(s,x)/Γ(s)
 
+For positive shape and argument, the lower-series recurrence follows
+[DLMF 8.7.3](https://dlmf.nist.gov/8.7.E3), with term ratio `x/(s+n)`.
+The upper continued fraction starts from `1/(x+1-s)` and uses coefficients `n*(s-n)` and `x+2*n+1-s`.
+Both stop when their requested correction is small enough or the stored double-double result no longer changes.
+Real-valued qcomplex calls share these real kernels.
+
 **MARS-defined Lambert sum**
 
 - `qfloat_t qf_lambert_S(a, q, z, r, s, N)` — MARS-defined Lambert sum; all arguments
@@ -425,6 +487,35 @@ not change the fixed truncation or supported domain.
 - `qfloat_t qf_erfc(qfloat_t x)` — complementary error function
 - `qfloat_t qf_erfinv(qfloat_t x)` — inverse error function
 - `qfloat_t qf_erfcinv(qfloat_t x)` — inverse complementary error function
+
+Small `erf` arguments use a fixed odd polynomial rather than an iterative division-based series. Central
+`erfc` values use directly indexed Taylor expansions of `exp(x*x)*erfc(x)` at integer centres, with packed
+coefficient rows and no unused slots. The coefficients were rounded from 512-bit MPFR calculations; native
+evaluation has no MPFR dependency. The polynomial truncation errors lie well below double-double rounding.
+
+The functions share one continued fraction beyond the central range. A decaying exponential replaces division
+by an overflowing positive exponential, and delayed power-of-two scaling preserves complementary probabilities
+through the subnormal range. `erfc` no longer discards representable tails above 26.3; the same correction
+preserves small negative-tail normal CDF values. Signed zero is preserved by `erf`, and the error functions and
+normal PDF, CDF and log-PDF classify NaN and infinite arguments before unsafe arithmetic. Native exponent limits
+still apply, and subnormal results necessarily have fewer significant digits.
+
+For an upper-tail probability, use `qf_normal_cdf(qf_neg(x))` directly. Subtracting a stored near-one CDF
+can recover only the precision carried by its trailing machine double, rather than a full double-double tail.
+
+Inverse erf uses the reduced Halley correction and recognises unchanged values or deterministic rounding cycles.
+It keeps the iterate with the smallest computed residual instead of repeating iterations at the native rounding
+limit. Near-one inverse-erf arguments and small inverse-erfc probabilities use complementary residuals, avoiding
+loss of precision through subtraction from one. The correction tolerance and initial endpoint restrictions remain.
+
+Both inverse functions use directly indexed inverse Taylor polynomials for central arguments, avoiding
+rounding-limited iteration. Their coefficients come from 512-bit arithmetic, with positive-coefficient
+remainder bounds below `1e-39`; packed rows omit unused slots and evaluation uses native double-double arithmetic.
+Exact table centres return their stored double-double inverse directly.
+Outside that range they share a machine-double starting approximation, polished before double-double
+Halley refinement. This keeps logarithms and square roots used only for the starting guess out of the
+double-double path. `erfcinv` refines the original probability once, avoiding a completed inverse-erf solve
+followed by a second solve. Final iterative refinement and its stopping rules still use double-double arithmetic.
 
 **Bessel functions**
 
@@ -724,8 +815,8 @@ int main(void)
 ```
 
 ```text
-W0(1) = 0.5671432904097838729999686622103575
-W0(1) = 5.671432904097838729999686622103575E-1
+W0(1) = 0.5671432904097838729999686622103525
+W0(1) = 5.671432904097838729999686622103525E-1
 ```
 
 ---
@@ -1000,7 +1091,8 @@ For a broader benchmark overview, see
 | `qf_hermite_Hn` | Physicists' Hermite, $H_0=1$, $H_1=2x$ |
 
 These APIs take an unsigned long degree followed by the argument and evaluate
-the three-term polynomial recurrence.
+the three-term polynomial recurrence. Chebyshev steps reuse the preceding term directly, avoiding a multiply
+by one. Hermite steps scale it by the native double `2*k` while retaining both stored components.
 The existing harmonic-polynomial API is unchanged. See the
 [expression naming table](expression.md#chebyshev-and-hermite-polynomials)
 for `Tn`, `Un` and the distinct script-H Hermite notation.
@@ -1058,3 +1150,34 @@ Its decimal and scientific fields use the exact sum of the stored components,
 with halves rounded away from zero. This does not change native `q`/`Q` output
 or the ties-to-even rule for ordinary typed `f`/`e`/`g` presentations. Custom codes
 support signed zero, sign sections, conditions, ANSI colours and numeric dates.
+
+## Random values
+
+`qfloat_t qf_rand(void)` draws uniformly from `k/2^106`, where `0 <= k < 2^106`.
+It fills all 106 bits directly and returns a normalised double-double value. Zero is possible; one is excluded,
+including samples whose leading double rounds to one and whose residual is negative. The global number precision
+does not change this fixed sampling grid. The existing libsodium source is automatically seeded and thread-safe
+with its default implementation; `srand()` has no effect. Source initialisation failure returns `QF_NAN`.
+
+This example checks the sample's range so that its output is repeatable although the sample changes:
+
+```c
+#include "format-t.h"
+#include "qfloat-t.h"
+
+int main(void)
+{
+    qfloat_t value = qf_rand();
+    bool valid = !qf_isnan(value) && qf_ge(value, QF_ZERO) && qf_lt(value, QF_ONE);
+    fmt_print("106-bit sample in [0, 1): {status}\n", FMT(status, valid ? "yes" : "no"));
+    return !valid;
+}
+```
+
+Output:
+
+```text
+106-bit sample in [0, 1): yes
+```
+
+Sampling creates a value immediately; it is not a symbolic function with a derivative, integral or sum rule.

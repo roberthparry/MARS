@@ -314,6 +314,7 @@ enum {
     flow_binding_toggle_stage_capture_after,
     flow_binding_toggle_stage_accept,
     flow_binding_toggle_stage_effects,
+    flow_binding_toggle_stage_refresh,
     flow_binding_toggle_stage_done
 };
 
@@ -362,8 +363,15 @@ static jsref lab_flow_binding_toggle_accept(struct lab_flow_binding_toggle_conte
 static jsref lab_flow_binding_toggle_effects(struct lab_flow_binding_toggle_context *ctx)
 {
     int plan = lab_dom_get(ctx->frame, "plan");
-    return lab_flow_call(ctx->frame, flow_binding_toggle_stage_done, "bindingEffects", 0,
+    return lab_flow_call(ctx->frame, flow_binding_toggle_stage_refresh, "bindingEffects", 0,
                          lab_dom_truth(lab_dom_get(plan, "wait")), 1, plan);
+}
+
+static jsref lab_flow_binding_toggle_refresh(struct lab_flow_binding_toggle_context *ctx)
+{
+    if (!lab_dom_truth(lab_dom_get(lab_dom_get(ctx->frame, "plan"), "result")))
+        return lab_flow_done(0);
+    return lab_flow_call(ctx->frame, flow_binding_toggle_stage_done, "bindingRefreshResult", 0, 1, 0);
 }
 
 static jsref lab_flow_binding_toggle_otherwise(struct lab_flow_binding_toggle_context *ctx)
@@ -386,6 +394,7 @@ static jsref lab_flow_binding_toggle(frame_jsref frame)
         [flow_binding_toggle_stage_capture_after] = lab_flow_binding_toggle_capture_after,
         [flow_binding_toggle_stage_accept]        = lab_flow_binding_toggle_accept,
         [flow_binding_toggle_stage_effects]       = lab_flow_binding_toggle_effects,
+        [flow_binding_toggle_stage_refresh]       = lab_flow_binding_toggle_refresh,
     };
     unsigned selected = lab_flow_binding_stage(frame);
     return selected < sizeof handlers / sizeof *handlers && handlers[selected]

@@ -19,6 +19,7 @@
 #include "string-t.h"
 #include "expression-t.h"
 #include "equation-t.h"
+#include "matrix-t.h"
 #include "diffequation-t.h"
 #include "sampler-t.h"
 #include "plot-t.h"
@@ -26,7 +27,7 @@
 /**
  * @brief Render expression source and emit optional native binding-role metadata to the worker protocol.
  * @param expression Borrowed expression, never evaluated or modified for styling.
- * @param style Native presentation; only Expression and Function receive binding metadata.
+ * @param style Native presentation; only Expression receives binding metadata; Function retains ordinary syntax.
  * @return Owned plain UTF-8 source released with free(), or NULL on rendering/allocation failure.
  * Metadata uses the same rendering pass and contains no terminal colours or browser-dependent state.
  * Calls obey the worker's sequential execution rule; emitted records are local to the current calculation.
@@ -36,11 +37,31 @@ char *lab_worker_expression_text(const expr_t *expression, style_t style);
 /**
  * @brief Render equation source and emit optional native binding-role metadata to the worker protocol.
  * @param equation Borrowed equation, never evaluated or modified for styling.
- * @param style Native presentation; only Expression and Function receive binding metadata.
+ * @param style Native presentation; only Expression receives binding metadata; Function retains ordinary syntax.
  * @return Owned plain UTF-8 source released with free(), or NULL on rendering/allocation failure.
  * Metadata shares the rendered source and the worker's sequential calculation lifetime.
  */
 char *lab_worker_equation_text(const equation_t *equation, style_t style);
+
+/**
+ * @brief Render matrix source with native binding-role metadata for result cards.
+ * @param matrix Borrowed matrix, never evaluated or modified for styling.
+ * @param style Native presentation; Expression and layout retain binding roles; Function retains ordinary syntax.
+ * @param name Optional Function name replacing the default mat name before metadata is emitted; otherwise NULL.
+ * @return Owned plain UTF-8 source released with free(), or NULL on rendering/allocation failure.
+ * Emitted metadata shares the exact source and follows the worker's sequential calculation lifetime.
+ */
+char *lab_worker_matrix_text(const matrix_t *matrix, mat_string_style_t style, const char *name);
+
+/**
+ * @brief Render a combined eigenvalue/eigenvector card and preserve native binding roles for its full source.
+ * @param values Borrowed column matrix of eigenvalues; never evaluated or modified.
+ * @param vectors Borrowed matrix of eigenvectors; never evaluated or modified.
+ * @param style Expression or Function presentation; Function declarations receive their respective names.
+ * @return Owned plain UTF-8 source released with free(), or NULL on allocation failure.
+ * Expression metadata covers both matrices in one card and follows the worker's sequential calculation lifetime.
+ */
+char *lab_worker_matrix_pair_text(const matrix_t *values, const matrix_t *vectors, mat_string_style_t style);
 
 /** @brief Shared soft source-width budget for complete equation captions and solution rows. */
 enum {
@@ -230,6 +251,29 @@ bool lab_worker_plot_family(expr_bindings_t *authored, const char *axis, const e
 /** @brief Plot a native solution surface with two declared axes and a named dependent variable. */
 int lab_worker_plot_surface(const char *source, const expr_t *expression, const expr_t *first,
                             const expr_t *second, const expr_t *function, int argc, char **argv);
+
+/**
+ * @brief Sample a native height graph using the shared surface ranges, refinement and camera policy.
+ * @param source Borrowed parseable height expression, including any supplied bindings and restrictions.
+ * @param first Borrowed first input coordinate; its symbolic name identifies the sampling axis.
+ * @param second Borrowed second input coordinate, distinct from first.
+ * @param function Borrowed dependent-coordinate symbol used as the height-axis label.
+ * @param argc Number of worker arguments in argv, with the usual optional viewport fields.
+ * @param argv Borrowed worker argument vector; no pointers are retained or modified.
+ * @return Owned SVG released with string_free, or NULL on invalid ranges, unavailable real geometry or allocation
+ * failure; errno describes the failure. Numerical defaults are restored. Use within an isolated worker.
+ */
+string_t *lab_worker_surface_svg(const char *source, const expr_t *first, const expr_t *second,
+                                const expr_t *function, int argc, char **argv);
+
+/**
+ * @brief Recognise an explicit equation height without solving or changing the authored graph.
+ * @param equation Borrowed equation to inspect; NULL is unsupported.
+ * @param coordinate Borrowed candidate height symbol; it must be an isolated variable on one side.
+ * @return Borrowed opposite side when it does not reference coordinate, otherwise NULL. No graph or binding is
+ * changed. The returned expression remains valid only for the lifetime of equation; do not release it.
+ */
+const expr_t *lab_worker_equation_height(const equation_t *equation, const expr_t *coordinate);
 
 /** @brief Refine automatic family bounds using binned sampler activity and located stationary points. */
 void lab_worker_plot_frame(char *const *sources, size_t count, const char *axis, number_t bounds[4]);

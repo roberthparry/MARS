@@ -1,0 +1,189 @@
+# name|family|min|max|typed dispatch|callback|signature|angular policy (see calc_angle_role_t)
+%|Arithmetic|1|1|1|calc_percent|%(x)|0
+*|Arithmetic|2|2|2|num_mul|*(x, y)|0
++|Arithmetic|2|2|2|num_add|+(x, y)|0
+-|Arithmetic|2|2|2|num_sub|-(x, y)|0
+/|Arithmetic|2|2|2|num_div|/(x, y)|0
+^|Arithmetic|2|2|2|num_pow|^(x, y)|0
+abs|Arithmetic|1|1|1|num_abs|abs(x)|0
+acos|Trigonometric|1|1|1|num_acos|acos(x)|3
+acosec|Trigonometric|1|1|1|num_acosec|acosec(x)|3
+acosech|Hyperbolic|1|1|1|num_acosech|acosech(x)|0
+acosh|Hyperbolic|1|1|1|num_acosh|acosh(x)|0
+acot|Trigonometric|1|1|1|num_acot|acot(x)|3
+acoth|Hyperbolic|1|1|1|num_acoth|acoth(x)|0
+acsc|Trigonometric|1|1|1|num_acosec|acsc(x)|3
+acsch|Hyperbolic|1|1|1|num_acosech|acsch(x)|0
+add|Arithmetic|2|2|2|num_add|add(x, y)|0
+appell_f1|Hypergeometric|6|6|6|num_appell_F1|appell_f1(a, b1, b2, c, x, y)|0
+appell_f2|Hypergeometric|7|7|7|num_appell_F2|appell_f2(a, b1, b2, c1, c2, x, y)|0
+appell_f3|Hypergeometric|7|7|7|num_appell_F3|appell_f3(a1, a2, b1, b2, c, x, y)|0
+appell_f4|Hypergeometric|6|6|6|num_appell_F4|appell_f4(a, b, c1, c2, x, y)|0
+arccos|Trigonometric|1|1|1|num_acos|arccos(x)|3
+arccovercos|Trigonometric|1|1|1|num_arccovercos|arccovercos(x)|3
+arccoversin|Trigonometric|1|1|1|num_arccoversin|arccoversin(x)|3
+archacovercos|Trigonometric|1|1|1|num_archacovercos|archacovercos(x)|3
+archacoversin|Trigonometric|1|1|1|num_archacoversin|archacoversin(x)|3
+archavercos|Trigonometric|1|1|1|num_archavercos|archavercos(x)|3
+archaversin|Trigonometric|1|1|1|num_archaversin|archaversin(x)|3
+arcsin|Trigonometric|1|1|1|num_asin|arcsin(x)|3
+arctan|Trigonometric|1|1|1|num_atan|arctan(x)|3
+arcvercos|Trigonometric|1|1|1|num_arcvercos|arcvercos(x)|3
+arcversin|Trigonometric|1|1|1|num_arcversin|arcversin(x)|3
+arg|Arithmetic|1|1|1|num_arg|arg(x)|3
+asec|Trigonometric|1|1|1|num_asec|asec(x)|3
+asech|Hyperbolic|1|1|1|num_asech|asech(x)|0
+asin|Trigonometric|1|1|1|num_asin|asin(x)|3
+asinh|Hyperbolic|1|1|1|num_asinh|asinh(x)|0
+atan|Trigonometric|1|1|1|num_atan|atan(x)|3
+atan2|Trigonometric|2|2|2|num_atan2|atan2(y, x)|3
+atanh|Hyperbolic|1|1|1|num_atanh|atanh(x)|0
+bessel_i|Bessel and Struve|2|2|2|num_bessel_I|bessel_i(order, x)|0
+bessel_j|Bessel and Struve|2|2|2|num_bessel_J|bessel_j(order, x)|0
+bessel_k|Bessel and Struve|2|2|2|num_bessel_K|bessel_k(order, x)|0
+bessel_y|Bessel and Struve|2|2|2|num_bessel_Y|bessel_y(order, x)|0
+beta|Gamma and beta|2|2|2|num_beta|beta(x, y)|0
+beta_pdf|Probability and error functions|3|3|3|num_beta_pdf|beta_pdf(x, a, b)|0
+binomial|Gamma and beta|2|2|2|num_binomial|binomial(x, y)|0
+bit_and|Integer and bit operations|2|2|2|num_bit_and|bit_and(x, y)|0
+bit_length|Integer and bit operations|1|1|1|calc_bit_length|bit_length(n)|0
+bit_not|Integer and bit operations|1|1|1|num_bit_not|bit_not(x)|0
+bit_or|Integer and bit operations|2|2|2|num_bit_or|bit_or(x, y)|0
+bit_xor|Integer and bit operations|2|2|2|num_bit_xor|bit_xor(x, y)|0
+cbrt|Arithmetic|1|1|1|num_cubrt|cbrt(x)|0
+ceil|Arithmetic|1|1|1|num_ceil|ceil(x)|0
+chebyshev_t|Polynomials|2|2|2|num_chebyshev_Tn|chebyshev_t(n, x)|0
+chebyshev_tn|Polynomials|2|2|2|num_chebyshev_Tn|chebyshev_tn(n, x)|0
+chebyshev_u|Polynomials|2|2|2|num_chebyshev_Un|chebyshev_u(n, x)|0
+chebyshev_un|Polynomials|2|2|2|num_chebyshev_Un|chebyshev_un(n, x)|0
+circ|Arithmetic|1|1|1|num_circ|circ(x)|0
+clausen|Zeta and polylogarithms|2|2|2|calc_clausen|clausen(order, theta)|2
+clausen2|Zeta and polylogarithms|1|1|1|num_clausen2|clausen2(x)|1
+clear_bit|Integer and bit operations|2|2|2|calc_clear_bit|clear_bit(n, bit)|0
+conj|Arithmetic|1|1|1|num_conj|conj(x)|0
+cos|Trigonometric|1|1|1|num_cos|cos(x)|6
+cosec|Trigonometric|1|1|1|num_cosec|cosec(x)|9
+cosech|Hyperbolic|1|1|1|num_cosech|cosech(x)|0
+cosh|Hyperbolic|1|1|1|num_cosh|cosh(x)|0
+cot|Trigonometric|1|1|1|num_cot|cot(x)|10
+coth|Hyperbolic|1|1|1|num_coth|coth(x)|0
+covercos|Trigonometric|1|1|1|num_covercos|covercos(x)|14
+coversin|Trigonometric|1|1|1|num_coversin|coversin(x)|13
+csc|Trigonometric|1|1|1|num_cosec|csc(x)|9
+csch|Hyperbolic|1|1|1|num_cosech|csch(x)|0
+cubrt|Arithmetic|1|1|1|num_cubrt|cubrt(x)|0
+degrees|Angles|1|1|1|calc_degrees|degrees(radians)|0
+digamma|Gamma and beta|1|1|1|num_digamma|digamma(x)|0
+dilog|Zeta and polylogarithms|1|1|1|num_dilog|dilog(x)|0
+div|Arithmetic|2|2|2|num_div|div(x, y)|0
+dms|Angles|3|3|3|calc_from_dms|dms(degrees, minutes, seconds)|4
+e1|Exponential and logarithmic|1|1|1|num_E1|e1(x)|0
+ei|Exponential and logarithmic|1|1|1|num_Ei|ei(x)|0
+erf|Probability and error functions|1|1|1|num_erf|erf(x)|0
+erfc|Probability and error functions|1|1|1|num_erfc|erfc(x)|0
+erfcinv|Probability and error functions|1|1|1|num_erfcinv|erfcinv(x)|0
+erfinv|Probability and error functions|1|1|1|num_erfinv|erfinv(x)|0
+exp|Exponential and logarithmic|1|1|1|num_exp|exp(x)|0
+fact|Gamma and beta|1|1|1|calc_factorial|fact(x)|0
+factorial|Gamma and beta|1|1|1|calc_factorial|factorial(x)|0
+fib|Integer and bit operations|1|1|1|calc_fibonacci|fib(n)|0
+fibonacci|Integer and bit operations|1|1|1|calc_fibonacci|fibonacci(n)|0
+floor|Arithmetic|1|1|1|num_floor|floor(x)|0
+gamma|Gamma and beta|1|1|1|num_gamma|gamma(x)|0
+gammainc_lower|Gamma and beta|2|2|2|num_gammainc_lower|gammainc_lower(x, y)|0
+gammainc_p|Gamma and beta|2|2|2|num_gammainc_P|gammainc_p(s, x)|0
+gammainc_q|Gamma and beta|2|2|2|num_gammainc_Q|gammainc_q(s, x)|0
+gammainc_upper|Gamma and beta|2|2|2|num_gammainc_upper|gammainc_upper(x, y)|0
+gammainv|Gamma and beta|1|1|1|num_gammainv|gammainv(x)|0
+gcd|Integer and bit operations|2|2|2|num_gcd|gcd(x, y)|0
+hacovercos|Trigonometric|1|1|1|num_hacovercos|hacovercos(x)|18
+hacoversin|Trigonometric|1|1|1|num_hacoversin|hacoversin(x)|17
+harmonic_poly|Zeta and polylogarithms|2|2|2|num_harmonic_poly|harmonic_poly(x, y)|0
+havercos|Trigonometric|1|1|1|num_havercos|havercos(x)|16
+haversin|Trigonometric|1|1|1|num_haversin|haversin(x)|15
+hermite|Polynomials|2|2|2|num_hermite_Hn|hermite(n, x)|0
+hermite_hn|Polynomials|2|2|2|num_hermite_Hn|hermite_hn(n, x)|0
+hypergeometric|Hypergeometric|3|64|8|calc_hypergeometric|hypergeometric(p, q, z, a1, ..., ap, b1, ..., bq)|0
+hypergeometric_pfq|Hypergeometric|3|64|8|calc_hypergeometric|hypergeometric_pfq(p, q, z, a1, ..., ap, b1, ..., bq)|0
+hypot|Arithmetic|2|2|2|num_hypot|hypot(x, y)|0
+im|Arithmetic|1|1|1|num_imag_part|im(x)|0
+imag|Arithmetic|1|1|1|num_imag_part|imag(x)|0
+inv|Arithmetic|1|1|1|num_inv|inv(x)|0
+is_prime|Integer and bit operations|1|1|1|calc_is_prime|is_prime(n)|0
+isqrt|Integer and bit operations|1|1|1|num_isqrt|isqrt(x)|0
+lambert_s|Lambert functions|6|6|6|num_lambert_S|lambert_s(a, q, z, weight, order, count)|0
+lambert_w0|Lambert functions|1|1|1|num_lambert_W0|lambert_w0(x)|0
+lambert_wm1|Lambert functions|1|1|1|num_lambert_Wm1|lambert_wm1(x)|0
+lambert_wn|Lambert functions|2|2|2|num_lambert_Wn|lambert_wn(branch, x)|0
+lauricella_f|Hypergeometric|2|64|8|calc_lauricella|lauricella_f(a, c, b1, x1, b2, x2, ...)|0
+lcm|Integer and bit operations|2|2|2|num_lcm|lcm(x, y)|0
+ldexp|Arithmetic|2|2|2|calc_ldexp|ldexp(x, exponent2)|0
+legendre_chi|Zeta and polylogarithms|2|2|2|num_legendre_chi|legendre_chi(x, y)|0
+lerch_phi|Zeta and polylogarithms|3|3|3|num_lerch_phi|lerch_phi(z, s, a)|0
+lg|Exponential and logarithmic|1|1|1|num_log10|lg(x)|0
+lgamma|Gamma and beta|1|1|1|num_lgamma|lgamma(x)|0
+li|Exponential and logarithmic|1|1|1|num_Li|li(x)|0
+ln|Exponential and logarithmic|1|1|1|num_ln|ln(x)|0
+log|Exponential and logarithmic|1|1|1|num_log10|log(x)|0
+log10|Exponential and logarithmic|1|1|1|num_log10|log10(x)|0
+logbeta|Gamma and beta|2|2|2|num_logbeta|logbeta(x, y)|0
+logbeta_pdf|Probability and error functions|3|3|3|num_logbeta_pdf|logbeta_pdf(x, a, b)|0
+lommel_s|Bessel and Struve|3|3|3|num_lommel_S|lommel_s(mu, nu, x)|0
+mod|Arithmetic|2|2|2|num_mod|mod(x, y)|0
+modinv|Integer and bit operations|2|2|2|num_modinv|modinv(x, y)|0
+mul|Arithmetic|2|2|2|num_mul|mul(x, y)|0
+mul_pow10|Arithmetic|2|2|2|calc_mul_pow10|mul_pow10(x, exponent10)|0
+neg|Arithmetic|1|1|1|num_neg|neg(x)|0
+next_prime|Integer and bit operations|1|1|1|num_next_prime|next_prime(x)|0
+normal_cdf|Probability and error functions|1|1|1|num_normal_cdf|normal_cdf(x)|0
+normal_logpdf|Probability and error functions|1|1|1|num_normal_logpdf|normal_logpdf(x)|0
+normal_pdf|Probability and error functions|1|1|1|num_normal_pdf|normal_pdf(x)|0
+partition|Integer and bit operations|1|1|1|num_partition|partition(x)|0
+polygamma|Gamma and beta|2|2|2|calc_polygamma|polygamma(order, x)|0
+polylog|Zeta and polylogarithms|2|2|2|num_polylog|polylog(x, y)|0
+polylog1|Zeta and polylogarithms|1|1|1|num_polylog1|polylog1(x)|0
+pow|Arithmetic|2|2|2|num_pow|pow(x, y)|0
+pow10|Arithmetic|1|1|1|calc_pow10|pow10(exponent10)|0
+powmod|Integer and bit operations|3|3|3|num_powmod|powmod(base, exponent, modulus)|0
+prev_prime|Integer and bit operations|1|1|1|num_prev_prime|prev_prime(x)|0
+productlog|Lambert functions|1|1|1|num_lambert_W0|productlog(x)|0
+qdigamma|Gamma and beta|2|2|2|num_qdigamma|qdigamma(x, y)|0
+radians|Angles|1|1|1|calc_radians|radians(degrees)|0
+rand|Arithmetic|0|0|0|num_rand|rand()|0
+re|Arithmetic|1|1|1|num_real_part|re(x)|0
+real|Arithmetic|1|1|1|num_real_part|real(x)|0
+rect|Arithmetic|1|1|1|num_rect|rect(x)|0
+remainder|Arithmetic|2|2|2|num_mod|remainder(x, y)|0
+root|Arithmetic|2|2|2|num_root|root(x, y)|0
+round|Arithmetic|1|1|1|num_round|round(x)|0
+roundn|Arithmetic|2|2|2|calc_roundn|roundn(x, decimal_places)|0
+rounds|Arithmetic|2|2|2|calc_rounds|rounds(x, significant_digits)|0
+sec|Trigonometric|1|1|1|num_sec|sec(x)|8
+sech|Hyperbolic|1|1|1|num_sech|sech(x)|0
+set_bit|Integer and bit operations|2|2|2|calc_set_bit|set_bit(n, bit)|0
+sgn|Arithmetic|1|1|1|num_sgn|sgn(x)|0
+shl|Integer and bit operations|2|2|2|calc_shl|shl(n, bits)|0
+shr|Integer and bit operations|2|2|2|calc_shr|shr(n, bits)|0
+sign|Arithmetic|1|1|1|num_sgn|sign(x)|0
+sin|Trigonometric|1|1|1|num_sin|sin(x)|5
+sinc|Arithmetic|1|1|1|num_sinc|sinc(x)|0
+sinh|Hyperbolic|1|1|1|num_sinh|sinh(x)|0
+sqr|Arithmetic|1|1|1|num_sqr|sqr(x)|0
+sqrt|Arithmetic|1|1|1|num_sqrt|sqrt(x)|0
+square|Arithmetic|1|1|1|num_sqr|square(x)|0
+step|Arithmetic|1|1|1|num_step|step(x)|0
+struve_h|Bessel and Struve|2|2|2|num_struve_H|struve_h(order, x)|0
+struve_l|Bessel and Struve|2|2|2|num_struve_L|struve_l(order, x)|0
+sub|Arithmetic|2|2|2|num_sub|sub(x, y)|0
+tan|Trigonometric|1|1|1|num_tan|tan(x)|7
+tanh|Hyperbolic|1|1|1|num_tanh|tanh(x)|0
+test_bit|Integer and bit operations|2|2|2|calc_test_bit|test_bit(n, bit)|0
+tetragamma|Gamma and beta|1|1|1|num_tetragamma|tetragamma(x)|0
+tri|Arithmetic|1|1|1|num_tri|tri(x)|0
+trigamma|Gamma and beta|1|1|1|num_trigamma|trigamma(x)|0
+vercos|Trigonometric|1|1|1|num_vercos|vercos(x)|12
+versin|Trigonometric|1|1|1|num_versin|versin(x)|11
+zatahp|Zeta and polylogarithms|2|2|2|num_zatahp|zatahp(x, y)|0
+zeta|Zeta and polylogarithms|1|1|1|num_zeta|zeta(x)|0
+zetah|Zeta and polylogarithms|2|2|2|num_zetah|zetah(x, y)|0
+zetap|Zeta and polylogarithms|1|1|1|num_zetap|zetap(x)|0

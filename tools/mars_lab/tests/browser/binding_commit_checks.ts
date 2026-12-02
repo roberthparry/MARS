@@ -85,23 +85,23 @@ window.checkLabBindingCommit = async function checkLabBindingCommit() {
         for (const operation of [0, 1]) {
             const accepted = plan(mode, operation, source, updated, context);
             let expected: string;
-            if (mode !== 0) {
+            if (operation === 1) {
+                expected = 'applyUpdatedBindingExpression,updateHistoryButtons,saveCurrentModeEditorState';
+            } else if (mode !== 0) {
                 expected = 'applyUpdatedBindingExpression,refreshVariableValuesFromEditor,updateHistoryButtons,' +
                     'saveCurrentModeEditorState';
-            } else if (operation === 0) {
-                expected = 'source,cache,updateHistoryButtons,saveCurrentModeEditorState';
             } else {
-                expected = 'applyMarsBindingExpression';
+                expected = 'source,cache,updateHistoryButtons,saveCurrentModeEditorState';
             }
             equal(names(accepted), expected, 'accepted mode/operation service order');
             equal(accepted.result, true, 'accepted change reports true');
-            equal(accepted.wait, mode === 0 && operation === 1, 'only Expression kind projection is awaited');
+            equal(accepted.wait, false, 'source projection is synchronous before the separately awaited result refresh');
             if (mode === 0 && operation === 0) {
                 equal(accepted.calls[0].args[0], updated, 'accepted full source retains exact bytes');
                 equal(accepted.calls[1].args[0], snapshot, 'cache service receives actual snapshot');
                 equal(accepted.calls[1].args[1], editor, 'cache service receives actual editor');
-            } else if (mode === 0) {
-                equal(accepted.calls[0].args[1], 'authored body μ', 'kind projection trims visible editor body');
+            } else if (operation === 1) {
+                equal(accepted.calls[0].args[0], updated, 'kind projection preserves the complete native source');
             } else {
                 const refresh = accepted.calls[1];
                 equal(refresh.args.length, operation === 0 ? 1 : 0, 'refresh argument omission is preserved');
@@ -246,7 +246,7 @@ window.checkLabBindingCommit = async function checkLabBindingCommit() {
         replace('currentExpressionText', () => liveSource);
         const serviceNames = [
             'applyUpdatedBindingExpression', 'refreshVariableValuesFromEditor', 'updateHistoryButtons',
-            'saveCurrentModeEditorState'
+            'saveCurrentModeEditorState', 'evaluateCurrentMode'
         ];
         for (const name of serviceNames) {
             replace(name, function recordEffect(...args: unknown[]) {
@@ -258,10 +258,10 @@ window.checkLabBindingCommit = async function checkLabBindingCommit() {
         await WorksheetBindings.controller.toggleBindingKind(first);
         equal(
             events.map(event => event.name).join(','),
-            'applyUpdatedBindingExpression,refreshVariableValuesFromEditor,updateHistoryButtons,' +
-                'saveCurrentModeEditorState',
-            'real non-Expression toggle follows ordered native effects');
-        equal(events[1].args.length, 0, 'real toggle omits refresh ownership argument');
+            'applyUpdatedBindingExpression,updateHistoryButtons,saveCurrentModeEditorState,evaluateCurrentMode',
+            'role conversion projects source and refreshes native result cards exactly once');
+        equal((events[3].args[0] as WorksheetEvaluationOptions).skipHistoryUpdate, true,
+            'result refresh does not append a second history entry');
         for (const reason of ['mode', 'editor', 'source']) {
             mode = 'matrix';
             liveSource = source;
@@ -287,8 +287,8 @@ window.checkLabBindingCommit = async function checkLabBindingCommit() {
         replace('replaceBindingKindInExpression', async () => '');
         const gate = deferred();
         const entered = deferred();
-        replace('applyMarsBindingExpression', function deferProjection(...args: unknown[]) {
-            events.push({name: 'applyMarsBindingExpression', args});
+        replace('evaluateCurrentMode', function deferResultRefresh(...args: unknown[]) {
+            events.push({name: 'evaluateCurrentMode', args});
             entered.resolve();
             return gate.promise;
         });
@@ -298,17 +298,17 @@ window.checkLabBindingCommit = async function checkLabBindingCommit() {
             finished = true;
         }
         function rejectSkippedProjection(): never {
-            throw new Error('Binding commit: Expression toggle skipped its projection');
+            throw new Error('Binding commit: Expression toggle skipped its result refresh');
         }
         const task = WorksheetBindings.controller.toggleBindingKind(first).then(markFinished);
         pending.push({gate, task});
         await Promise.race([entered.promise, task.then(rejectSkippedProjection)]);
-        equal(finished, false, 'Expression toggle awaits accepted projection');
+        equal(finished, false, 'Expression toggle awaits native result installation');
         equal(events[0].args[0], '', 'changed empty kind update reaches real adapter');
-        equal(events[0].args[1], 'visible body', 'Expression toggle captures trimmed editor body');
+        equal(events[3].name, 'evaluateCurrentMode', 'Expression kind change refreshes the result after source effects');
         gate.resolve();
         await task;
-        equal(events.length, 1, 'Expression projection owns its own history and persistence');
+        equal(events.length, 4, 'Expression conversion refreshes once after history and persistence');
     } finally {
         for (const item of pending) {
             item.gate.resolve(source);

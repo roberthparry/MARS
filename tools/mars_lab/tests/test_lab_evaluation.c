@@ -117,6 +117,90 @@ static void test_lab_function_input(void)
     TEST_ASSERT_TRUE(ok, "Ophelia receives source on stdin and returns output/error fields");
 }
 
+static void test_lab_random(void)
+{
+    const struct {
+        const char *source;
+        long lower, upper;
+        size_t calls;
+    } cases[] = {
+        {"rand()", 0, 1, 1},
+        {"random()", 0, 1, 1},
+        {"{x | x=rand()}", 0, 1, 1},
+        {"{x | x=1-F_1(-1,1,1,2,rand(),0)}", 0, 1, 1},
+        {"rand()+random()", 0, 2, 2},
+        {"{x+x | x=rand()}", 0, 2, 1},
+        {"{x*(rand()+1) | x=2}", 2, 4, 1},
+        {"{x+(rand()-1) | x=2}", 1, 2, 1},
+        {"{(x+y)*(rand()+1) | x=2,y=3}", 5, 10, 1}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        unsigned status = 0;
+        string_t *body = string_sprintf("{\"expression\":\"%s\",\"precision\":100}", cases[i].source);
+        json_t *response = body ? evaluate("/eval", string_c_str(body), &status) : NULL;
+        number_t value = num_create_from_string(test_lab_text(response, "value"));
+        number_t lower = num_create_from_long(cases[i].lower), upper = num_create_from_long(cases[i].upper);
+        bool ok = status == 200 && test_lab_ok(response, true) && num_is_finite(value) &&
+                  num_ge(value, lower) && num_lt(value, upper);
+        const char *cards[] = {"display_expression", "display_TeX"};
+        for (size_t c = 0; c < sizeof cards / sizeof *cards; ++c) {
+            const string_t *text = json_string_value(test_lab_member(response, cards[c]));
+            ok = ok && text && string_byte_length(text) && string_find(text, "rand(") < 0 &&
+                 string_find(text, "random(") < 0;
+        }
+        const string_t *function = json_string_value(test_lab_member(response, "display_function"));
+        ok = ok && function && (string_find(function, "rand()") >= 0 || string_find(function, "random()") >= 0);
+        size_t rand_parts = 0, random_parts = 0;
+        string_t *rand_token = string_new_with("rand()"), *random_token = string_new_with("random()");
+        string_t **rand_split = function && rand_token ? string_split_string(function, rand_token, &rand_parts) : NULL;
+        string_t **random_split = function && random_token ? string_split_string(function, random_token, &random_parts) : NULL;
+        ok = ok && rand_split && random_split && rand_parts + random_parts == cases[i].calls + 2;
+        string_split_free(rand_split, rand_parts);
+        string_split_free(random_split, random_parts);
+        string_free(rand_token);
+        string_free(random_token);
+        string_t *route = string_new_with("/function-run"), *key = string_new_with("source");
+        json_t *input = test_lab_json("{\"precision\":100}");
+        const json_t *programme = test_lab_member(response, "display_function");
+        bool ready = route && key && input && programme && json_object_set(input, key, programme);
+        json_t *run = ready ? lab_eval_request(route, input, &status) : NULL;
+        number_t output = num_create_from_string(test_lab_text(run, "output"));
+        ok = ok && status == 200 && test_lab_ok(run, true) && num_is_finite(output) &&
+             num_ge(output, lower) && num_lt(output, upper);
+        if (!ok) {
+            string_t *response_text = json_to_string(response), *run_text = json_to_string(run);
+            fprintf(stderr, "Random Lab source %s, status %u\nResponse: %s\nReplay: %s\n", cases[i].source, status,
+                    response_text ? string_c_str(response_text) : "null", run_text ? string_c_str(run_text) : "null");
+            string_free(response_text);
+            string_free(run_text);
+        }
+        TEST_ASSERT_TRUE(ok, "Lab retains its current sample while the executable Function card requests a fresh draw");
+        num_destroy(&output);
+        num_destroy(&value);
+        num_destroy(&lower);
+        num_destroy(&upper);
+        json_free(run);
+        json_free(input);
+        json_free(response);
+        string_free(key);
+        string_free(route);
+        string_free(body);
+    }
+    unsigned status = 0;
+    json_t *run = evaluate("/function-run", "{\"source\":\"output(rand()).\",\"precision\":100}", &status);
+    number_t draw = num_create_from_string(test_lab_text(run, "output"));
+    TEST_ASSERT_TRUE(status == 200 && test_lab_ok(run, true) && num_is_finite(draw) &&
+                     num_ge(draw, NUM_ZERO) && num_lt(draw, NUM_ONE), "Function programmes can request fresh random samples");
+    num_destroy(&draw);
+    json_free(run);
+    json_t *matrix = evaluate("/matrix-eval",
+        "{\"matrix\":\"(rand(),random();rand(),rand())\",\"precision\":100,\"operation\":\"eval\"}", &status);
+    TEST_ASSERT_TRUE(status == 200 && test_lab_ok(matrix, true) && *test_lab_text(matrix, "display_result") &&
+                     json_array_size(test_lab_member(matrix, "binding_values")) == 0,
+                     "Matrix entries accept independent scalar random calls without creating spurious bindings");
+    json_free(matrix);
+}
+
 static void test_lab_evaluation_validation(void)
 {
     static const struct {
@@ -963,6 +1047,7 @@ void test_lab_evaluation_cases(void)
     TEST_RUN_IN_GROUP(test_lab_math_modes, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_expression_contract, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_function_input, tests, NULL);
+    TEST_RUN_IN_GROUP(test_lab_random, tests, "expression,random,precision");
     TEST_RUN_IN_GROUP(test_lab_evaluation_validation, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_history_preview_render, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_calendar_validation, tests, NULL);

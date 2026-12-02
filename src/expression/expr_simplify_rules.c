@@ -37,7 +37,8 @@ bool expr_simplify_try_get_plain_real_const(const expr_t *expr, number_t *out)
 
 bool expr_simplify_is_simplifiable_const(const expr_t *expr)
 {
-    return expr_is_op(expr, &ops_const) && (!expr->name || !*expr->name || !expr->binding_expr);
+    return expr_is_op(expr, &ops_const) && !expr_has_sampled_call(expr) &&
+           (!expr->name || !*expr->name || !expr->binding_expr);
 }
 
 bool expr_simplify_allows_const_identity_fold(const expr_t *expr)

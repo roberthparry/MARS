@@ -7,6 +7,8 @@
 
 /** @brief Check native Function/matrix metadata and DOM sequentially after Lab readiness. */
 window.checkLabSyntax = async function checkLabSyntax(): Promise<void> {
+    await window.checkLabEvaluationInstall();
+    await window.checkLabBindingCommit();
     /** @brief Report a failed syntax presentation assertion. */
     function check(condition: unknown, message: string): void {
         if (!condition)
@@ -42,7 +44,16 @@ window.checkLabSyntax = async function checkLabSyntax(): Promise<void> {
     function preparationError(error: unknown): unknown {
         return error;
     }
+    /** @brief Select a fixture mode and project its controls and card visibility as the real tab flow does. */
+    function selectMode(mode: WorksheetMode): void {
+        WorksheetWorkspace.mode.setMode(mode);
+        WorksheetWorkspace.presentation.syncModeUI();
+    }
     const savedMode = WorksheetWorkspace.mode.currentMode();
+    const savedState = WorksheetPersistence.history.snapshot();
+    WorksheetWorkspace.presentation.saveCurrentModeResultState();
+    const savedResults = {...WorksheetWorkspace.presentation.resultStates};
+    const savedValue = WorksheetContext.value.textContent;
     const host = document.createElement('div');
     document.body.appendChild(host);
     try {
@@ -53,7 +64,7 @@ window.checkLabSyntax = async function checkLabSyntax(): Promise<void> {
         const removedEditor = await labHttp.fetch('/js/editor.js');
         check(
             removedEditor.status === 404 && !labApplication.definitionScripts.includes('editor'), 'obsolete editor script remains');
-        WorksheetWorkspace.mode.setMode('expression');
+        selectMode('expression');
         WorksheetRequests.labRequests.modeChanged('expression');
         const originalFetch = labHttp.fetch;
         const queued: ((response: MarsTransportResponse) => void)[] = [];
@@ -79,8 +90,8 @@ window.checkLabSyntax = async function checkLabSyntax(): Promise<void> {
             };
             const old = WorksheetRequests.presentation.prepareLabEditor(fixture).catch(preparationError);
             preparations.push(old);
-            WorksheetWorkspace.mode.setMode('matrix');
-            WorksheetWorkspace.mode.setMode('expression');
+            selectMode('matrix');
+            selectMode('expression');
             const fresh = WorksheetRequests.presentation.prepareLabEditor(fixture);
             preparations.push(fresh);
             check(queued.length === 2, 'new context reused stale editor preparation');
@@ -127,10 +138,7 @@ window.checkLabSyntax = async function checkLabSyntax(): Promise<void> {
         await WorksheetRequests.labRequests.run('evaluate', 'expression', checkFunction);
 
         /** @brief Native role markup follows conversion-button colours across live theme changes. */
-        async function checkBindingColours(request: WorksheetRequests.MarsApiRequest): Promise<void> {
-            const {response, data} = await WorksheetRequests.evaluationTransport.fetchEvaluation(
-                '{ x^2+c | x = [1,2,3]; c = 4 }', '', '', '', '', request);
-            check(WorksheetRequests.labRequests.outcome(request, response, data) === 2, 'binding-colour evaluation failed');
+        function checkBindingThemeSources(sources: readonly string[]): void {
             const controls = document.createElement('div');
             controls.innerHTML = '<div class="variable-value-box"><button class="card-action variable-toggle">→ Constant</button></div>' +
                 '<div class="variable-value-box constant-value-box"><button class="card-action variable-toggle">→ Variable</button></div>';
@@ -142,15 +150,22 @@ window.checkLabSyntax = async function checkLabSyntax(): Promise<void> {
             variableButton.style.transition = 'none';
             const savedSkin = document.documentElement.getAttribute('data-skin');
             try {
-                const sources = [data.display_expression || data.expression, data.display_function || data.function];
                 for (let card = 0; card < sources.length; ++card) {
                     const source = String(sources[card] || '');
-                    labDOM.call('lab_result_text_render', WorksheetResults.labEvaluationView.caches, host, source, card ? 1 : 2);
+                    const functionCard = card === sources.length - 1;
+                    labDOM.call('lab_result_text_render', WorksheetResults.labEvaluationView.caches, host, source,
+                        functionCard ? 1 : 2);
                     check(host.textContent === source && !source.includes('\u001b'), 'role markup changed copied source');
+                    if (functionCard) {
+                        check(!host.querySelector('.binding-token-constant, .binding-token-variable'),
+                            'Function card received Expression binding colours');
+                        check(host.querySelector('.function-token-keyword') && host.querySelector('.function-token-number'),
+                            'Function card lost its ordinary syntax highlighting');
+                        continue;
+                    }
                     const constant = host.querySelector<HTMLElement>('.binding-token-constant')!;
                     const variable = host.querySelector<HTMLElement>('.binding-token-variable')!;
                     check(constant && variable, 'native constant/variable role markup missing');
-                    check(host.querySelector('.function-token-number') || !card, 'Function lexical styling was lost');
                     const skinCount = document.querySelector<HTMLSelectElement>('#skinSelect')!.options.length;
                     for (let skin = 0; skin < skinCount; ++skin) {
                         document.documentElement.setAttribute('data-skin', String(skin));
@@ -174,7 +189,229 @@ window.checkLabSyntax = async function checkLabSyntax(): Promise<void> {
                 controls.remove();
             }
         }
+
+        /** @brief Check expression roles before reusing the same theme assertions for matrix cards. */
+        async function checkBindingColours(request: WorksheetRequests.MarsApiRequest): Promise<void> {
+            const {response, data} = await WorksheetRequests.evaluationTransport.fetchEvaluation(
+                '{ x^2+c | x = [1,2,3]; c = 4 }', '', '', '', '', request);
+            check(WorksheetRequests.labRequests.outcome(request, response, data) === 2, 'binding-colour evaluation failed');
+            checkBindingThemeSources([
+                String(data.display_expression || data.expression || ''),
+                String(data.display_function || data.function || '')
+            ]);
+        }
         await WorksheetRequests.labRequests.run('evaluate', 'expression', checkBindingColours);
+
+        /** @brief Matrix inline, multiline and Function bindings follow the active theme without altering source. */
+        async function checkMatrixBindingColours(request: WorksheetRequests.MarsApiRequest): Promise<void> {
+            const {response, data} = await WorksheetRequests.evaluationTransport.fetchMatrixEvaluation({
+                matrixText: '{ (x,c;0,x) | x = ?; c = 2/7 }', operation: 'eval', skipSave: true, request
+            });
+            check(WorksheetRequests.labRequests.outcome(request, response, data) === 2, 'matrix binding-colour evaluation failed');
+            checkBindingThemeSources([
+                String(data.expression || ''), String(data.expression_pretty || ''), String(data.function || '')
+            ]);
+        }
+        selectMode('matrix');
+        await WorksheetRequests.labRequests.run('evaluate', 'matrix', checkMatrixBindingColours);
+
+        /** @brief Click the real conversion control and await both binding controls and native result colours. */
+        async function checkBindingKindToggle(source: string): Promise<void> {
+            const original = WorksheetBindings.controller.toggleBindingKind;
+            let pending: Promise<void> | null = null;
+            /** @brief Observe completion without replacing the conversion handler or its effects. */
+            function observeToggle(binding: WorksheetBinding): Promise<void> {
+                pending = original(binding);
+                return pending;
+            }
+            WorksheetBindings.controller.toggleBindingKind = observeToggle;
+            try {
+                await WorksheetRequests.presentation.prepareLabEditor(source);
+                WorksheetBindings.controller.setExpressionEditor(source);
+                WorksheetContext.matrixOperation.value = 'eval';
+                await WorksheetWorkspace.mode.evaluateCurrentMode({skipHistoryUpdate: true});
+                for (const constant of [true, false]) {
+                    pending = null;
+                    const readyDeadline = performance.now() + 5000;
+                    let button: HTMLButtonElement | null;
+                    do {
+                        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+                        button = WorksheetContext.variableValues.querySelector<HTMLButtonElement>('.variable-toggle');
+                    } while ((!button || button.disabled || WorksheetRequests.labRequests.busy()) &&
+                        performance.now() < readyDeadline);
+                    check(button && !button.disabled, 'binding conversion button did not become ready');
+                    button!.click();
+                    check(pending, `binding button did not invoke its handler in ${WorksheetWorkspace.mode.currentMode()}`);
+                    await pending;
+                    const deadline = performance.now() + 5000;
+                    let row: HTMLElement | null;
+                    do {
+                        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+                        row = WorksheetContext.variableValues.querySelector<HTMLElement>('.variable-value-box');
+                    } while (row?.classList.contains('constant-value-box') !== constant && performance.now() < deadline);
+                    check(row?.classList.contains('constant-value-box') === constant, 'binding conversion did not refresh its role');
+                    check(row!.querySelector('.variable-toggle')!.getAttribute('aria-label') ===
+                        `Convert x to a ${constant ? 'variable' : 'constant'}`, 'binding conversion caption did not reverse');
+                    const text = WorksheetBindings.editor.currentExpressionText();
+                    const bindings = WorksheetBindings.editor.labEditorData(text)?.bindings || [];
+                    check(bindings.some(binding => binding.name === 'x' && binding.kind === (constant ? 'constant' : 'variable')),
+                        `binding conversion lost its declaration in ${WorksheetWorkspace.mode.currentMode()}: ${text}`);
+                    check(WorksheetContext.parsed.querySelector(constant ? '.binding-token-constant' : '.binding-token-variable'),
+                        'converted result did not change colour without another evaluation click');
+                }
+            } finally {
+                WorksheetBindings.controller.toggleBindingKind = original;
+            }
+        }
+        await checkBindingKindToggle('(1, 2; 3, 4)^x');
+        selectMode('expression');
+        await checkBindingKindToggle('x+1');
+
+        /** @brief Invalid equation input shows one useful error card; valid input restores ordinary result cards. */
+        async function checkEquationErrors(): Promise<void> {
+            const formula = 'acos(2 - sin(xy))';
+            selectMode('equation');
+            await WorksheetRequests.presentation.prepareLabEditor(formula);
+            WorksheetBindings.controller.setExpressionEditor(formula);
+            labDOM.call('lab_layout_expand', null, 2);
+            labDOM.call('lab_layout_expand', WorksheetContext.rendered.closest('.result-card'), 1);
+            check(WorksheetContext.rendered.closest('.result-card')!.classList.contains('expanded-card'),
+                'equation error fixture did not expand the first result card');
+            await WorksheetWorkspace.mode.evaluateCurrentMode({skipHistoryUpdate: true});
+            check(!document.getElementById('resultPane')!.classList.contains('card-expanded'),
+                'equation error left the first result card expanded');
+            check(WorksheetContext.rendered.classList.contains('error'), 'formula without equality was accepted as an equation');
+            check(WorksheetContext.rendered.textContent ===
+                "Enter an equation with '=' or '=='. To evaluate a formula, use Expression mode.",
+                'equation error exposes duplicate or internal parser diagnostics');
+            check(WorksheetContext.renderedTitle.textContent === 'Error', 'diagnostic card retains a mathematical result title');
+            for (const node of [WorksheetContext.parsed, WorksheetContext.functionStyle, WorksheetContext.value]) {
+                const card = node.closest<HTMLElement>('.result-card')!;
+                check(getComputedStyle(card).display === 'none', 'failed calculation leaves an empty result card visible');
+            }
+            const valid = '{ x = 1 | x = ? }';
+            await WorksheetRequests.presentation.prepareLabEditor(valid);
+            WorksheetBindings.controller.setExpressionEditor(valid);
+            await WorksheetWorkspace.mode.evaluateCurrentMode({skipHistoryUpdate: true});
+            check(!WorksheetContext.rendered.classList.contains('error'), 'valid equation did not clear the error');
+            check(WorksheetContext.renderedTitle.textContent !== 'Error', 'valid equation did not restore its result title');
+            for (const node of [WorksheetContext.parsed, WorksheetContext.functionStyle])
+                check(getComputedStyle(node.closest<HTMLElement>('.result-card')!).display !== 'none',
+                    `valid equation did not restore ${node.id}: ` +
+                    node.closest<HTMLElement>('.result-card')!.className);
+            selectMode('expression');
+            await WorksheetRequests.presentation.prepareLabEditor(formula);
+            WorksheetBindings.controller.setExpressionEditor(formula);
+            await WorksheetWorkspace.mode.evaluateCurrentMode({skipHistoryUpdate: true});
+            check(!WorksheetContext.rendered.classList.contains('error') && WorksheetContext.parsed.textContent!.trim(),
+                'formula cannot be evaluated in Expression mode after equation validation fails');
+        }
+        await checkEquationErrors();
+
+        /** @brief Automatic plotting suppresses an unsupported surface and restores the card for a valid surface. */
+        async function checkUnavailableEquationPlot(): Promise<void> {
+            const requests = WorksheetRequests.labRequests, original = requests.run;
+            let pendingPlot: Promise<unknown> | null = null;
+            /** @brief Observe the real background plot request without replacing its transport or native decisions. */
+            function observePlot<T>(operation: string, mode: string, callback: WorksheetRequests.MarsApiRequestAction<T>,
+                options: WorksheetRequests.MarsApiOptions = {}): Promise<T | undefined> {
+                const task = original(operation, mode, callback, options);
+                if (operation === 'plot')
+                    pendingPlot = task;
+                return task;
+            }
+            requests.run = observePlot;
+            try {
+                selectMode('equation');
+                for (const source of ['z=acos(2-sin(x*y))', 'x^2+y^2+z^2=1', 'z=acos(sin(2-x*y))']) {
+                    pendingPlot = null;
+                    await WorksheetRequests.presentation.prepareLabEditor(source);
+                    WorksheetBindings.controller.setExpressionEditor(source);
+                    labDOM.call('lab_plot_controls_reset');
+                    await WorksheetWorkspace.mode.evaluateCurrentMode({skipHistoryUpdate: true});
+                    check(!WorksheetContext.rendered.classList.contains('error'), 'equation evaluation failed before plotting');
+                    check(pendingPlot, 'automatic equation plot was not requested');
+                    const equationText = WorksheetContext.parsed.textContent;
+                    await pendingPlot;
+                    const card = document.getElementById('plotCard')!, plot = document.getElementById('plotRendered')!;
+                    if (source === 'z=acos(2-sin(x*y))') {
+                        check(card.classList.contains('hidden') && !plot.textContent && !plot.querySelector('svg'),
+                            'curve-only equation retains an inappropriate surface plot or its controls');
+                        check(!WorksheetContext.rendered.classList.contains('error') &&
+                            WorksheetContext.rendered.querySelector('svg') && equationText!.trim() &&
+                            WorksheetContext.parsed.textContent === equationText,
+                            'unavailable plot removed the valid equation result');
+                    } else if (source === 'x^2+y^2+z^2=1') {
+                        check(!card.classList.contains('hidden') && plot.querySelector('[data-surface]'),
+                            'a valid surface did not restore the Plot card');
+                        const chart = plot.querySelector('[data-surface]');
+                        const lower = document.getElementById('plotLower') as HTMLInputElement;
+                        const upper = document.getElementById('plotUpper') as HTMLInputElement;
+                        const oldLower = lower.value, oldUpper = upper.value;
+                        try {
+                            lower.value = '100';
+                            upper.value = '101';
+                            await WorksheetRequests.plots.takeCalculus('x', 'plot', null, true, true);
+                            check(!card.classList.contains('hidden') && plot.querySelector('[data-surface]') === chart,
+                                'an empty viewport update removed the previous valid surface and its navigation');
+                        } finally {
+                            lower.value = oldLower;
+                            upper.value = oldUpper;
+                        }
+                    } else {
+                        const chart = plot.querySelector<SVGSVGElement>('[data-surface]')!;
+                        const view = chart && labSurfacePreview.prepare(chart);
+                        check(!card.classList.contains('hidden') && chart?.dataset.mesh === 'false' && view?.volume.autoHeight,
+                            'explicit equation height is still treated as an implicit clipped volume: ' +
+                            JSON.stringify({mesh: chart?.dataset.mesh, auto: view?.volume.autoHeight,
+                                first: (document.getElementById('plotFirst') as HTMLInputElement).value,
+                                second: (document.getElementById('plotSecond') as HTMLInputElement).value,
+                                scale: (document.getElementById('plotScale') as HTMLInputElement).value}));
+                        check(Number(chart.dataset.zMin) < 0.429 && Number(chart.dataset.zMax) > 0.430,
+                            'automatic equation height excludes the centre of the surface');
+                        const zoom = document.getElementById('plotZoom') as HTMLInputElement;
+                        for (const exponent of [1, -1]) {
+                            const previous = plot.querySelector<SVGSVGElement>('[data-surface]')!;
+                            zoom.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, button: 0, isPrimary: true}));
+                            zoom.value = String(exponent);
+                            zoom.dispatchEvent(new Event('input', {bubbles: true}));
+                            const preview = labSurfacePreview.prepare(previous)!;
+                            check(preview.volume.autoHeight &&
+                                (document.getElementById('plotScale') as HTMLInputElement).value === 'auto',
+                                'zoom changed an explicit equation to manual height clipping');
+                            zoom.dispatchEvent(new PointerEvent('pointerup', {bubbles: true, button: 0, isPrimary: true}));
+                            const deadline = performance.now() + 25000;
+                            while ((previous.isConnected || WorksheetRequests.labRequests.busy() ||
+                                    labSurfacePreview.snapshot()?.volume.dirty) && performance.now() < deadline)
+                                await new Promise<void>(resolve => window.setTimeout(resolve, 25));
+                            const refined = plot.querySelector<SVGSVGElement>('[data-surface]')!;
+                            check(!previous.isConnected && refined?.dataset.mesh === 'false' &&
+                                Number(refined.dataset.zMin) < 0.429 && Number(refined.dataset.zMax) > 0.430 &&
+                                !labSurfacePreview.snapshot()?.volume.dirty,
+                                'zoom refinement cut away the centre of the explicit equation surface');
+                            if (exponent < 0) {
+                                const before = labSurfacePreview.prepare(refined)!;
+                                const bounds = [...before.volume.bounds], orientation = [...before.orientation];
+                                for (const [id, angle] of [['plotAzimuth', '210'], ['plotElevation', '45']]) {
+                                    const control = document.getElementById(id) as HTMLInputElement;
+                                    control.value = angle;
+                                    control.dispatchEvent(new Event('input', {bubbles: true}));
+                                }
+                                await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+                                const rotated = labSurfacePreview.prepare(refined)!;
+                                check(rotated.volume.autoHeight && bounds.every((value, i) => value === rotated.volume.bounds[i]) &&
+                                    orientation.some((value, i) => Math.abs(value - rotated.orientation[i]) > 0.01),
+                                    'rotating the zoomed-out equation changed its coordinate volume or failed to rotate');
+                            }
+                        }
+                    }
+                }
+            } finally {
+                requests.run = original;
+                selectMode('expression');
+            }
+        }
+        await checkUnavailableEquationPlot();
 
         /** @brief Check native small-value notation without changing the source metadata. */
         async function checkSmallValue(request: WorksheetRequests.MarsApiRequest): Promise<void> {
@@ -258,8 +495,12 @@ window.checkLabSyntax = async function checkLabSyntax(): Promise<void> {
         check(host.textContent === integralText.value_text, 'integrator value DOM changed native text');
     } finally {
         host.remove();
-        WorksheetWorkspace.mode.setMode(savedMode);
+        selectMode(savedMode);
         WorksheetRequests.labRequests.modeChanged(savedMode);
+        await WorksheetPersistence.navigation.restore(savedState);
+        WorksheetWorkspace.presentation.resultStates = savedResults;
+        WorksheetWorkspace.presentation.restoreModeResultState(savedMode);
         WorksheetWorkspace.presentation.syncModeUI();
+        check(WorksheetContext.value.textContent === savedValue, 'syntax fixture did not restore its original result');
     }
 };

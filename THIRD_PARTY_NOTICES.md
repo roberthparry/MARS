@@ -567,6 +567,18 @@ The MARS `webserver` module is an original Linux-socket implementation and adds
 no third-party server library. Native XML and Protocol Buffers code likewise
 do not introduce libxml2, libprotobuf or a separate gRPC runtime dependency.
 
+## Optional native calculator toolkit
+
+The `marscalc` desktop tool dynamically links the system GTK 4 and GLib/GObject/GIO
+libraries. Their principal library code is distributed under GNU LGPL terms;
+the system packages also carry notices for their constituent files and graphics,
+font and image dependencies. Their sources and licence material are available
+from [GTK](https://gitlab.gnome.org/GNOME/gtk) and
+[GLib](https://gitlab.gnome.org/GNOME/glib). These libraries are not vendored
+or bundled by MARS. GTK is optional for the numerical library and headless
+calculator tests. A distributor bundling GTK or its dependencies must retain
+the exact notices and licence material from those packages.
+
 ## Multiprecision and Unicode libraries
 
 MARS dynamically links to the following system libraries:

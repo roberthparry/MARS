@@ -4,6 +4,7 @@ This directory contains the longer module documentation for MARS.
 
 ## Getting Started
 
+- [Marscalc](./marscalc.md) — native desktop scientific calculator, Infix/RPN entry, precision, skins and screenshots
 - [MARS Lab](./mars-lab.md) — browser workspace with Cartesian complex
   expression and calculus results, native series recognition and value cards
 - [Building](./building.md)
@@ -84,6 +85,7 @@ This directory contains the longer module documentation for MARS.
 - [Future differential-equation work](./design-notes/differential-equations.md)
 - [Tensor algebra, MTW conventions and proposed Tensor mode](./design-notes/tensors.md)
 - [Literate comments and notebook output](./design-notes/literate-comments-and-notebooks.md)
+- [Desktop calculator: RPN and infix modes, skins and precision](./design-notes/desktop-calculator.md)
 - [Reverse Polish TeX construction](./TeX.md#reverse-polish-construction-contract)
 
 ## Acknowledgements

@@ -39,6 +39,7 @@ int tests_main(void)
 
     TEST_SECTION("Multiprecision");
     TEST_RUN_IN_GROUP(run_number_multiprecision_tests, tests, "number,multiprecision");
+    TEST_RUN_IN_GROUP(run_number_random_tests, tests, "number,random,precision");
 
     TEST_SECTION("Promotion");
     TEST_RUN_IN_GROUP(run_number_promotion_tests, tests, "number,promotion");

@@ -4677,6 +4677,51 @@ a[3] = ¹⁄₁₂₀
 a[4] = ¹⁄₇₂₀
 a[5] = ¹⁄₅₀₄₀
 At (1+i)/4: 2.5413837749758866 - 9.9528654081675149i
-Largest error on 192 points, 1/4<=|z|<=1: 4.132e-31
+Largest error on 192 points, 1/4<=|z|<=1: 4.066e-31
 Accuracy target: 1e-26
+```
+
+## Random sampling
+
+`rand()` and its alias `random()` draw a real value uniformly from `[0, 1)` using
+`num_rand()` at the current default precision. They take no arguments. Each occurrence is sampled once while
+constructing the expression. Evaluation, simplification, cloning, calculus, Expression output and TeX output
+retain that value. Function output preserves the native calls: executing the generated function draws fresh
+values rather than replaying a decimal snapshot. Rendering or copying a function does not itself draw a value.
+Independent calls remain distinct even when their sampled values happen to be equal.
+
+Bindings also retain their sampled values: `{x+x | x=rand()}` uses the same draw twice.
+A random call inside a finite sum is a sampled constant, so `sum(k,1,5,rand())` is five times one draw.
+Use separate calls when independent samples are required. A sampled constant has derivative zero and follows
+the existing constant integral and sum rules. Native matrix entries can each contain independent calls too.
+
+The programme below checks its sample and shows the executable Function body:
+
+```c
+#include "format-t.h"
+#include "expression-t.h"
+#include "string-t.h"
+
+int main(void)
+{
+    num_set_default_prec_bits(256);
+    expr_t *expression = expr_from_string("rand()", NULL);
+    string_t *body = expr_to_function_body_text(expression);
+    number_t value = expression ? expr_eval(expression) : NUM_NAN;
+    bool valid = expression && body && num_is_finite(value) && num_get_prec_bits(value) == 256 &&
+                 num_ge(value, NUM_ZERO) && num_lt(value, NUM_ONE);
+    fmt_print("256-bit random expression in [0, 1): {status}\nFunction body: {body}\n",
+              FMT(status, valid ? "yes" : "no"), FMT(body));
+    num_destroy(&value);
+    string_free(body);
+    expr_free(expression);
+    return !valid;
+}
+```
+
+Output:
+
+```text
+256-bit random expression in [0, 1): yes
+Function body: rand()
 ```

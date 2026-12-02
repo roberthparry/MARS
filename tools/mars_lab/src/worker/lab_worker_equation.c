@@ -1220,6 +1220,19 @@ void lab_worker_equation_bindings(const equation_t *equation)
 {
     expr_bindings_t *bindings = equ_bindings(equation);
     size_t horizontal = lab_worker_equation_horizontal(bindings);
+    size_t count = expr_bindings_count(bindings), variables = 0, input = count;
+    const expr_t *height = lab_worker_equation_height(equation, equ_lhs(equation)) ? equ_lhs(equation) :
+                           lab_worker_equation_height(equation, equ_rhs(equation)) ? equ_rhs(equation) : NULL;
+    /* For an explicit three-coordinate graph, start on an input axis rather than its authored height symbol. */
+    for (size_t i = 0; height && i < count; ++i) {
+        if (expr_bindings_is_constant_at(bindings, i))
+            continue;
+        ++variables;
+        if (input == count && expr_bindings_expr_at(bindings, i) != height)
+            input = i;
+    }
+    if (horizontal == count && variables == 3)
+        horizontal = input;
 
     /* Emit the horizontal coordinate first, then each remaining binding in native order. */
     for (size_t position = 0u; position < expr_bindings_count(bindings); ++position) {
@@ -1291,9 +1304,45 @@ static void print_equation_fields(const equation_t *equation, const equation_sol
     expr_set_number_precision_local(old_precision);
 }
 
+/* Validate through the native relation scanner before paging and ordinary parsing can duplicate diagnostics. */
+static const char *equation_input_error(const char *input)
+{
+    string_t *text = string_new_with(input);
+    string_view_t body, bindings;
+    bool has_bindings = false;
+    const char *error = NULL;
+    if (!text || !equ_input_parts(text, &body, &bindings, &has_bindings)) {
+        error = "Check the equation's brackets and binding declarations.";
+    } else {
+        size_t offset = 0u;
+        equ_input_relation_t relation, extra;
+        int found = equ_input_next_relation(body, &offset, &relation);
+        if (found == 0) {
+            error = "Enter an equation with '=' or '=='. To evaluate a formula, use Expression mode.";
+        } else if (found < 0) {
+            error = "Check the equation's brackets and binding declarations.";
+        } else if (relation.kind != EQU_RELATION_EQUAL || equ_input_next_relation(body, &offset, &extra) != 0) {
+            error = "Use one '=' or '==' between the two sides of the equation.";
+        } else {
+            size_t right = relation.position + relation.width;
+            if (string_view_is_empty(string_view_trim(string_view_slice(body, 0u, relation.position))) ||
+                string_view_is_empty(string_view_trim(string_view_slice(body, right, string_view_length(body) - right))))
+                error = "Enter an expression on both sides of '='.";
+        }
+    }
+    string_free(text);
+    return error;
+}
+
 /* Execute this built-in calculation mode in a fresh server child process. */
 int lab_worker_equation(int argc, char **argv)
 {
+    const char *input = argc > 1 ? argv[1] : "{ 2*x + 3 = 7 | x = NAN }";
+    const char *input_error = equation_input_error(input);
+    if (input_error) {
+        printf("error       %s\n", input_error);
+        return 1;
+    }
     if (argc >= 5 && !strcmp(argv[3], "--solution-pages")) {
         int paged = lab_worker_equation_pages(argc, argv);
         if (paged != 2 || strcmp(argv[4], "0"))
@@ -1305,7 +1354,6 @@ int lab_worker_equation(int argc, char **argv)
         }
         argc = 3;
     }
-    const char *input = argc > 1 ? argv[1] : "{ 2*x + 3 = 7 | x = NAN }";
     int precision = argc > 2 ? atoi(argv[2]) : 64;
     equation_t *equation;
     equation_solutions_t *solutions = NULL;
@@ -1317,7 +1365,7 @@ int lab_worker_equation(int argc, char **argv)
 
     equation = equ_from_string(input);
     if (!equation) {
-        fprintf(stderr, "could not parse equation\n");
+        printf("error       Could not read the equation. Check both expressions and their brackets.\n");
         return 1;
     }
 

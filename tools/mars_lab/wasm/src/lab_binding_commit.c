@@ -66,28 +66,23 @@ void lab_binding_commit_plan(lab_mode_t mode, lab_binding_commit_operation_t ope
     }
     int plan = lab_dom_object(LAB_VALUE_OBJECT), calls = lab_dom_object(LAB_VALUE_ARRAY);
     int accepted = !lab_dom_equal(updated, source) && (operation == LAB_BINDING_COMMIT_KIND || lab_dom_truth(updated));
-    int wait = accepted && mode == LAB_MODE_EXPRESSION && operation == LAB_BINDING_COMMIT_KIND;
+    bool kind = operation == LAB_BINDING_COMMIT_KIND;
     lab_dom_set(plan, "calls", calls);
     lab_dom_set(plan, "result", lab_dom_scalar(LAB_VALUE_BOOLEAN, accepted));
-    lab_dom_set(plan, "wait", lab_dom_scalar(LAB_VALUE_BOOLEAN, wait));
+    lab_dom_set(plan, "wait", lab_dom_scalar(LAB_VALUE_BOOLEAN, 0));
     if (accepted) {
-        if (wait) {
-            int body = lab_dom_clean(lab_dom_read(lab_dom_get(context, "editor"), LAB_DOM_VALUE, ""), LAB_DOM_CLEAN_TRIM);
-            lab_binding_commit_emit(calls, "applyMarsBindingExpression", 2, updated, body);
+        if (mode == LAB_MODE_EXPRESSION && !kind) {
+            lab_binding_commit_emit(calls, "source", 1, updated, 0);
+            lab_binding_commit_emit(calls, "cache", 2, lab_dom_get(context, "snapshot"),
+                                    lab_dom_get(context, "editor"));
         } else {
-            if (mode == LAB_MODE_EXPRESSION) {
-                lab_binding_commit_emit(calls, "source", 1, updated, 0);
-                lab_binding_commit_emit(calls, "cache", 2, lab_dom_get(context, "snapshot"),
-                                        lab_dom_get(context, "editor"));
-            } else {
-                lab_binding_commit_emit(calls, "applyUpdatedBindingExpression", 1, updated, 0);
-                int toggle = operation == LAB_BINDING_COMMIT_KIND;
-                lab_binding_commit_emit(calls, "refreshVariableValuesFromEditor", toggle ? 0 : 1,
-                                        toggle ? 0 : lab_dom_get(context, "isCurrent"), 0);
-            }
-            lab_binding_commit_emit(calls, "updateHistoryButtons", 0, 0, 0);
-            lab_binding_commit_emit(calls, "saveCurrentModeEditorState", 0, 0, 0);
+            lab_binding_commit_emit(calls, "applyUpdatedBindingExpression", 1, updated, 0);
+            if (!kind)
+                lab_binding_commit_emit(calls, "refreshVariableValuesFromEditor", 1,
+                                        lab_dom_get(context, "isCurrent"), 0);
         }
+        lab_binding_commit_emit(calls, "updateHistoryButtons", 0, 0, 0);
+        lab_binding_commit_emit(calls, "saveCurrentModeEditorState", 0, 0, 0);
     }
     lab_dom_return(plan);
 }

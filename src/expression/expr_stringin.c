@@ -105,6 +105,25 @@ typedef enum {
 static _Thread_local bool preserve_calculus_operations;
 /* Explicit operator-notation input must retain operand order instead of using commutative simplification. */
 static _Thread_local bool preserve_notation_operations;
+/* Optional enclosing binding parse observes draws, including those in nested native calls. */
+static _Thread_local bool *sampling_observer;
+
+typedef struct {
+    number_t *values;
+    size_t count;
+    size_t capacity;
+    size_t position;
+} expr_sampling_frame_t;
+
+/* A construction owns this short-lived dense sequence; speculative passes replay it by occurrence index. */
+static _Thread_local expr_sampling_frame_t *sampling_frame;
+
+static void sampling_frame_clear(expr_sampling_frame_t *frame)
+{
+    for (size_t i = 0; i < frame->count; ++i)
+        num_destroy(frame->values + i);
+    free(frame->values);
+}
 
 typedef struct {
     symtab_t functions;
@@ -327,7 +346,7 @@ typedef expr_t *(*variadic_fn)(size_t, expr_t *const *);
  * Fixed aliases live here too, so the parser has one source of truth for
  * supported spellings.  The only function-like spelling handled separately is
  * ψ⁽ⁿ⁾(...), whose order is encoded in the token itself. */
-#define FUNC_TABLE_SIZE 380
+#define FUNC_TABLE_SIZE 382
 #define FUNC_HASH_BUCKETS 512
 #define FUNC_KEYWORD_MAX_BYTES 18u
 
@@ -341,6 +360,48 @@ typedef struct {
     senary_fn sfn;
     variadic_fn vfn;
 } func_entry_t;
+
+static expr_t *parse_rand_from_args(size_t count, expr_t *const *arguments)
+{
+    (void)arguments;
+    if (count != 0)
+        return NULL;
+    number_t value;
+    bool frame_owns_value = false;
+    if (sampling_frame && sampling_frame->position < sampling_frame->count) {
+        value = sampling_frame->values[sampling_frame->position++];
+        frame_owns_value = true;
+    } else {
+        value = num_rand();
+        if (sampling_frame && num_is_finite(value)) {
+            if (sampling_frame->count == sampling_frame->capacity) {
+                size_t capacity = sampling_frame->capacity ? sampling_frame->capacity * 2 : 4;
+                if (capacity < sampling_frame->capacity || capacity > SIZE_MAX / sizeof(number_t)) {
+                    num_destroy(&value);
+                    return NULL;
+                }
+                number_t *values = realloc(sampling_frame->values, capacity * sizeof *values);
+                if (!values) {
+                    num_destroy(&value);
+                    return NULL;
+                }
+                sampling_frame->values = values;
+                sampling_frame->capacity = capacity;
+            }
+            sampling_frame->values[sampling_frame->count++] = num_scope_detach(value);
+            ++sampling_frame->position;
+            frame_owns_value = true;
+        }
+    }
+    expr_t *result = num_is_finite(value) ? expr_new_const(value) : NULL;
+    if (result)
+        result->binding_expr = expr_binding_expr_new_sampled_call("rand()", value);
+    if (!frame_owns_value)
+        num_destroy(&value);
+    if (result && sampling_observer)
+        *sampling_observer = true;
+    return result;
+}
 
 static expr_t *parse_bessel_I_zero(const expr_t *argument)
 {
@@ -426,422 +487,424 @@ static expr_t *parse_derivative_function(size_t count, expr_t *const *args)
 }
 
 static const unsigned char s_func_displacements[FUNC_HASH_BUCKETS] = {
-    0, 0, 1, 1, 0, 0, 3, 2, 0, 0, 0, 0, 0, 2, 0, 1,
-    0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0,
-    0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    6, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 5, 1,
-    7, 0, 1, 0, 1, 0, 4, 0, 3, 4, 0, 0, 3, 1, 0, 0,
-    0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 3, 0, 3, 1, 0,
-    0, 0, 0, 3, 0, 0, 10, 10, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 1, 0, 0, 8, 7, 0, 1, 2, 4, 0, 4, 6, 2, 0,
-    0, 0, 3, 0, 0, 0, 0, 3, 5, 11, 3, 4, 0, 0, 0, 0,
-    0, 9, 0, 0, 0, 0, 1, 10, 0, 0, 0, 0, 7, 0, 1, 1,
-    0, 0, 5, 1, 0, 0, 10, 0, 0, 4, 2, 1, 5, 2, 0, 0,
-    0, 0, 0, 0, 2, 0, 2, 0, 0, 2, 1, 0, 0, 8, 1, 0,
-    1, 0, 0, 0, 0, 8, 12, 0, 6, 0, 0, 0, 1, 1, 10, 0,
-    0, 0, 1, 0, 0, 30, 0, 0, 3, 19, 1, 0, 0, 0, 1, 0,
-    0, 0, 0, 1, 0, 0, 0, 0, 4, 0, 14, 0, 2, 1, 0, 5,
-    0, 0, 0, 11, 13, 0, 0, 1, 0, 12, 0, 0, 48, 0, 31, 0,
-    0, 0, 1, 0, 1, 0, 4, 25, 0, 1, 0, 5, 2, 0, 0, 0,
-    2, 0, 2, 1, 0, 0, 0, 0, 0, 14, 0, 0, 47, 7, 0, 0,
-    0, 35, 0, 0, 0, 0, 0, 0, 0, 0, 74, 0, 0, 0, 0, 0,
-    5, 23, 57, 0, 26, 6, 0, 13, 0, 0, 2, 0, 0, 0, 0, 5,
-    0, 5, 1, 0, 0, 38, 72, 43, 0, 3, 3, 0, 7, 0, 0, 4,
-    0, 0, 9, 0, 2, 0, 15, 0, 0, 0, 1, 0, 8, 2, 0, 0,
-    2, 25, 0, 0, 0, 0, 0, 0, 3, 0, 71, 0, 0, 0, 0, 1,
-    42, 2, 0, 0, 20, 0, 0, 114, 0, 0, 7, 0, 0, 0, 5, 0,
-    2, 51, 5, 83, 35, 0, 4, 0, 0, 0, 0, 0, 0, 25, 0, 16,
-    0, 16, 97, 0, 0, 53, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0,
-    116, 0, 0, 33, 0, 0, 19, 11, 92, 0, 53, 0, 0, 0, 0, 0,
-    0, 0, 0, 13, 14, 0, 0, 0, 1, 0, 2, 0, 0, 107, 94, 0,
-    0, 47, 0, 3, 0, 0, 8, 118, 0, 49, 0, 138, 0, 3, 0, 2,
-    0, 0, 0, 0, 51, 0, 111, 114, 26, 0, 0, 22, 0, 0, 0, 9,
-    76, 0, 0, 0, 0, 183, 0, 3, 117, 0, 0, 0, 29, 0, 2, 1,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0,
+    0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0,
+    0, 0, 0, 4, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0,
+    0, 0, 2, 0, 3, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 1, 0, 0, 0, 0, 0, 8, 0, 2, 0, 0, 0, 0, 0,
+    0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0,
+    0, 5, 1, 1, 0, 0, 0, 5, 0, 2, 0, 0, 1, 0, 0, 0,
+    1, 0, 1, 0, 1, 0, 0, 4, 0, 0, 1, 0, 0, 0, 1, 1,
+    0, 0, 0, 0, 0, 5, 0, 3, 0, 0, 0, 0, 0, 0, 2, 10,
+    0, 1, 11, 1, 0, 11, 2, 0, 0, 0, 0, 0, 1, 10, 1, 1,
+    0, 0, 8, 2, 0, 0, 0, 0, 2, 0, 5, 0, 16, 2, 0, 0,
+    0, 0, 0, 0, 0, 0, 8, 4, 0, 2, 0, 0, 0, 0, 4, 0,
+    0, 3, 0, 0, 0, 2, 0, 0, 0, 1, 0, 2, 0, 7, 0, 0,
+    10, 0, 3, 0, 0, 0, 0, 7, 0, 0, 1, 1, 3, 0, 1, 0,
+    0, 2, 13, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 4,
+    0, 9, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 9, 0, 4,
+    4, 0, 0, 3, 6, 0, 0, 0, 1, 26, 0, 0, 0, 1, 0, 0,
+    1, 0, 1, 0, 0, 1, 2, 2, 2, 1, 0, 3, 1, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 24, 1, 0, 1, 0, 14, 2, 4,
+    25, 1, 4, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 1,
+    0, 1, 0, 0, 0, 0, 17, 0, 3, 0, 0, 17, 10, 0, 0, 0,
+    32, 0, 0, 4, 0, 0, 0, 2, 0, 0, 1, 0, 4, 1, 7, 0,
+    43, 1, 0, 0, 0, 7, 0, 2, 0, 93, 0, 3, 89, 0, 0, 0,
+    0, 28, 0, 0, 0, 4, 35, 3, 0, 0, 21, 0, 0, 8, 0, 0,
+    102, 0, 3, 0, 1, 0, 113, 1, 0, 17, 0, 89, 0, 0, 2, 0,
+    106, 0, 0, 0, 0, 1, 4, 1, 4, 0, 2, 0, 3, 122, 22, 88,
+    14, 0, 37, 2, 0, 28, 0, 34, 0, 0, 0, 107, 48, 122, 0, 0,
+    8, 0, 0, 12, 152, 0, 0, 0, 30, 0, 0, 2, 0, 0, 46, 0,
+    0, 85, 2, 0, 0, 0, 0, 0, 0, 0, 21, 44, 0, 0, 5, 0,
+    0, 1, 0, 0, 0, 0, 0, 31, 51, 155, 0, 25, 71, 0, 0, 0,
+    0, 1, 250, 0, 0, 0, 0, 56, 5, 1, 242, 227, 16, 104, 253, 0,
 };
 
 // clang-format off
 static const func_entry_t s_funcs[FUNC_TABLE_SIZE] = {
-    [  0] = { .kw = "LerchPhi",           .arity = 3u,       .tfn = expr_lerch_phi,       .ops = &ops_lerch_phi },
-    [  1] = { .kw = "log",                .arity = 1u,       .ufn = expr_log10,           .ops = &ops_log10 },
-    [  2] = { .kw = "arccovercos",        .arity = 1u,       .ufn = expr_arccovercos,     .ops = &ops_arccovercos },
-    [  3] = { .kw = "ℱ",                  .arity = UINT_MAX, .vfn = expr_fourier_from_args },
-    [  4] = { .kw = "covercos",           .arity = 1u,       .ufn = expr_covercos,        .ops = &ops_covercos },
-    [  5] = { .kw = "ChebyshevT",         .arity = 2u,       .bfn = expr_chebyshev_Tn,    .ops = &ops_chebyshev_Tn },
-    [  6] = { .kw = "ψ",                  .arity = 2u,       .bfn = expr_polygamma_xp,    .ops = &ops_polygamma },
-    [  7] = { .kw = "delta",              .arity = 1u,       .ufn = expr_delta,           .ops = &ops_delta },
-    [  8] = { .kw = "Γ",                  .arity = 1u,       .ufn = expr_gamma,           .ops = &ops_gamma },
-    [  9] = { .kw = "DiracDelta",         .arity = 1u,       .ufn = expr_delta,           .ops = &ops_delta },
-    [ 10] = { .kw = "polylog1",           .arity = 1u,       .ufn = expr_polylog1,        .ops = &ops_polylog1 },
-    [ 11] = { .kw = "fibonacci",          .arity = 1u,       .ufn = expr_fibonacci,       .ops = &ops_fibonacci },
-    [ 12] = { .kw = "lambertwn",          .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
-    [ 13] = { .kw = "laplace",            .arity = UINT_MAX, .vfn = expr_laplace_from_args },
-    [ 14] = { .kw = "bit_and",            .arity = 2u,       .bfn = expr_bit_and,         .ops = &ops_bit_and },
-    [ 15] = { .kw = "F4",                 .arity = UINT_MAX, .vfn = expr_appell_F4_args },
-    [ 16] = { .kw = "tetragamma",         .arity = 1u,       .ufn = expr_alias_tetragamma },
-    [ 17] = { .kw = "clausen_2",          .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
-    [ 18] = { .kw = "gamma",              .arity = 1u,       .ufn = expr_gamma,           .ops = &ops_gamma },
-    [ 19] = { .kw = "principal_value",    .arity = 1u,       .ufn = expr_principal_value, .ops = &ops_principal_value },
-    [ 20] = { .kw = "rect",               .arity = 1u,       .ufn = expr_rect,            .ops = &ops_rect },
-    [ 21] = { .kw = "hacoversin",         .arity = 1u,       .ufn = expr_hacoversin,      .ops = &ops_hacoversin },
-    [ 22] = { .kw = "Π",                  .arity = 1u,       .ufn = expr_rect,            .ops = &ops_rect },
-    [ 23] = { .kw = "circ",               .arity = 1u,       .ufn = expr_circ,            .ops = &ops_circ },
-    [ 24] = { .kw = "LauricellaF",        .arity = UINT_MAX, .vfn = expr_lauricella_F_from_args },
-    [ 25] = { .kw = "InverseFourier",     .arity = UINT_MAX, .vfn = expr_inverse_fourier_from_args },
-    [ 26] = { .kw = "Cl",                 .arity = 2u,       .bfn = expr_clausen_xp,      .ops = &ops_clausen },
-    [ 27] = { .kw = "appell_F3",          .arity = UINT_MAX, .vfn = expr_appell_F3_args },
-    [ 28] = { .kw = "hermite_Hn",         .arity = 2u,       .bfn = expr_hermite_Hn,      .ops = &ops_hermite_Hn },
-    [ 29] = { .kw = "tri",                .arity = 1u,       .ufn = expr_tri,             .ops = &ops_tri },
-    [ 30] = { .kw = "neg",                .arity = 1u,       .ufn = expr_neg,             .ops = &ops_neg },
-    [ 31] = { .kw = "gammaincq",          .arity = 2u,       .bfn = expr_gammainc_Q,      .ops = &ops_gammainc_Q },
-    [ 32] = { .kw = "@delta",             .arity = 1u,       .ufn = expr_delta,           .ops = &ops_delta },
-    [ 33] = { .kw = "Cl₂",                .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
-    [ 34] = { .kw = "sub",                .arity = 2u,       .bfn = expr_sub,             .ops = &ops_sub },
-    [ 35] = { .kw = "pfq",                .arity = UINT_MAX, .vfn = expr_hypergeometric_pFq_from_args },
-    [ 36] = { .kw = "E1",                 .arity = 1u,       .ufn = expr_E1,              .ops = &ops_E1 },
-    [ 37] = { .kw = "L₀",                 .arity = 1u,       .ufn = parse_struve_L_zero },
-    [ 38] = { .kw = "F_3",                .arity = UINT_MAX, .vfn = expr_appell_F3_args },
-    [ 39] = { .kw = "sec",                .arity = 1u,       .ufn = expr_sec,             .ops = &ops_sec },
-    [ 40] = { .kw = "arccot",             .arity = 1u,       .ufn = expr_acot,            .ops = &ops_acot },
-    [ 41] = { .kw = "arcsec",             .arity = 1u,       .ufn = expr_asec,            .ops = &ops_asec },
-    [ 42] = { .kw = "lambertw0",          .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
-    [ 43] = { .kw = "imagpart",           .arity = 1u,       .ufn = expr_imag_coordinate, .ops = &ops_imag_coordinate },
-    [ 44] = { .kw = "StruveL",            .arity = 2u,       .bfn = expr_struve_L,        .ops = &ops_struve_L },
-    [ 45] = { .kw = "arg",                .arity = 1u,       .ufn = expr_alias_arg },
-    [ 46] = { .kw = "besselk",            .arity = 2u,       .bfn = expr_bessel_K,        .ops = &ops_bessel_K },
-    [ 47] = { .kw = "H_0",                .arity = 1u,       .ufn = parse_struve_H_zero },
-    [ 48] = { .kw = "polygamma",          .arity = 2u,       .bfn = expr_polygamma_xp,    .ops = &ops_polygamma },
-    [ 49] = { .kw = "wm1",                .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
-    [ 50] = { .kw = "sign",               .arity = 1u,       .ufn = expr_sgn,             .ops = &ops_sgn },
-    [ 51] = { .kw = "I₀",                 .arity = 1u,       .ufn = parse_bessel_I_zero },
-    [ 52] = { .kw = "fourier",            .arity = UINT_MAX, .vfn = expr_fourier_from_args },
-    [ 53] = { .kw = "erf",                .arity = 1u,       .ufn = expr_erf,             .ops = &ops_erf },
-    [ 54] = { .kw = "Heaviside",          .arity = 1u,       .ufn = expr_step,            .ops = &ops_step },
-    [ 55] = { .kw = "acosech",            .arity = 1u,       .ufn = expr_acosech,         .ops = &ops_acosech },
-    [ 56] = { .kw = "lauricella_F",       .arity = UINT_MAX, .vfn = expr_lauricella_F_from_args },
-    [ 57] = { .kw = "lambert_Wn",         .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
-    [ 58] = { .kw = "causal_convolution", .arity = UINT_MAX, .vfn = expr_causal_convolution_from_args },
-    [ 59] = { .kw = "and",                .arity = 2u,       .bfn = expr_bit_and,         .ops = &ops_bit_and },
-    [ 60] = { .kw = "Li₁",                .arity = 1u,       .ufn = expr_polylog1,        .ops = &ops_polylog1 },
-    [ 61] = { .kw = "isprime",            .arity = 1u,       .ufn = expr_is_prime,        .ops = &ops_is_prime },
-    [ 62] = { .kw = "cl2",                .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
-    [ 63] = { .kw = "Li2",                .arity = 1u,       .ufn = expr_dilog,           .ops = &ops_dilog },
-    [ 64] = { .kw = "erfcinv",            .arity = 1u,       .ufn = expr_erfcinv,         .ops = &ops_erfcinv },
-    [ 65] = { .kw = "legendre_chi",       .arity = 2u,       .bfn = expr_legendre_chi_xp, .ops = &ops_legendre_chi },
-    [ 66] = { .kw = "𝐇",                  .arity = 2u,       .bfn = expr_struve_H,        .ops = &ops_struve_H },
-    [ 67] = { .kw = "arcvercos",          .arity = 1u,       .ufn = expr_arcvercos,       .ops = &ops_arcvercos },
-    [ 68] = { .kw = "W_-1",               .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
-    [ 69] = { .kw = "atan2",              .arity = 2u,       .bfn = expr_atan2,           .ops = &ops_atan2 },
-    [ 70] = { .kw = "mul_long",           .arity = 2u,       .bfn = expr_mul,             .ops = &ops_mul },
-    [ 71] = { .kw = "BesselI",            .arity = 2u,       .bfn = expr_bessel_I,        .ops = &ops_bessel_I },
-    [ 72] = { .kw = "zeta",               .arity = UINT_MAX, .ufn = expr_zeta,            .ops = &ops_zeta,   .vfn = expr_zeta_from_args },
-    [ 73] = { .kw = "Ei",                 .arity = 1u,       .ufn = expr_Ei,              .ops = &ops_Ei },
-    [ 74] = { .kw = "haversin",           .arity = 1u,       .ufn = expr_haversin,        .ops = &ops_haversin },
-    [ 75] = { .kw = "H0",                 .arity = 1u,       .ufn = parse_struve_H_zero },
-    [ 76] = { .kw = "arccsc",             .arity = 1u,       .ufn = expr_acosec,          .ops = &ops_acosec },
-    [ 77] = { .kw = "Derivative",         .arity = UINT_MAX, .vfn = parse_derivative_function },
-    [ 78] = { .kw = "PV",                 .arity = 1u,       .ufn = expr_principal_value, .ops = &ops_principal_value },
-    [ 79] = { .kw = "ℱ⁻¹",                .arity = UINT_MAX, .vfn = expr_inverse_fourier_from_args },
-    [ 80] = { .kw = "AnalyticDelta",      .arity = 1u,       .ufn = expr_analytic_delta,  .ops = &ops_analytic_delta },
+    [  0] = { .kw = "modinv",             .arity = 2u,       .bfn = expr_modinv,          .ops = &ops_modinv },
+    [  1] = { .kw = "cos",                .arity = 1u,       .ufn = expr_cos,             .ops = &ops_cos },
+    [  2] = { .kw = "lerch_phi",          .arity = 3u,       .tfn = expr_lerch_phi,       .ops = &ops_lerch_phi },
+    [  3] = { .kw = "binomial",           .arity = 2u,       .bfn = expr_binomial,        .ops = NULL },
+    [  4] = { .kw = "BesselK",            .arity = 2u,       .bfn = expr_bessel_K,        .ops = &ops_bessel_K },
+    [  5] = { .kw = "F2",                 .arity = UINT_MAX, .vfn = expr_appell_F2_args },
+    [  6] = { .kw = "Li2",                .arity = 1u,       .ufn = expr_dilog,           .ops = &ops_dilog },
+    [  7] = { .kw = "gammainclower",      .arity = 2u,       .bfn = expr_gammainc_lower,  .ops = &ops_gammainc_lower },
+    [  8] = { .kw = "haversin",           .arity = 1u,       .ufn = expr_haversin,        .ops = &ops_haversin },
+    [  9] = { .kw = "arccosec",           .arity = 1u,       .ufn = expr_acosec,          .ops = &ops_acosec },
+    [ 10] = { .kw = "atan",               .arity = 1u,       .ufn = expr_atan,            .ops = &ops_atan },
+    [ 11] = { .kw = "OR",                 .arity = 2u,       .bfn = expr_bit_or,          .ops = &ops_bit_or },
+    [ 12] = { .kw = "qdigamma",           .arity = 2u,       .bfn = expr_qdigamma,        .ops = &ops_qdigamma },
+    [ 13] = { .kw = "clausen_2",          .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
+    [ 14] = { .kw = "arg",                .arity = 1u,       .ufn = expr_alias_arg },
+    [ 15] = { .kw = "W-1",                .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
+    [ 16] = { .kw = "atanh",              .arity = 1u,       .ufn = expr_atanh,           .ops = &ops_atanh },
+    [ 17] = { .kw = "K0",                 .arity = 1u,       .ufn = parse_bessel_K_zero },
+    [ 18] = { .kw = "lauricella_F",       .arity = UINT_MAX, .vfn = expr_lauricella_F_from_args },
+    [ 19] = { .kw = "struvel",            .arity = 2u,       .bfn = expr_struve_L,        .ops = &ops_struve_L },
+    [ 20] = { .kw = "not",                .arity = 1u,       .ufn = expr_bit_not,         .ops = &ops_bit_not },
+    [ 21] = { .kw = "lambert_Wn",         .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
+    [ 22] = { .kw = "Cl",                 .arity = 2u,       .bfn = expr_clausen_xp,      .ops = &ops_clausen },
+    [ 23] = { .kw = "mul_long",           .arity = 2u,       .bfn = expr_mul,             .ops = &ops_mul },
+    [ 24] = { .kw = "fibonacci",          .arity = 1u,       .ufn = expr_fibonacci,       .ops = &ops_fibonacci },
+    [ 25] = { .kw = "hn",                 .arity = 2u,       .bfn = expr_harmonic_poly,   .ops = &ops_harmonic_poly },
+    [ 26] = { .kw = "sum",                .arity = UINT_MAX, .vfn = expr_finite_sum_from_args },
+    [ 27] = { .kw = "rect",               .arity = 1u,       .ufn = expr_rect,            .ops = &ops_rect },
+    [ 28] = { .kw = "SHR",                .arity = 2u,       .bfn = expr_shr,             .ops = &ops_shr },
+    [ 29] = { .kw = "w",                  .arity = 1u,       .ufn = expr_lambert_w,       .ops = &ops_lambert_w },
+    [ 30] = { .kw = "next_prime",         .arity = 1u,       .ufn = expr_next_prime,      .ops = &ops_next_prime },
+    [ 31] = { .kw = "W",                  .arity = 1u,       .ufn = expr_lambert_w,       .ops = &ops_lambert_w },
+    [ 32] = { .kw = "gcdext",             .arity = 3u,       .tfn = expr_gcdext,          .ops = &ops_gcdext },
+    [ 33] = { .kw = "div",                .arity = 2u,       .bfn = expr_div,             .ops = &ops_div },
+    [ 34] = { .kw = "ceil",               .arity = 1u,       .ufn = expr_ceil,            .ops = &ops_ceil },
+    [ 35] = { .kw = "lambert_S",          .arity = UINT_MAX, .vfn = expr_lambert_args,    .ops = &ops_lambert_S },
+    [ 36] = { .kw = "H0",                 .arity = 1u,       .ufn = parse_struve_H_zero },
+    [ 37] = { .kw = "Heaviside",          .arity = 1u,       .ufn = expr_step,            .ops = &ops_step },
+    [ 38] = { .kw = "gammaincupper",      .arity = 2u,       .bfn = expr_gammainc_upper,  .ops = &ops_gammainc_upper },
+    [ 39] = { .kw = "Un",                 .arity = 2u,       .bfn = expr_chebyshev_Un,    .ops = &ops_chebyshev_Un },
+    [ 40] = { .kw = "zeta",               .arity = UINT_MAX, .ufn = expr_zeta,            .ops = &ops_zeta,   .vfn = expr_zeta_from_args },
+    [ 41] = { .kw = "sin",                .arity = 1u,       .ufn = expr_sin,             .ops = &ops_sin },
+    [ 42] = { .kw = "zetah",              .arity = 2u,       .bfn = expr_zetah,           .ops = &ops_zetah },
+    [ 43] = { .kw = "sinc",               .arity = 1u,       .ufn = expr_sinc,            .ops = &ops_sinc },
+    [ 44] = { .kw = "acot",               .arity = 1u,       .ufn = expr_acot,            .ops = &ops_acot },
+    [ 45] = { .kw = "nextprime",          .arity = 1u,       .ufn = expr_next_prime,      .ops = &ops_next_prime },
+    [ 46] = { .kw = "principal_value",    .arity = 1u,       .ufn = expr_principal_value, .ops = &ops_principal_value },
+    [ 47] = { .kw = "asin",               .arity = 1u,       .ufn = expr_asin,            .ops = &ops_asin },
+    [ 48] = { .kw = "InverseFourier",     .arity = UINT_MAX, .vfn = expr_inverse_fourier_from_args },
+    [ 49] = { .kw = "normal_pdf",         .arity = 1u,       .ufn = expr_normal_pdf,      .ops = &ops_normal_pdf },
+    [ 50] = { .kw = "fourier",            .arity = UINT_MAX, .vfn = expr_fourier_from_args },
+    [ 51] = { .kw = "sec",                .arity = 1u,       .ufn = expr_sec,             .ops = &ops_sec },
+    [ 52] = { .kw = "wn",                 .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
+    [ 53] = { .kw = "lnB",                .arity = 2u,       .bfn = expr_logbeta,         .ops = &ops_logbeta },
+    [ 54] = { .kw = "bit_or",             .arity = 2u,       .bfn = expr_bit_or,          .ops = &ops_bit_or },
+    [ 55] = { .kw = "sinh",               .arity = 1u,       .ufn = expr_sinh,            .ops = &ops_sinh },
+    [ 56] = { .kw = "archavercos",        .arity = 1u,       .ufn = expr_archavercos,     .ops = &ops_archavercos },
+    [ 57] = { .kw = "cl",                 .arity = 2u,       .bfn = expr_clausen_xp,      .ops = &ops_clausen },
+    [ 58] = { .kw = "hypergeometric_pFq", .arity = UINT_MAX, .vfn = expr_hypergeometric_pFq_from_args },
+    [ 59] = { .kw = "@L",                 .arity = UINT_MAX, .vfn = expr_laplace_from_args },
+    [ 60] = { .kw = "hacovercos",         .arity = 1u,       .ufn = expr_hacovercos,      .ops = &ops_hacovercos },
+    [ 61] = { .kw = "analytic_delta",     .arity = 1u,       .ufn = expr_analytic_delta,  .ops = &ops_analytic_delta },
+    [ 62] = { .kw = "lambertwm1",         .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
+    [ 63] = { .kw = "struve_H",           .arity = 2u,       .bfn = expr_struve_H,        .ops = &ops_struve_H },
+    [ 64] = { .kw = "lnΓ",                .arity = 1u,       .ufn = expr_lgamma,          .ops = &ops_lgamma },
+    [ 65] = { .kw = "HermiteH",           .arity = 2u,       .bfn = expr_hermite_Hn,      .ops = &ops_hermite_Hn },
+    [ 66] = { .kw = "LauricellaF",        .arity = UINT_MAX, .vfn = expr_lauricella_F_from_args },
+    [ 67] = { .kw = "and",                .arity = 2u,       .bfn = expr_bit_and,         .ops = &ops_bit_and },
+    [ 68] = { .kw = "conjugate",          .arity = 1u,       .ufn = expr_conj,            .ops = &ops_conj },
+    [ 69] = { .kw = "bessel_I",           .arity = 2u,       .bfn = expr_bessel_I,        .ops = &ops_bessel_I },
+    [ 70] = { .kw = "appellf2",           .arity = UINT_MAX, .vfn = expr_appell_F2_args },
+    [ 71] = { .kw = "clausen2",           .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
+    [ 72] = { .kw = "atan2",              .arity = 2u,       .bfn = expr_atan2,           .ops = &ops_atan2 },
+    [ 73] = { .kw = "logbetapdf",         .arity = 3u,       .tfn = expr_logbeta_pdf },
+    [ 74] = { .kw = "Fp",                 .arity = 1u,       .ufn = expr_finite_part,     .ops = &ops_finite_part },
+    [ 75] = { .kw = "partition",          .arity = 1u,       .ufn = expr_partition,       .ops = &ops_partition },
+    [ 76] = { .kw = "Re",                 .arity = 1u,       .ufn = expr_real_coordinate, .ops = &ops_real_bound },
+    [ 77] = { .kw = "acsc",               .arity = 1u,       .ufn = expr_acosec,          .ops = &ops_acosec },
+    [ 78] = { .kw = "real_part",          .arity = 1u,       .ufn = expr_real_coordinate, .ops = &ops_real_bound },
+    [ 79] = { .kw = "powmod",             .arity = 3u,       .tfn = expr_powmod,          .ops = &ops_powmod },
+    [ 80] = { .kw = "coversin",           .arity = 1u,       .ufn = expr_coversin,        .ops = &ops_coversin },
     [ 81] = { .kw = "csc",                .arity = 1u,       .ufn = expr_cosec,           .ops = &ops_cosec },
-    [ 82] = { .kw = "asec",               .arity = 1u,       .ufn = expr_asec,            .ops = &ops_asec },
-    [ 83] = { .kw = "gammainc_P",         .arity = 2u,       .bfn = expr_gammainc_P,      .ops = &ops_gammainc_P },
-    [ 84] = { .kw = "F₃",                 .arity = UINT_MAX, .vfn = expr_appell_F3_args },
-    [ 85] = { .kw = "appell_F1",          .arity = 6u,       .sfn = expr_appell_F1 },
-    [ 86] = { .kw = "arsech",             .arity = 1u,       .ufn = expr_asech,           .ops = &ops_asech },
-    [ 87] = { .kw = "Li",                 .arity = 1u,       .ufn = expr_Li,              .ops = &ops_Li },
-    [ 88] = { .kw = "sincos",             .arity = 2u,       .bfn = expr_alias_sincos },
-    [ 89] = { .kw = "bessely",            .arity = 2u,       .bfn = expr_bessel_Y,        .ops = &ops_bessel_Y },
-    [ 90] = { .kw = "W₋₁",                .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
-    [ 91] = { .kw = "prove_prime",        .arity = 1u,       .ufn = expr_prove_prime,     .ops = &ops_prove_prime },
-    [ 92] = { .kw = "gammainc_upper",     .arity = 2u,       .bfn = expr_gammainc_upper,  .ops = &ops_gammainc_upper },
-    [ 93] = { .kw = "appellf1",           .arity = 6u,       .sfn = expr_appell_F1 },
-    [ 94] = { .kw = "wn",                 .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
-    [ 95] = { .kw = "cosh",               .arity = 1u,       .ufn = expr_cosh,            .ops = &ops_cosh },
-    [ 96] = { .kw = "LambertS",           .arity = UINT_MAX, .vfn = expr_lambert_args,    .ops = &ops_lambert_S },
-    [ 97] = { .kw = "normal_pdf",         .arity = 1u,       .ufn = expr_normal_pdf,      .ops = &ops_normal_pdf },
-    [ 98] = { .kw = "F₄",                 .arity = UINT_MAX, .vfn = expr_appell_F4_args },
-    [ 99] = { .kw = "set_bit",            .arity = 2u,       .bfn = expr_set_bit,         .ops = &ops_set_bit },
-    [100] = { .kw = "J_0",                .arity = 1u,       .ufn = parse_bessel_J_zero },
-    [101] = { .kw = "zeta2p",             .arity = 2u,       .bfn = expr_zatahp,          .ops = &ops_zatahp },
-    [102] = { .kw = "f2",                 .arity = UINT_MAX, .vfn = expr_appell_F2_args },
-    [103] = { .kw = "gcd",                .arity = 2u,       .bfn = expr_gcd,             .ops = &ops_gcd },
-    [104] = { .kw = "archaversin",        .arity = 1u,       .ufn = expr_archaversin,     .ops = &ops_archaversin },
-    [105] = { .kw = "logbeta",            .arity = 2u,       .bfn = expr_logbeta,         .ops = &ops_logbeta },
-    [106] = { .kw = "Clausen",            .arity = UINT_MAX, .vfn = expr_clausen_args },
-    [107] = { .kw = "tan",                .arity = 1u,       .ufn = expr_tan,             .ops = &ops_tan },
-    [108] = { .kw = "ordered_derivative", .arity = UINT_MAX, .vfn = parse_derivative_function },
-    [109] = { .kw = "ζ",                  .arity = UINT_MAX, .ufn = expr_zeta,            .ops = &ops_zeta,   .vfn = expr_zeta_from_args },
-    [110] = { .kw = "lommels",            .arity = 3u,       .tfn = expr_lommel_S,        .ops = &ops_lommel_S },
-    [111] = { .kw = "bit_not",            .arity = 1u,       .ufn = expr_bit_not,         .ops = &ops_bit_not },
-    [112] = { .kw = "sinc",               .arity = 1u,       .ufn = expr_sinc,            .ops = &ops_sinc },
-    [113] = { .kw = "bessel_K",           .arity = 2u,       .bfn = expr_bessel_K,        .ops = &ops_bessel_K },
-    [114] = { .kw = "ℒ⁻¹",                .arity = UINT_MAX, .vfn = expr_inverse_laplace_from_args },
-    [115] = { .kw = "li2",                .arity = 1u,       .ufn = expr_dilog,           .ops = &ops_dilog },
-    [116] = { .kw = "inverselaplace",     .arity = UINT_MAX, .vfn = expr_inverse_laplace_from_args },
-    [117] = { .kw = "gammainc_Q",         .arity = 2u,       .bfn = expr_gammainc_Q,      .ops = &ops_gammainc_Q },
-    [118] = { .kw = "hn",                 .arity = 2u,       .bfn = expr_harmonic_poly,   .ops = &ops_harmonic_poly },
-    [119] = { .kw = "BesselK",            .arity = 2u,       .bfn = expr_bessel_K,        .ops = &ops_bessel_K },
-    [120] = { .kw = "ldexp",              .arity = 2u,       .bfn = expr_alias_ldexp },
-    [121] = { .kw = "appellf4",           .arity = UINT_MAX, .vfn = expr_appell_F4_args },
-    [122] = { .kw = "arcoth",             .arity = 1u,       .ufn = expr_acoth,           .ops = &ops_acoth },
-    [123] = { .kw = "pdf",                .arity = 1u,       .ufn = expr_pdf,             .ops = &ops_pdf },
-    [124] = { .kw = "lnΓ",                .arity = 1u,       .ufn = expr_lgamma,          .ops = &ops_lgamma },
-    [125] = { .kw = "asinh",              .arity = 1u,       .ufn = expr_asinh,           .ops = &ops_asinh },
-    [126] = { .kw = "conj",               .arity = 1u,       .ufn = expr_conj,            .ops = &ops_conj },
-    [127] = { .kw = "add_long",           .arity = 2u,       .bfn = expr_add,             .ops = &ops_add },
-    [128] = { .kw = "hacovercos",         .arity = 1u,       .ufn = expr_hacovercos,      .ops = &ops_hacovercos },
-    [129] = { .kw = "W",                  .arity = 1u,       .ufn = expr_lambert_w,       .ops = &ops_lambert_w },
-    [130] = { .kw = "F_4",                .arity = UINT_MAX, .vfn = expr_appell_F4_args },
-    [131] = { .kw = "sinh",               .arity = 1u,       .ufn = expr_sinh,            .ops = &ops_sinh },
-    [132] = { .kw = "lgamma",             .arity = 1u,       .ufn = expr_lgamma,          .ops = &ops_lgamma },
-    [133] = { .kw = "XOR",                .arity = 2u,       .bfn = expr_bit_xor,         .ops = &ops_bit_xor },
-    [134] = { .kw = "Wn",                 .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
-    [135] = { .kw = "partition",          .arity = 1u,       .ufn = expr_partition,       .ops = &ops_partition },
-    [136] = { .kw = "div",                .arity = 2u,       .bfn = expr_div,             .ops = &ops_div },
-    [137] = { .kw = "appell_F4",          .arity = UINT_MAX, .vfn = expr_appell_F4_args },
-    [138] = { .kw = "acsc",               .arity = 1u,       .ufn = expr_acosec,          .ops = &ops_acosec },
-    [139] = { .kw = "Β",                  .arity = 2u,       .bfn = expr_beta,            .ops = &ops_beta },
-    [140] = { .kw = "appellf2",           .arity = UINT_MAX, .vfn = expr_appell_F2_args },
-    [141] = { .kw = "shr",                .arity = 2u,       .bfn = expr_shr,             .ops = &ops_shr },
-    [142] = { .kw = "F2",                 .arity = UINT_MAX, .vfn = expr_appell_F2_args },
-    [143] = { .kw = "H₀",                 .arity = 1u,       .ufn = parse_struve_H_zero },
-    [144] = { .kw = "factorial",          .arity = 1u,       .ufn = expr_factorial,       .ops = &ops_factorial },
-    [145] = { .kw = "normal_logpdf",      .arity = 1u,       .ufn = expr_normal_logpdf,   .ops = &ops_normal_logpdf },
-    [146] = { .kw = "gammaincp",          .arity = 2u,       .bfn = expr_gammainc_P,      .ops = &ops_gammainc_P },
-    [147] = { .kw = "beta_pdf",           .arity = 3u,       .tfn = expr_beta_pdf },
-    [148] = { .kw = "pow_int",            .arity = 2u,       .bfn = expr_pow_xp,          .ops = &ops_pow },
-    [149] = { .kw = "W_0",                .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
-    [150] = { .kw = "normalcdf",          .arity = 1u,       .ufn = expr_normal_cdf,      .ops = &ops_normal_cdf },
-    [151] = { .kw = "w0",                 .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
-    [152] = { .kw = "arccoversin",        .arity = 1u,       .ufn = expr_arccoversin,     .ops = &ops_arccoversin },
-    [153] = { .kw = "exp",                .arity = 1u,       .ufn = expr_exp,             .ops = &ops_exp },
-    [154] = { .kw = "prev_prime",         .arity = 1u,       .ufn = expr_prev_prime,      .ops = &ops_prev_prime },
-    [155] = { .kw = "bessel_I",           .arity = 2u,       .bfn = expr_bessel_I,        .ops = &ops_bessel_I },
-    [156] = { .kw = "tanh",               .arity = 1u,       .ufn = expr_tanh,            .ops = &ops_tanh },
-    [157] = { .kw = "harmonicpoly",       .arity = 2u,       .bfn = expr_harmonic_poly,   .ops = &ops_harmonic_poly },
-    [158] = { .kw = "lerch_phi",          .arity = 3u,       .tfn = expr_lerch_phi,       .ops = &ops_lerch_phi },
-    [159] = { .kw = "cubrt",              .arity = 1u,       .ufn = expr_cubrt,           .ops = &ops_cubrt },
-    [160] = { .kw = "BesselY",            .arity = 2u,       .bfn = expr_bessel_Y,        .ops = &ops_bessel_Y },
-    [161] = { .kw = "hypergeometric_pFq", .arity = UINT_MAX, .vfn = expr_hypergeometric_pFq_from_args },
-    [162] = { .kw = "K0",                 .arity = 1u,       .ufn = parse_bessel_K_zero },
-    [163] = { .kw = "acsch",              .arity = 1u,       .ufn = expr_acosech,         .ops = &ops_acosech },
-    [164] = { .kw = "acosh",              .arity = 1u,       .ufn = expr_acosh,           .ops = &ops_acosh },
-    [165] = { .kw = "Y₀",                 .arity = 1u,       .ufn = parse_bessel_Y_zero },
-    [166] = { .kw = "Φ",                  .arity = 3u,       .tfn = expr_lerch_phi,       .ops = &ops_lerch_phi },
-    [167] = { .kw = "finite_part",        .arity = 1u,       .ufn = expr_finite_part,     .ops = &ops_finite_part },
-    [168] = { .kw = "roundn",             .arity = 2u,       .bfn = expr_roundn,          .ops = &ops_roundn },
-    [169] = { .kw = "li1",                .arity = 1u,       .ufn = expr_polylog1,        .ops = &ops_polylog1 },
-    [170] = { .kw = "xor",                .arity = 2u,       .bfn = expr_bit_xor,         .ops = &ops_bit_xor },
-    [171] = { .kw = "mul",                .arity = 2u,       .bfn = expr_mul,             .ops = &ops_mul },
-    [172] = { .kw = "log10",              .arity = 1u,       .ufn = expr_log10,           .ops = &ops_log10 },
-    [173] = { .kw = "heaviside",          .arity = 1u,       .ufn = expr_step,            .ops = &ops_step },
-    [174] = { .kw = "coth",               .arity = 1u,       .ufn = expr_coth,            .ops = &ops_coth },
-    [175] = { .kw = "gcdext",             .arity = 3u,       .tfn = expr_gcdext,          .ops = &ops_gcdext },
-    [176] = { .kw = "productlog",         .arity = 1u,       .ufn = expr_lambert_w,       .ops = &ops_lambert_w },
-    [177] = { .kw = "f3",                 .arity = UINT_MAX, .vfn = expr_appell_F3_args },
-    [178] = { .kw = "appell_F2",          .arity = UINT_MAX, .vfn = expr_appell_F2_args },
-    [179] = { .kw = "Fp",                 .arity = 1u,       .ufn = expr_finite_part,     .ops = &ops_finite_part },
-    [180] = { .kw = "ChebyshevU",         .arity = 2u,       .bfn = expr_chebyshev_Un,    .ops = &ops_chebyshev_Un },
-    [181] = { .kw = "inversefourier",     .arity = UINT_MAX, .vfn = expr_inverse_fourier_from_args },
-    [182] = { .kw = "archacoversin",      .arity = 1u,       .ufn = expr_archacoversin,   .ops = &ops_archacoversin },
-    [183] = { .kw = "clear_bit",          .arity = 2u,       .bfn = expr_clear_bit,       .ops = &ops_clear_bit },
-    [184] = { .kw = "harmonic_poly",      .arity = 2u,       .bfn = expr_harmonic_poly,   .ops = &ops_harmonic_poly },
-    [185] = { .kw = "acoth",              .arity = 1u,       .ufn = expr_acoth,           .ops = &ops_acoth },
-    [186] = { .kw = "not",                .arity = 1u,       .ufn = expr_bit_not,         .ops = &ops_bit_not },
-    [187] = { .kw = "LommelS",            .arity = 3u,       .tfn = expr_lommel_S,        .ops = &ops_lommel_S },
-    [188] = { .kw = "F₁",                 .arity = 6u,       .sfn = expr_appell_F1 },
-    [189] = { .kw = "acot",               .arity = 1u,       .ufn = expr_acot,            .ops = &ops_acot },
-    [190] = { .kw = "causal_convolve",    .arity = UINT_MAX, .vfn = expr_causal_convolution_from_args },
-    [191] = { .kw = "binomial",           .arity = 2u,       .bfn = expr_binomial,        .ops = NULL },
-    [192] = { .kw = "W0",                 .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
-    [193] = { .kw = "coversin",           .arity = 1u,       .ufn = expr_coversin,        .ops = &ops_coversin },
-    [194] = { .kw = "realpart",           .arity = 1u,       .ufn = expr_real_coordinate, .ops = &ops_real_bound },
-    [195] = { .kw = "OR",                 .arity = 2u,       .bfn = expr_bit_or,          .ops = &ops_bit_or },
-    [196] = { .kw = "F1",                 .arity = 6u,       .sfn = expr_appell_F1 },
-    [197] = { .kw = "step",               .arity = 1u,       .ufn = expr_step,            .ops = &ops_step },
-    [198] = { .kw = "appellf3",           .arity = UINT_MAX, .vfn = expr_appell_F3_args },
-    [199] = { .kw = "Λ",                  .arity = UINT_MAX, .vfn = expr_lambda_args },
-    [200] = { .kw = "asin",               .arity = 1u,       .ufn = expr_asin,            .ops = &ops_asin },
-    [201] = { .kw = "trigamma",           .arity = 1u,       .ufn = expr_trigamma,        .ops = &ops_trigamma },
-    [202] = { .kw = "round",              .arity = 1u,       .ufn = expr_round,           .ops = &ops_round },
-    [203] = { .kw = "ψ⁽⁰⁾",               .arity = 1u,       .ufn = expr_digamma,         .ops = &ops_digamma },
-    [204] = { .kw = "powmod",             .arity = 3u,       .tfn = expr_powmod,          .ops = &ops_powmod },
-    [205] = { .kw = "zetap",              .arity = UINT_MAX, .ufn = expr_zetap,           .ops = &ops_zetap,  .vfn = expr_zetap_from_args },
-    [206] = { .kw = "normal_cdf",         .arity = 1u,       .ufn = expr_normal_cdf,      .ops = &ops_normal_cdf },
-    [207] = { .kw = "vercos",             .arity = 1u,       .ufn = expr_vercos,          .ops = &ops_vercos },
-    [208] = { .kw = "δ",                  .arity = 1u,       .ufn = expr_delta,           .ops = &ops_delta },
-    [209] = { .kw = "arcversin",          .arity = 1u,       .ufn = expr_arcversin,       .ops = &ops_arcversin },
-    [210] = { .kw = "W-1",                .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
-    [211] = { .kw = "lerchphi",           .arity = 3u,       .tfn = expr_lerch_phi,       .ops = &ops_lerch_phi },
-    [212] = { .kw = "sqrt",               .arity = 1u,       .ufn = expr_sqrt,            .ops = &ops_sqrt },
-    [213] = { .kw = "beta",               .arity = 2u,       .bfn = expr_beta,            .ops = &ops_beta },
-    [214] = { .kw = "clausen",            .arity = UINT_MAX, .vfn = expr_clausen_args },
-    [215] = { .kw = "zeta2",              .arity = 2u,       .bfn = expr_zetah,           .ops = &ops_zetah },
-    [216] = { .kw = "F3",                 .arity = UINT_MAX, .vfn = expr_appell_F3_args },
-    [217] = { .kw = "Fourier",            .arity = UINT_MAX, .vfn = expr_fourier_from_args },
-    [218] = { .kw = "rounds",             .arity = 2u,       .bfn = expr_rounds,          .ops = &ops_rounds },
-    [219] = { .kw = "asech",              .arity = 1u,       .ufn = expr_asech,           .ops = &ops_asech },
-    [220] = { .kw = "lg",                 .arity = 1u,       .ufn = expr_lg,              .ops = &ops_log10 },
-    [221] = { .kw = "f1",                 .arity = 6u,       .sfn = expr_appell_F1 },
-    [222] = { .kw = "SHR",                .arity = 2u,       .bfn = expr_shr,             .ops = &ops_shr },
-    [223] = { .kw = "cosech",             .arity = 1u,       .ufn = expr_cosech,          .ops = &ops_cosech },
-    [224] = { .kw = "gammaincupper",      .arity = 2u,       .bfn = expr_gammainc_upper,  .ops = &ops_gammainc_upper },
-    [225] = { .kw = "Y_0",                .arity = 1u,       .ufn = parse_bessel_Y_zero },
-    [226] = { .kw = "prevprime",          .arity = 1u,       .ufn = expr_prev_prime,      .ops = &ops_prev_prime },
-    [227] = { .kw = "gammainclower",      .arity = 2u,       .bfn = expr_gammainc_lower,  .ops = &ops_gammainc_lower },
-    [228] = { .kw = "struveh",            .arity = 2u,       .bfn = expr_struve_H,        .ops = &ops_struve_H },
-    [229] = { .kw = "sgn",                .arity = 1u,       .ufn = expr_sgn,             .ops = &ops_sgn },
-    [230] = { .kw = "conjugate",          .arity = 1u,       .ufn = expr_conj,            .ops = &ops_conj },
-    [231] = { .kw = "digamma",            .arity = 1u,       .ufn = expr_digamma,         .ops = &ops_digamma },
-    [232] = { .kw = "li",                 .arity = 1u,       .ufn = expr_Li,              .ops = &ops_Li },
-    [233] = { .kw = "Tn",                 .arity = 2u,       .bfn = expr_chebyshev_Tn,    .ops = &ops_chebyshev_Tn },
-    [234] = { .kw = "cos",                .arity = 1u,       .ufn = expr_cos,             .ops = &ops_cos },
-    [235] = { .kw = "erfc",               .arity = 1u,       .ufn = expr_erfc,            .ops = &ops_erfc },
-    [236] = { .kw = "dilog",              .arity = 1u,       .ufn = expr_dilog,           .ops = &ops_dilog },
-    [237] = { .kw = "is_prime",           .arity = 1u,       .ufn = expr_is_prime,        .ops = &ops_is_prime },
-    [238] = { .kw = "L0",                 .arity = 1u,       .ufn = parse_struve_L_zero },
-    [239] = { .kw = "lambert_W0",         .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
-    [240] = { .kw = "HypergeometricpFq",  .arity = UINT_MAX, .vfn = expr_hypergeometric_pFq_from_args },
-    [241] = { .kw = "lambert_S",          .arity = UINT_MAX, .vfn = expr_lambert_args,    .ops = &ops_lambert_S },
-    [242] = { .kw = "logbeta_pdf",        .arity = 3u,       .tfn = expr_logbeta_pdf },
-    [243] = { .kw = "lnB",                .arity = 2u,       .bfn = expr_logbeta,         .ops = &ops_logbeta },
-    [244] = { .kw = "mod",                .arity = 2u,       .bfn = expr_mod,             .ops = &ops_mod },
-    [245] = { .kw = "ψq",                 .arity = 2u,       .bfn = expr_qdigamma,        .ops = &ops_qdigamma },
-    [246] = { .kw = "chebyshev_Tn",       .arity = 2u,       .bfn = expr_chebyshev_Tn,    .ops = &ops_chebyshev_Tn },
-    [247] = { .kw = "HermiteH",           .arity = 2u,       .bfn = expr_hermite_Hn,      .ops = &ops_hermite_Hn },
-    [248] = { .kw = "e1",                 .arity = 1u,       .ufn = expr_E1,              .ops = &ops_E1 },
-    [249] = { .kw = "W_n",                .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
-    [250] = { .kw = "or",                 .arity = 2u,       .bfn = expr_bit_or,          .ops = &ops_bit_or },
-    [251] = { .kw = "imag_part",          .arity = 1u,       .ufn = expr_imag_coordinate, .ops = &ops_imag_coordinate },
-    [252] = { .kw = "Y0",                 .arity = 1u,       .ufn = parse_bessel_Y_zero },
-    [253] = { .kw = "analytic_delta",     .arity = 1u,       .ufn = expr_analytic_delta,  .ops = &ops_analytic_delta },
-    [254] = { .kw = "bit_length",         .arity = 1u,       .ufn = expr_bit_length,      .ops = &ops_bit_length },
-    [255] = { .kw = "cdf",                .arity = 1u,       .ufn = expr_cdf,             .ops = &ops_cdf },
-    [256] = { .kw = "normallogpdf",       .arity = 1u,       .ufn = expr_normal_logpdf,   .ops = &ops_normal_logpdf },
-    [257] = { .kw = "acosec",             .arity = 1u,       .ufn = expr_acosec,          .ops = &ops_acosec },
-    [258] = { .kw = "f4",                 .arity = UINT_MAX, .vfn = expr_appell_F4_args },
-    [259] = { .kw = "convolution",        .arity = UINT_MAX, .vfn = expr_convolution_from_args },
-    [260] = { .kw = "𝐇₀",                 .arity = 1u,       .ufn = parse_struve_H_zero },
-    [261] = { .kw = "erfinv",             .arity = 1u,       .ufn = expr_erfinv,          .ops = &ops_erfinv },
-    [262] = { .kw = "ℋ",                  .arity = 2u,       .bfn = expr_hermite_Hn,      .ops = &ops_hermite_Hn },
-    [263] = { .kw = "arccosec",           .arity = 1u,       .ufn = expr_acosec,          .ops = &ops_acosec },
-    [264] = { .kw = "ei",                 .arity = 1u,       .ufn = expr_Ei,              .ops = &ops_Ei },
-    [265] = { .kw = "modinv",             .arity = 2u,       .bfn = expr_modinv,          .ops = &ops_modinv },
-    [266] = { .kw = "normalpdf",          .arity = 1u,       .ufn = expr_normal_pdf,      .ops = &ops_normal_pdf },
-    [267] = { .kw = "nextprime",          .arity = 1u,       .ufn = expr_next_prime,      .ops = &ops_next_prime },
-    [268] = { .kw = "bessel_J",           .arity = 2u,       .bfn = expr_bessel_J,        .ops = &ops_bessel_J },
-    [269] = { .kw = "isqrt",              .arity = 1u,       .ufn = expr_isqrt,           .ops = &ops_isqrt },
-    [270] = { .kw = "add",                .arity = 2u,       .bfn = expr_add,             .ops = &ops_add },
-    [271] = { .kw = "besselj",            .arity = 2u,       .bfn = expr_bessel_J,        .ops = &ops_bessel_J },
-    [272] = { .kw = "pow10",              .arity = 1u,       .ufn = expr_alias_pow10 },
-    [273] = { .kw = "legendrechi",        .arity = 2u,       .bfn = expr_legendre_chi_xp, .ops = &ops_legendre_chi },
-    [274] = { .kw = "logpdf",             .arity = 1u,       .ufn = expr_logpdf,          .ops = &ops_logpdf },
-    [275] = { .kw = "ℒ",                  .arity = UINT_MAX, .vfn = expr_laplace_from_args },
-    [276] = { .kw = "arcosech",           .arity = 1u,       .ufn = expr_acosech,         .ops = &ops_acosech },
-    [277] = { .kw = "logbetapdf",         .arity = 3u,       .tfn = expr_logbeta_pdf },
-    [278] = { .kw = "θ",                  .arity = 1u,       .ufn = expr_step,            .ops = &ops_step },
-    [279] = { .kw = "struve_H",           .arity = 2u,       .bfn = expr_struve_H,        .ops = &ops_struve_H },
-    [280] = { .kw = "lambertwm1",         .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
-    [281] = { .kw = "Laplace",            .arity = UINT_MAX, .vfn = expr_laplace_from_args },
-    [282] = { .kw = "versin",             .arity = 1u,       .ufn = expr_versin,          .ops = &ops_versin },
-    [283] = { .kw = "zetah",              .arity = 2u,       .bfn = expr_zetah,           .ops = &ops_zetah },
-    [284] = { .kw = "InverseLaplace",     .arity = UINT_MAX, .vfn = expr_inverse_laplace_from_args },
-    [285] = { .kw = "pFq",                .arity = UINT_MAX, .vfn = expr_hypergeometric_pFq_from_args },
+    [ 82] = { .kw = "inversefourier",     .arity = UINT_MAX, .vfn = expr_inverse_fourier_from_args },
+    [ 83] = { .kw = "𝐇₀",                 .arity = 1u,       .ufn = parse_struve_H_zero },
+    [ 84] = { .kw = "Hn",                 .arity = 2u,       .bfn = expr_harmonic_poly,   .ops = &ops_harmonic_poly },
+    [ 85] = { .kw = "archacoversin",      .arity = 1u,       .ufn = expr_archacoversin,   .ops = &ops_archacoversin },
+    [ 86] = { .kw = "lommel_S",           .arity = 3u,       .tfn = expr_lommel_S,        .ops = &ops_lommel_S },
+    [ 87] = { .kw = "hypergeometricpfq",  .arity = UINT_MAX, .vfn = expr_hypergeometric_pFq_from_args },
+    [ 88] = { .kw = "ChebyshevU",         .arity = 2u,       .bfn = expr_chebyshev_Un,    .ops = &ops_chebyshev_Un },
+    [ 89] = { .kw = "ℜ",                  .arity = 1u,       .ufn = expr_real_coordinate, .ops = &ops_real_bound },
+    [ 90] = { .kw = "root",               .arity = 2u,       .bfn = expr_root,            .ops = &ops_root },
+    [ 91] = { .kw = "E1",                 .arity = 1u,       .ufn = expr_E1,              .ops = &ops_E1 },
+    [ 92] = { .kw = "clausen",            .arity = UINT_MAX, .vfn = expr_clausen_args },
+    [ 93] = { .kw = "asinh",              .arity = 1u,       .ufn = expr_asinh,           .ops = &ops_asinh },
+    [ 94] = { .kw = "asec",               .arity = 1u,       .ufn = expr_asec,            .ops = &ops_asec },
+    [ 95] = { .kw = "LerchPhi",           .arity = 3u,       .tfn = expr_lerch_phi,       .ops = &ops_lerch_phi },
+    [ 96] = { .kw = "Wn",                 .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
+    [ 97] = { .kw = "sgn",                .arity = 1u,       .ufn = expr_sgn,             .ops = &ops_sgn },
+    [ 98] = { .kw = "betapdf",            .arity = 3u,       .tfn = expr_beta_pdf },
+    [ 99] = { .kw = "cdf",                .arity = 1u,       .ufn = expr_cdf,             .ops = &ops_cdf },
+    [100] = { .kw = "Li1",                .arity = 1u,       .ufn = expr_polylog1,        .ops = &ops_polylog1 },
+    [101] = { .kw = "cl2",                .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
+    [102] = { .kw = "BesselY",            .arity = 2u,       .bfn = expr_bessel_Y,        .ops = &ops_bessel_Y },
+    [103] = { .kw = "arcsec",             .arity = 1u,       .ufn = expr_asec,            .ops = &ops_asec },
+    [104] = { .kw = "harmonicpoly",       .arity = 2u,       .bfn = expr_harmonic_poly,   .ops = &ops_harmonic_poly },
+    [105] = { .kw = "exp",                .arity = 1u,       .ufn = expr_exp,             .ops = &ops_exp },
+    [106] = { .kw = "li2",                .arity = 1u,       .ufn = expr_dilog,           .ops = &ops_dilog },
+    [107] = { .kw = "pow10",              .arity = 1u,       .ufn = expr_alias_pow10 },
+    [108] = { .kw = "ℋ",                  .arity = 2u,       .bfn = expr_hermite_Hn,      .ops = &ops_hermite_Hn },
+    [109] = { .kw = "conj",               .arity = 1u,       .ufn = expr_conj,            .ops = &ops_conj },
+    [110] = { .kw = "covercos",           .arity = 1u,       .ufn = expr_covercos,        .ops = &ops_covercos },
+    [111] = { .kw = "normal_cdf",         .arity = 1u,       .ufn = expr_normal_cdf,      .ops = &ops_normal_cdf },
+    [112] = { .kw = "acosec",             .arity = 1u,       .ufn = expr_acosec,          .ops = &ops_acosec },
+    [113] = { .kw = "or",                 .arity = 2u,       .bfn = expr_bit_or,          .ops = &ops_bit_or },
+    [114] = { .kw = "gamma",              .arity = 1u,       .ufn = expr_gamma,           .ops = &ops_gamma },
+    [115] = { .kw = "imagpart",           .arity = 1u,       .ufn = expr_imag_coordinate, .ops = &ops_imag_coordinate },
+    [116] = { .kw = "bit_and",            .arity = 2u,       .bfn = expr_bit_and,         .ops = &ops_bit_and },
+    [117] = { .kw = "Y_0",                .arity = 1u,       .ufn = parse_bessel_Y_zero },
+    [118] = { .kw = "pow",                .arity = 2u,       .bfn = expr_pow_xp,          .ops = &ops_pow },
+    [119] = { .kw = "F_1",                .arity = 6u,       .sfn = expr_appell_F1 },
+    [120] = { .kw = "Li₁",                .arity = 1u,       .ufn = expr_polylog1,        .ops = &ops_polylog1 },
+    [121] = { .kw = "gammainc_Q",         .arity = 2u,       .bfn = expr_gammainc_Q,      .ops = &ops_gammainc_Q },
+    [122] = { .kw = "F4",                 .arity = UINT_MAX, .vfn = expr_appell_F4_args },
+    [123] = { .kw = "Π",                  .arity = 1u,       .ufn = expr_rect,            .ops = &ops_rect },
+    [124] = { .kw = "ChebyshevT",         .arity = 2u,       .bfn = expr_chebyshev_Tn,    .ops = &ops_chebyshev_Tn },
+    [125] = { .kw = "ℑ",                  .arity = 1u,       .ufn = expr_imag_coordinate, .ops = &ops_imag_coordinate },
+    [126] = { .kw = "gammainc_lower",     .arity = 2u,       .bfn = expr_gammainc_lower,  .ops = &ops_gammainc_lower },
+    [127] = { .kw = "finite_part",        .arity = 1u,       .ufn = expr_finite_part,     .ops = &ops_finite_part },
+    [128] = { .kw = "pfq",                .arity = UINT_MAX, .vfn = expr_hypergeometric_pFq_from_args },
+    [129] = { .kw = "laplace",            .arity = UINT_MAX, .vfn = expr_laplace_from_args },
+    [130] = { .kw = "Φ",                  .arity = 3u,       .tfn = expr_lerch_phi,       .ops = &ops_lerch_phi },
+    [131] = { .kw = "sech",               .arity = 1u,       .ufn = expr_sech,            .ops = &ops_sech },
+    [132] = { .kw = "gammainc_P",         .arity = 2u,       .bfn = expr_gammainc_P,      .ops = &ops_gammainc_P },
+    [133] = { .kw = "LambertS",           .arity = UINT_MAX, .vfn = expr_lambert_args,    .ops = &ops_lambert_S },
+    [134] = { .kw = "appellf4",           .arity = UINT_MAX, .vfn = expr_appell_F4_args },
+    [135] = { .kw = "lg",                 .arity = 1u,       .ufn = expr_lg,              .ops = &ops_log10 },
+    [136] = { .kw = "K₀",                 .arity = 1u,       .ufn = parse_bessel_K_zero },
+    [137] = { .kw = "prevprime",          .arity = 1u,       .ufn = expr_prev_prime,      .ops = &ops_prev_prime },
+    [138] = { .kw = "chebyshev_Un",       .arity = 2u,       .bfn = expr_chebyshev_Un,    .ops = &ops_chebyshev_Un },
+    [139] = { .kw = "lommels",            .arity = 3u,       .tfn = expr_lommel_S,        .ops = &ops_lommel_S },
+    [140] = { .kw = "L₀",                 .arity = 1u,       .ufn = parse_struve_L_zero },
+    [141] = { .kw = "δℂ",                 .arity = 1u,       .ufn = expr_analytic_delta,  .ops = &ops_analytic_delta },
+    [142] = { .kw = "lambertwn",          .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
+    [143] = { .kw = "realpart",           .arity = 1u,       .ufn = expr_real_coordinate, .ops = &ops_real_bound },
+    [144] = { .kw = "lauricellaf",        .arity = UINT_MAX, .vfn = expr_lauricella_F_from_args },
+    [145] = { .kw = "Laplace",            .arity = UINT_MAX, .vfn = expr_laplace_from_args },
+    [146] = { .kw = "cosh",               .arity = 1u,       .ufn = expr_cosh,            .ops = &ops_cosh },
+    [147] = { .kw = "polylog",            .arity = 2u,       .bfn = expr_polylog_xp,      .ops = &ops_polylog },
+    [148] = { .kw = "step",               .arity = 1u,       .ufn = expr_step,            .ops = &ops_step },
+    [149] = { .kw = "gammaincq",          .arity = 2u,       .bfn = expr_gammainc_Q,      .ops = &ops_gammainc_Q },
+    [150] = { .kw = "PV",                 .arity = 1u,       .ufn = expr_principal_value, .ops = &ops_principal_value },
+    [151] = { .kw = "gcd",                .arity = 2u,       .bfn = expr_gcd,             .ops = &ops_gcd },
+    [152] = { .kw = "beta",               .arity = 2u,       .bfn = expr_beta,            .ops = &ops_beta },
+    [153] = { .kw = "gammainc_upper",     .arity = 2u,       .bfn = expr_gammainc_upper,  .ops = &ops_gammainc_upper },
+    [154] = { .kw = "struveh",            .arity = 2u,       .bfn = expr_struve_H,        .ops = &ops_struve_H },
+    [155] = { .kw = "acsch",              .arity = 1u,       .ufn = expr_acosech,         .ops = &ops_acosech },
+    [156] = { .kw = "hermite_Hn",         .arity = 2u,       .bfn = expr_hermite_Hn,      .ops = &ops_hermite_Hn },
+    [157] = { .kw = "appellf3",           .arity = UINT_MAX, .vfn = expr_appell_F3_args },
+    [158] = { .kw = "f2",                 .arity = UINT_MAX, .vfn = expr_appell_F2_args },
+    [159] = { .kw = "W_-1",               .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
+    [160] = { .kw = "arcosech",           .arity = 1u,       .ufn = expr_acosech,         .ops = &ops_acosech },
+    [161] = { .kw = "ℱ",                  .arity = UINT_MAX, .vfn = expr_fourier_from_args },
+    [162] = { .kw = "f4",                 .arity = UINT_MAX, .vfn = expr_appell_F4_args },
+    [163] = { .kw = "struve_L",           .arity = 2u,       .bfn = expr_struve_L,        .ops = &ops_struve_L },
+    [164] = { .kw = "cl₂",                .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
+    [165] = { .kw = "shl",                .arity = 2u,       .bfn = expr_shl,             .ops = &ops_shl },
+    [166] = { .kw = "erfinv",             .arity = 1u,       .ufn = expr_erfinv,          .ops = &ops_erfinv },
+    [167] = { .kw = "asech",              .arity = 1u,       .ufn = expr_asech,           .ops = &ops_asech },
+    [168] = { .kw = "is_prime",           .arity = 1u,       .ufn = expr_is_prime,        .ops = &ops_is_prime },
+    [169] = { .kw = "beta_pdf",           .arity = 3u,       .tfn = expr_beta_pdf },
+    [170] = { .kw = "ζ",                  .arity = UINT_MAX, .ufn = expr_zeta,            .ops = &ops_zeta,   .vfn = expr_zeta_from_args },
+    [171] = { .kw = "@F",                 .arity = UINT_MAX, .vfn = expr_fourier_from_args },
+    [172] = { .kw = "Clausen2",           .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
+    [173] = { .kw = "bessel_Y",           .arity = 2u,       .bfn = expr_bessel_Y,        .ops = &ops_bessel_Y },
+    [174] = { .kw = "isprime",            .arity = 1u,       .ufn = expr_is_prime,        .ops = &ops_is_prime },
+    [175] = { .kw = "trigamma",           .arity = 1u,       .ufn = expr_trigamma,        .ops = &ops_trigamma },
+    [176] = { .kw = "XOR",                .arity = 2u,       .bfn = expr_bit_xor,         .ops = &ops_bit_xor },
+    [177] = { .kw = "F1",                 .arity = 6u,       .sfn = expr_appell_F1 },
+    [178] = { .kw = "erfcinv",            .arity = 1u,       .ufn = expr_erfcinv,         .ops = &ops_erfcinv },
+    [179] = { .kw = "AND",                .arity = 2u,       .bfn = expr_bit_and,         .ops = &ops_bit_and },
+    [180] = { .kw = "prev_prime",         .arity = 1u,       .ufn = expr_prev_prime,      .ops = &ops_prev_prime },
+    [181] = { .kw = "bit_xor",            .arity = 2u,       .bfn = expr_bit_xor,         .ops = &ops_bit_xor },
+    [182] = { .kw = "I₀",                 .arity = 1u,       .ufn = parse_bessel_I_zero },
+    [183] = { .kw = "tri",                .arity = 1u,       .ufn = expr_tri,             .ops = &ops_tri },
+    [184] = { .kw = "bit_not",            .arity = 1u,       .ufn = expr_bit_not,         .ops = &ops_bit_not },
+    [185] = { .kw = "bessel_J",           .arity = 2u,       .bfn = expr_bessel_J,        .ops = &ops_bessel_J },
+    [186] = { .kw = "Γ",                  .arity = 1u,       .ufn = expr_gamma,           .ops = &ops_gamma },
+    [187] = { .kw = "round",              .arity = 1u,       .ufn = expr_round,           .ops = &ops_round },
+    [188] = { .kw = "δ",                  .arity = 1u,       .ufn = expr_delta,           .ops = &ops_delta },
+    [189] = { .kw = "J₀",                 .arity = 1u,       .ufn = parse_bessel_J_zero },
+    [190] = { .kw = "ψ",                  .arity = 2u,       .bfn = expr_polygamma_xp,    .ops = &ops_polygamma },
+    [191] = { .kw = "I_0",                .arity = 1u,       .ufn = parse_bessel_I_zero },
+    [192] = { .kw = "abs",                .arity = 1u,       .ufn = expr_abs,             .ops = &ops_abs },
+    [193] = { .kw = "appell_F1",          .arity = 6u,       .sfn = expr_appell_F1 },
+    [194] = { .kw = "li1",                .arity = 1u,       .ufn = expr_polylog1,        .ops = &ops_polylog1 },
+    [195] = { .kw = "gammainv",           .arity = 1u,       .ufn = expr_gammainv,        .ops = &ops_gammainv },
+    [196] = { .kw = "bessel_K",           .arity = 2u,       .bfn = expr_bessel_K,        .ops = &ops_bessel_K },
+    [197] = { .kw = "bessely",            .arity = 2u,       .bfn = expr_bessel_Y,        .ops = &ops_bessel_Y },
+    [198] = { .kw = "tan",                .arity = 1u,       .ufn = expr_tan,             .ops = &ops_tan },
+    [199] = { .kw = "B",                  .arity = 2u,       .bfn = expr_beta,            .ops = &ops_beta },
+    [200] = { .kw = "acos",               .arity = 1u,       .ufn = expr_acos,            .ops = &ops_acos },
+    [201] = { .kw = "appellf1",           .arity = 6u,       .sfn = expr_appell_F1 },
+    [202] = { .kw = "H_0",                .arity = 1u,       .ufn = parse_struve_H_zero },
+    [203] = { .kw = "LommelS",            .arity = 3u,       .tfn = expr_lommel_S,        .ops = &ops_lommel_S },
+    [204] = { .kw = "rand",               .arity = UINT_MAX, .vfn = parse_rand_from_args },
+    [205] = { .kw = "clear_bit",          .arity = 2u,       .bfn = expr_clear_bit,       .ops = &ops_clear_bit },
+    [206] = { .kw = "zeta2",              .arity = 2u,       .bfn = expr_zetah,           .ops = &ops_zetah },
+    [207] = { .kw = "inverselaplace",     .arity = UINT_MAX, .vfn = expr_inverse_laplace_from_args },
+    [208] = { .kw = "causal_convolve",    .arity = UINT_MAX, .vfn = expr_causal_convolution_from_args },
+    [209] = { .kw = "tanh",               .arity = 1u,       .ufn = expr_tanh,            .ops = &ops_tanh },
+    [210] = { .kw = "Clausen",            .arity = UINT_MAX, .vfn = expr_clausen_args },
+    [211] = { .kw = "Cl₂",                .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
+    [212] = { .kw = "add_long",           .arity = 2u,       .bfn = expr_add,             .ops = &ops_add },
+    [213] = { .kw = "arccoversin",        .arity = 1u,       .ufn = expr_arccoversin,     .ops = &ops_arccoversin },
+    [214] = { .kw = "L_0",                .arity = 1u,       .ufn = parse_struve_L_zero },
+    [215] = { .kw = "bit_length",         .arity = 1u,       .ufn = expr_bit_length,      .ops = &ops_bit_length },
+    [216] = { .kw = "F₄",                 .arity = UINT_MAX, .vfn = expr_appell_F4_args },
+    [217] = { .kw = "F₃",                 .arity = UINT_MAX, .vfn = expr_appell_F3_args },
+    [218] = { .kw = "digamma",            .arity = 1u,       .ufn = expr_digamma,         .ops = &ops_digamma },
+    [219] = { .kw = "circ",               .arity = 1u,       .ufn = expr_circ,            .ops = &ops_circ },
+    [220] = { .kw = "divmod",             .arity = 3u,       .tfn = expr_divmod,          .ops = &ops_divmod },
+    [221] = { .kw = "Fourier",            .arity = UINT_MAX, .vfn = expr_fourier_from_args },
+    [222] = { .kw = "signum",             .arity = 1u,       .ufn = expr_sgn,             .ops = &ops_sgn },
+    [223] = { .kw = "HypergeometricpFq",  .arity = UINT_MAX, .vfn = expr_hypergeometric_pFq_from_args },
+    [224] = { .kw = "arcoth",             .arity = 1u,       .ufn = expr_acoth,           .ops = &ops_acoth },
+    [225] = { .kw = "sinhcosh",           .arity = 2u,       .bfn = expr_alias_sinhcosh },
+    [226] = { .kw = "hypot",              .arity = 2u,       .bfn = expr_hypot,           .ops = &ops_hypot },
+    [227] = { .kw = "acosech",            .arity = 1u,       .ufn = expr_acosech,         .ops = &ops_acosech },
+    [228] = { .kw = "cubrt",              .arity = 1u,       .ufn = expr_cubrt,           .ops = &ops_cubrt },
+    [229] = { .kw = "besselj",            .arity = 2u,       .bfn = expr_bessel_J,        .ops = &ops_bessel_J },
+    [230] = { .kw = "Y₀",                 .arity = 1u,       .ufn = parse_bessel_Y_zero },
+    [231] = { .kw = "W_n",                .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
+    [232] = { .kw = "logbeta_pdf",        .arity = 3u,       .tfn = expr_logbeta_pdf },
+    [233] = { .kw = "polygamma",          .arity = 2u,       .bfn = expr_polygamma_xp,    .ops = &ops_polygamma },
+    [234] = { .kw = "𝐋₀",                 .arity = 1u,       .ufn = parse_struve_L_zero },
+    [235] = { .kw = "I0",                 .arity = 1u,       .ufn = parse_bessel_I_zero },
+    [236] = { .kw = "zetap",              .arity = UINT_MAX, .ufn = expr_zetap,           .ops = &ops_zetap,  .vfn = expr_zetap_from_args },
+    [237] = { .kw = "acosh",              .arity = 1u,       .ufn = expr_acosh,           .ops = &ops_acosh },
+    [238] = { .kw = "hacoversin",         .arity = 1u,       .ufn = expr_hacoversin,      .ops = &ops_hacoversin },
+    [239] = { .kw = "Wₙ",                 .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
+    [240] = { .kw = "pFq",                .arity = UINT_MAX, .vfn = expr_hypergeometric_pFq_from_args },
+    [241] = { .kw = "legendre_chi",       .arity = 2u,       .bfn = expr_legendre_chi_xp, .ops = &ops_legendre_chi },
+    [242] = { .kw = "F_3",                .arity = UINT_MAX, .vfn = expr_appell_F3_args },
+    [243] = { .kw = "harmonic_poly",      .arity = 2u,       .bfn = expr_harmonic_poly,   .ops = &ops_harmonic_poly },
+    [244] = { .kw = "Λ",                  .arity = UINT_MAX, .vfn = expr_lambda_args },
+    [245] = { .kw = "BesselI",            .arity = 2u,       .bfn = expr_bessel_I,        .ops = &ops_bessel_I },
+    [246] = { .kw = "W₋₁",                .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
+    [247] = { .kw = "convolution",        .arity = UINT_MAX, .vfn = expr_convolution_from_args },
+    [248] = { .kw = "lcm",                .arity = 2u,       .bfn = expr_lcm,             .ops = &ops_lcm },
+    [249] = { .kw = "W0",                 .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
+    [250] = { .kw = "ℒ",                  .arity = UINT_MAX, .vfn = expr_laplace_from_args },
+    [251] = { .kw = "Cl2",                .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
+    [252] = { .kw = "li",                 .arity = 1u,       .ufn = expr_Li,              .ops = &ops_Li },
+    [253] = { .kw = "ℒ⁻¹",                .arity = UINT_MAX, .vfn = expr_inverse_laplace_from_args },
+    [254] = { .kw = "e1",                 .arity = 1u,       .ufn = expr_E1,              .ops = &ops_E1 },
+    [255] = { .kw = "@Linv",              .arity = UINT_MAX, .vfn = expr_inverse_laplace_from_args },
+    [256] = { .kw = "F3",                 .arity = UINT_MAX, .vfn = expr_appell_F3_args },
+    [257] = { .kw = "pow_int",            .arity = 2u,       .bfn = expr_pow_xp,          .ops = &ops_pow },
+    [258] = { .kw = "besselk",            .arity = 2u,       .bfn = expr_bessel_K,        .ops = &ops_bessel_K },
+    [259] = { .kw = "arsech",             .arity = 1u,       .ufn = expr_asech,           .ops = &ops_asech },
+    [260] = { .kw = "chi",                .arity = 2u,       .bfn = expr_legendre_chi_xp, .ops = &ops_legendre_chi },
+    [261] = { .kw = "F_2",                .arity = UINT_MAX, .vfn = expr_appell_F2_args },
+    [262] = { .kw = "ordered_derivative", .arity = UINT_MAX, .vfn = parse_derivative_function },
+    [263] = { .kw = "@Finv",              .arity = UINT_MAX, .vfn = expr_inverse_fourier_from_args },
+    [264] = { .kw = "StruveH",            .arity = 2u,       .bfn = expr_struve_H,        .ops = &ops_struve_H },
+    [265] = { .kw = "Li₂",                .arity = 1u,       .ufn = expr_dilog,           .ops = &ops_dilog },
+    [266] = { .kw = "F₂",                 .arity = UINT_MAX, .vfn = expr_appell_F2_args },
+    [267] = { .kw = "lambertw0",          .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
+    [268] = { .kw = "logbeta",            .arity = 2u,       .bfn = expr_logbeta,         .ops = &ops_logbeta },
+    [269] = { .kw = "normal_logpdf",      .arity = 1u,       .ufn = expr_normal_logpdf,   .ops = &ops_normal_logpdf },
+    [270] = { .kw = "𝐋",                  .arity = 2u,       .bfn = expr_struve_L,        .ops = &ops_struve_L },
+    [271] = { .kw = "DiracDelta",         .arity = 1u,       .ufn = expr_delta,           .ops = &ops_delta },
+    [272] = { .kw = "prove_prime",        .arity = 1u,       .ufn = expr_prove_prime,     .ops = &ops_prove_prime },
+    [273] = { .kw = "J_0",                .arity = 1u,       .ufn = parse_bessel_J_zero },
+    [274] = { .kw = "arcvercos",          .arity = 1u,       .ufn = expr_arcvercos,       .ops = &ops_arcvercos },
+    [275] = { .kw = "erf",                .arity = 1u,       .ufn = expr_erf,             .ops = &ops_erf },
+    [276] = { .kw = "AnalyticDelta",      .arity = 1u,       .ufn = expr_analytic_delta,  .ops = &ops_analytic_delta },
+    [277] = { .kw = "legendrechi",        .arity = 2u,       .bfn = expr_legendre_chi_xp, .ops = &ops_legendre_chi },
+    [278] = { .kw = "Y0",                 .arity = 1u,       .ufn = parse_bessel_Y_zero },
+    [279] = { .kw = "erfc",               .arity = 1u,       .ufn = expr_erfc,            .ops = &ops_erfc },
+    [280] = { .kw = "sign",               .arity = 1u,       .ufn = expr_sgn,             .ops = &ops_sgn },
+    [281] = { .kw = "ψq",                 .arity = 2u,       .bfn = expr_qdigamma,        .ops = &ops_qdigamma },
+    [282] = { .kw = "ei",                 .arity = 1u,       .ufn = expr_Ei,              .ops = &ops_Ei },
+    [283] = { .kw = "csch",               .arity = 1u,       .ufn = expr_cosech,          .ops = &ops_cosech },
+    [284] = { .kw = "w0",                 .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
+    [285] = { .kw = "chebyshev_Tn",       .arity = 2u,       .bfn = expr_chebyshev_Tn,    .ops = &ops_chebyshev_Tn },
     [286] = { .kw = "derivative",         .arity = UINT_MAX, .vfn = parse_derivative_function },
-    [287] = { .kw = "@Finv",              .arity = UINT_MAX, .vfn = expr_inverse_fourier_from_args },
-    [288] = { .kw = "betapdf",            .arity = 3u,       .tfn = expr_beta_pdf },
-    [289] = { .kw = "hypergeometricpfq",  .arity = UINT_MAX, .vfn = expr_hypergeometric_pFq_from_args },
-    [290] = { .kw = "clausen2",           .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
-    [291] = { .kw = "ℜ",                  .arity = 1u,       .ufn = expr_real_coordinate, .ops = &ops_real_bound },
-    [292] = { .kw = "Im",                 .arity = 1u,       .ufn = expr_imag_coordinate, .ops = &ops_imag_coordinate },
-    [293] = { .kw = "bit_or",             .arity = 2u,       .bfn = expr_bit_or,          .ops = &ops_bit_or },
-    [294] = { .kw = "chi",                .arity = 2u,       .bfn = expr_legendre_chi_xp, .ops = &ops_legendre_chi },
-    [295] = { .kw = "struve_L",           .arity = 2u,       .bfn = expr_struve_L,        .ops = &ops_struve_L },
-    [296] = { .kw = "gammainc_lower",     .arity = 2u,       .bfn = expr_gammainc_lower,  .ops = &ops_gammainc_lower },
-    [297] = { .kw = "W₀",                 .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
-    [298] = { .kw = "chebyshev_Un",       .arity = 2u,       .bfn = expr_chebyshev_Un,    .ops = &ops_chebyshev_Un },
-    [299] = { .kw = "NOT",                .arity = 1u,       .ufn = expr_bit_not,         .ops = &ops_bit_not },
-    [300] = { .kw = "sech",               .arity = 1u,       .ufn = expr_sech,            .ops = &ops_sech },
-    [301] = { .kw = "AND",                .arity = 2u,       .bfn = expr_bit_and,         .ops = &ops_bit_and },
-    [302] = { .kw = "F₂",                 .arity = UINT_MAX, .vfn = expr_appell_F2_args },
-    [303] = { .kw = "StruveH",            .arity = 2u,       .bfn = expr_struve_H,        .ops = &ops_struve_H },
-    [304] = { .kw = "next_prime",         .arity = 1u,       .ufn = expr_next_prime,      .ops = &ops_next_prime },
-    [305] = { .kw = "inv",                .arity = 1u,       .ufn = expr_alias_inverse },
-    [306] = { .kw = "bit_xor",            .arity = 2u,       .bfn = expr_bit_xor,         .ops = &ops_bit_xor },
-    [307] = { .kw = "arcsch",             .arity = 1u,       .ufn = expr_acosech,         .ops = &ops_acosech },
-    [308] = { .kw = "real_part",          .arity = 1u,       .ufn = expr_real_coordinate, .ops = &ops_real_bound },
-    [309] = { .kw = "δℂ",                 .arity = 1u,       .ufn = expr_analytic_delta,  .ops = &ops_analytic_delta },
-    [310] = { .kw = "cl₂",                .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
-    [311] = { .kw = "atan",               .arity = 1u,       .ufn = expr_atan,            .ops = &ops_atan },
-    [312] = { .kw = "lambertS",           .arity = UINT_MAX, .vfn = expr_lambert_args,    .ops = &ops_lambert_S },
-    [313] = { .kw = "archacovercos",      .arity = 1u,       .ufn = expr_archacovercos,   .ops = &ops_archacovercos },
-    [314] = { .kw = "Li₂",                .arity = 1u,       .ufn = expr_dilog,           .ops = &ops_dilog },
-    [315] = { .kw = "abs",                .arity = 1u,       .ufn = expr_abs,             .ops = &ops_abs },
-    [316] = { .kw = "@L",                 .arity = UINT_MAX, .vfn = expr_laplace_from_args },
-    [317] = { .kw = "F_1",                .arity = 6u,       .sfn = expr_appell_F1 },
-    [318] = { .kw = "K₀",                 .arity = 1u,       .ufn = parse_bessel_K_zero },
-    [319] = { .kw = "Un",                 .arity = 2u,       .bfn = expr_chebyshev_Un,    .ops = &ops_chebyshev_Un },
-    [320] = { .kw = "I0",                 .arity = 1u,       .ufn = parse_bessel_I_zero },
-    [321] = { .kw = "sqr",                .arity = 1u,       .ufn = expr_alias_square },
-    [322] = { .kw = "sinhcosh",           .arity = 2u,       .bfn = expr_alias_sinhcosh },
-    [323] = { .kw = "w",                  .arity = 1u,       .ufn = expr_lambert_w,       .ops = &ops_lambert_w },
-    [324] = { .kw = "test_bit",           .arity = 2u,       .bfn = expr_test_bit,        .ops = &ops_test_bit },
-    [325] = { .kw = "sin",                .arity = 1u,       .ufn = expr_sin,             .ops = &ops_sin },
-    [326] = { .kw = "atanh",              .arity = 1u,       .ufn = expr_atanh,           .ops = &ops_atanh },
-    [327] = { .kw = "lcm",                .arity = 2u,       .bfn = expr_lcm,             .ops = &ops_lcm },
-    [328] = { .kw = "zatahp",             .arity = 2u,       .bfn = expr_zatahp,          .ops = &ops_zatahp },
-    [329] = { .kw = "shl",                .arity = 2u,       .bfn = expr_shl,             .ops = &ops_shl },
-    [330] = { .kw = "B",                  .arity = 2u,       .bfn = expr_beta,            .ops = &ops_beta },
-    [331] = { .kw = "bessel_Y",           .arity = 2u,       .bfn = expr_bessel_Y,        .ops = &ops_bessel_Y },
-    [332] = { .kw = "L_0",                .arity = 1u,       .ufn = parse_struve_L_zero },
-    [333] = { .kw = "polylog",            .arity = 2u,       .bfn = expr_polylog_xp,      .ops = &ops_polylog },
-    [334] = { .kw = "archavercos",        .arity = 1u,       .ufn = expr_archavercos,     .ops = &ops_archavercos },
-    [335] = { .kw = "F_2",                .arity = UINT_MAX, .vfn = expr_appell_F2_args },
-    [336] = { .kw = "qdigamma",           .arity = 2u,       .bfn = expr_qdigamma,        .ops = &ops_qdigamma },
-    [337] = { .kw = "acos",               .arity = 1u,       .ufn = expr_acos,            .ops = &ops_acos },
-    [338] = { .kw = "ceil",               .arity = 1u,       .ufn = expr_ceil,            .ops = &ops_ceil },
-    [339] = { .kw = "@Linv",              .arity = UINT_MAX, .vfn = expr_inverse_laplace_from_args },
-    [340] = { .kw = "pow",                .arity = 2u,       .bfn = expr_pow_xp,          .ops = &ops_pow },
-    [341] = { .kw = "I_0",                .arity = 1u,       .ufn = parse_bessel_I_zero },
-    [342] = { .kw = "lauricellaf",        .arity = UINT_MAX, .vfn = expr_lauricella_F_from_args },
-    [343] = { .kw = "BesselJ",            .arity = 2u,       .bfn = expr_bessel_J,        .ops = &ops_bessel_J },
-    [344] = { .kw = "gammainv",           .arity = 1u,       .ufn = expr_gammainv,        .ops = &ops_gammainv },
-    [345] = { .kw = "ℑ",                  .arity = 1u,       .ufn = expr_imag_coordinate, .ops = &ops_imag_coordinate },
-    [346] = { .kw = "J0",                 .arity = 1u,       .ufn = parse_bessel_J_zero },
-    [347] = { .kw = "lommel_S",           .arity = 3u,       .tfn = expr_lommel_S,        .ops = &ops_lommel_S },
-    [348] = { .kw = "lambert_Wm1",        .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
-    [349] = { .kw = "factors",            .arity = 1u,       .ufn = expr_factors,         .ops = &ops_factors },
-    [350] = { .kw = "Clausen2",           .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
-    [351] = { .kw = "csch",               .arity = 1u,       .ufn = expr_cosech,          .ops = &ops_cosech },
-    [352] = { .kw = "J₀",                 .arity = 1u,       .ufn = parse_bessel_J_zero },
-    [353] = { .kw = "𝐋",                  .arity = 2u,       .bfn = expr_struve_L,        .ops = &ops_struve_L },
-    [354] = { .kw = "struvel",            .arity = 2u,       .bfn = expr_struve_L,        .ops = &ops_struve_L },
-    [355] = { .kw = "floor",              .arity = 1u,       .ufn = expr_floor,           .ops = &ops_floor },
-    [356] = { .kw = "Cl2",                .arity = 1u,       .ufn = expr_clausen2,        .ops = &ops_clausen2 },
-    [357] = { .kw = "@F",                 .arity = UINT_MAX, .vfn = expr_fourier_from_args },
-    [358] = { .kw = "cosec",              .arity = 1u,       .ufn = expr_cosec,           .ops = &ops_cosec },
-    [359] = { .kw = "K_0",                .arity = 1u,       .ufn = parse_bessel_K_zero },
-    [360] = { .kw = "cl",                 .arity = 2u,       .bfn = expr_clausen_xp,      .ops = &ops_clausen },
-    [361] = { .kw = "𝐋₀",                 .arity = 1u,       .ufn = parse_struve_L_zero },
-    [362] = { .kw = "Re",                 .arity = 1u,       .ufn = expr_real_coordinate, .ops = &ops_real_bound },
-    [363] = { .kw = "SHL",                .arity = 2u,       .bfn = expr_shl,             .ops = &ops_shl },
-    [364] = { .kw = "ζ'",                 .arity = UINT_MAX, .ufn = expr_zetap,           .ops = &ops_zetap,  .vfn = expr_zetap_from_args },
-    [365] = { .kw = "cot",                .arity = 1u,       .ufn = expr_cot,             .ops = &ops_cot },
-    [366] = { .kw = "root",               .arity = 2u,       .bfn = expr_root,            .ops = &ops_root },
-    [367] = { .kw = "divmod",             .arity = 3u,       .tfn = expr_divmod,          .ops = &ops_divmod },
-    [368] = { .kw = "mul_pow10",          .arity = 2u,       .bfn = expr_alias_mul_pow10 },
-    [369] = { .kw = "Li1",                .arity = 1u,       .ufn = expr_polylog1,        .ops = &ops_polylog1 },
-    [370] = { .kw = "Hn",                 .arity = 2u,       .bfn = expr_harmonic_poly,   .ops = &ops_harmonic_poly },
-    [371] = { .kw = "havercos",           .arity = 1u,       .ufn = expr_havercos,        .ops = &ops_havercos },
-    [372] = { .kw = "ln",                 .arity = 1u,       .ufn = expr_ln,              .ops = &ops_log },
-    [373] = { .kw = "signum",             .arity = 1u,       .ufn = expr_sgn,             .ops = &ops_sgn },
-    [374] = { .kw = "sum",                .arity = UINT_MAX, .vfn = expr_finite_sum_from_args },
-    [375] = { .kw = "convolve",           .arity = UINT_MAX, .vfn = expr_convolution_from_args },
-    [376] = { .kw = "hypot",              .arity = 2u,       .bfn = expr_hypot,           .ops = &ops_hypot },
-    [377] = { .kw = "Wₙ",                 .arity = 2u,       .bfn = expr_lambert_Wn_xp,   .ops = &ops_lambert_Wn },
-    [378] = { .kw = "besseli",            .arity = 2u,       .bfn = expr_bessel_I,        .ops = &ops_bessel_I },
-    [379] = { .kw = "ψ⁽¹⁾",               .arity = 1u,       .ufn = expr_trigamma,        .ops = &ops_trigamma },
+    [287] = { .kw = "arccot",             .arity = 1u,       .ufn = expr_acot,            .ops = &ops_acot },
+    [288] = { .kw = "Li",                 .arity = 1u,       .ufn = expr_Li,              .ops = &ops_Li },
+    [289] = { .kw = "set_bit",            .arity = 2u,       .bfn = expr_set_bit,         .ops = &ops_set_bit },
+    [290] = { .kw = "besseli",            .arity = 2u,       .bfn = expr_bessel_I,        .ops = &ops_bessel_I },
+    [291] = { .kw = "lambertS",           .arity = UINT_MAX, .vfn = expr_lambert_args,    .ops = &ops_lambert_S },
+    [292] = { .kw = "pdf",                .arity = 1u,       .ufn = expr_pdf,             .ops = &ops_pdf },
+    [293] = { .kw = "vercos",             .arity = 1u,       .ufn = expr_vercos,          .ops = &ops_vercos },
+    [294] = { .kw = "imag_part",          .arity = 1u,       .ufn = expr_imag_coordinate, .ops = &ops_imag_coordinate },
+    [295] = { .kw = "log",                .arity = 1u,       .ufn = expr_log10,           .ops = &ops_log10 },
+    [296] = { .kw = "heaviside",          .arity = 1u,       .ufn = expr_step,            .ops = &ops_step },
+    [297] = { .kw = "Tn",                 .arity = 2u,       .bfn = expr_chebyshev_Tn,    .ops = &ops_chebyshev_Tn },
+    [298] = { .kw = "arccovercos",        .arity = 1u,       .ufn = expr_arccovercos,     .ops = &ops_arccovercos },
+    [299] = { .kw = "SHL",                .arity = 2u,       .bfn = expr_shl,             .ops = &ops_shl },
+    [300] = { .kw = "logpdf",             .arity = 1u,       .ufn = expr_logpdf,          .ops = &ops_logpdf },
+    [301] = { .kw = "havercos",           .arity = 1u,       .ufn = expr_havercos,        .ops = &ops_havercos },
+    [302] = { .kw = "lgamma",             .arity = 1u,       .ufn = expr_lgamma,          .ops = &ops_lgamma },
+    [303] = { .kw = "gammaincp",          .arity = 2u,       .bfn = expr_gammainc_P,      .ops = &ops_gammainc_P },
+    [304] = { .kw = "random",             .arity = UINT_MAX, .vfn = parse_rand_from_args },
+    [305] = { .kw = "ψ⁽¹⁾",               .arity = 1u,       .ufn = expr_trigamma,        .ops = &ops_trigamma },
+    [306] = { .kw = "f1",                 .arity = 6u,       .sfn = expr_appell_F1 },
+    [307] = { .kw = "NOT",                .arity = 1u,       .ufn = expr_bit_not,         .ops = &ops_bit_not },
+    [308] = { .kw = "InverseLaplace",     .arity = UINT_MAX, .vfn = expr_inverse_laplace_from_args },
+    [309] = { .kw = "sqr",                .arity = 1u,       .ufn = expr_alias_square },
+    [310] = { .kw = "J0",                 .arity = 1u,       .ufn = parse_bessel_J_zero },
+    [311] = { .kw = "Derivative",         .arity = UINT_MAX, .vfn = parse_derivative_function },
+    [312] = { .kw = "H₀",                 .arity = 1u,       .ufn = parse_struve_H_zero },
+    [313] = { .kw = "test_bit",           .arity = 2u,       .bfn = expr_test_bit,        .ops = &ops_test_bit },
+    [314] = { .kw = "convolve",           .arity = UINT_MAX, .vfn = expr_convolution_from_args },
+    [315] = { .kw = "@delta",             .arity = 1u,       .ufn = expr_delta,           .ops = &ops_delta },
+    [316] = { .kw = "lambert_W0",         .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
+    [317] = { .kw = "ζ'",                 .arity = UINT_MAX, .ufn = expr_zetap,           .ops = &ops_zetap,  .vfn = expr_zetap_from_args },
+    [318] = { .kw = "Β",                  .arity = 2u,       .bfn = expr_beta,            .ops = &ops_beta },
+    [319] = { .kw = "wm1",                .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
+    [320] = { .kw = "Im",                 .arity = 1u,       .ufn = expr_imag_coordinate, .ops = &ops_imag_coordinate },
+    [321] = { .kw = "𝐇",                  .arity = 2u,       .bfn = expr_struve_H,        .ops = &ops_struve_H },
+    [322] = { .kw = "dilog",              .arity = 1u,       .ufn = expr_dilog,           .ops = &ops_dilog },
+    [323] = { .kw = "Ei",                 .arity = 1u,       .ufn = expr_Ei,              .ops = &ops_Ei },
+    [324] = { .kw = "appell_F3",          .arity = UINT_MAX, .vfn = expr_appell_F3_args },
+    [325] = { .kw = "add",                .arity = 2u,       .bfn = expr_add,             .ops = &ops_add },
+    [326] = { .kw = "factors",            .arity = 1u,       .ufn = expr_factors,         .ops = &ops_factors },
+    [327] = { .kw = "cot",                .arity = 1u,       .ufn = expr_cot,             .ops = &ops_cot },
+    [328] = { .kw = "normalcdf",          .arity = 1u,       .ufn = expr_normal_cdf,      .ops = &ops_normal_cdf },
+    [329] = { .kw = "BesselJ",            .arity = 2u,       .bfn = expr_bessel_J,        .ops = &ops_bessel_J },
+    [330] = { .kw = "θ",                  .arity = 1u,       .ufn = expr_step,            .ops = &ops_step },
+    [331] = { .kw = "roundn",             .arity = 2u,       .bfn = expr_roundn,          .ops = &ops_roundn },
+    [332] = { .kw = "f3",                 .arity = UINT_MAX, .vfn = expr_appell_F3_args },
+    [333] = { .kw = "rounds",             .arity = 2u,       .bfn = expr_rounds,          .ops = &ops_rounds },
+    [334] = { .kw = "lambert_Wm1",        .arity = 1u,       .ufn = expr_lambert_Wm1,     .ops = &ops_lambert_Wm1 },
+    [335] = { .kw = "coth",               .arity = 1u,       .ufn = expr_coth,            .ops = &ops_coth },
+    [336] = { .kw = "arccsc",             .arity = 1u,       .ufn = expr_acosec,          .ops = &ops_acosec },
+    [337] = { .kw = "isqrt",              .arity = 1u,       .ufn = expr_isqrt,           .ops = &ops_isqrt },
+    [338] = { .kw = "causal_convolution", .arity = UINT_MAX, .vfn = expr_causal_convolution_from_args },
+    [339] = { .kw = "floor",              .arity = 1u,       .ufn = expr_floor,           .ops = &ops_floor },
+    [340] = { .kw = "ldexp",              .arity = 2u,       .bfn = expr_alias_ldexp },
+    [341] = { .kw = "zatahp",             .arity = 2u,       .bfn = expr_zatahp,          .ops = &ops_zatahp },
+    [342] = { .kw = "polylog1",           .arity = 1u,       .ufn = expr_polylog1,        .ops = &ops_polylog1 },
+    [343] = { .kw = "shr",                .arity = 2u,       .bfn = expr_shr,             .ops = &ops_shr },
+    [344] = { .kw = "F_4",                .arity = UINT_MAX, .vfn = expr_appell_F4_args },
+    [345] = { .kw = "W_0",                .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
+    [346] = { .kw = "lerchphi",           .arity = 3u,       .tfn = expr_lerch_phi,       .ops = &ops_lerch_phi },
+    [347] = { .kw = "ψ⁽⁰⁾",               .arity = 1u,       .ufn = expr_digamma,         .ops = &ops_digamma },
+    [348] = { .kw = "delta",              .arity = 1u,       .ufn = expr_delta,           .ops = &ops_delta },
+    [349] = { .kw = "appell_F2",          .arity = UINT_MAX, .vfn = expr_appell_F2_args },
+    [350] = { .kw = "sincos",             .arity = 2u,       .bfn = expr_alias_sincos },
+    [351] = { .kw = "versin",             .arity = 1u,       .ufn = expr_versin,          .ops = &ops_versin },
+    [352] = { .kw = "productlog",         .arity = 1u,       .ufn = expr_lambert_w,       .ops = &ops_lambert_w },
+    [353] = { .kw = "arcsch",             .arity = 1u,       .ufn = expr_acosech,         .ops = &ops_acosech },
+    [354] = { .kw = "cosec",              .arity = 1u,       .ufn = expr_cosec,           .ops = &ops_cosec },
+    [355] = { .kw = "xor",                .arity = 2u,       .bfn = expr_bit_xor,         .ops = &ops_bit_xor },
+    [356] = { .kw = "StruveL",            .arity = 2u,       .bfn = expr_struve_L,        .ops = &ops_struve_L },
+    [357] = { .kw = "W₀",                 .arity = 1u,       .ufn = expr_lambert_W0,      .ops = &ops_lambert_W0 },
+    [358] = { .kw = "mod",                .arity = 2u,       .bfn = expr_mod,             .ops = &ops_mod },
+    [359] = { .kw = "sqrt",               .arity = 1u,       .ufn = expr_sqrt,            .ops = &ops_sqrt },
+    [360] = { .kw = "mul_pow10",          .arity = 2u,       .bfn = expr_alias_mul_pow10 },
+    [361] = { .kw = "K_0",                .arity = 1u,       .ufn = parse_bessel_K_zero },
+    [362] = { .kw = "archaversin",        .arity = 1u,       .ufn = expr_archaversin,     .ops = &ops_archaversin },
+    [363] = { .kw = "normalpdf",          .arity = 1u,       .ufn = expr_normal_pdf,      .ops = &ops_normal_pdf },
+    [364] = { .kw = "zeta2p",             .arity = 2u,       .bfn = expr_zatahp,          .ops = &ops_zatahp },
+    [365] = { .kw = "sub",                .arity = 2u,       .bfn = expr_sub,             .ops = &ops_sub },
+    [366] = { .kw = "L0",                 .arity = 1u,       .ufn = parse_struve_L_zero },
+    [367] = { .kw = "acoth",              .arity = 1u,       .ufn = expr_acoth,           .ops = &ops_acoth },
+    [368] = { .kw = "archacovercos",      .arity = 1u,       .ufn = expr_archacovercos,   .ops = &ops_archacovercos },
+    [369] = { .kw = "neg",                .arity = 1u,       .ufn = expr_neg,             .ops = &ops_neg },
+    [370] = { .kw = "log10",              .arity = 1u,       .ufn = expr_log10,           .ops = &ops_log10 },
+    [371] = { .kw = "ln",                 .arity = 1u,       .ufn = expr_ln,              .ops = &ops_log },
+    [372] = { .kw = "inv",                .arity = 1u,       .ufn = expr_alias_inverse },
+    [373] = { .kw = "arcversin",          .arity = 1u,       .ufn = expr_arcversin,       .ops = &ops_arcversin },
+    [374] = { .kw = "F₁",                 .arity = 6u,       .sfn = expr_appell_F1 },
+    [375] = { .kw = "factorial",          .arity = 1u,       .ufn = expr_factorial,       .ops = &ops_factorial },
+    [376] = { .kw = "cosech",             .arity = 1u,       .ufn = expr_cosech,          .ops = &ops_cosech },
+    [377] = { .kw = "mul",                .arity = 2u,       .bfn = expr_mul,             .ops = &ops_mul },
+    [378] = { .kw = "normallogpdf",       .arity = 1u,       .ufn = expr_normal_logpdf,   .ops = &ops_normal_logpdf },
+    [379] = { .kw = "ℱ⁻¹",                .arity = UINT_MAX, .vfn = expr_inverse_fourier_from_args },
+    [380] = { .kw = "tetragamma",         .arity = 1u,       .ufn = expr_alias_tetragamma },
+    [381] = { .kw = "appell_F4",          .arity = UINT_MAX, .vfn = expr_appell_F4_args },
 };
 // clang-format on
 
@@ -861,7 +924,7 @@ static void func_hashes(string_view_t kw, unsigned *bucket_out, unsigned *slot_o
 {
     const size_t length = string_view_length(kw);
     const size_t positions[] = {0u, length - 1u, length - 2u, length - 3u, 1u, 3u, 2u};
-    unsigned hash = (1250077452u ^ (unsigned)length) * 16777619u;
+    unsigned hash = (1250077460u ^ (unsigned)length) * 16777619u;
 
     for (size_t i = 0u; i < sizeof(positions) / sizeof(positions[0]); ++i)
         hash = (hash ^ func_hash_sample(kw, length, positions[i])) * 16777619u;
@@ -2324,6 +2387,32 @@ static int parse_required_char(expr_parse_state_t *p, char expected, const char 
         return 0;
     }
     return 1;
+}
+
+/* Preserve calls whose multi-argument constructors folded sampled operands into a numerical leaf. */
+static bool preserve_sampled_call(expr_t *result, const func_entry_t *function, expr_t *const *arguments, size_t count)
+{
+    if (!expr_is_const(result) || !num_is_finite(result->c))
+        return true;
+    bool sampled = false;
+    for (size_t i = 0; i < count; ++i)
+        sampled = sampled || (arguments[i] && arguments[i]->binding_expr && arguments[i]->binding_expr->has_samples);
+    if (!sampled)
+        return true;
+    string_t *source = string_new_with(function->kw);
+    bool ok = source && !string_append_char(source, '(');
+    for (size_t i = 0; ok && i < count; ++i) {
+        string_t *body = expr_to_function_body_text(arguments[i]);
+        ok = body && (!i || !string_append_cstr(source, ", ")) && !string_append_string(source, body);
+        string_free(body);
+    }
+    ok = ok && !string_append_char(source, ')');
+    if (ok) {
+        expr_binding_expr_free(result->binding_expr);
+        result->binding_expr = expr_binding_expr_new_sampled_call(string_c_str(source), result->c);
+    }
+    string_free(source);
+    return ok;
 }
 
 static int node_has_preserved_constexpr(const expr_t *node)
@@ -3841,6 +3930,10 @@ static expr_t *parse_atom_body(expr_parse_state_t *p, bool allow_ascii_rational_
                     return NULL;
                 }
                 result = fe->vfn(argument_count, arguments);
+                if (!preserve_sampled_call(result, fe, arguments, argument_count)) {
+                    expr_free(result);
+                    result = NULL;
+                }
                 if (result && fe->vfn == parse_derivative_function && argument_count == 3u &&
                     p->syntax == EXPR_PARSE_FUNCTION_SYNTAX && !preserve_calculus_operations &&
                     expr_is_var(arguments[1]) &&
@@ -3968,6 +4061,11 @@ static expr_t *parse_atom_body(expr_parse_state_t *p, bool allow_ascii_rational_
                     return NULL;
                 }
                 result = fe->tfn(a, b, c);
+                expr_t *arguments[] = {a, b, c};
+                if (!preserve_sampled_call(result, fe, arguments, 3)) {
+                    expr_free(result);
+                    result = NULL;
+                }
                 expr_free(a);
                 expr_free(b);
                 expr_free(c);
@@ -4011,6 +4109,11 @@ static expr_t *parse_atom_body(expr_parse_state_t *p, bool allow_ascii_rational_
                     return NULL;
                 }
                 result = fe->sfn(a, b, c, d, e, f);
+                expr_t *arguments[] = {a, b, c, d, e, f};
+                if (!preserve_sampled_call(result, fe, arguments, 6)) {
+                    expr_free(result);
+                    result = NULL;
+                }
                 expr_free(f);
                 expr_free(e);
                 expr_free(d);
@@ -4057,12 +4160,16 @@ static expr_t *parse_atom_body(expr_parse_state_t *p, bool allow_ascii_rational_
                 }
                 if (inverse_power && function_supports_inverse_power_notation(fe) && fe->ops &&
                     fe->ops->inverse_unary) {
-                    result = fe->ops->inverse_unary(arg);
-                    expr_free(arg);
+                    result = apply_unary_preserving_constexpr(fe->ops->direct_inverse, arg, fe->ops->inverse_unary);
                     inverse_applied = true;
                 } else if ((fe->ops == &ops_factors && !preserve_notation_operations) ||
                            fe->ops == &ops_arbitrary_function) {
                     result = fe->ufn(arg);
+                    expr_t *arguments[] = {arg};
+                    if (!preserve_sampled_call(result, fe, arguments, 1)) {
+                        expr_free(result);
+                        result = NULL;
+                    }
                     expr_free(arg);
                 } else {
                     result = apply_unary_preserving_constexpr(fe->ops, arg, fe->ufn);
@@ -4275,7 +4382,7 @@ static expr_t *parse_power(expr_parse_state_t *p)
             return NULL;
         }
 
-        if (expr_is_unnamed_const(exponent) && num_is_real(exponent->c) &&
+        if (expr_is_unnamed_const(exponent) && !expr_has_sampled_call(exponent) && num_is_real(exponent->c) &&
             (!exponent->binding_expr || !node_has_preserved_constexpr(base))) {
             result = apply_pow_const_preserving_constexpr(base, &exponent->c);
             expr_free(exponent);
@@ -5184,6 +5291,12 @@ static expr_t *parse_expression_view_with_metadata(string_view_t text, symtab_t 
     ps.report_errors = report_errors != 0;
     ps.preserve_formal_derivatives = preserve_formal_derivatives;
 
+    expr_sampling_frame_t local_samples = {0};
+    bool own_samples = sampling_frame == NULL;
+    if (own_samples)
+        sampling_frame = &local_samples;
+    size_t sampling_start = sampling_frame->position;
+
     result = parse_addexpr(&ps);
     if (result && !ps.error && syntax == EXPR_PARSE_EXPRESSION_SYNTAX && ps.symbolic_functions.count > 0) {
         /* One bounded second pass resolves forward references such as
@@ -5195,6 +5308,7 @@ static expr_t *parse_expression_view_with_metadata(string_view_t text, symtab_t 
         ps.has_symbolic_integral = false;
         symtab_free(&ps.symbolic_integral_variables);
         symtab_init(&ps.symbolic_integral_variables);
+        sampling_frame->position = sampling_start;
         result = parse_addexpr(&ps);
     }
     if (result && !ps.error) {
@@ -5226,6 +5340,10 @@ done:
     if (out && symbolic_integral_bindings_out)
         *symbolic_integral_bindings_out = symtab_build_bindings(&ps.symbolic_integral_variables);
     expr_parse_state_dispose(&ps);
+    if (own_samples) {
+        sampling_frame = NULL;
+        sampling_frame_clear(&local_samples);
+    }
     return out;
 }
 
@@ -5511,6 +5629,7 @@ static expr_t *expr_from_string_view_impl(string_view_t source, expr_bindings_t 
             return NULL;
         }
         content = string_view_all(expanded_content);
+        size_t sampling_start = sampling_frame ? sampling_frame->position : 0;
 
         expr_t *result =
             parse_expression_view_with_metadata(content, NULL, "expr_from_string", 0, syntax, false,
@@ -5543,6 +5662,8 @@ static expr_t *expr_from_string_view_impl(string_view_t source, expr_bindings_t 
         if (!content_has_top_level_equals) {
             symtab_init(&syms);
             if (collect_implicit_symbols(content, &syms, syntax) == 0 && syms.count > 0) {
+                if (sampling_frame)
+                    sampling_frame->position = sampling_start;
                 result = parse_expression_view_with_metadata(content, &syms, "expr_from_string", 1, syntax, false,
                                                              &has_symbolic_derivative, &has_symbolic_integral,
                                                              &symbolic_integral_bindings);
@@ -5577,6 +5698,8 @@ static expr_t *expr_from_string_view_impl(string_view_t source, expr_bindings_t 
         }
 
         string_clear(errmsg);
+        if (sampling_frame)
+            sampling_frame->position = sampling_start;
         result = parse_pure_const(content, errmsg, syntax);
         if (!result)
             fprintf(stderr, "%s\n", string_c_str(errmsg));
@@ -5692,7 +5815,7 @@ static expr_t *expr_from_string_view_impl(string_view_t source, expr_bindings_t 
     return result;
 }
 
-static expr_t *expr_from_text_internal(const string_t *text, expr_bindings_t **bnd_out, string_t **series_TeX_out,
+static expr_t *expr_from_text_unscoped(const string_t *text, expr_bindings_t **bnd_out, string_t **series_TeX_out,
                                        bool *domain_specialised_out, expr_parse_syntax_t syntax)
 {
     string_view_t source;
@@ -5736,9 +5859,36 @@ static expr_t *expr_from_text_internal(const string_t *text, expr_bindings_t **b
     return result;
 }
 
+static expr_t *expr_from_text_internal(const string_t *text, expr_bindings_t **bindings, string_t **series_TeX_out,
+                                      bool *domain_specialised_out, expr_parse_syntax_t syntax)
+{
+    expr_sampling_frame_t samples = {0};
+    expr_sampling_frame_t *previous = sampling_frame;
+    sampling_frame = &samples;
+    expr_t *result = expr_from_text_unscoped(text, bindings, series_TeX_out, domain_specialised_out, syntax);
+    sampling_frame = previous;
+    sampling_frame_clear(&samples);
+    return result;
+}
+
 expr_t *expr_from_text(const string_t *text, expr_bindings_t **bnd_out)
 {
     return expr_from_text_internal(text, bnd_out, NULL, NULL, EXPR_PARSE_EXPRESSION_SYNTAX);
+}
+
+/* Report sampled constants to a binding parser without retaining the observer beyond this call. */
+expr_t *expr_from_text_with_sampling_internal(const string_t *text, expr_bindings_t **bindings, bool *sampled_out)
+{
+    bool sampled = false;
+    bool *previous = sampling_observer;
+    sampling_observer = &sampled;
+    expr_t *result = expr_from_text(text, bindings);
+    sampling_observer = previous;
+    if (previous && sampled)
+        *previous = true;
+    if (sampled_out)
+        *sampled_out = sampled;
+    return result;
 }
 
 /* Infer differential-equation value bindings without mistaking undeclared function names for scalar parameters. */

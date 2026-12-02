@@ -16,6 +16,26 @@ PackageLicenseDeclared: MIT
 PackageCopyrightText: Copyright (c) 2026 Robert H. Parry and MARS contributors
 PackageComment: Maintained MARS application, configuration, generation, test, coverage and release-evidence tooling is native C and does not require a Python interpreter. Historical data-generation packages remain inventoried for provenance.
 
+PackageName: GTK
+SPDXID: SPDXRef-Package-GTK
+PackageVersion: NOASSERTION
+PackageDownloadLocation: https://gitlab.gnome.org/GNOME/gtk
+FilesAnalyzed: false
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: LGPL-2.0-or-later AND LGPL-2.1-or-later
+PackageCopyrightText: NOASSERTION
+PackageComment: Optional system-provided native toolkit for marscalc; not linked into libmars or libmarscalc.
+
+PackageName: GLib
+SPDXID: SPDXRef-Package-GLib
+PackageVersion: NOASSERTION
+PackageDownloadLocation: https://gitlab.gnome.org/GNOME/glib
+FilesAnalyzed: false
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: LGPL-2.1-or-later
+PackageCopyrightText: NOASSERTION
+PackageComment: Optional system-provided GLib, GObject and GIO interfaces used by the native calculator.
+
 PackageName: GNU-MP
 SPDXID: SPDXRef-Package-GMP
 PackageVersion: NOASSERTION
@@ -451,6 +471,8 @@ PackageLicenseDeclared: NOASSERTION
 PackageCopyrightText: <text>Natural Earth contributors; GeoBasis-DE / BKG (2021); Communaute Pays Basque; IGN and Gregoire David. Individual source terms recorded in THIRD_PARTY_NOTICES.md.</text>
 PackageComment: Selected unchanged coordinates from Natural Earth 5.1.1 (public domain), geoBoundaries DEU ADM3 revision 9469f09 (dl-de/by-2-0), Pays Basque 2021 (Licence Ouverte 2.0), and france-geojson (Licence Ouverte). Replaced properties contain local display codes, not sovereignty assertions. Native extraction tool and source checksums are recorded in docs/globe.md.
 
+Relationship: SPDXRef-Package-GTK OPTIONAL_DEPENDENCY_OF SPDXRef-Package-MARS
+Relationship: SPDXRef-Package-GLib OPTIONAL_DEPENDENCY_OF SPDXRef-Package-MARS
 Relationship: SPDXRef-Package-MARS CONTAINS SPDXRef-Package-flag-icons
 Relationship: SPDXRef-Package-MARS CONTAINS SPDXRef-Package-Regional-Flags
 Relationship: SPDXRef-Package-MARS CONTAINS SPDXRef-Package-Flag-Regions

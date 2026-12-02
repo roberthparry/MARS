@@ -81,11 +81,11 @@ qfloat_t qfi_zetap_difference_at_one(qfloat_t a);
 void qfi_sin_cos(qfloat_t x, qfloat_t *sine, qfloat_t *cosine);
 
 /**
- * @brief Evaluate hyperbolic sine and cosine from one shared pair of native exponentials.
+ * @brief Evaluate hyperbolic sine and cosine from one shared native exponential or a small exponential increment.
  * @param[in] x Real argument, passed by value.
  * @param[out] sine Required caller-owned destination, distinct from cosine.
  * @param[out] cosine Required caller-owned destination, distinct from sine.
- * @return No value; scalar outputs follow qf_sinh and qf_cosh, including their existing domain behaviour.
+ * @return No value; scalar outputs follow qf_sinh and qf_cosh, preserving signed sine zero and non-finite limits.
  * @note Allocates no storage and retains no pointers. Reentrant when callers use separate output storage.
  */
 void qfi_sinh_cosh(qfloat_t x, qfloat_t *sine, qfloat_t *cosine);

@@ -494,7 +494,7 @@ bool lab_presentation_adapt(json_t *fields)
         }
         if (!duplicate) {
             json_t *entry = lab_pres_function_syntax(source);
-            if (!entry || !lab_pres_binding_markup(entry, binding_styles)) ok = false;
+            if (!entry) ok = false;
             if (!lab_pres_append(syntax, entry)) ok = false;
         }
     }

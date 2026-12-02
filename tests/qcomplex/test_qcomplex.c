@@ -4,13 +4,15 @@
  *
  * Checks value construction, arithmetic, mathematical functions, parsing and output against expected complex
  * behaviour. It exercises the native fixed-precision layer rather than the generic number dispatcher.
- * Database-backed coefficient cases check exact component signs alongside the executable parsing assertions.
+ * Database-backed coefficient cases check exact component signs; independent MPC square-root and elementary
+ * references cover branch cuts, extreme magnitudes, unequal components and shared real factors.
  *
  * Used by the project test harness for regression verification. Select cases through tests/test_config.json and
  * run suites sequentially; this source is not part of the installed library.
  */
 
 #include <limits.h>
+#include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,8 +22,11 @@
 #include "string-t.h"
 #include "qfloat-t.h"
 #include "qcomplex-t.h"
+#define MARS_QCOMPLEX_INTERNAL_ACCESS
+#include "qcomplex/qcomplex_internal.h"
 #include "test_harness.h"
 #include "test_database.h"
+#include "test_random.h"
 #define MARS_TEST_QCOMPLEX_README_INTERNAL_ACCESS
 #include "test_qcomplex_readme.h"
 
@@ -1761,15 +1766,221 @@ static void test_native_coefficients(void)
                             test_native_coefficient_case);
 }
 
+static bool reference_component_close(qfloat_t got, qfloat_t expected, qfloat_t tolerance, bool signed_zero)
+{
+    if (qf_isnan(expected))
+        return qf_isnan(got);
+    if (qf_isinf(expected))
+        return qf_isinf(got) && !!qf_signbit(got) == !!qf_signbit(expected);
+    if (qf_isnan(got) || qf_isinf(got))
+        return false;
+    if (qf_eq(expected, QF_ZERO))
+        return qf_eq(got, QF_ZERO) && (!signed_zero || !!qf_signbit(got) == !!qf_signbit(expected));
+    if (fabs(expected.hi) < 0x1p-968) {
+        /* At the exponent floor, accept one representable subnormal step in addition to the relative budget. */
+        qfloat_t budget = qf_add(qf_mul(qf_abs(expected), tolerance), (qfloat_t){0x1p-1074, 0});
+        return qf_le(qf_abs(qf_sub(got, expected)), budget);
+    }
+    return qf_le(qf_abs(qf_div(qf_sub(got, expected), expected)), tolerance);
+}
+
+static void test_sqrt_reference_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    qcomplex_t input, expected = QC_NAN;
+    bool parsed = sscanf(string_c_str(row->input), "%la %la %la %la", &input.re.hi, &input.re.lo,
+                         &input.im.hi, &input.im.lo) == 4;
+    parsed = parsed && sscanf(string_c_str(row->expected), "%la %la %la %la", &expected.re.hi, &expected.re.lo,
+                               &expected.im.hi, &expected.im.lo) == 4;
+    qcomplex_t got = parsed ? qc_sqrt(input) : QC_NAN;
+    qfloat_t tolerance = qf_pow10(-(int)row->precision);
+    bool ok = parsed && reference_component_close(got.re, expected.re, tolerance, true) &&
+              reference_component_close(got.im, expected.im, tolerance, true);
+    if (!ok)
+        fmt_print("sqrt reference {name}: got {got:q}; expected {expected:q}\n",
+                  FMT(name, row->name), FMT(got), FMT(expected));
+    TEST_ASSERT_TRUE(ok, "principal square root meets independent MPC references in each signed component");
+}
+
+static void test_sqrt_references(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "qcomplex.sqrt_references", "tests.test_sqrt_references",
+                            test_sqrt_reference_case);
+}
+
+static qcomplex_t reference_from_polar(qcomplex_t input)
+{
+    return qc_from_polar(input.re, input.im);
+}
+
+static void test_transcendental_reference_case(const void *data)
+{
+    static qcomplex_t (*const operations[])(qcomplex_t) = {
+        qc_exp, qc_sin, qc_cos, qc_sinh, qc_cosh, qc_tanh, qc_coth, qc_atan, qc_log, qc_log10, qc_asin, qc_acos,
+        qc_asinh, qc_acosh, qc_atanh, qc_tan, qc_cot, reference_from_polar,
+        qc_sinc, qc_normal_pdf, qc_normal_logpdf, qc_cubrt, qci_inv, qc_sec, qc_cosec, qc_sech, qc_cosech
+    };
+    const test_database_case_t *row = data;
+    unsigned operation = 0;
+    qcomplex_t input, expected = QC_NAN;
+    bool parsed = sscanf(string_c_str(row->input), "%u %la %la %la %la", &operation, &input.re.hi, &input.re.lo,
+                         &input.im.hi, &input.im.lo) == 5 && operation < sizeof operations / sizeof *operations &&
+                  sscanf(string_c_str(row->expected), "%la %la %la %la", &expected.re.hi, &expected.re.lo,
+                           &expected.im.hi, &expected.im.lo) == 4;
+    qcomplex_t got = parsed ? operations[operation](input) : QC_NAN;
+    qfloat_t tolerance = qf_pow10(-(int)row->precision);
+    bool ok = parsed && reference_component_close(got.re, expected.re, tolerance, false) &&
+              reference_component_close(got.im, expected.im, tolerance, false);
+    if (!ok)
+        fmt_print("transcendental reference {name}: got {got:q}; expected {expected:q}\n",
+                  FMT(name, row->name), FMT(got), FMT(expected));
+    TEST_ASSERT_TRUE(ok, "elementary complex functions meet independent MPC references");
+}
+
+static void test_transcendental_references(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "qcomplex.transcendental_references",
+                            "tests.test_transcendental_references", test_transcendental_reference_case);
+}
+
+static qcomplex_t reference_chebyshev_Tn(qcomplex_t x, qcomplex_t degree)
+{
+    return qc_chebyshev_Tn((unsigned long)degree.re.hi, x);
+}
+
+static qcomplex_t reference_chebyshev_Un(qcomplex_t x, qcomplex_t degree)
+{
+    return qc_chebyshev_Un((unsigned long)degree.re.hi, x);
+}
+
+static qcomplex_t reference_hermite_Hn(qcomplex_t x, qcomplex_t degree)
+{
+    return qc_hermite_Hn((unsigned long)degree.re.hi, x);
+}
+
+static qcomplex_t reference_mul_real(qcomplex_t x, qcomplex_t factor)
+{
+    return qci_mul_real(x, factor.re);
+}
+
+static qcomplex_t reference_mul_double(qcomplex_t x, qcomplex_t factor)
+{
+    return qci_mul_double(x, factor.re.hi);
+}
+
+static qcomplex_t reference_div_real(qcomplex_t x, qcomplex_t divisor)
+{
+    return qci_div_real(x, divisor.re);
+}
+
+static void test_binary_reference_case(const void *data)
+{
+    static qcomplex_t (*const operations[])(qcomplex_t, qcomplex_t) = {
+        qc_div, qc_pow, reference_chebyshev_Tn, reference_chebyshev_Un, reference_hermite_Hn,
+        reference_mul_real, reference_mul_double, reference_div_real
+    };
+    const test_database_case_t *row = data;
+    unsigned operation = 0;
+    qcomplex_t left, right, expected = QC_NAN;
+    bool parsed = sscanf(string_c_str(row->input), "%u %la %la %la %la %la %la %la %la", &operation,
+                         &left.re.hi, &left.re.lo, &left.im.hi, &left.im.lo,
+                         &right.re.hi, &right.re.lo, &right.im.hi, &right.im.lo) == 9 &&
+                  operation < sizeof operations / sizeof *operations &&
+                  sscanf(string_c_str(row->expected), "%la %la %la %la", &expected.re.hi, &expected.re.lo,
+                         &expected.im.hi, &expected.im.lo) == 4;
+    qcomplex_t result = parsed ? operations[operation](left, right) : QC_NAN;
+    qfloat_t tolerance = qf_pow10(-(int)row->precision);
+    bool ok = parsed && reference_component_close(result.re, expected.re, tolerance, false) &&
+              reference_component_close(result.im, expected.im, tolerance, false);
+    if (!ok)
+        fmt_print("Binary reference {name}: actual {result:q}; expected {expected:q}\n",
+                  FMT(name, row->name), FMT(result), FMT(expected));
+    TEST_ASSERT_TRUE(ok, "complex arithmetic, powers and polynomials meet independent component references");
+}
+
+static void test_binary_references(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "qcomplex.binary_references", "tests.test_binary_references",
+                            test_binary_reference_case);
+}
+
+static void test_magnitude_comparison_case(const void *data)
+{
+    static bool (*const comparisons[])(qcomplex_t, qfloat_t) = {
+        qci_abs_lt, qci_abs_le, qci_abs_gt, qci_abs_ge
+    };
+    const test_database_case_t *row = data;
+    unsigned operation = 0, expected = 0;
+    qcomplex_t input;
+    qfloat_t bound;
+    bool parsed = sscanf(string_c_str(row->input), "%u %la %la %la %la %la %la", &operation,
+                         &input.re.hi, &input.re.lo, &input.im.hi, &input.im.lo, &bound.hi, &bound.lo) == 7 &&
+                  operation < sizeof comparisons / sizeof *comparisons &&
+                  sscanf(string_c_str(row->expected), "%u", &expected) == 1 && expected <= 1;
+    bool result = parsed && comparisons[operation](input, bound);
+    if (!parsed || result != (bool)expected)
+        fmt_print("Magnitude comparison {name}: actual {result}; expected {expected}\n",
+                  FMT(name, row->name), FMT(result), FMT(expected));
+    TEST_ASSERT_TRUE(parsed && result == (bool)expected,
+                     "guarded magnitude comparisons agree with independent nominal-precision references");
+}
+
+static void test_magnitude_comparisons(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "qcomplex.magnitude_comparisons", "tests.test_magnitude_comparisons",
+                            test_magnitude_comparison_case);
+}
+
+static void test_qc_random_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    uint64_t words[4] = {0};
+    qcomplex_t expected = QC_NAN;
+    bool parsed = sscanf(string_c_str(row->input), "%" SCNx64 " %" SCNx64 " %" SCNx64 " %" SCNx64,
+                         words, words + 1, words + 2, words + 3) == 4 &&
+                  sscanf(string_c_str(row->expected), "%la %la %la %la", &expected.re.hi, &expected.re.lo,
+                         &expected.im.hi, &expected.im.lo) == 4;
+    test_random_begin(words, sizeof words);
+    qcomplex_t result = qc_rand();
+    size_t used = test_random_end();
+    TEST_ASSERT_TRUE(parsed && used == sizeof words && qc_eq(result, expected) &&
+                     qf_ge(result.re, QF_ZERO) && qf_lt(result.re, QF_ONE) &&
+                     qf_ge(result.im, QF_ZERO) && qf_lt(result.im, QF_ONE),
+                     "random complex consumes distinct full-width draws in real then imaginary order");
+}
+
+static void test_qc_random(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "qcomplex.random", "tests.test_qc_random", test_qc_random_case);
+    unsigned char unused = 0;
+    test_random_begin(&unused, 0);
+    test_random_fail_init(true);
+    qcomplex_t failed = qc_rand();
+    TEST_ASSERT_TRUE(test_random_end() == 0 && qf_isnan(failed.re) && qf_isnan(failed.im),
+                     "random complex source initialisation failure returns canonical complex NaN");
+    bool in_range = true;
+    for (unsigned i = 0; i < 128; ++i) {
+        qcomplex_t value = qc_rand();
+        in_range = in_range && !qc_isnan(value) && qf_ge(value.re, QF_ZERO) && qf_lt(value.re, QF_ONE) &&
+                   qf_ge(value.im, QF_ZERO) && qf_lt(value.im, QF_ONE);
+    }
+    TEST_ASSERT_TRUE(in_range, "live random complex draws stay in the Cartesian unit square");
+}
+
 int tests_main(void)
 {
     TEST_RUN_IN_GROUP(test_arithmetic_group, tests, NULL);
+    TEST_RUN_IN_GROUP(test_qc_random, tests, "qcomplex,random,precision");
     TEST_RUN_IN_GROUP(test_elementary_group, tests, NULL);
     TEST_RUN_IN_GROUP(test_trig_group, tests, NULL);
     TEST_RUN_IN_GROUP(test_special_group, tests, NULL);
     TEST_RUN_IN_GROUP(test_util_group, tests, NULL);
     TEST_RUN_IN_GROUP(test_from_string, tests, NULL);
     TEST_RUN_IN_GROUP(test_native_coefficients, tests, "qcomplex,parse,coefficients");
+    TEST_RUN_IN_GROUP(test_sqrt_references, tests, "qcomplex,sqrt,reference,precision");
+    TEST_RUN_IN_GROUP(test_transcendental_references, tests, "qcomplex,transcendental,reference,precision");
+    TEST_RUN_IN_GROUP(test_binary_references, tests, "qcomplex,arithmetic,power,precision");
+    TEST_RUN_IN_GROUP(test_magnitude_comparisons, tests, "qcomplex,magnitude,comparison,precision");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_euler_identity, readme_examples, "qcomplex,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_struve_l, readme_examples, "qcomplex,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_bessel_i, readme_examples, "qcomplex,readme,output");

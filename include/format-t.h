@@ -22,6 +22,8 @@
  * enclosing template. English calendar names and explicit decimal/grouping conventions do not depend on the
  * host locale; literal mask tags retain their explicit currency symbols. Named percent and currency presentations
  * reuse the exact mask engine; jurisdiction currency metadata supplies offline monetary punctuation and placement.
+ * The calculator's libmarscalc distribution retains numeric masks, percentages and colours but excludes
+ * jurisdiction-backed currency presentations, which return FMT_ERROR_TYPE and require full libmars.
  * Numeric placeholders accept compact literal or named repetition counts; #(*) consumes the remaining global
  * significant-digit budget. Commas and unquoted spaces between integer placeholders repeat as grouping separators.
  * Native date codes use M for months and m for minutes; an explicit mask: prefix selects contextual spreadsheet cell rules.

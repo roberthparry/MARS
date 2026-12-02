@@ -69,6 +69,18 @@ typedef struct {
 int equ_input_next_relation(string_view_t body, size_t *start, equ_input_relation_t *relation);
 
 /**
+ * @brief Borrow the equation body and its optional binding section using native wrapper rules.
+ * @param text Borrowed source, which must remain alive while either returned view is used.
+ * @param[out] body Required output receiving the trimmed equation body without outer braces or bindings.
+ * @param[out] bindings Required output receiving the binding-section view, or an empty view.
+ * @param[out] has_bindings Required flag receiving whether a top-level binding separator was present.
+ * @return True on success; false for invalid arguments, empty input or an invalid outer wrapper.
+ * No algebra or binding values are evaluated. Outputs borrow storage and require no release;
+ * malformed wrappers may write the equation parser's diagnostic to stderr.
+ */
+bool equ_input_parts(const string_t *text, string_view_t *body, string_view_t *bindings, bool *has_bindings);
+
+/**
  * @brief Interpret one borrowed native operand using caller-owned parser state.
  * @param context Borrowed callback state; its owner keeps it valid throughout the call.
  * @param text Borrowed UTF-8 input or already rendered fragment, as specified by the function's purpose.

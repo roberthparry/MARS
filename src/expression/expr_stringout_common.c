@@ -191,7 +191,7 @@ int expr_tostring_should_emit_binding_expr(const expr_t *f)
     int is_builtin_const;
     int value_matches_builtin = 0;
 
-    if (!f || !f->binding_expr)
+    if (!f || !f->binding_expr || f->binding_expr->has_samples)
         return 0;
     if (!f->name || !*f->name)
         return 1;
@@ -404,7 +404,7 @@ static bool expr_is_preserved_ln10_const_local(const expr_t *f)
 
 bool expr_is_const_half_local(const expr_t *f)
 {
-    return f && expr_is_const(f) && num_eq(f->c, NUM_HALF);
+    return f && expr_is_const(f) && !expr_has_sampled_call(f) && num_eq(f->c, NUM_HALF);
 }
 
 bool number_is_neg_half_local(number_t value)
@@ -418,7 +418,7 @@ bool number_is_neg_half_local(number_t value)
 
 static bool expr_is_const_neg_half_local(const expr_t *f)
 {
-    return f && expr_is_const(f) && number_is_neg_half_local(f->c);
+    return f && expr_is_const(f) && !expr_has_sampled_call(f) && number_is_neg_half_local(f->c);
 }
 
 bool expr_const_half_can_render_as_sqrt_local(const expr_t *f)

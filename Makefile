@@ -136,6 +136,17 @@ OBJS    := $(SRCS:src/%.c=$(BUILD_DIR)/%.o)
 QFLOAT_OBJS   := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(wildcard src/qfloat/*.c))
 QCOMPLEX_OBJS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(wildcard src/qcomplex/*.c))
 
+# Calculator arithmetic and presentation, without the symbolic expression engine.
+MARSCALC_MODULES := array computation diagnostic dictionary format number qcomplex qfloat string
+MARSCALC_SUPPORT_SRCS := src/file/file_directory.c src/file/file_info.c src/file/file_ops.c \
+    src/file/file_stream.c src/file/file_text.c
+MARSCALC_SRCS := $(sort $(foreach module,$(MARSCALC_MODULES),$(wildcard src/$(module)/*.c)) $(MARSCALC_SUPPORT_SRCS))
+MARSCALC_STYLE_OBJ := $(BUILD_DIR)/marscalc/format_numeric_style.o
+MARSCALC_OBJS := $(filter-out $(BUILD_DIR)/format/format_numeric_style.o,$(MARSCALC_SRCS:src/%.c=$(BUILD_DIR)/%.o)) \
+    $(MARSCALC_STYLE_OBJ)
+MARSCALC_LDLIBS := $(if $(filter 1,$(ENABLE_UNISTRING)),$(if $(strip $(UNISTRING_LIBS)),$(UNISTRING_LIBS),-lunistring)) \
+    -lm -pthread -lmpfr -lmpc -lgmp $(if $(strip $(SODIUM_LIBS)),$(SODIUM_LIBS),-lsodium)
+
 TEST_ALL_SRCS     := $(shell find tests -name 'test_*.c' ! -path 'tests/test_harness/*' | sort)
 TEST_SRCS         := $(shell find tests -name 'test_*.c' ! -path 'tests/test_harness/*' | \
     awk -F/ '{d=$$(NF-1); b=$$NF; if (b == "test_" d ".c" || b == d ".c") print}' | sort)
@@ -168,6 +179,8 @@ HEADERS      := $(wildcard include/*.h)
 
 STATIC_LIB := $(BUILD_DIR)/libmars.a
 SHARED_LIB := $(BUILD_DIR)/libmars.so
+MARSCALC_STATIC_LIB := $(BUILD_DIR)/libmarscalc.a
+MARSCALC_SHARED_LIB := $(BUILD_DIR)/libmarscalc.so
 
 APP_RESOURCE_OBJ := $(BUILD_DIR)/tools/mars_paths.o $(BUILD_DIR)/tools/mars_settings.o $(BUILD_DIR)/tools/mars_settings_process.o $(BUILD_DIR)/tools/mars_keyring.o
 $(BUILD_DIR)/tools/mars_settings.o $(BUILD_DIR)/tools/mars_settings_process.o: tools/common/mars_settings_internal.h
@@ -194,6 +207,7 @@ include tools/mars_lab/Makefile
 include tools/to_be_announced_lab/Makefile
 include tools/mars_config/Makefile
 include tools/mars_checks/Makefile
+include tools/mars_calc/Makefile
 
 $(CHECKS_BUILD_DIR)/mars-config.db: $(CONFIG_BUILD_DIR)/mars-config.db
 	@mkdir -p $(@D)
@@ -202,7 +216,7 @@ $(CHECKS_BUILD_DIR)/mars-config.db: $(CONFIG_BUILD_DIR)/mars-config.db
 $(CHECKS_BIN): | $(CHECKS_BUILD_DIR)/mars-config.db
 
 TEST_BINS  := $(patsubst tests/%.c,$(TEST_BUILD_DIR)/%,$(TEST_SRCS))
-TEST_BINS += $(TBA_TEST_BIN) $(LAB_TEST_BIN) $(CONFIG_TEST_BIN) $(CHECKS_TEST_BIN)
+TEST_BINS += $(TBA_TEST_BIN) $(LAB_TEST_BIN) $(CONFIG_TEST_BIN) $(CHECKS_TEST_BIN) $(CALC_TEST_BIN)
 
 # Bootstrap the maintenance applications before compiling downstream programs.
 # Their common static library and checker storage objects must remain outside this barrier: tools link them.
@@ -228,7 +242,10 @@ $(CONFIG_TEST_OBJS) $(CHECKS_TEST_OBJS) $(CHECKS_TEST_FIXTURE_BIN): | native-too
 .PHONY: all clean test memtest debug release release-evidence check-deps check-public-distribution check-compliance check-native-numeric-boundaries check-lab-deps install uninstall mars-lab mars-lab-stop mars-lab-restart to-be-announced-lab install-almanac-db uninstall-almanac-db install-jurisdiction-db uninstall-jurisdiction-db install-mars-lab uninstall-mars-lab help
 
 # Documented scratch examples are opt-in; tests compile their sources directly.
-all: check-deps native-tools check-public-distribution check-native-numeric-boundaries $(STATIC_LIB) $(SHARED_LIB) $(TEST_BINS) $(BENCH_BINS) native-lab native-tba-lab
+all: check-deps native-tools check-public-distribution check-native-numeric-boundaries $(STATIC_LIB) $(SHARED_LIB) $(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB) $(TEST_BINS) $(BENCH_BINS) native-lab native-tba-lab
+
+.PHONY: marscalc-libs
+marscalc-libs: $(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB)
 
 debug:
 	$(MAKE) DEBUG=1 all
@@ -437,12 +454,14 @@ check-lab-deps: check-native-deps check-lab-typescript-deps check-lab-wasm-deps
 # ------------------------------------------------------------
 # Installation
 # ------------------------------------------------------------
-install: check-native-deps check-compliance $(STATIC_LIB) $(SHARED_LIB) $(LEGAL_DOCUMENTS)
+install: check-native-deps check-compliance $(STATIC_LIB) $(SHARED_LIB) $(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB) $(LEGAL_DOCUMENTS)
 	$(INSTALL) -d "$(DESTDIR)$(LIBDIR)"
 	$(INSTALL) -d "$(DESTDIR)$(INCLUDEDIR)/mars"
 	$(INSTALL) -d "$(DESTDIR)$(DOCDIR)/docs"
 	$(INSTALL) -m 644 $(STATIC_LIB) "$(DESTDIR)$(LIBDIR)/libmars.a"
 	$(INSTALL) -m 755 $(SHARED_LIB) "$(DESTDIR)$(LIBDIR)/libmars.so"
+	$(INSTALL) -m 644 $(MARSCALC_STATIC_LIB) "$(DESTDIR)$(LIBDIR)/libmarscalc.a"
+	$(INSTALL) -m 755 $(MARSCALC_SHARED_LIB) "$(DESTDIR)$(LIBDIR)/libmarscalc.so"
 	$(INSTALL) -m 644 $(HEADERS) "$(DESTDIR)$(INCLUDEDIR)/mars"
 	$(INSTALL) -m 644 $(LEGAL_ROOT_DOCUMENTS) "$(DESTDIR)$(DOCDIR)"
 	$(INSTALL) -m 644 $(LEGAL_GUIDE_DOCUMENTS) "$(DESTDIR)$(DOCDIR)/docs"
@@ -450,6 +469,8 @@ install: check-native-deps check-compliance $(STATIC_LIB) $(SHARED_LIB) $(LEGAL_
 uninstall:
 	rm -f "$(DESTDIR)$(LIBDIR)/libmars.a"
 	rm -f "$(DESTDIR)$(LIBDIR)/libmars.so"
+	rm -f "$(DESTDIR)$(LIBDIR)/libmarscalc.a"
+	rm -f "$(DESTDIR)$(LIBDIR)/libmarscalc.so"
 	@for h in $(notdir $(HEADERS)); do \
 	    rm -f "$(DESTDIR)$(INCLUDEDIR)/mars/$$h"; \
 	done
@@ -503,11 +524,34 @@ $(SHARED_LIB): Makefile $(OBJS)
 	$(CC) -shared -o $@.tmp $(OBJS) $(LDLIBS)
 	mv -f $@.tmp $@
 
+# Compile the same percentage implementation without the optional jurisdiction/currency backend.
+$(MARSCALC_STYLE_OBJ): src/format/format_numeric_style.c Makefile | check-native-deps
+	@mkdir -p $(@D) $(@D)/.deps
+	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -DMARS_FORMAT_NUMERIC_ONLY -c $< -o $@
+
+$(MARSCALC_STATIC_LIB): Makefile $(MARSCALC_OBJS)
+	@mkdir -p $(dir $@)
+	$(RM) $@.tmp
+	$(AR) $@.tmp $(MARSCALC_OBJS)
+	mv -f $@.tmp $@
+
+$(MARSCALC_SHARED_LIB): Makefile $(MARSCALC_OBJS)
+	@mkdir -p $(dir $@)
+	$(CC) $(LDFLAGS) -shared -Wl,-z,defs -Wl,-soname,libmarscalc.so -o $@.tmp $(MARSCALC_OBJS) $(MARSCALC_LDLIBS)
+	mv -f $@.tmp $@
+
 # ------------------------------------------------------------
 # Test binaries
 # ------------------------------------------------------------
 $(TEST_BUILD_DIR)/matrix/test_matrix: TEST_LINK_FLAGS = -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=string_free -Wl,--wrap=expr_to_text_symbolic
 $(TEST_BUILD_DIR)/executor/test_executor: TEST_LINK_FLAGS = -Wl,--wrap=calloc -Wl,--wrap=thread_new
+
+# Script raw random bytes in numeric tests without replacing the process-wide random implementation.
+NUMERIC_RANDOM_TEST_BINS := $(TEST_BUILD_DIR)/qfloat/test_qfloat $(TEST_BUILD_DIR)/qcomplex/test_qcomplex \
+                            $(TEST_BUILD_DIR)/number/test_number $(TEST_BUILD_DIR)/expression/test_expression
+$(NUMERIC_RANDOM_TEST_BINS): TEST_LINK_FLAGS = -Wl,--wrap=randombytes_buf -Wl,--wrap=sodium_init
+$(NUMERIC_RANDOM_TEST_BINS): TEST_CONFIGURATION_OBJS = $(TEST_BUILD_DIR)/support/test_random.o
+$(NUMERIC_RANDOM_TEST_BINS): $(TEST_BUILD_DIR)/support/test_random.o
 
 FILE_TEST_WRAPS := malloc calloc realloc strdup read write rename renameat2 unlink fsync fdatasync fchownat \
                    fdopen fdopendir readdir statx fstat fclose close fchmod ftello fseeko ferror
@@ -550,6 +594,7 @@ FILE_TEST_HELPERS = $(filter $(TEST_BUILD_DIR)/file/%.o,$(TEST_HELPER_OBJS))
 # the dependency check is phony. Direct object and executable targets are covered.
 $(OBJS) $(filter-out $(TEST_CORE_BUILD_OBJS),$(TEST_OBJS) $(TEST_HELPER_OBJS) $(TEST_COMMON_HELPER_OBJS)) \
 $(BENCH_OBJS) $(SCRATCH_OBJS) $(STATIC_LIB) $(SHARED_LIB) $(filter-out $(TEST_CORE_BIN),$(TEST_BINS)) \
+$(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB) \
 $(BENCH_BINS) $(SCRATCH_BINS) \
 $(FILE_COVERAGE_OBJS) $(FILE_COVERAGE_DIR)/test_file $(LAB_OBJS) $(LAB_SERVER) $(LAB_TEST_OBJS) \
 $(CONFIG_OBJS) $(CONFIG_PROGRAM) $(CONFIG_TEST_OBJS) $(CHECKS_OBJS) $(CHECKS_BIN) $(CHECKS_TEST_OBJS): | check-native-deps
@@ -982,6 +1027,10 @@ help:
 	@printf '  %-40s %s\n' "make image-wasm" "Build the standalone image-library WebAssembly module"
 	@printf '  %-40s %s\n' "make native-config" "Build tools/mars_config/build/<mode>/mars_config"
 	@printf '  %-40s %s\n' "make native-checks" "Build tools/mars_checks/build/<mode>/mars_checks"
+	@printf '  %-40s %s\n' "make marscalc-libs" "Build libmarscalc.a and libmarscalc.so in the active build directory"
+	@printf '  %-40s %s\n' "make calculator" "Build the optional native GTK 4 desktop calculator"
+	@printf '  %-40s %s\n' "make calculator-run" "Build and launch the desktop calculator"
+	@printf '  %-40s %s\n' "make test_calculator" "Run headless numeric controller and README checks"
 	@printf '  %-40s %s\n' "make lab-wasm-asm" "Generate optional Lab WebAssembly assembly listings"
 	@printf '  %-40s %s\n' "make scratch" "Build optional standalone examples (not built by all)"
 	@printf '  %-40s %s\n' "make clean" "Remove all build artefacts"
@@ -1062,5 +1111,5 @@ endif
 # ------------------------------------------------------------
 # Clean
 # ------------------------------------------------------------
-clean: clean-lab clean-tba-lab clean-config clean-checks
+clean: clean-lab clean-tba-lab clean-config clean-checks clean-calculator
 	rm -rf build tests/build

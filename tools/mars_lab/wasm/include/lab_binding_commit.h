@@ -23,7 +23,7 @@ typedef enum {
 /**
  * @brief Publish a merge request for captured binding inputs.
  * @param mode Expression 0, equation 1, differential equation 2, matrix 3, integrator 4, DateTime 5 or almanac 6.
- * Only Expression preserves unset constants; other modes set the request flag unset_constants.
+ * Unset bindings remain unset in every mode; removing additive constants is a separate operation.
  * @param source Scoped opaque authored source, retained unchanged.
  * @param snapshot Scoped array of input records from lab_binding_snapshot; each present entry must be a record.
  * @details Publishes null for an empty snapshot or invalid mode. Binding identities,
@@ -39,8 +39,9 @@ void lab_binding_commit_request(lab_mode_t mode, jsref source, snapshot_jsref sn
  * @param updated Scoped native replacement expression, copied without interpretation.
  * @param context Scoped record containing snapshot, editor node and isCurrent browser callback.
  * @details Publishes calls, result and wait. Unchanged updates, and empty value
- * commits, have false result and no services. Expression kind changes await their
- * sole service; other refreshes remain background work. Invalid indices publish
+ * commits, have false result and no services. Kind changes synchronously project the authored source;
+ * the toggle continuation then awaits one native result refresh. Value-edit refreshes remain background work.
+ * Invalid indices publish
  * null. The caller must verify request, editor and input freshness first. Planning
  * has no effects; the service executor stops on an exception.
  */

@@ -32,7 +32,7 @@ int main(int argc, char **argv)
         struct timespec pause = {.tv_nsec = discovery ? 10000000 : 300000000};
         while (nanosleep(&pause, &pause) && errno == EINTR) {}
         fputs("SS: first\033[0m\n", stdout);
-        fputs("\033[1;36mOUTPUT:\033[0m actual = value; expected = value\n", stdout);
+        fputs("\033[1;36mOUTPUT:\033[0m   actual = value\n        expected = value\n", stdout);
         if (!discovery) printf("PROGRESS: 1/%u\n", total);
         for (unsigned i = 0; i < 70000; ++i)
             putchar('x');

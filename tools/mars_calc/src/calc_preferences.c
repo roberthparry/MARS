@@ -1,0 +1,210 @@
+/**
+ * @file calc_preferences.c
+ * @brief Small native preference records with validated fields and atomic replacement.
+ *
+ * Calculator startup reads an existing bounded file and creates nothing. User preference changes explicitly
+ * save mode, angle settings, precision and skin through the file module. Private staging directories keep overlapping
+ * calculator instances from sharing temporary files, and normal success/failure always cleans staging resources.
+ */
+#include <errno.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "file-t.h"
+#include "format-t.h"
+#include "calc_preferences.h"
+
+/* Defaults are independent of environment, GTK and numeric-engine precision. */
+void calc_preferences_defaults(calc_preferences_t *preferences)
+{
+    if (preferences)
+        *preferences = (calc_preferences_t){.mode = CALC_INFIX, .precision = 256};
+}
+
+/* Honour the desktop configuration root without creating a locator or database. */
+string_t *calc_preferences_path(void)
+{
+    const char *override = getenv("MARS_CALCULATOR_CONFIG");
+    if (override)
+        return *override == '/' ? string_new_with(override) : NULL;
+    const char *root = getenv("XDG_CONFIG_HOME");
+    if (root && *root == '/')
+        return fmt_string("{root}/marscalc/preferences.conf", FMT(root));
+    root = getenv("HOME");
+    return root && *root == '/' ? fmt_string("{root}/.config/marscalc/preferences.conf", FMT(root)) : NULL;
+}
+
+static bool calc_preference_unsigned(const char *text, unsigned limit, unsigned *out)
+{
+    if (!*text)
+        return false;
+    unsigned value = 0;
+    for (const unsigned char *cursor = (const unsigned char *)text; *cursor; ++cursor) {
+        if (*cursor < '0' || *cursor > '9' || value > limit / 10)
+            return false;
+        value = value * 10 + *cursor - '0';
+        if (value > limit)
+            return false;
+    }
+    *out = value;
+    return true;
+}
+
+static void calc_preference_mode(calc_preferences_t *preferences, const char *value)
+{
+    if (!strcmp(value, "infix"))
+        preferences->mode = CALC_INFIX;
+    else if (!strcmp(value, "rpn"))
+        preferences->mode = CALC_RPN;
+}
+
+static void calc_preference_precision(calc_preferences_t *preferences, const char *value)
+{
+    unsigned bits;
+    if (calc_preference_unsigned(value, 262144, &bits) && bits >= 53)
+        preferences->precision = bits;
+}
+
+static void calc_preference_skin(calc_preferences_t *preferences, const char *value)
+{
+    unsigned skin;
+    if (calc_preference_unsigned(value, 63, &skin))
+        preferences->skin = skin;
+}
+
+static void calc_preference_angle(calc_preferences_t *preferences, const char *value)
+{
+    if (!strcmp(value, "degrees"))
+        preferences->angles = CALC_DEGREES;
+    else if (!strcmp(value, "radians"))
+        preferences->angles = CALC_RADIANS;
+}
+
+static bool calc_preferences_parse(const string_t *text, calc_preferences_t *preferences)
+{
+    static const struct {
+        const char *name;
+        void (*read)(calc_preferences_t *, const char *);
+    } fields[] = {
+        [0] = {"mode", calc_preference_mode},
+        [1] = {"precision", calc_preference_precision},
+        [2] = {"angle", calc_preference_angle},
+        [3] = {"skin", calc_preference_skin},
+    };
+    const char *bytes = string_c_str(text), *cursor = bytes;
+    while (*cursor) {
+        const char *end = strchr(cursor, '\n');
+        size_t length = end ? (size_t)(end - cursor) : strlen(cursor);
+        string_t *line = string_substr(text, (size_t)(cursor - bytes), length);
+        if (!line)
+            return false;
+        const char *separator = strchr(string_c_str(line), '=');
+        if (separator) {
+            size_t offset = (size_t)(separator - string_c_str(line));
+            string_t *name = string_substr(line, 0, offset), *value = string_substr(line, offset + 1, length - offset - 1);
+            if (name && value) {
+                string_trim(name);
+                string_trim(value);
+                /* Four names occupy four slots; compare the final candidate to reject unknown fields. */
+                uint32_t hash = UINT32_C(2166136261) ^ UINT32_C(3);
+                for (const unsigned char *p = (const unsigned char *)string_c_str(name); *p; ++p)
+                    hash = (hash ^ *p) * UINT32_C(16777619);
+                unsigned slot = (hash ^ (hash >> 16)) % 4;
+                if (slot < sizeof fields / sizeof *fields && !strcmp(string_c_str(name), fields[slot].name))
+                    fields[slot].read(preferences, string_c_str(value));
+            }
+            bool allocated = name && value;
+            string_free(value);
+            string_free(name);
+            if (!allocated) {
+                string_free(line);
+                return false;
+            }
+        }
+        string_free(line);
+        cursor += length + (end != NULL);
+    }
+    return true;
+}
+
+/* Load an existing record without creating directories, settings databases or history. */
+bool calc_preferences_load(const string_t *path, calc_preferences_t *preferences)
+{
+    if (!preferences)
+        return false;
+    calc_preferences_defaults(preferences);
+    file_t *file = path ? file_new(path) : NULL;
+    if (!file)
+        return false;
+    if (!file_open_read(file)) {
+        bool missing = file_last_error(file) == ENOENT;
+        file_free(file);
+        return missing;
+    }
+    string_t *text = string_new();
+    bool ok = text != NULL;
+    char buffer[1024];
+    while (ok) {
+        size_t count = 0;
+        ok = file_read(file, buffer, sizeof buffer, &count);
+        if (!ok || !count)
+            break;
+        ok = string_byte_length(text) + count <= 4096 && string_append_bytes(text, buffer, count) >= 0;
+    }
+    ok = file_close(file) && ok;
+    file_free(file);
+    ok = ok && !memchr(string_c_str(text), 0, string_byte_length(text));
+    if (ok)
+        ok = calc_preferences_parse(text, preferences);
+    if (!ok)
+        calc_preferences_defaults(preferences);
+    string_free(text);
+    return ok;
+}
+
+/* Publish one complete replacement; saves never append or grow a history store. */
+bool calc_preferences_save(const string_t *path, const calc_preferences_t *preferences)
+{
+    if (!path || !preferences || (unsigned)preferences->mode > CALC_RPN || preferences->precision < 53 ||
+        preferences->precision > 262144 || preferences->skin > 63 || (unsigned)preferences->angles > CALC_DEGREES)
+        return false;
+    const char *separator = strrchr(string_c_str(path), '/');
+    if (!separator || string_c_str(path)[0] != '/' || !separator[1])
+        return false;
+    size_t length = (size_t)(separator - string_c_str(path));
+    string_t *parent = length ? string_substr(path, 0, length) : string_new_with("/");
+    file_t *directory = parent ? file_new(parent) : NULL;
+    bool ok = directory && file_create_directory(directory, 0700, true);
+    file_t *stage = ok ? file_create_temp_directory(parent) : NULL;
+    string_t *temporary = stage ? fmt_string("{directory}/preferences", FMT(directory, file_path(stage))) : NULL;
+    file_t *output = temporary ? file_new(temporary) : NULL, *destination = file_new(path);
+    string_t *text = fmt_string("mode={mode}\nprecision={precision}\nskin={skin}\nangle={angle}\n",
+                               FMT(mode, preferences->mode == CALC_RPN ? "rpn" : "infix"),
+                               FMT(precision, preferences->precision), FMT(skin, preferences->skin),
+                               FMT(angle, preferences->angles == CALC_DEGREES ? "degrees" : "radians"));
+    ok = stage && output && destination && text && file_open(output, FILE_MODE_CREATE_NEW, FILE_ACCESS_WRITE);
+    size_t written = 0;
+    while (ok && written < string_byte_length(text)) {
+        size_t count = 0;
+        ok = file_write(output, string_c_str(text) + written, string_byte_length(text) - written, &count) && count > 0;
+        written += count;
+    }
+    ok = ok && file_sync(output, false);
+    if (output)
+        ok = file_close(output) && ok;
+    if (ok)
+        ok = file_chmod(output, 0600) && file_move(output, destination, true);
+    if (output && !ok)
+        file_delete(output);
+    if (stage)
+        file_remove_directory(stage);
+    string_free(text);
+    file_free(destination);
+    file_free(output);
+    string_free(temporary);
+    file_free(stage);
+    file_free(directory);
+    string_free(parent);
+    return ok;
+}

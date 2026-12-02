@@ -36,7 +36,7 @@ enum {
 
 static qfloat_t qc_abs2_local(qcomplex_t z)
 {
-    return qf_add(qf_mul(qc_real(z), qc_real(z)), qf_mul(qc_imag(z), qc_imag(z)));
+    return qf_add(qf_sqr(qc_real(z)), qf_sqr(qc_imag(z)));
 }
 
 
@@ -62,7 +62,7 @@ qcomplex_t qc_gamma(qcomplex_t z)
 
     if (qf_lt(qc_real(z), qf_from_double(0.5))) {
         /* Reflection: Γ(z) = π / (sin(πz) Γ(1-z)) */
-        qcomplex_t sin_pi_z = qc_sin(qc_mul(z, QC_PI));
+        qcomplex_t sin_pi_z = qc_sin(qci_mul_real(z, QF_PI));
         qcomplex_t gamma_1mz = qc_gamma(qc_sub(QC_ONE, z));
         return qc_div(QC_PI, qc_mul(sin_pi_z, gamma_1mz));
     }
@@ -71,7 +71,7 @@ qcomplex_t qc_gamma(qcomplex_t z)
     qcomplex_t sum = lanczos_sum(z_minus_one);
     qcomplex_t t = qc_add(z_minus_one, qc_make(QFI_LANCZOS_SHIFT, QF_ZERO)); /* g + 0.5, g = 7 */
 
-    return qc_mul(qc_mul(qc_make(QF_SQRT_2PI, QF_ZERO), qc_pow(t, qc_sub(z, QC_HALF))), qc_mul(qc_exp(qc_neg(t)), sum));
+    return qc_mul(qci_mul_real(qc_pow(t, qc_sub(z, QC_HALF)), QF_SQRT_2PI), qc_mul(qc_exp(qc_neg(t)), sum));
 }
 
 qcomplex_t qc_lgamma(qcomplex_t z)
@@ -81,7 +81,7 @@ qcomplex_t qc_lgamma(qcomplex_t z)
 
     if (qf_lt(qc_real(z), qf_from_double(0.5))) {
         /* Reflection: lgamma(z) = log(π) - log(sin(πz)) - lgamma(1-z) */
-        qcomplex_t log_sin_piz = qc_log(qc_sin(qc_mul(z, QC_PI)));
+        qcomplex_t log_sin_piz = qc_log(qc_sin(qci_mul_real(z, QF_PI)));
         qcomplex_t lg_1mz = qc_lgamma(qc_sub(QC_ONE, z));
         return qc_sub(qc_sub(qc_log(QC_PI), log_sin_piz), lg_1mz);
     }
@@ -99,34 +99,34 @@ qcomplex_t qc_digamma(qcomplex_t z)
 
     if (qf_lt(qc_real(z), qf_from_double(0.5))) {
         /* Reflection: ψ(z) = ψ(1-z) - π cot(πz) */
-        qcomplex_t pi_z = qc_mul(z, QC_PI);
+        qcomplex_t pi_z = qci_mul_real(z, QF_PI);
         qcomplex_t cotpz = qc_cot(pi_z);
-        return qc_sub(qc_digamma(qc_sub(QC_ONE, z)), qc_mul(QC_PI, cotpz));
+        return qc_sub(qc_digamma(qc_sub(QC_ONE, z)), qci_mul_real(cotpz, QF_PI));
     }
 
     /* Shift upward until |z| >= 10 */
     qcomplex_t psi = QC_ZERO;
     qcomplex_t zz = z;
-    while (qf_lt(qc_abs(zz), qf_from_double(10.0))) {
-        psi = qc_sub(psi, qc_div(QC_ONE, zz));
+    while (qci_abs_lt(zz, qf_from_double(10.0))) {
+        psi = qc_sub(psi, qci_inv(zz));
         zz = qc_add(zz, QC_ONE);
     }
 
     /* Asymptotic: ψ(z) ≈ log(z) - 1/(2z) - Σ B_{2k}/(2k z^{2k}) */
-    qcomplex_t invz = qc_div(QC_ONE, zz);
-    qcomplex_t result = qc_sub(qc_log(zz), qc_mul(QC_HALF, invz));
+    qcomplex_t invz = qci_inv(zz);
+    qcomplex_t result = qc_sub(qc_log(zz), qci_mul_double(invz, 0.5));
 
-    qcomplex_t z2 = qc_mul(invz, invz);
-    qcomplex_t z4 = qc_mul(z2, z2);
+    qcomplex_t z2 = qci_sqr(invz);
+    qcomplex_t z4 = qci_sqr(z2);
     qcomplex_t z6 = qc_mul(z4, z2);
     qcomplex_t z8 = qc_mul(z6, z2);
     qcomplex_t z10 = qc_mul(z8, z2);
 
-    result = qc_sub(result, qc_mul(qc_make(QFI_BERNOULLI_B2, QF_ZERO), qc_mul(QC_HALF, z2)));
-    result = qc_sub(result, qc_mul(qc_make(QFI_BERNOULLI_B4, QF_ZERO), qc_mul(qc_make(QF_QUARTER, QF_ZERO), z4)));
-    result = qc_sub(result, qc_mul(qc_make(QFI_BERNOULLI_B6, QF_ZERO), qc_mul(qc_make(QF_ONE_SIXTH, QF_ZERO), z6)));
-    result = qc_sub(result, qc_mul(qc_make(QFI_BERNOULLI_B8, QF_ZERO), qc_mul(qc_make(QF_ONE_EIGHTH, QF_ZERO), z8)));
-    result = qc_sub(result, qc_mul(qc_make(QFI_BERNOULLI_B10, QF_ZERO), qc_mul(qc_make(QF_ONE_TENTH, QF_ZERO), z10)));
+    result = qc_sub(result, qci_mul_real(qci_mul_double(z2, 0.5), QFI_BERNOULLI_B2));
+    result = qc_sub(result, qci_mul_real(qci_mul_double(z4, 0.25), QFI_BERNOULLI_B4));
+    result = qc_sub(result, qci_mul_real(qci_mul_real(z6, QF_ONE_SIXTH), QFI_BERNOULLI_B6));
+    result = qc_sub(result, qci_mul_real(qci_mul_double(z8, 0.125), QFI_BERNOULLI_B8));
+    result = qc_sub(result, qci_mul_real(qci_mul_real(z10, QF_ONE_TENTH), QFI_BERNOULLI_B10));
 
     return qc_add(result, psi);
 }
@@ -151,7 +151,7 @@ qcomplex_t qc_qdigamma(qcomplex_t q, qcomplex_t z)
     if (qf_le(qf_abs(qf_sub(magnitude, QF_ONE)), qf_from_double(1e-28)))
         return QC_NAN;
     if (qf_gt(magnitude, QF_ONE)) {
-        qcomplex_t reciprocal = qc_div(QC_ONE, q);
+        qcomplex_t reciprocal = qci_inv(q);
         qcomplex_t shifted = qc_sub(z, qc_make(qf_from_double(1.5), QF_ZERO));
 
         return qc_add(qc_qdigamma(reciprocal, z), qc_mul(shifted, qc_log(q)));
@@ -170,7 +170,7 @@ qcomplex_t qc_qdigamma(qcomplex_t q, qcomplex_t z)
             return QC_NAN;
         term = qc_mul(log_q, qc_div(power, denominator));
         sum = qc_add(sum, term);
-        if (k > 8L && qf_le(qc_abs(term), qf_mul(tolerance, qf_add(QF_ONE, qc_abs(sum)))))
+        if (k > 8L && qci_abs_le(term, qf_mul(tolerance, qf_add(QF_ONE, qc_abs(sum)))))
             return sum;
         power = qc_mul(power, q);
     }
@@ -184,9 +184,9 @@ qcomplex_t qc_trigamma(qcomplex_t z)
 
     if (qf_lt(qc_real(z), qf_from_double(0.5))) {
         /* Reflection: ψ₁(z) = π² csc²(πz) - ψ₁(1-z) */
-        qcomplex_t pi_z = qc_mul(z, QC_PI);
-        qcomplex_t csc = qc_div(QC_ONE, qc_sin(pi_z));
-        qcomplex_t term = qc_mul(qc_make(QF_PI_SQUARED, QF_ZERO), qc_mul(csc, csc));
+        qcomplex_t pi_z = qci_mul_real(z, QF_PI);
+        qcomplex_t csc = qci_inv(qc_sin(pi_z));
+        qcomplex_t term = qci_mul_real(qci_sqr(csc), QF_PI_SQUARED);
         return qc_sub(term, qc_trigamma(qc_sub(QC_ONE, z)));
     }
 
@@ -194,25 +194,25 @@ qcomplex_t qc_trigamma(qcomplex_t z)
     qcomplex_t accum = QC_ZERO;
     qcomplex_t zz = z;
     while (qf_lt(qc_abs2_local(zz), qf_from_double(100.0))) {
-        qcomplex_t invz = qc_div(QC_ONE, zz);
-        accum = qc_add(accum, qc_mul(invz, invz));
+        qcomplex_t invz = qci_inv(zz);
+        accum = qc_add(accum, qci_sqr(invz));
         zz = qc_add(zz, QC_ONE);
     }
 
     /* Asymptotic: ψ₁(z) ≈ 1/z + 1/(2z²) + Σ B_{2k}/z^{2k+1} */
-    qcomplex_t invz = qc_div(QC_ONE, zz);
-    qcomplex_t invz2 = qc_mul(invz, invz);
-    qcomplex_t result = qc_add(invz, qc_mul(QC_HALF, invz2));
+    qcomplex_t invz = qci_inv(zz);
+    qcomplex_t invz2 = qci_sqr(invz);
+    qcomplex_t result = qc_add(invz, qci_mul_double(invz2, 0.5));
 
     qcomplex_t z3 = qc_mul(invz2, invz);
     qcomplex_t z5 = qc_mul(z3, invz2);
     qcomplex_t z7 = qc_mul(z5, invz2);
     qcomplex_t z9 = qc_mul(z7, invz2);
 
-    result = qc_add(result, qc_mul(qc_make(QFI_BERNOULLI_B2, QF_ZERO), z3));
-    result = qc_add(result, qc_mul(qc_make(QFI_BERNOULLI_B4, QF_ZERO), z5));
-    result = qc_add(result, qc_mul(qc_make(QFI_BERNOULLI_B6, QF_ZERO), z7));
-    result = qc_add(result, qc_mul(qc_make(QFI_BERNOULLI_B8, QF_ZERO), z9));
+    result = qc_add(result, qci_mul_real(z3, QFI_BERNOULLI_B2));
+    result = qc_add(result, qci_mul_real(z5, QFI_BERNOULLI_B4));
+    result = qc_add(result, qci_mul_real(z7, QFI_BERNOULLI_B6));
+    result = qc_add(result, qci_mul_real(z9, QFI_BERNOULLI_B8));
 
     return qc_add(result, accum);
 }
@@ -224,13 +224,13 @@ qcomplex_t qc_tetragamma(qcomplex_t z)
 
     if (qf_lt(qc_real(z), qf_from_double(0.5))) {
         /* Reflection: ψ₂(z) = ψ₂(1-z) + 2π³ csc²(πz) cot(πz) */
-        qcomplex_t pi_z = qc_mul(z, QC_PI);
+        qcomplex_t pi_z = qci_mul_real(z, QF_PI);
         qcomplex_t sin_pz, cos_pz;
         qci_sin_cos(pi_z, &sin_pz, &cos_pz);
-        qcomplex_t csc = qc_div(QC_ONE, sin_pz);
-        qcomplex_t csc2 = qc_mul(csc, csc);
+        qcomplex_t csc = qci_inv(sin_pz);
+        qcomplex_t csc2 = qci_sqr(csc);
         qcomplex_t cot_pz = qc_div(cos_pz, sin_pz);
-        qcomplex_t term = qc_mul(qc_make(QF_2PI_CUBED, QF_ZERO), qc_mul(csc2, cot_pz));
+        qcomplex_t term = qci_mul_real(qc_mul(csc2, cot_pz), QF_2PI_CUBED);
         return qc_add(qc_tetragamma(qc_sub(QC_ONE, z)), term);
     }
 
@@ -238,26 +238,26 @@ qcomplex_t qc_tetragamma(qcomplex_t z)
     qcomplex_t accum = QC_ZERO;
     qcomplex_t zz = z;
     while (qf_lt(qc_abs2_local(zz), qf_from_double(100.0))) {
-        qcomplex_t invz = qc_div(QC_ONE, zz);
-        qcomplex_t invz3 = qc_mul(invz, qc_mul(invz, invz));
-        accum = qc_add(accum, qc_mul(QC_TWO, invz3));
+        qcomplex_t invz = qci_inv(zz);
+        qcomplex_t invz3 = qc_mul(invz, qci_sqr(invz));
+        accum = qc_add(accum, qci_mul_double(invz3, 2.0));
         zz = qc_add(zz, QC_ONE);
     }
 
     /* Asymptotic: ψ₂(z) ≈ 1/z² + 1/z³ + Σ B_{2k}/z^{2k+2} */
-    qcomplex_t invz = qc_div(QC_ONE, zz);
-    qcomplex_t invz2 = qc_mul(invz, invz);
+    qcomplex_t invz = qci_inv(zz);
+    qcomplex_t invz2 = qci_sqr(invz);
     qcomplex_t result = qc_add(invz2, qc_mul(invz2, invz));
 
-    qcomplex_t z4 = qc_mul(invz2, invz2);
+    qcomplex_t z4 = qci_sqr(invz2);
     qcomplex_t z6 = qc_mul(z4, invz2);
     qcomplex_t z8 = qc_mul(z6, invz2);
     qcomplex_t z10 = qc_mul(z8, invz2);
 
-    result = qc_add(result, qc_mul(qc_make(QFI_BERNOULLI_B2, QF_ZERO), z4));
-    result = qc_add(result, qc_mul(qc_make(QFI_BERNOULLI_B4, QF_ZERO), z6));
-    result = qc_add(result, qc_mul(qc_make(QFI_BERNOULLI_B6, QF_ZERO), z8));
-    result = qc_add(result, qc_mul(qc_make(QFI_BERNOULLI_B8, QF_ZERO), z10));
+    result = qc_add(result, qci_mul_real(z4, QFI_BERNOULLI_B2));
+    result = qc_add(result, qci_mul_real(z6, QFI_BERNOULLI_B4));
+    result = qc_add(result, qci_mul_real(z8, QFI_BERNOULLI_B6));
+    result = qc_add(result, qci_mul_real(z10, QFI_BERNOULLI_B8));
 
     return qc_add(result, accum);
 }
@@ -280,30 +280,15 @@ static qfloat_t qc_bernoulli_even_term(size_t index)
     return QFI_BERNOULLI_EVEN_TERMS[index].sign < 0 ? qf_neg(coeff) : coeff;
 }
 
-static qcomplex_t qc_pow_uint(qcomplex_t z, unsigned int n)
-{
-    qcomplex_t result = QC_ONE;
-    qcomplex_t base = z;
-
-    while (n > 0u) {
-        if ((n & 1u) != 0u)
-            result = qc_mul(result, base);
-        n >>= 1u;
-        if (n != 0u)
-            base = qc_mul(base, base);
-    }
-    return result;
-}
-
 static qcomplex_t qc_polygamma_asymp(unsigned int order, qcomplex_t z)
 {
-    qcomplex_t inv = qc_div(QC_ONE, z);
-    qcomplex_t inv2 = qc_mul(inv, inv);
-    qcomplex_t sum = qc_mul(qc_make(qc_factorial_uint(order - 1u), QF_ZERO), qc_pow_uint(inv, order));
-    qcomplex_t power = qc_pow_uint(inv, order + 1u);
+    qcomplex_t inv = qci_inv(z);
+    qcomplex_t inv2 = qci_sqr(inv);
+    qcomplex_t sum = qci_mul_real(qci_pow_uint(inv, order), qc_factorial_uint(order - 1u));
+    qcomplex_t power = qci_pow_uint(inv, order + 1u);
     qfloat_t order_fact = qc_factorial_uint(order);
 
-    sum = qc_add(sum, qc_mul(qc_make(qf_mul(order_fact, QF_HALF), QF_ZERO), power));
+    sum = qc_add(sum, qci_mul_real(power, qf_mul(order_fact, QF_HALF)));
     power = qc_mul(power, inv);
 
     for (size_t k = 0u; k < QFI_BERNOULLI_EVEN_TERM_COUNT; ++k) {
@@ -312,7 +297,7 @@ static qcomplex_t qc_polygamma_asymp(unsigned int order, qcomplex_t z)
 
         for (unsigned int j = 1u; j < order; ++j)
             coeff = qf_mul_double(coeff, (double)(two_k + j));
-        sum = qc_add(sum, qc_mul(qc_make(coeff, QF_ZERO), power));
+        sum = qc_add(sum, qci_mul_real(power, coeff));
         power = qc_mul(power, inv2);
     }
 
@@ -341,7 +326,7 @@ qcomplex_t qc_polygamma(unsigned int order, qcomplex_t z)
     recurrence_sign = (order % 2u) == 0u ? 1 : -1;
 
     while (qf_lt(qc_abs2_local(zz), qf_from_double(400.0))) {
-        qcomplex_t term = qc_mul(qc_make(fact, QF_ZERO), qc_div(QC_ONE, qc_pow_uint(zz, order + 1u)));
+        qcomplex_t term = qci_mul_real(qci_inv(qci_pow_uint(zz, order + 1u)), fact);
 
         accum = recurrence_sign > 0 ? qc_sub(accum, term) : qc_add(accum, term);
         zz = qc_add(zz, QC_ONE);
@@ -350,45 +335,58 @@ qcomplex_t qc_polygamma(unsigned int order, qcomplex_t z)
     return qc_add(qc_polygamma_asymp(order, zz), accum);
 }
 
+static bool qc_zeta_integer_order(qcomplex_t s)
+{
+    return qf_eq(s.im, QF_ZERO) && s.re.lo == 0 && isfinite(s.re.hi) && fabs(s.re.hi) <= 128 &&
+           trunc(s.re.hi) == s.re.hi;
+}
+
 static void qc_zeta_euler_maclaurin(qcomplex_t s, qcomplex_t *value_out, qcomplex_t *derivative_out)
 {
     const unsigned int endpoint = 64u;
+    qcomplex_t endpoint_value = qc_make(qf_from_double((double)endpoint), QF_ZERO);
+    bool integer_order = qc_zeta_integer_order(s);
+    qcomplex_t negative_order = qc_neg(s);
     qcomplex_t sum = QC_ZERO;
     qcomplex_t derivative = QC_ZERO;
-    qfloat_t log_endpoint = qf_log(qf_from_double((double)endpoint));
+    qfloat_t log_endpoint = !integer_order || derivative_out ? qf_log(endpoint_value.re) : QF_ZERO;
     qfloat_t factorial = QF_ONE;
     qcomplex_t rising = QC_ONE;
     qcomplex_t rising_derivative = QC_ZERO;
     qcomplex_t power = QC_ONE;
-    qcomplex_t power_step = qc_make(qf_div(QF_ONE, qf_from_double((double)endpoint * endpoint)), QF_ZERO);
+    qfloat_t power_step = qf_div(QF_ONE, qf_from_double((double)endpoint * endpoint));
 
     for (unsigned int n = 1u; n < endpoint; ++n) {
-        qfloat_t log_n = qf_log(qf_from_double((double)n));
-        qcomplex_t term = qc_exp(qc_mul(qc_neg(s), qc_make(log_n, QF_ZERO)));
+        qcomplex_t base = qc_make(qf_from_double((double)n), QF_ZERO);
+        qfloat_t log_n = !integer_order || derivative_out ? qf_log(base.re) : QF_ZERO;
+        qcomplex_t term = integer_order ? qc_pow(base, negative_order) :
+                                            qc_exp(qci_mul_real(negative_order, log_n));
 
         sum = qc_add(sum, term);
         if (derivative_out)
-            derivative = qc_sub(derivative, qc_mul(qc_make(log_n, QF_ZERO), term));
+            derivative = qc_sub(derivative, qci_mul_real(term, log_n));
     }
 
     {
         qcomplex_t s_minus_one = qc_sub(s, QC_ONE);
-        qcomplex_t endpoint_power = qc_exp(qc_mul(qc_sub(QC_ONE, s), qc_make(log_endpoint, QF_ZERO)));
+        qcomplex_t endpoint_power = integer_order ? qc_pow(endpoint_value, qc_add(negative_order, QC_ONE)) :
+            qc_exp(qci_mul_real(qc_sub(QC_ONE, s), log_endpoint));
         qcomplex_t tail = qc_div(endpoint_power, s_minus_one);
-        qcomplex_t half_power = qc_mul(QC_HALF, qc_exp(qc_mul(qc_neg(s), qc_make(log_endpoint, QF_ZERO))));
+        qcomplex_t half_power = qci_mul_double(integer_order ? qc_pow(endpoint_value, negative_order) :
+            qc_exp(qci_mul_real(negative_order, log_endpoint)), 0.5);
 
         sum = qc_add(sum, tail);
         if (derivative_out) {
             qcomplex_t tail_derivative = qc_mul(
                 endpoint_power,
                 qc_sub(qc_neg(qc_div(qc_make(log_endpoint, QF_ZERO), s_minus_one)),
-                       qc_div(QC_ONE, qc_mul(s_minus_one, s_minus_one))));
+                       qci_inv(qci_sqr(s_minus_one))));
 
             derivative = qc_add(derivative, tail_derivative);
         }
         sum = qc_add(sum, half_power);
         if (derivative_out)
-            derivative = qc_sub(derivative, qc_mul(qc_make(log_endpoint, QF_ZERO), half_power));
+            derivative = qc_sub(derivative, qci_mul_real(half_power, log_endpoint));
     }
 
     for (size_t k = 0u; k < QFI_BERNOULLI_EVEN_TERM_COUNT; ++k) {
@@ -407,17 +405,16 @@ static void qc_zeta_euler_maclaurin(qcomplex_t s, qcomplex_t *value_out, qcomple
             rising = qc_mul(rising, factor);
         }
         if (k == 0u)
-            power = qc_exp(qc_mul(qc_neg(qc_add(s, qc_make(qf_from_double((double)rising_count), QF_ZERO))),
-                              qc_make(log_endpoint, QF_ZERO)));
+            power = integer_order ? qc_pow(endpoint_value, qc_sub(negative_order, QC_ONE)) :
+                qc_exp(qci_mul_real(qc_neg(qc_add(s, qc_make(qf_from_double((double)rising_count), QF_ZERO))), log_endpoint));
         else
-            power = qc_mul(power, power_step);
+            power = qci_mul_real(power, power_step);
         coefficient = qf_div(bernoulli, factorial);
-        sum = qc_add(sum, qc_mul(qc_make(coefficient, QF_ZERO), qc_mul(rising, power)));
+        sum = qc_add(sum, qci_mul_real(qc_mul(rising, power), coefficient));
         if (derivative_out)
             derivative = qc_add(
                 derivative,
-                qc_mul(qc_make(coefficient, QF_ZERO),
-                       qc_mul(qc_sub(rising_derivative, qc_mul(rising, qc_make(log_endpoint, QF_ZERO))), power)));
+                qci_mul_real(qc_mul(qc_sub(rising_derivative, qci_mul_real(rising, log_endpoint)), power), coefficient));
     }
 
     if (value_out)
@@ -430,20 +427,22 @@ static void qc_zetah_euler_maclaurin(qcomplex_t s, qcomplex_t a, qcomplex_t *val
                                      qcomplex_t *derivative_out)
 {
     const unsigned int term_count = 64u;
+    bool integer_order = qc_zeta_integer_order(s);
+    qcomplex_t negative_order = qc_neg(s);
     qcomplex_t sum = QC_ZERO;
     qcomplex_t derivative = QC_ZERO;
     qcomplex_t endpoint = qc_add(a, qc_make(qf_from_double((double)term_count), QF_ZERO));
-    qcomplex_t log_endpoint = qc_log(endpoint);
+    qcomplex_t log_endpoint = !integer_order || derivative_out ? qc_log(endpoint) : QC_ZERO;
     qfloat_t factorial = QF_ONE;
     qcomplex_t rising = QC_ONE;
     qcomplex_t rising_derivative = QC_ZERO;
     qcomplex_t power = QC_ONE;
-    qcomplex_t power_step = qc_div(QC_ONE, qc_mul(endpoint, endpoint));
+    qcomplex_t power_step = qci_inv(qci_sqr(endpoint));
 
     for (unsigned int n = 0u; n < term_count; ++n) {
         qcomplex_t base = qc_add(a, qc_make(qf_from_double((double)n), QF_ZERO));
-        qcomplex_t log_base = qc_log(base);
-        qcomplex_t term = qc_exp(qc_mul(qc_neg(s), log_base));
+        qcomplex_t log_base = !integer_order || derivative_out ? qc_log(base) : QC_ZERO;
+        qcomplex_t term = integer_order ? qc_pow(base, negative_order) : qc_exp(qc_mul(negative_order, log_base));
 
         sum = qc_add(sum, term);
         if (derivative_out)
@@ -452,15 +451,17 @@ static void qc_zetah_euler_maclaurin(qcomplex_t s, qcomplex_t a, qcomplex_t *val
 
     {
         qcomplex_t s_minus_one = qc_sub(s, QC_ONE);
-        qcomplex_t endpoint_power = qc_exp(qc_mul(qc_sub(QC_ONE, s), log_endpoint));
+        qcomplex_t endpoint_power = integer_order ? qc_pow(endpoint, qc_add(negative_order, QC_ONE)) :
+                                                     qc_exp(qc_mul(qc_sub(QC_ONE, s), log_endpoint));
         qcomplex_t tail = qc_div(endpoint_power, s_minus_one);
-        qcomplex_t half_power = qc_mul(QC_HALF, qc_exp(qc_mul(qc_neg(s), log_endpoint)));
+        qcomplex_t half_power = qci_mul_double(integer_order ? qc_pow(endpoint, negative_order) :
+                                                                 qc_exp(qc_mul(negative_order, log_endpoint)), 0.5);
 
         sum = qc_add(sum, tail);
         if (derivative_out) {
             qcomplex_t tail_derivative = qc_mul(
                 endpoint_power,
-                qc_sub(qc_neg(qc_div(log_endpoint, s_minus_one)), qc_div(QC_ONE, qc_mul(s_minus_one, s_minus_one))));
+                qc_sub(qc_neg(qc_div(log_endpoint, s_minus_one)), qci_inv(qci_sqr(s_minus_one))));
 
             derivative = qc_add(derivative, tail_derivative);
         }
@@ -485,17 +486,17 @@ static void qc_zetah_euler_maclaurin(qcomplex_t s, qcomplex_t a, qcomplex_t *val
             rising = qc_mul(rising, factor);
         }
         if (k == 0u)
-            power = qc_exp(qc_mul(qc_neg(qc_add(s, qc_make(qf_from_double((double)rising_count), QF_ZERO))),
-                              log_endpoint));
+            power = integer_order ? qc_pow(endpoint, qc_sub(negative_order, QC_ONE)) :
+                qc_exp(qc_mul(qc_neg(qc_add(s, qc_make(qf_from_double((double)rising_count), QF_ZERO))),
+                               log_endpoint));
         else
             power = qc_mul(power, power_step);
         coefficient = qf_div(bernoulli, factorial);
-        sum = qc_add(sum, qc_mul(qc_make(coefficient, QF_ZERO), qc_mul(rising, power)));
+        sum = qc_add(sum, qci_mul_real(qc_mul(rising, power), coefficient));
         if (derivative_out)
             derivative = qc_add(
                 derivative,
-                qc_mul(qc_make(coefficient, QF_ZERO),
-                       qc_mul(qc_sub(rising_derivative, qc_mul(rising, log_endpoint)), power)));
+                qci_mul_real(qc_mul(qc_sub(rising_derivative, qc_mul(rising, log_endpoint)), power), coefficient));
     }
 
     if (value_out)
@@ -515,9 +516,9 @@ qcomplex_t qc_zeta(qcomplex_t s)
         return QC_NAN;
     if (qf_lt(qc_real(s), QF_ZERO)) {
         qcomplex_t one_minus_s = qc_sub(QC_ONE, s);
-        qcomplex_t two_power = qc_exp(qc_mul(s, qc_make(qf_log(QF_TWO), QF_ZERO)));
-        qcomplex_t pi_power = qc_exp(qc_mul(qc_sub(s, QC_ONE), qc_make(qf_log(QF_PI), QF_ZERO)));
-        qcomplex_t sine = qc_sin(qc_mul(qc_make(qf_mul(QF_HALF, QF_PI), QF_ZERO), s));
+        qcomplex_t two_power = qc_exp(qci_mul_real(s, qf_log(QF_TWO)));
+        qcomplex_t pi_power = qc_exp(qci_mul_real(qc_sub(s, QC_ONE), qf_log(QF_PI)));
+        qcomplex_t sine = qc_sin(qci_mul_real(s, qf_mul(QF_HALF, QF_PI)));
 
         return qc_mul(qc_mul(qc_mul(qc_mul(two_power, pi_power), sine), qc_gamma(one_minus_s)), qc_zeta(one_minus_s));
     }
@@ -575,10 +576,10 @@ qcomplex_t qc_zetap(qcomplex_t s)
         qcomplex_t one_minus_s = qc_sub(QC_ONE, s);
         qcomplex_t reflected = qc_zeta(one_minus_s);
         qcomplex_t logarithmic_derivative = qc_make(qf_add(qf_log(QF_TWO), qf_log(QF_PI)), QF_ZERO);
-        qcomplex_t cotangent = qc_cot(qc_mul(qc_make(qf_mul(QF_HALF, QF_PI), QF_ZERO), s));
+        qcomplex_t cotangent = qc_cot(qci_mul_real(s, qf_mul(QF_HALF, QF_PI)));
 
         logarithmic_derivative = qc_add(
-            logarithmic_derivative, qc_mul(qc_make(qf_mul(QF_HALF, QF_PI), QF_ZERO), cotangent));
+            logarithmic_derivative, qci_mul_real(cotangent, qf_mul(QF_HALF, QF_PI)));
         logarithmic_derivative = qc_sub(logarithmic_derivative, qc_digamma(one_minus_s));
         logarithmic_derivative = qc_sub(logarithmic_derivative, qc_div(qc_zetap(one_minus_s), reflected));
         return qc_mul(qc_zeta(s), logarithmic_derivative);
@@ -603,7 +604,7 @@ qcomplex_t qc_gammainv(qcomplex_t z)
     for (int i = 0; i < QC_GAMMAINV_NEWTON_MAX_STEPS; i++) {
         qcomplex_t delta = qc_div(qc_sub(qc_lgamma(w), logz), qc_digamma(w));
         w = qc_sub(w, delta);
-        if (qf_lt(qc_abs(delta), qf_from_double(1e-30)))
+        if (qci_abs_lt(delta, qf_from_double(1e-30)))
             break;
     }
     return w;
@@ -666,7 +667,7 @@ qcomplex_t qc_normal_pdf(qcomplex_t z)
         return qc_make(qf_normal_pdf(qc_real(z)), QF_ZERO);
 
     /* φ(z) = exp(-z²/2) / sqrt(2π) */
-    return qc_mul(QC_INV_SQRT_2PI, qc_exp(qc_mul(qc_neg(QC_HALF), qc_mul(z, z))));
+    return qci_mul_real(qc_exp(qci_mul_double(qci_sqr(z), -0.5)), QF_INV_SQRT_2PI);
 }
 
 /* Preserve the Gaussian negative tail through the complementary error function. */
@@ -676,7 +677,7 @@ qcomplex_t qc_normal_cdf(qcomplex_t z)
         return qc_make(qf_normal_cdf(qc_real(z)), QF_ZERO);
 
     /* Φ(z) = erfc(-z / sqrt(2)) / 2 preserves the negative tail. */
-    return qc_mul(QC_HALF, qc_erfc(qc_div(qc_neg(z), QC_SQRT2)));
+    return qci_mul_double(qc_erfc(qci_div_real(qc_neg(z), QF_SQRT2)), 0.5);
 }
 
 qcomplex_t qc_normal_logpdf(qcomplex_t z)
@@ -685,22 +686,22 @@ qcomplex_t qc_normal_logpdf(qcomplex_t z)
         return qc_make(qf_normal_logpdf(qc_real(z)), QF_ZERO);
 
     /* log φ(z) = -z²/2 - log(2π)/2 */
-    return qc_sub(qc_mul(qc_neg(QC_HALF), qc_mul(z, z)), QC_LOG_SQRT_2PI);
+    return qc_sub(qci_mul_double(qci_sqr(z), -0.5), QC_LOG_SQRT_2PI);
 }
 
 static qcomplex_t qc_lambert_w_series_guess(qcomplex_t z, int branch)
 {
-    qcomplex_t ez = qc_mul(QC_E, z);
-    qcomplex_t p = qc_sqrt(qc_mul(QC_TWO, qc_add(QC_ONE, ez)));
-    qcomplex_t p2 = qc_mul(p, p);
+    qcomplex_t ez = qci_mul_real(z, QF_E);
+    qcomplex_t p = qc_sqrt(qci_mul_double(qc_add(QC_ONE, ez), 2.0));
+    qcomplex_t p2 = qci_sqr(p);
     qcomplex_t p3 = qc_mul(p2, p);
     qcomplex_t sign_p = (branch == -1) ? qc_neg(p) : p;
     qcomplex_t sign_p3 = (branch == -1) ? qc_neg(p3) : p3;
     qcomplex_t w = QC_NEG_ONE;
 
     w = qc_add(w, sign_p);
-    w = qc_sub(w, qc_mul(qc_make(QF_ONE_THIRD, QF_ZERO), p2));
-    w = qc_add(w, qc_mul(qc_make(QFI_ELEVEN_OVER_SEVENTY_TWO, QF_ZERO), sign_p3));
+    w = qc_sub(w, qci_mul_real(p2, QF_ONE_THIRD));
+    w = qc_add(w, qci_mul_real(sign_p3, QFI_ELEVEN_OVER_SEVENTY_TWO));
     return w;
 }
 
@@ -730,7 +731,7 @@ static qcomplex_t qc_lambert_Wm1_complex(qcomplex_t z)
     if (qf_eq(qc_real(z), QF_ZERO) && qf_eq(qc_imag(z), QF_ZERO))
         return qc_make(QF_NINF, QF_NAN);
 
-    qcomplex_t branch_probe = qc_add(qc_mul(QC_E, z), QC_ONE);
+    qcomplex_t branch_probe = qc_add(qci_mul_real(z, QF_E), QC_ONE);
     qcomplex_t w = qf_lt(qc_abs2_local(branch_probe), qf_from_double(0.0625)) ? qc_lambert_w_series_guess(z, -1)
                                                                               : qc_lambert_w_asymptotic_guess(z, -1);
 
@@ -741,10 +742,10 @@ static qcomplex_t qc_lambert_Wm1_complex(qcomplex_t z)
         qcomplex_t wp1 = qc_add(w, QC_ONE);
         qcomplex_t denom;
 
-        if (qf_lt(qc_abs(wp1), zero_tol)) {
+        if (qci_abs_lt(wp1, zero_tol)) {
             denom = ew;
         } else {
-            qcomplex_t halley_corr = qc_div(qc_mul(qc_add(w, QC_TWO), f), qc_mul(QC_TWO, wp1));
+            qcomplex_t halley_corr = qc_div(qc_mul(qc_add(w, QC_TWO), f), qci_mul_double(wp1, 2.0));
             denom = qc_sub(qc_mul(ew, wp1), halley_corr);
         }
 
@@ -786,10 +787,10 @@ qcomplex_t qc_lambert_Wn(int branch, qcomplex_t z)
         qcomplex_t wp1 = qc_add(w, QC_ONE);
         qcomplex_t denom;
 
-        if (qf_lt(qc_abs(wp1), zero_tol)) {
+        if (qci_abs_lt(wp1, zero_tol)) {
             denom = ew;
         } else {
-            qcomplex_t halley_corr = qc_div(qc_mul(qc_add(w, QC_TWO), f), qc_mul(QC_TWO, wp1));
+            qcomplex_t halley_corr = qc_div(qc_mul(qc_add(w, QC_TWO), f), qci_mul_double(wp1, 2.0));
             denom = qc_sub(qc_mul(ew, wp1), halley_corr);
         }
 
@@ -819,10 +820,10 @@ qcomplex_t qc_productlog(qcomplex_t z)
         qcomplex_t wp1 = qc_add(w, QC_ONE);
         qcomplex_t f1 = qc_mul(ew, wp1);
         qcomplex_t f2 = qc_mul(ew, qc_add(w, QC_TWO));
-        qcomplex_t corr2 = qc_mul(QC_HALF, qc_mul(qc_div(f, f1), f2));
+        qcomplex_t corr2 = qci_mul_double(qc_mul(qc_div(f, f1), f2), 0.5);
         qcomplex_t delta = qc_div(f, qc_sub(f1, corr2));
         w = qc_sub(w, delta);
-        if (qf_lt(qc_abs(delta), qf_from_double(1e-30)))
+        if (qci_abs_lt(delta, qf_from_double(1e-30)))
             break;
     }
     return w;
@@ -832,13 +833,13 @@ static qcomplex_t qc_gammainc_lower_series(qcomplex_t s, qcomplex_t x)
 {
     qfloat_t tol = qf_from_double(1e-30);
 
-    qcomplex_t term = qc_div(QC_ONE, s);
+    qcomplex_t term = qci_inv(s);
     qcomplex_t sum = term;
 
     for (int i = 1; i < QC_GAMMAINC_SERIES_MAX_TERMS; i++) {
         term = qc_mul(term, qc_div(x, qc_add(s, qc_make(qf_from_double((double)i), QF_ZERO))));
         sum = qc_add(sum, term);
-        if (qf_lt(qc_abs(term), qf_mul(tol, qc_abs(sum))))
+        if (qci_abs_lt(term, qf_mul(tol, qc_abs(sum))))
             break;
     }
 
@@ -892,9 +893,9 @@ qcomplex_t qc_Ei(qcomplex_t z)
     qcomplex_t term = z; /* z^k */
 
     for (int k = 1; k < QC_EI_SERIES_MAX_TERMS; k++) {
-        qcomplex_t add = qc_div(term, qc_make(qf_mul(kf, fact), QF_ZERO));
+        qcomplex_t add = qci_div_real(term, qf_mul(kf, fact));
         sum = qc_add(sum, add);
-        if (qf_lt(qc_abs(add), qf_mul(tol, qc_abs(sum))))
+        if (qci_abs_lt(add, qf_mul(tol, qc_abs(sum))))
             break;
         kf = qf_add(kf, one);
         fact = qf_mul(fact, kf);
@@ -945,10 +946,10 @@ static qcomplex_t qc_polylog_series_int(int order, qcomplex_t z)
 
     for (int k = 1; k < QC_POLYLOG_SERIES_MAX_TERMS; ++k) {
         qfloat_t denom = qf_pow_int(qf_from_double((double)k), order);
-        qcomplex_t add = qc_div(term, qc_make(denom, QF_ZERO));
+        qcomplex_t add = qci_div_real(term, denom);
 
         sum = qc_add(sum, add);
-        if (qf_le(qc_abs(add), qf_mul(tol, qf_add(QF_ONE, qc_abs(sum)))))
+        if (qci_abs_le(add, qf_mul(tol, qf_add(QF_ONE, qc_abs(sum)))))
             break;
         term = qc_mul(term, z);
     }
@@ -971,17 +972,17 @@ qcomplex_t qc_dilog(qcomplex_t z)
     if (qf_eq(qc_imag(z), QF_ZERO) && qf_le(qc_real(z), QF_ONE))
         return qc_make(qf_dilog(qc_real(z)), QF_ZERO);
 
-    if (qf_gt(qc_abs(z), QF_ONE)) {
-        qcomplex_t inv_z = qc_div(QC_ONE, z);
+    if (qci_abs_gt(z, QF_ONE)) {
+        qcomplex_t inv_z = qci_inv(z);
         qcomplex_t log_neg_z = qc_log(qc_neg(z));
-        qcomplex_t half_log_sq = qc_mul(qc_make(qf_from_double(0.5), QF_ZERO), qc_mul(log_neg_z, log_neg_z));
+        qcomplex_t half_log_sq = qci_mul_double(qci_sqr(log_neg_z), 0.5);
 
         inner = qc_dilog(inv_z);
         pi2_over_6 = qc_make(qf_div(qf_mul(QF_PI, QF_PI), qf_from_double(6.0)), QF_ZERO);
         return qc_neg(qc_add(qc_add(inner, pi2_over_6), half_log_sq));
     }
 
-    if (qf_lt(qc_abs(qc_sub(QC_ONE, z)), qf_from_double(0.5))) {
+    if (qci_abs_lt(qc_sub(QC_ONE, z), qf_from_double(0.5))) {
         qcomplex_t one_minus_z = qc_sub(QC_ONE, z);
 
         pi2_over_6 = qc_make(qf_div(qf_mul(QF_PI, QF_PI), qf_from_double(6.0)), QF_ZERO);
@@ -1007,7 +1008,7 @@ qcomplex_t qc_polylog(qcomplex_t s, qcomplex_t z)
         return qc_polylog1(z);
     if (order == 2)
         return qc_dilog(z);
-    if (qf_ge(qc_abs(z), qf_from_double(0.95)))
+    if (qci_abs_ge(z, qf_from_double(0.95)))
         return QC_NAN;
 
     return qc_polylog_series_int(order, z);
@@ -1031,17 +1032,17 @@ qcomplex_t qc_lerch_phi(qcomplex_t z, qcomplex_t s, qcomplex_t a)
     if (qc_eq(z, QC_ZERO))
         return qc_pow(a, qc_neg(s));
     if (qc_eq(s, QC_ZERO))
-        return qc_div(QC_ONE, qc_sub(QC_ONE, z));
+        return qci_inv(qc_sub(QC_ONE, z));
     if (qc_eq(z, QC_ONE))
         return qc_zetah(s, a);
-    if (qf_ge(qc_abs(z), QF_ONE))
+    if (qci_abs_ge(z, QF_ONE))
         return QC_NAN;
     for (long k = 0L; k < QC_POLYLOG_SERIES_MAX_TERMS; ++k) {
         qcomplex_t shift = qc_add(a, qc_make(qf_from_double((double)k), QF_ZERO));
         qcomplex_t term = qc_div(power, qc_pow(shift, s));
 
         sum = qc_add(sum, term);
-        if (k > 8L && qf_le(qc_abs(term), qf_mul(tolerance, qf_add(QF_ONE, qc_abs(sum)))))
+        if (k > 8L && qci_abs_le(term, qf_mul(tolerance, qf_add(QF_ONE, qc_abs(sum)))))
             return sum;
         power = qc_mul(power, z);
     }
@@ -1055,7 +1056,7 @@ qcomplex_t qc_harmonic_poly(unsigned long degree, qcomplex_t argument)
     qcomplex_t power = argument;
 
     for (unsigned long k = 1ul; k <= degree; ++k) {
-        sum = qc_add(sum, qc_div(power, qc_make(qf_from_double((double)k), QF_ZERO)));
+        sum = qc_add(sum, qci_div_real(power, qf_from_double((double)k)));
         if (k == degree)
             break;
         power = qc_mul(power, argument);
@@ -1129,8 +1130,8 @@ static int qc_lauricella_factor(qcomplex_t parameter, qcomplex_t variable, qfloa
         }
         previous_magnitude = magnitude;
         qcomplex_t index = qc_make(qf_from_double((double)k), QF_ZERO);
-        qcomplex_t next_index = qc_make(qf_from_double((double)(k + 1u)), QF_ZERO);
-        term = qc_mul(term, qc_mul(qc_div(qc_add(parameter, index), next_index), variable));
+        qfloat_t next_index = qf_from_double((double)(k + 1u));
+        term = qc_mul(term, qc_mul(qci_div_real(qc_add(parameter, index), next_index), variable));
         if (qc_isnan(term) || qc_isinf(term)) {
             free(values);
             return 0;
@@ -1155,7 +1156,7 @@ qcomplex_t qc_lauricella_F(qcomplex_t a, const qcomplex_t *b, qcomplex_t c, cons
     if (variable_count == 0u)
         return QC_ONE;
     for (size_t i = 0u; i < variable_count; ++i) {
-        if (qc_isnan(b[i]) || qc_isinf(b[i]) || qc_isnan(x[i]) || qc_isinf(x[i]) || qf_ge(qc_abs(x[i]), QF_ONE))
+        if (qc_isnan(b[i]) || qc_isinf(b[i]) || qc_isnan(x[i]) || qc_isinf(x[i]) || qci_abs_ge(x[i], QF_ONE))
             return QC_NAN;
     }
 
@@ -1208,7 +1209,7 @@ qcomplex_t qc_lauricella_F(qcomplex_t a, const qcomplex_t *b, qcomplex_t c, cons
         contribution = qc_mul(ratio, coefficients[total]);
         sum = qc_add(sum, contribution);
         scale = qf_mul(tol, qf_add(QF_ONE, qc_abs(sum)));
-        small_terms = qf_le(qc_abs(contribution), scale) ? small_terms + 1 : 0;
+        small_terms = qci_abs_le(contribution, scale) ? small_terms + 1 : 0;
         if (small_terms >= 8)
             break;
     }
@@ -1244,7 +1245,7 @@ qcomplex_t qc_hypergeometric_pFq(const qcomplex_t *upper, size_t upper_count, co
     if (!terminating) {
         if (upper_count > lower_count + 1u)
             return QC_NAN;
-        if (upper_count == lower_count + 1u && qf_ge(qc_abs(argument), QF_ONE))
+        if (upper_count == lower_count + 1u && qci_abs_ge(argument, QF_ONE))
             return QC_NAN;
     }
 
@@ -1268,7 +1269,7 @@ qcomplex_t qc_hypergeometric_pFq(const qcomplex_t *upper, size_t upper_count, co
         next_sum = qc_add(sum, term);
         scale = qf_mul(tolerance, qf_add(QF_ONE, qc_abs(next_sum)));
         sum = next_sum;
-        if (qf_le(qc_abs(term), scale))
+        if (qci_abs_le(term, scale))
             return sum;
     }
 
@@ -1287,7 +1288,7 @@ qcomplex_t qc_legendre_chi(qcomplex_t s, qcomplex_t z)
     if (order < 0)
         return QC_NAN;
     if (order == 0) {
-        z_sq = qc_mul(z, z);
+        z_sq = qci_sqr(z);
         return qc_div(z, qc_sub(QC_ONE, z_sq));
     }
     if (order == 1)
@@ -1295,5 +1296,5 @@ qcomplex_t qc_legendre_chi(qcomplex_t s, qcomplex_t z)
 
     pos = qc_polylog(s, z);
     neg = qc_polylog(s, qc_neg(z));
-    return qc_mul(qc_make(qf_from_double(0.5), QF_ZERO), qc_sub(pos, neg));
+    return qci_mul_double(qc_sub(pos, neg), 0.5);
 }

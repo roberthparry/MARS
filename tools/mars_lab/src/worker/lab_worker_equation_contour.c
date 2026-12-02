@@ -253,6 +253,9 @@ int lab_worker_equation_contour(equation_t *equation, expr_t *first, expr_t *sec
     if (svg)
         printf("input %s\nexpression %s\nplot_title %s\nplot_title_TeX %s\nplot_svg %s\ndifferentiable no\n",
                argv[1], argv[1], title_text, title_TeX, string_c_str(svg));
+    else if (valid_bounds && !contour.count)
+        printf("plot_available no\nplot_notice No real contour was detected; isolated solutions may still exist.\n"
+               "error No real contour found on the sampling grid; isolated solutions may still exist.\n");
     else
         printf("error %s\n", valid_bounds ? "No real contour found in the sampled region; try explicit coordinate bounds."
                                          : "Supply finite ordered coordinate bounds and bind remaining parameters.");

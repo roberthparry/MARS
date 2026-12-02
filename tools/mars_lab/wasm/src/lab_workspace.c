@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "mars_precision.h"
 #include "lab_mode.h"
 #include "lab_workspace.h"
 
@@ -242,52 +243,25 @@ unsigned lab_workspace_request_precision(lab_mode_t mode, double bits)
 /* Round bits * log10(2) upwards to obtain decimal digits, without a freestanding libm dependency. */
 unsigned lab_workspace_digits(double bits)
 {
-    if (!(bits > 53))
-        return 17;
-    if (bits > 262144)
-        bits = 262144;
-    double digits = bits * 0.30102999566398119521;
-    unsigned whole = (unsigned)digits;
-    return whole + (digits > whole);
+    return mars_precision_digits(bits);
 }
 
 /* Follow binary64, double-double, then 192 bits and 64-bit steps. */
 unsigned lab_workspace_precision_step(double bits, lab_workspace_precision_direction_t direction)
 {
-    unsigned current = !(bits >= 53) ? 53 : bits > 6656 ? 6656 : (unsigned)bits;
-    if (direction > 0) {
-        if (current < 106)
-            return 106;
-        if (current < 192)
-            return 192;
-        return current >= 6656 ? 6656 : (current / 64 + 1) * 64;
-    }
-    if (current <= 106)
-        return 53;
-    if (current <= 192)
-        return 106;
-    return ((current - 1) / 64) * 64;
+    return mars_precision_step(bits, direction);
 }
 
 /* Binary64 and double-double precede 192 bits and regular 64-bit slider steps. */
 unsigned lab_workspace_precision_slider_bits(double position)
 {
-    unsigned index = !(position >= 0) ? 0 : position > 103 ? 103 : (unsigned)position;
-    if (index < 2)
-        return index ? 106 : 53;
-    return (index + 1) * 64;
+    return mars_precision_slider_bits(position);
 }
 
 /* Round to the nearest offered precision without scanning the slider positions. */
 unsigned lab_workspace_precision_slider_position(unsigned bits)
 {
-    if (bits <= 79)
-        return 0;
-    if (bits <= 149)
-        return 1;
-    if (bits < 192)
-        return 2;
-    return bits >= 6656 ? 103 : (bits + 31) / 64 - 1;
+    return mars_precision_slider_position(bits);
 }
 
 /* Control availability follows the same native request bounds as stepping. */

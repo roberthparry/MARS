@@ -239,8 +239,15 @@ static jsref lab_flow_request_calculus_accept(struct lab_flow_request_calculus_c
     if (outcome == LAB_REQUEST_OUTCOME_STALE)
         return lab_flow_done(0);
     if (ctx->plot && lab_dom_equal(lab_dom_get(ctx->data, "plot_available"), lab_dom_string("no"))) {
+        if (lab_flow_request_truth(ctx->frame, "live") &&
+            lab_dom_query(lab_dom_id("plotRendered"), "[data-plot-chart][data-x-min], [data-surface][data-x-min]")) {
+            int notice = lab_dom_get(ctx->data, "plot_notice");
+            lab_layout_plot(0, lab_dom_truth(notice) ? notice : lab_dom_get(ctx->data, "error"));
+            return lab_flow_done(0);
+        }
         lab_layout_plot_unavailable();
-        return lab_flow_request_current(ctx->frame, flow_request_calculus_stage_plot_commit);
+        return lab_flow_call(ctx->frame, flow_request_calculus_stage_plot_commit, "setStatus", 0, 0, 1,
+                             lab_dom_string("Plot unavailable"));
     }
     if (ctx->plot && (lab_dom_truth(lab_dom_get(ctx->data, "plot_slices")) || outcome != LAB_REQUEST_OUTCOME_FAILURE))
         lab_plot_slices_apply(lab_dom_get(ctx->data, "plot_slices"), lab_dom_get(ctx->request, "sliceInput"));

@@ -121,6 +121,12 @@ static const TeX_model_node_t *build_binding(notation_build_t *build, const expr
     }
     if (!binding)
         return notation_build_literal(build, TeX_NODE_NUMBER, "0");
+    if (binding->has_samples) {
+        number_t value = expr_binding_expr_eval(binding);
+        const TeX_model_node_t *result = notation_build_number(build, value);
+        num_destroy(&value);
+        return result;
+    }
     static const TeX_node_kind_t binary[] = {
         [EXPR_BINDING_EXPR_ADD] = TeX_NODE_SUM,
         [EXPR_BINDING_EXPR_SUB] = TeX_NODE_DIFFERENCE,

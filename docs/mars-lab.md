@@ -4010,7 +4010,12 @@ of the residual in their coordinate plane. For example, evaluating `x^2+y^2=1`
 produces a unit circle centred at the origin, with both coordinate ranges initially
 about −1.2 to 1.2. This is a curve, not a height surface. The first-axis choice
 selects the horizontal coordinate; the vertical limits control the other coordinate.
-Bound parameters stay fixed. Three free coordinates produce a triangular isosurface
+Bound parameters stay fixed. When the selected height coordinate is explicitly defined by the other two,
+the native height sampler draws its graph and Auto height refits the vertical range after zooming. This keeps
+low parts of the graph visible instead of cutting them away with a shrinking three-dimensional box.
+The initial axis choices put its input coordinates first and its explicitly defined coordinate on the height axis.
+Manual height limits still clip the graph deliberately. Self-referential equations and relations with multiple
+height branches use the implicit sampler. Three free coordinates otherwise produce a triangular isosurface
 of the residual, with the existing camera controls; more than three require bindings.
 The isosurface sampler uses a 25-point grid per axis (13 during interaction), caches
 shared edge intersections, and stops safeguarded edge refinement once its residual
@@ -4037,6 +4042,10 @@ starts with automatic ranges rather than inheriting a different expression's zoo
 The bounded grid searches reject non-finite samples and pole-like crossings,
 but cannot certify completeness or guarantee detection of tiny components, isolated
 points or zero sets without a sign change. Explicit bounds can focus the search.
+When the search produces no suitable surface or contour, the initial Plot card and its camera controls stay
+hidden and the status reports **Plot unavailable**. This does not claim there are no real solutions: they may
+form curves or isolated points that the selected plot cannot represent. The equation and solution cards remain
+available. A failed viewport update retains an existing valid plot, with feedback, so its navigation remains usable.
 
 ```text
 Implicit curve: x^2+y^2=1; x and y from -1.2 to 1.2
@@ -4724,14 +4733,25 @@ calculation:
   the only card that substitutes those bindings; it also appears when
   simplification proves a binding-independent value despite an unset binding.
 
-Expression and Function cards colour complete variable and constant bindings
+Expression cards colour complete variable and constant bindings
 using the selected theme's role colours. Variable bindings match **→ Variable**;
 constant bindings match **→ Constant**. Changing the theme recolours existing
 results immediately. Native renderers supply the binding boundaries, while CSS
 supplies the colours; the browser does not interpret the mathematics. Function
-syntax highlighting remains in place outside these binding regions. Copying,
+cards retain ordinary syntax highlighting throughout, including binding declarations. Copying,
 **RUN** and **Use as input** retain the original plain source, and Rendered TeX
 continues to show the result without bindings.
+Matrix cards, including multiline Expression layouts, use the same native binding annotations and theme colours.
+The **→ Constant** and **→ Variable** controls also work on bindings discovered in bare input, such as
+`(1,2;3,4)^x`. Converting a binding adds its explicit declaration when necessary, preserving the formula,
+existing exact binding values and conditions. An unset binding remains unset through either conversion.
+Conversion refreshes the native result cards automatically, including their binding colours, without requiring
+another **Evaluate** click or adding a second history entry.
+
+Equation mode requires one equality, written `=` or `==`, with an expression on each side. A formula without an
+equality belongs in Expression mode. Invalid equation input produces one readable error card; unused result cards
+are hidden until a successful calculation restores them. Parser implementation names and repeated diagnostics
+remain outside the displayed message.
 
 The browser suite checks these colours in every available theme. Setting
 `MARS_LAB_SYNTAX_CHECKS=1` when running `make lab-browser-test` selects the focused
@@ -5927,3 +5947,25 @@ body p:has(> .katex) {
     text-align: left;
 }
 </style>
+
+## Random sampling
+
+Enter `rand()` or `random()` in Expression mode and press **Evaluate** to draw a real number in `[0, 1)`
+at the precision selected in the Lab. Every evaluation of that source draws again. The native result supplies
+one sampled value to the result cards; rendering or copying a card does not draw another value.
+
+| Input | Result |
+| --- | --- |
+| `rand()` | A real sample in `[0, 1)` at the selected precision. |
+| `random()` | The same distribution, using the alias. |
+| `{x+x \| x=rand()}` | Twice one stored sample, in `[0, 2)`. |
+| `(rand(),random();rand(),rand())` in Matrix mode | A matrix with four independent samples. |
+| `output(rand()).` in a Function programme | A fresh sample printed whenever the programme runs. |
+
+The Function card keeps `rand()` calls, including calls inside arithmetic and binding initialisers. Its **Run**
+button therefore draws fresh values. The other cards keep the current evaluated sample; merely rendering,
+copying or expanding a card does not draw again. A shared binding is initialised once per function run, whereas
+separate calls request independent draws.
+Random calls take no arguments. They are sampled while constructing the native expression; a call inside a
+finite sum is one constant draw rather than a separate draw for each term. See
+[expression random sampling](expression.md#random-sampling) for the native rules and runnable C example.

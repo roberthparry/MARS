@@ -14,6 +14,8 @@
 
 #include "string-t.h"
 #include "qcomplex-t.h"
+#define MARS_QCOMPLEX_INTERNAL_ACCESS
+#include "qcomplex_internal.h"
 
 string_t *qc_to_text(qcomplex_t z)
 {
@@ -348,7 +350,7 @@ qcomplex_t qc_from_text(const string_t *text)
                 string_free(right);
                 string_free(inside);
                 string_free(compact);
-                return qc_mul(qc_make(r, QF_ZERO), qc_exp(e));
+                return qci_mul_real(qc_exp(e), r);
             }
         }
 

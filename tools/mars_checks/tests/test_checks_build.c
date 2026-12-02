@@ -22,7 +22,8 @@ static bool test_build_makefiles(const string_t *temporary)
 {
     const char *const files[] = {
         "Makefile", "tools/mars_lab/Makefile", "tools/to_be_announced_lab/Makefile",
-        "tools/mars_config/Makefile", "tools/mars_checks/Makefile", "tools/mars_checks/sqlcipher_probe.c",
+        "tools/mars_config/Makefile", "tools/mars_checks/Makefile", "tools/mars_calc/Makefile",
+        "tools/mars_checks/sqlcipher_probe.c",
         "tools/mars_checks/curl_probe.c", "tools/mars_checks/tests/fixtures/checks_curl_fixture.c",
         "tools/mars_checks/tests/fixtures/checks_sqlcipher_fixture.c",
         "docs/building.md",

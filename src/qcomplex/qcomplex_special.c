@@ -8,19 +8,23 @@
  */
 
 #include "qcomplex-t.h"
+#define MARS_QCOMPLEX_INTERNAL_ACCESS
+#include "qcomplex_internal.h"
 
 static qcomplex_t polynomial(unsigned long degree, qcomplex_t x, unsigned family)
 {
+    if (degree == 0ul)
+        return QC_ONE;
     qcomplex_t previous = QC_ONE;
     qcomplex_t twice_x = qc_add(x, x);
     qcomplex_t current = family == 0u ? x : twice_x;
-    if (degree == 0ul)
-        return previous;
     for (unsigned long k = 1ul; k < degree; ++k) {
-        qcomplex_t factor = family == 2u ? qc_make(qf_from_double((double)k), QF_ZERO) : QC_ONE;
-        if (family == 2u)
-            factor = qc_add(factor, factor);
-        qcomplex_t next = qc_sub(qc_mul(twice_x, current), qc_mul(factor, previous));
+        qcomplex_t weighted = previous;
+        if (family == 2u) {
+            double factor = 2 * (double)k;
+            weighted = qci_mul_double(previous, factor);
+        }
+        qcomplex_t next = qc_sub(qc_mul(twice_x, current), weighted);
         previous = current;
         current = next;
     }
@@ -58,6 +62,6 @@ qcomplex_t qc_sinc(qcomplex_t z)
 {
     if (qf_eq(qc_real(z), QF_ZERO) && qf_eq(qc_imag(z), QF_ZERO))
         return qc_make(QF_ONE, QF_ZERO);
-    qcomplex_t angle = qc_mul(qc_make(QF_PI, QF_ZERO), z);
+    qcomplex_t angle = qci_mul_real(z, QF_PI);
     return qc_div(qc_sin(angle), angle);
 }

@@ -249,18 +249,19 @@ static char *matrix_scalar_lhs_TeX(const matrix_t *matrix, const char *operation
 
 static char *expr_card_text_dup(const expr_t *expression)
 {
-    string_t *text = expression ? expr_to_text(expression, style_EXPRESSION) : NULL;
-    char *out;
+    return expression ? lab_worker_expression_text(expression, style_EXPRESSION) : NULL;
+}
 
-    if (!text)
-        return NULL;
-    if (string_replace(text, "NAN", "?") < 0) {
-        string_free(text);
-        return NULL;
+/* The Expression protocol repeats its label for every line, unlike multiline Function records. */
+static void print_expression_field(const char *text)
+{
+    const char *line = text ? text : "(null)";
+    const char *end;
+    while ((end = strchr(line, '\n')) != NULL) {
+        printf("expression  %.*s\n", (int)(end - line), line);
+        line = end + 1;
     }
-    out = strdup(string_c_str(text));
-    string_free(text);
-    return out;
+    printf("expression  %s\n", line);
 }
 
 static void print_expr_values(const char *label, expr_t **values, size_t count)
@@ -300,16 +301,16 @@ static void print_number_eigenvalues_TeX(number_t *values, size_t count)
 static void print_matrix_card_fields(const matrix_t *matrix)
 {
     char *inline_text = mat_body_to_string(matrix, MAT_STRING_INLINE_PRETTY);
-    char *expression_text = mat_to_string(matrix, MAT_STRING_EXPRESSION);
-    char *expression_pretty_text = mat_to_string(matrix, MAT_STRING_EXPRESSION_LAYOUT);
-    char *function_text = mat_to_string(matrix, MAT_STRING_FUNCTION);
+    char *expression_text = lab_worker_matrix_text(matrix, MAT_STRING_EXPRESSION, NULL);
+    char *expression_pretty_text = lab_worker_matrix_text(matrix, MAT_STRING_EXPRESSION_LAYOUT, NULL);
+    char *function_text = lab_worker_matrix_text(matrix, MAT_STRING_FUNCTION, NULL);
     char *pretty_text = mat_body_to_string(matrix, MAT_STRING_LAYOUT_PRETTY);
 
     printf("kind        %s\n", matrix_type_name(matrix));
     printf("rows        %zu\n", mat_get_row_count(matrix));
     printf("cols        %zu\n", mat_get_col_count(matrix));
     printf("result      %s\n", inline_text ? inline_text : "(null)");
-    printf("expression  %s\n", expression_text ? expression_text : "(null)");
+    print_expression_field(expression_text);
     printf("expression_pretty  %s\n", expression_pretty_text ? expression_pretty_text : "(null)");
     printf("function    %s\n", function_text ? function_text : "(null)");
     printf("pretty      %s\n", pretty_text ? pretty_text : "(null)");
@@ -351,28 +352,6 @@ static matrix_t *number_column_matrix(number_t *values, size_t count)
     for (size_t row = 0u; row < count; ++row)
         mat_set(matrix, row, 0u, &values[row]);
     return matrix;
-}
-
-static char *matrix_function_named(const matrix_t *matrix, const char *name)
-{
-    string_t *text = mat_to_text(matrix, MAT_STRING_FUNCTION);
-    char declaration[96];
-    char output[96];
-    char *result;
-
-    if (!text || !name)
-        goto fail;
-    snprintf(declaration, sizeof(declaration), "matrix %s(", name);
-    snprintf(output, sizeof(output), "output(%s(", name);
-    if (string_replace(text, "matrix mat(", declaration) < 0 || string_replace(text, "output(mat(", output) < 0)
-        goto fail;
-    result = strdup(string_c_str(text));
-    string_free(text);
-    return result;
-
-fail:
-    string_free(text);
-    return NULL;
 }
 
 static void print_matrix_value_fields(const matrix_t *matrix)
@@ -673,10 +652,8 @@ static void print_eigendecomposition_expr_fields(expr_t **eigenvalues, size_t co
     matrix_t *eigenvalue_matrix = expr_column_matrix(eigenvalues, count);
     char *inline_text = mat_to_string(eigenvectors, MAT_STRING_INLINE_PRETTY);
     char *pretty_text = mat_to_string(eigenvectors, MAT_STRING_LAYOUT_PRETTY);
-    char *eigenvalue_expression = eigenvalue_matrix ? mat_to_string(eigenvalue_matrix, MAT_STRING_EXPRESSION) : NULL;
-    char *eigenvector_expression = mat_to_string(eigenvectors, MAT_STRING_EXPRESSION);
-    char *eigenvalue_function = eigenvalue_matrix ? matrix_function_named(eigenvalue_matrix, "eigenvalues") : NULL;
-    char *eigenvector_function = matrix_function_named(eigenvectors, "eigenvectors");
+    char *expression = lab_worker_matrix_pair_text(eigenvalue_matrix, eigenvectors, MAT_STRING_EXPRESSION);
+    char *function = lab_worker_matrix_pair_text(eigenvalue_matrix, eigenvectors, MAT_STRING_FUNCTION);
 
     printf("kind        %s\n", matrix_type_name(eigenvectors));
     printf("rows        %zu\n", mat_get_row_count(eigenvectors));
@@ -695,12 +672,8 @@ static void print_eigendecomposition_expr_fields(expr_t **eigenvalues, size_t co
     }
     printf("result      V = %s\n", inline_text ? inline_text : "(null)");
 
-    printf("expression  eigenvalues\n");
-    printf("expression  %s\n", eigenvalue_expression ? eigenvalue_expression : "(null)");
-    printf("expression  eigenvectors\n");
-    printf("expression  %s\n", eigenvector_expression ? eigenvector_expression : "(null)");
-    printf("function    %s\n\n%s\n", eigenvalue_function ? eigenvalue_function : "(null)",
-           eigenvector_function ? eigenvector_function : "(null)");
+    print_expression_field(expression);
+    printf("function    %s\n", function ? function : "(null)");
 
     printf("pretty      eigenvalues\n");
     for (size_t i = 0; i < count; ++i) {
@@ -741,10 +714,8 @@ static void print_eigendecomposition_expr_fields(expr_t **eigenvalues, size_t co
         mat_bindings_free(vector_bindings);
         mat_bindings_free(value_bindings);
     }
-    free(eigenvector_function);
-    free(eigenvalue_function);
-    free(eigenvector_expression);
-    free(eigenvalue_expression);
+    free(function);
+    free(expression);
     free(pretty_text);
     free(inline_text);
     mat_free(eigenvalue_matrix);
@@ -755,10 +726,8 @@ static void print_eigendecomposition_number_fields(number_t *eigenvalues, size_t
     matrix_t *eigenvalue_matrix = number_column_matrix(eigenvalues, count);
     char *inline_text = mat_to_string(eigenvectors, MAT_STRING_INLINE_PRETTY);
     char *pretty_text = mat_to_string(eigenvectors, MAT_STRING_LAYOUT_PRETTY);
-    char *eigenvalue_expression = eigenvalue_matrix ? mat_to_string(eigenvalue_matrix, MAT_STRING_EXPRESSION) : NULL;
-    char *eigenvector_expression = mat_to_string(eigenvectors, MAT_STRING_EXPRESSION);
-    char *eigenvalue_function = eigenvalue_matrix ? matrix_function_named(eigenvalue_matrix, "eigenvalues") : NULL;
-    char *eigenvector_function = matrix_function_named(eigenvectors, "eigenvectors");
+    char *expression = lab_worker_matrix_pair_text(eigenvalue_matrix, eigenvectors, MAT_STRING_EXPRESSION);
+    char *function = lab_worker_matrix_pair_text(eigenvalue_matrix, eigenvectors, MAT_STRING_FUNCTION);
 
     printf("kind        %s\n", matrix_type_name(eigenvectors));
     printf("rows        %zu\n", mat_get_row_count(eigenvectors));
@@ -777,12 +746,8 @@ static void print_eigendecomposition_number_fields(number_t *eigenvalues, size_t
     }
     printf("result      V = %s\n", inline_text ? inline_text : "(null)");
 
-    printf("expression  eigenvalues\n");
-    printf("expression  %s\n", eigenvalue_expression ? eigenvalue_expression : "(null)");
-    printf("expression  eigenvectors\n");
-    printf("expression  %s\n", eigenvector_expression ? eigenvector_expression : "(null)");
-    printf("function    %s\n\n%s\n", eigenvalue_function ? eigenvalue_function : "(null)",
-           eigenvector_function ? eigenvector_function : "(null)");
+    print_expression_field(expression);
+    printf("function    %s\n", function ? function : "(null)");
 
     printf("value       eigenvalues\n");
     print_number_values("value", eigenvalues, count);
@@ -822,10 +787,8 @@ static void print_eigendecomposition_number_fields(number_t *eigenvalues, size_t
     }
     printf("\\end{aligned}\n");
 
-    free(eigenvector_function);
-    free(eigenvalue_function);
-    free(eigenvector_expression);
-    free(eigenvalue_expression);
+    free(function);
+    free(expression);
     free(pretty_text);
     free(inline_text);
     mat_free(eigenvalue_matrix);
@@ -848,7 +811,7 @@ static void print_expr_scalar_field(const matrix_t *matrix, const char *operatio
     number_t value = expr ? expr_get_val(expr) : num_new();
 
     printf("result      %s\n", result_text ? result_text : "(null)");
-    printf("expression  %s\n", expression_text ? expression_text : "(null)");
+    print_expression_field(expression_text);
     printf("function    %s\n", function_text ? function_text : "(null)");
     if (!num_is_nan(value)) {
         char *value_text = number_text_dup(value);

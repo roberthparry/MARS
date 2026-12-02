@@ -96,7 +96,8 @@ static void checks_suite_line(checks_suite_progress_t *progress)
         ++progress->passed;
         name = progress->line + 13;
     } else if (!progress->discard && !strncmp(progress->line, "OUTPUT: ", 8) &&
-               strncmp(progress->line + 8, "actual = ", 9)) {
+               strncmp(progress->line + 8, "actual = ", 9) &&
+               strncmp(progress->line + 8, "  actual = ", 11)) {
         ++progress->passed;
         name = progress->line + 8;
     } else if (!progress->discard && !strncmp(progress->line, "OUTPUT FAIL: ", 13)) {

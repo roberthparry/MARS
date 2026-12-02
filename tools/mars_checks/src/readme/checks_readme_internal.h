@@ -1,10 +1,11 @@
 /**
  * @file checks_readme_internal.h
- * @brief Private single-line progress display for the sequential README runner.
+ * @brief Private progress display and application link inputs for the sequential README runner.
  *
  * Only the README implementation uses this interface. The process observer refreshes elapsed time while a
  * compiler or example runs, without reading its output or changing process ownership. Ordinary callers use
- * checks_readme.h; no progress state is shared between invocations.
+ * checks_readme.h; no progress state is shared between invocations. Application examples obtain their
+ * headless link inputs from the owning Make target, keeping toolkit dependencies out of library examples.
  */
 #ifndef MARS_CHECKS_README_INTERNAL_H
 #define MARS_CHECKS_README_INTERNAL_H
@@ -18,9 +19,26 @@
 #include <stddef.h>
 
 #include "string-t.h"
+#include "checks_support.h"
 
 /** @brief Owned progress display with a monotonic clock; release with checks_readme_progress_free(). */
 typedef struct _checks_readme_progress_t checks_readme_progress_t;
+
+/**
+ * @brief Obtain an application example's compiler and linker inputs from its owning build target.
+ * @param root Borrowed absolute repository root.
+ * @param code Borrowed complete programme source used to recognise its application headers.
+ * @param archive Borrowed main archive pathname, used to select the matching debug or release mode.
+ * @param output Borrowed existing evidence directory; receives a bounded manifest and build log.
+ * @param progress Borrowed progress observer used while building; not retained.
+ * @param build True to refresh dependencies before taking a checkpoint; false to read the prepared manifest.
+ * @param[out] handled Receives true for recognised application source, including on build failure.
+ * @return Owned argument list released with checks_strings_free(), or NULL for unrecognised source or failure.
+ * For recognised source, NULL means failure; the build log retains diagnostics. No input is retained.
+ */
+checks_strings_t *checks_readme_application_inputs(const string_t *root, const string_t *code,
+                                                   const string_t *archive, const string_t *output,
+                                                   checks_readme_progress_t *progress, bool build, bool *handled);
 
 /**
  * @brief Start a compact progress display for an already planned README run.

@@ -22,6 +22,82 @@ previous executable intact. `make test` stops immediately if its runner cannot
 execute; ordinary test failures still allow the remaining suites and README
 examples to run.
 
+## Calculator support libraries
+
+The default `make` builds `libmarscalc.a` and `libmarscalc.so` alongside the existing
+`libmars.a` and `libmars.so`. Use `make marscalc-libs` to build just the static and
+shared forms of the calculator support library and their prerequisites. The outputs follow the selected build mode:
+
+| Build mode | Static library | Shared library |
+| --- | --- | --- |
+| Default, or `DEBUG=0` | `build/release/libmarscalc.a` | `build/release/libmarscalc.so` |
+| `DEBUG=1` | `build/debug/libmarscalc.a` | `build/debug/libmarscalc.so` |
+
+This is the numerical calculator subset: qfloat, qcomplex, number, string,
+formatting and computation-control APIs, with array, dictionary, diagnostic and
+basic file support. It uses the existing public headers and function names; choose either
+`libmarscalc` or `libmars` when linking a programme. The symbolic expression engine,
+matrix, equation, calculus, quantity, quaternion and plotting modules are excluded,
+as are datetime, network, Lab application and almanac facilities. Use `libmars`
+when those APIs are required. `libmarscalc` does not currently provide an infix input
+parser or an RPN controller; these remain application responsibilities.
+
+The shared library has soname `libmarscalc.so` and does not depend on `libmars.so`.
+For a shared-library client, add the library directory with `-L`, link with
+`-lmarscalc`, and make that directory available to the dynamic loader, for example
+through a development `rpath` or an installed library search path. For a static
+client, pass `libmarscalc.a` followed by its backend libraries: `-lmpc -lmpfr -lgmp
+-lsodium -lm -pthread`, and `-lunistring` when Unicode support is enabled.
+
+`libmarscalc` has no jurisdiction or database dependency and does not require
+SQLCipher. Number masks, percentages, colours and Unicode formatting remain
+available. Jurisdiction-based `currency` and `currency_*` presentations report
+an unsupported-format error; link full `libmars` for those facilities. Basic
+file stream, text, metadata and directory routines support output, preferences
+and calculator assets; compression, encryption and database APIs are excluded.
+Building or loading the calculator libraries
+does not create an application or test database. The shared library has no curl
+dependency, although the current native build still runs the common native
+dependency checks described below.
+
+`make install` installs both forms of the calculator library into the configured library
+directory alongside `libmars`; `make uninstall` removes them. Both honour
+`DESTDIR` and the existing prefix settings. Independent static and shared client
+regressions run with the native checker tests; the static fixture links the
+whole archive to check references beyond the operations exercised at runtime.
+
+## Native desktop calculator
+
+`make marscalc`, also available as `make calculator`, builds the optional GTK 4
+application at `tools/mars_calc/build/release/marscalc`. The window title is
+**Mars Desktop Calculator**. `make calculator-run` launches it; `DEBUG=1`
+selects the debug build. GTK 4.12 or newer development files are required;
+on Ubuntu install them with `sudo apt install libgtk-4-dev`. The calculator
+uses native widgets and links `libmarscalc`; it does not use WebKitGTK.
+Its dependencies do not apply to an ordinary library build.
+
+The numerical controller tests are included in `make test` and can be run
+separately with `make -j1 test_calculator`, without GTK or a display.
+The shared test harness links full MARS for its test database and reporting;
+this is separate from the desktop executable, which links only `libmarscalc.a`
+for its MARS facilities. Independent static and shared library clients also run
+without full MARS or a database dependency.
+The first prototype's entry modes, precision behaviour, skins, limitations
+and accompanying README output are described in the
+[Marscalc guide](marscalc.md), with screenshots and worked examples. The
+[design notes](design-notes/desktop-calculator.md) cover the native implementation.
+
+`make install-marscalc` installs the executable, desktop launcher, SVG dock icon and palette
+assets using `PREFIX`, `DATADIR` and `DESTDIR`. `make uninstall-marscalc`
+removes those files. The earlier `install-calculator` and `uninstall-calculator`
+target names remain aliases for the same operations. For a per-user installation,
+use `make install-marscalc PREFIX="$HOME/.local"`. The build copies palettes and artwork from the maintained
+Lab assets rather than retaining a second source catalogue. Developers can
+override `CALC_GTK_PKG_CONFIG` for a separate native SDK and
+`MARS_CALCULATOR_ASSETS` at runtime for a relocated asset directory.
+GTK development files are required when compiling or relinking the calculator;
+installing an up-to-date build only requires the runtime libraries.
+
 ## Requirements
 
 ### SQLCipher version and database features

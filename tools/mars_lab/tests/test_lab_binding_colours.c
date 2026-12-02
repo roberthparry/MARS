@@ -3,7 +3,7 @@
  * @brief Database-backed native result binding-role presentation regressions.
  *
  * Runs real sequential worker requests and checks escaped, lossless Expression
- * and Function markup. Inputs and expected binding fragments live in the shared
+ * binding colours and ordinary Function syntax. Inputs and expected binding fragments live in the shared
  * test catalogue; mathematical role boundaries must come from native rendering.
  */
 #include <stdio.h>
@@ -15,7 +15,7 @@
 #include "test_database.h"
 #include "test_lab_support.h"
 
-static bool binding_colour_entry(const json_t *entries, const char *source, const json_t *expected)
+static bool binding_colour_entry(const json_t *entries, const char *source, const json_t *expected, bool coloured)
 {
     /* At most 64 native card variants; this fixture checks the public wire representation. */
     for (size_t i = 0u; i < json_array_size(entries); ++i) {
@@ -34,11 +34,16 @@ static bool binding_colour_entry(const json_t *entries, const char *source, cons
         }
         const char *want_const = test_lab_text(expected, "constant"), *want_var = test_lab_text(expected, "variable");
         ok = ok && !strcmp(string_c_str(joined), source) && !strchr(source, 27) &&
-             (!*want_const || (string_find(constant, want_const) >= 0 &&
+             (!coloured || !*want_const || (string_find(constant, want_const) >= 0 &&
                               strstr(test_lab_text(entry, "html"), "binding-token-constant"))) &&
-             (!*want_var || (string_find(variable, want_var) >= 0 &&
+             (!coloured || !*want_var || (string_find(variable, want_var) >= 0 &&
                             strstr(test_lab_text(entry, "html"), "binding-token-variable"))) &&
              !strstr(test_lab_text(entry, "html"), "<img");
+        if (!coloured)
+            ok = ok && !string_byte_length(constant) && !string_byte_length(variable) &&
+                 !strstr(test_lab_text(entry, "html"), "binding-token-") &&
+                 strstr(test_lab_text(entry, "html"), "function-token-keyword") &&
+                 (!*want_const || strstr(source, want_const)) && (!*want_var || strstr(source, want_var));
         if (!ok)
             printf("source: %s\nconstant: %s\nvariable: %s\nhtml: %s\n", source, string_c_str(constant),
                    string_c_str(variable), test_lab_text(entry, "html"));
@@ -62,11 +67,15 @@ static void binding_colour_request_row(const void *data)
     const char *expression = test_lab_text(result, "display_expression");
     const char *function = test_lab_text(result, "display_function");
     if (!*expression) expression = test_lab_text(result, "equation");
+    if (!*expression) expression = test_lab_text(result, "expression");
     if (!*function) function = test_lab_text(result, "function");
     const json_t *expected_function = test_lab_member(expected, "function");
-    ok = ok && binding_colour_entry(test_lab_member(presentation, "matrix_headings"), expression, expected) &&
+    ok = ok && binding_colour_entry(test_lab_member(presentation, "matrix_headings"), expression, expected, true) &&
          binding_colour_entry(test_lab_member(presentation, "function_syntax"), function,
-                              expected_function ? expected_function : expected);
+                              expected_function ? expected_function : expected, false);
+    const char *layout = test_lab_text(result, "display_expression_pretty");
+    if (ok && *layout)
+        ok = binding_colour_entry(test_lab_member(presentation, "matrix_headings"), layout, expected, true);
     if (!ok) {
         string_t *dump = result ? json_to_string(result) : NULL;
         printf("%s: HTTP %u; %s\n", string_c_str(row->name), status, dump ? string_c_str(dump) : "no result");
@@ -76,7 +85,7 @@ static void binding_colour_request_row(const void *data)
     string_free(path);
     json_free(expected);
     json_free(input);
-    TEST_ASSERT_TRUE(ok, "native result bindings retain exact source and semantic constant/variable roles");
+    TEST_ASSERT_TRUE(ok, "Expression bindings use role colours while Function cards retain ordinary syntax and exact source");
 }
 
 static void test_lab_binding_colours(void)

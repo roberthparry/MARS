@@ -7,6 +7,7 @@
  * another jurisdiction import. Only build/dependency prerequisites are bypassed;
  * the installer recipe and its target-specific exports remain authoritative.
  * Test-storage synchronisation has its own database regressions and is bypassed here to avoid real catalogue writes.
+ * Self-fixtures copy the running image through procfs, retaining a usable executable after a concurrent rebuild.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,9 +19,56 @@
 #include "test_harness.h"
 #include "test_cfg_support.h"
 
+static bool test_cfg_make_forward_fixture(const char *directory);
+
+/* Snapshot the running image rather than a pathname which rebuilding can replace or unlink. */
+static string_t *test_cfg_make_program(const char *directory)
+{
+    file_t *self = file_new_cstr("/proc/self/exe");
+    string_t *path = string_sprintf("%s/config fixture", directory);
+    file_t *copy = path ? file_new(path) : NULL;
+    bool ok = self && copy && file_open_follow(self, FILE_MODE_OPEN, FILE_ACCESS_READ) && file_create(copy);
+    unsigned char bytes[65536];
+    while (ok) {
+        size_t length = 0u, written = 0u;
+        ok = file_read(self, bytes, sizeof bytes, &length);
+        if (!ok || !length)
+            break;
+        ok = file_write(copy, bytes, length, &written) && written == length;
+    }
+    bool closed_self = self && file_close(self), closed_copy = copy && file_close(copy);
+    ok = ok && closed_self && closed_copy && file_chmod(copy, 0700);
+    file_free(copy);
+    file_free(self);
+    if (!ok) {
+        string_free(path);
+        return NULL;
+    }
+    return path;
+}
+
 /* Exit before the harness can save configuration or recursively register cases. */
 void test_cfg_make_self_fixture(void)
 {
+    const char *replacement = getenv("MARS_TEST_MAKE_REPLACED");
+    if (replacement) {
+        string_t *directory = string_new_with(replacement);
+        string_t *path = directory ? string_sprintf("%S/config fixture", directory) : NULL;
+        file_t *running = path ? file_new(path) : NULL, *self = file_new_cstr("/proc/self/exe");
+        char *link = NULL;
+        bool ok = directory && running && self && !unsetenv("MARS_TEST_MAKE_REPLACED") && file_delete(running) &&
+                  file_read_link(self, &link) && strstr(link, " (deleted)") &&
+                  test_cfg_make_forward_fixture(string_c_str(directory));
+        free(link);
+        file_free(self);
+        file_free(running);
+        string_free(path);
+        string_free(directory);
+        if (ok)
+            fputs("replaced executable fixture verified\n", stdout);
+        fflush(NULL);
+        _exit(ok ? 0 : 93);
+    }
     const char *program = getenv("MARS_TEST_MAKE_PROGRAM");
     if (!program)
         return;
@@ -134,13 +182,7 @@ static bool test_cfg_make_reject_fixture(const char *directory)
 
 static bool test_cfg_make_forward_fixture(const char *directory)
 {
-    (void)directory;
-    /* Resolve in this process: under instrumentation the raw procfs link can name the checker itself. */
-    file_t *self = file_new_cstr("/proc/self/exe");
-    char *target = NULL;
-    string_t *executable = self && file_read_link(self, &target) ? string_new_with(target) : NULL;
-    free(target);
-    file_free(self);
+    string_t *executable = test_cfg_make_program(directory);
     string_t *override = executable ? string_sprintf("CONFIG_PROGRAM=%s", string_c_str(executable)) : NULL;
     bool ok = executable && override && test_cfg_make_environment() &&
               !setenv("MARS_TEST_MAKE_PROGRAM", string_c_str(executable), 1);
@@ -160,6 +202,22 @@ static bool test_cfg_make_forward_fixture(const char *directory)
     return ok;
 }
 
+static bool test_cfg_make_replaced_fixture(const char *directory)
+{
+    string_t *program = test_cfg_make_program(directory), *output = NULL;
+    const char *arguments[] = {program ? string_c_str(program) : "", NULL};
+    int status = -1;
+    bool ok = program && test_cfg_make_environment() && !setenv("MARS_TEST_MAKE_REPLACED", directory, 1) &&
+              lab_proc_run(arguments, MARS_CONFIG_ROOT_DIR, 30000, 262144, &output, &status) && status == 0 &&
+              output && string_find(output, "replaced executable fixture verified\n") >= 0;
+    if (!ok)
+        fprintf(stderr, "Replaced Make fixture failed (status %d): %s\n", status,
+                output ? string_c_str(output) : "no output");
+    string_free(output);
+    string_free(program);
+    return ok;
+}
+
 static void test_cfg_make_dry(void)
 {
     TEST_ASSERT_TRUE(test_cfg_isolated(test_cfg_make_dry_fixture), "root Make accepts supported installer goals");
@@ -174,6 +232,12 @@ static void test_cfg_make_forward(void)
 {
     TEST_ASSERT_TRUE(test_cfg_isolated(test_cfg_make_forward_fixture),
                      "actual root recipe preserves argv, town precedence, spaces, accents and language exports");
+}
+
+static void test_cfg_make_replaced(void)
+{
+    TEST_ASSERT_TRUE(test_cfg_isolated(test_cfg_make_replaced_fixture),
+                     "Make forwarding survives replacement of the running test executable");
 }
 
 static bool test_cfg_make_uninstall_check(const char *directory, bool all)
@@ -295,14 +359,13 @@ static void test_cfg_make_databases(void)
 
 static bool test_cfg_make_release_fixture(const char *directory)
 {
-    file_t *self = file_new_cstr("/proc/self/exe");
-    char *target = NULL;
-    bool ok = test_cfg_make_environment() && self && file_read_link(self, &target);
-    string_t *program = ok ? string_sprintf("CONFIG_PROGRAM=%s", target) : NULL;
+    string_t *executable = test_cfg_make_program(directory);
+    bool ok = test_cfg_make_environment() && executable;
+    string_t *program = ok ? string_sprintf("CONFIG_PROGRAM=%s", string_c_str(executable)) : NULL;
     string_t *launcher_path = string_sprintf("%s/launcher", directory);
     string_t *launcher_arg = launcher_path ? string_sprintf("MARS_LAB_LAUNCHER=%s", string_c_str(launcher_path)) : NULL;
     file_t *launcher = launcher_path ? file_new(launcher_path) : NULL;
-    ok = ok && program && launcher_arg && launcher && !setenv("MARS_TEST_MAKE_PROGRAM", target, 1) &&
+    ok = ok && program && launcher_arg && launcher && !setenv("MARS_TEST_MAKE_PROGRAM", string_c_str(executable), 1) &&
          !setenv("MARS_TEST_MAKE_RELEASE", "1", 1) && !unsetenv("MARS_TEST_MAKE_FAIL");
     const char *args[] = {"make", "--no-print-directory", "-j1", "-o", "check-native-deps",
         "MAKE=make --no-print-directory -j1 -o check-compliance -o all -o native-config -o check-native-deps "
@@ -327,7 +390,7 @@ static bool test_cfg_make_release_fixture(const char *directory)
         if (!ok) fprintf(stderr, "Release dispatch pass %u failed: %s\n", pass, output ? string_c_str(output) : "no output");
         string_free(output);
     }
-    free(target); file_free(self); file_free(launcher);
+    string_free(executable); file_free(launcher);
     string_free(program); string_free(launcher_arg); string_free(launcher_path);
     return ok;
 }
@@ -346,6 +409,7 @@ void test_cfg_make_cases(void)
     TEST_RUN_IN_GROUP(test_cfg_make_dry, tests, NULL);
     TEST_RUN_IN_GROUP(test_cfg_make_reject, tests, NULL);
     TEST_RUN_IN_GROUP(test_cfg_make_forward, tests, NULL);
+    TEST_RUN_IN_GROUP(test_cfg_make_replaced, tests, NULL);
     TEST_RUN_IN_GROUP(test_cfg_make_uninstall, tests, NULL);
     TEST_RUN_IN_GROUP(test_cfg_make_uninstall_all, tests, NULL);
     TEST_RUN_IN_GROUP(test_cfg_make_help, tests, NULL);

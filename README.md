@@ -239,16 +239,15 @@ sample output.
 #include "qfloat-t.h"
 
 int main(void) {
-    qfloat_t x = qf_from_string("1");
-    qfloat_t w = qf_lambert_W0(x);
+    qfloat_t w = qf_lambert_W0(QF_ONE);
 
-    fmt_print("W0(1) = {w:.34q}\n", FMT(w));
+    fmt_print("W0(1) = {w:.32q}\n", FMT(w));
     return 0;
 }
 ```
 
 ```text
-W0(1) = 0.5671432904097838729999686622103575
+W0(1) = 0.56714329040978387299996866221035
 ```
 
 **Multiprecision arithmetic with `number_t`:**
@@ -476,7 +475,18 @@ int main(void) {
 make
 ```
 
-See [`docs/building.md`](./docs/building.md) for configuration options.
+This produces the full `libmars.a` and `libmars.so` libraries and the calculator support
+`libmarscalc.a` and `libmarscalc.so` libraries in `build/release`. Use `make marscalc-libs` to build
+only the calculator pair, or add `DEBUG=1` for `build/debug` outputs. See
+[`docs/building.md`](./docs/building.md#calculator-support-libraries) for their scope,
+linking requirements and other configuration options.
+
+The optional native GTK 4 calculator, **marscalc**, lives in `tools/mars_calc/`.
+Use `make marscalc` to build it and `make calculator-run` to launch
+**Mars Desktop Calculator**. See the
+[Marscalc guide](docs/marscalc.md) for setup, Infix/RPN entry, precision controls,
+skins and screenshots. The [design notes](docs/design-notes/desktop-calculator.md)
+describe the native implementation.
 
 ## Install
 
@@ -549,6 +559,7 @@ See [`docs/building.md`](./docs/building.md) for benchmark and build details.
 
 - [Documentation index](./docs/README.md)
 - [MARS Lab](./docs/mars-lab.md)
+- [Marscalc](./docs/marscalc.md)
 - [Building](./docs/building.md)
 - [Testing](./docs/testing.md)
 - [Benchmarks](./docs/benchmarks.md)

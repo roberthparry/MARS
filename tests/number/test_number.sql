@@ -701,3 +701,73 @@ INSERT INTO number_parse_cases(name, operation, input, expected) VALUES
     ('constant_combined_pi_sign', 'parse_constant', '+-pi', 'invalid'),
     ('constant_empty_sign', 'parse_constant', '+', 'invalid')
 ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
+
+-- Uniform random construction has its own table, separate from mathematical regression operations.
+CREATE TABLE IF NOT EXISTS number_random_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 32 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
+) WITHOUT ROWID;
+
+-- Exact random-bit fixtures generated independently with GMP integers and MPFR at the fixture precision.
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES ('number.random','tests/number/test_number_random.c','tests.run_number_random_tests','number_random_cases','random_bits') ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0001_0','random_bits','1 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0001_1','random_bits','1 1','0x8p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0001_2','random_bits','1 2','0x8p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0001_3','random_bits','1 3','0x8p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0001_4','random_bits','1 4','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0002_0','random_bits','2 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0002_1','random_bits','2 1','0xcp-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0002_2','random_bits','2 2','0x4p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0002_3','random_bits','2 3','0xcp-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0002_4','random_bits','2 4','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0053_0','random_bits','53 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0053_1','random_bits','53 1','0xf.ffffffffffff8p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0053_2','random_bits','53 2','0x8p-56');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0053_3','random_bits','53 3','0x8.0000000000008p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0053_4','random_bits','53 4','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0064_0','random_bits','64 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0064_1','random_bits','64 1','0xf.fffffffffffffffp-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0064_2','random_bits','64 2','0x1p-64');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0064_3','random_bits','64 3','0x8.000000000000001p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0064_4','random_bits','64 4','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0065_0','random_bits','65 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0065_1','random_bits','65 1','0xf.fffffffffffffff8p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0065_2','random_bits','65 2','0x8p-68');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0065_3','random_bits','65 3','0x8.0000000000000008p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0065_4','random_bits','65 4','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0106_0','random_bits','106 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0106_1','random_bits','106 1','0xf.fffffffffffffffffffffffffcp-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0106_2','random_bits','106 2','0x4p-108');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0106_3','random_bits','106 3','0x8.00000000000000000000000004p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0106_4','random_bits','106 4','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0127_0','random_bits','127 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0127_1','random_bits','127 1','0xf.ffffffffffffffffffffffffffffffep-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0127_2','random_bits','127 2','0x2p-128');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0127_3','random_bits','127 3','0x8.0000000000000000000000000000002p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0127_4','random_bits','127 4','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0128_0','random_bits','128 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0128_1','random_bits','128 1','0xf.fffffffffffffffffffffffffffffffp-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0128_2','random_bits','128 2','0x1p-128');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0128_3','random_bits','128 3','0x8.0000000000000000000000000000001p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0128_4','random_bits','128 4','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0129_0','random_bits','129 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0129_1','random_bits','129 1','0xf.fffffffffffffffffffffffffffffff8p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0129_2','random_bits','129 2','0x8p-132');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0129_3','random_bits','129 3','0x8.00000000000000000000000000000008p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0129_4','random_bits','129 4','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0256_0','random_bits','256 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0256_1','random_bits','256 1','0xf.fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffp-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0256_2','random_bits','256 2','0x1p-256');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0256_3','random_bits','256 3','0x8.000000000000000000000000000000000000000000000000000000000000001p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_0256_4','random_bits','256 4','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_1024_0','random_bits','1024 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_1024_1','random_bits','1024 1','0xf.fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffp-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_1024_2','random_bits','1024 2','0x1p-1024');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_1024_3','random_bits','1024 3','0x8.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_1024_4','random_bits','1024 4','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_4097_0','random_bits','4097 0','0x0p+0');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_4097_1','random_bits','4097 1','0xf.fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_4097_2','random_bits','4097 2','0x8p-4100');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_4097_3','random_bits','4097 3','0x8.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008p-4');
+INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_4097_4','random_bits','4097 4','0x0p+0');

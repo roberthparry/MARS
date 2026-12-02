@@ -283,14 +283,13 @@ static void test_lab_syntax_binding_records(void)
     ok = ok && source && record && fields && lab_syntax_test_set(fields, "function", source) &&
          lab_syntax_test_set(fields, "binding_styles", record) && lab_presentation_adapt(fields);
     entry = lab_syntax_test_entry(fields, 0u);
-    const char *wrapper = strstr(test_lab_text(entry, "html"), "binding-token-constant");
-    ok = ok && lab_syntax_test_lossless(entry, source) && wrapper &&
-         !strstr(wrapper + 1u, "binding-token-constant") &&
-         strstr(test_lab_text(entry, "html"), "function-token-number");
+    const char *html = test_lab_text(entry, "html");
+    ok = ok && lab_syntax_test_lossless(entry, source) && !strstr(html, "binding-token-") &&
+         strstr(html, "function-token-keyword") && strstr(html, "function-token-number");
     string_free(record);
     string_free(source);
     json_free(fields);
-    TEST_ASSERT_TRUE(ok, "native binding metadata must be lossless and escaped; malformed records keep plain source");
+    TEST_ASSERT_TRUE(ok, "binding metadata remains lossless and escaped; Function cards retain their lexical colours");
 }
 
 /* Register lexical metadata regressions before the suite's README examples. */

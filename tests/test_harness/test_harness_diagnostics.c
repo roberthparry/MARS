@@ -74,7 +74,7 @@ static void diagnostic_write(bool input, const char *format, va_list arguments)
     FILE *stream = diagnostic_stream ? diagnostic_stream : stderr;
     flockfile(stream);
     fputs(input ? " " C_BOLD C_MAGENTA "INPUT:" C_RESET " " :
-                  C_BOLD C_CYAN "OUTPUT:" C_RESET " actual = ", stream);
+                  C_BOLD C_CYAN "OUTPUT:" C_RESET "   actual = ", stream);
     vfprintf(stream, format, arguments);
     fputc('\n', stream);
     funlockfile(stream);
@@ -108,7 +108,7 @@ void test_detail_bytes(const char *label, const char *bytes, size_t length)
     diagnostic_begin();
     FILE *stream = diagnostic_stream ? diagnostic_stream : stderr;
     flockfile(stream);
-    fprintf(stream, C_BOLD C_CYAN "OUTPUT:" C_RESET " actual = %s (%zu bytes): |", label, length);
+    fprintf(stream, C_BOLD C_CYAN "OUTPUT:" C_RESET "   actual = %s (%zu bytes): |", label, length);
     for (size_t begin = 0, end = 0; begin < length; begin = end + 1u) {
         for (end = begin; end < length && bytes[end]; ++end) {}
         fwrite(bytes + begin, 1u, end - begin, stream);
@@ -181,7 +181,7 @@ void test_diagnostics_validity(const test_validity_contract_t *contract, const v
         diagnostic_value(contract, got, observed);
         diagnostic_value(contract, want, expected);
         fprintf(diagnostic_stream ? diagnostic_stream : stderr,
-                C_BOLD C_CYAN "OUTPUT:" C_RESET " actual = %s; expected = %s [%s]\n",
+                C_BOLD C_CYAN "OUTPUT:" C_RESET "   actual = %s\n        expected = %s [%s]\n",
                 test_text_c_str(observed), test_text_c_str(expected), contract->name ? contract->name : "validity");
     }
     test_text_free(observed);

@@ -11,16 +11,14 @@
 
 static qfloat_t polynomial(unsigned long degree, qfloat_t x, unsigned family)
 {
+    if (degree == 0ul)
+        return QF_ONE;
     qfloat_t previous = QF_ONE;
     qfloat_t twice_x = qf_add(x, x);
     qfloat_t current = family == 0u ? x : twice_x;
-    if (degree == 0ul)
-        return previous;
     for (unsigned long k = 1ul; k < degree; ++k) {
-        qfloat_t factor = family == 2u ? qf_from_double((double)k) : QF_ONE;
-        if (family == 2u)
-            factor = qf_add(factor, factor);
-        qfloat_t next = qf_sub(qf_mul(twice_x, current), qf_mul(factor, previous));
+        qfloat_t weighted = family == 2u ? qf_mul_double(previous, 2 * (double)k) : previous;
+        qfloat_t next = qf_sub(qf_mul(twice_x, current), weighted);
         previous = current;
         current = next;
     }

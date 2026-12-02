@@ -44,7 +44,7 @@ window.checkLabPayload = async function checkLabPayload() {
             throw new Error('Native payload: ' + message);
     }
     function equal(actual: unknown, expected: unknown, message: string): void {
-        check(Object.is(actual, expected), message);
+        check(Object.is(actual, expected), `${message}: actual=${String(actual)}; expected=${String(expected)}`);
     }
     /** @brief Decode a payload and require the same non-array object shape as the wire checks. */
     function decodeRecord(buffer: MarsTransportBuffer): LabPayloadRecord {
@@ -85,6 +85,8 @@ window.checkLabPayload = async function checkLabPayload() {
     }
     const native = labWire.exports();
     try {
+        // Start with this fixture's controls rather than retaining another fixture's exact zoom cache.
+        labDOM.call('lab_plot_controls_reset');
         equal(build(99, []), null, 'unknown builder rejected');
         equal(build(-1, []), null, 'negative builder rejected');
         equal(build(-2147483648, []), null, 'minimum signed selector rejected');
@@ -111,11 +113,6 @@ window.checkLabPayload = async function checkLabPayload() {
         equal(roundTrip.expression_updated_at, expression.expression_updated_at, 'wire timestamp unchanged');
         const plot = build(0, ['sin(x)', '', '', 'x', 'plot', 'expression']);
         equal(plot.plot_source_mode, 'expression', 'plot source mode remains explicit');
-        for (const mode of ['equation', 'diffequation']) {
-            const solver = build(0, ['opaque mathematical source', '', '', 'x', 'plot', mode]);
-            equal(solver.plot_source_mode, mode, 'solver plot mode reaches the native parser');
-            equal(decodeRecord(labWire.encode(solver)).plot_source_mode, mode, 'solver mode survives Protobuf');
-        }
         equal(plot.plot_lower, document.querySelector<HTMLInputElement>('#' + 'plotLower')!.value, 'plot lower bound remains opaque text');
         equal(plot.plot_upper, document.querySelector<HTMLInputElement>('#' + 'plotUpper')!.value, 'plot upper bound remains opaque text');
         for (const [key, id] of [['plot_kind', 'plotKind'], ['plot_second', 'plotSecond'],
@@ -127,12 +124,32 @@ window.checkLabPayload = async function checkLabPayload() {
         }
         equal(plot.plot_scale, document.querySelector<HTMLInputElement>('#' + 'plotScale')!.value, 'plot scale policy retained');
         equal(plot.plot_quality, 'full', 'ordinary plots always request full detail');
-        const preview = build(0, ['x+y', '', '', 'x', 'plot', 'expression', true]);
-        equal(preview.plot_quality, 'preview', 'native gesture selects reduced preview detail');
-        equal(decodeRecord(labWire.encode(preview)).plot_quality, 'preview', 'preview quality survives Protobuf');
         equal(plot.plot_y_lower, document.querySelector<HTMLInputElement>('#' + 'plotYLower')!.value, 'manual Y minimum remains opaque');
         equal(plot.plot_y_upper, document.querySelector<HTMLInputElement>('#' + 'plotYUpper')!.value, 'manual Y maximum remains opaque');
         equal(decodeRecord(labWire.encode(plot)).action, 'plot', 'plot request uses Protobuf');
+
+        const yLower = document.getElementById('plotYLower')! as HTMLInputElement;
+        yLower.value = '0.1';
+        Reflect.set(yLower, 'marsZoomText', '0.1');
+        const exactLower = '0.1000000000000000000000001';
+        Reflect.set(yLower, 'marsZoomValue', exactLower);
+        const exactPlot = build(0, ['sin(x)', '', '', 'x', 'plot', 'expression']);
+        equal(exactPlot.plot_y_lower, exactLower, 'zoom retains its full bound instead of rounded control text');
+        equal(decodeRecord(labWire.encode(exactPlot)).plot_y_lower, exactLower, 'exact zoom bound survives Protobuf');
+        yLower.value = 'π/7';
+        const editedPlot = build(0, ['sin(x)', '', '', 'x', 'plot', 'expression']);
+        equal(editedPlot.plot_y_lower, 'π/7', 'manual edit supersedes the preceding exact zoom bound');
+        labDOM.call('lab_plot_controls_reset');
+
+        // Finish checking each snapshot before another builder prepares controls for a different plot.
+        const preview = build(0, ['x+y', '', '', 'x', 'plot', 'expression', true]);
+        equal(preview.plot_quality, 'preview', 'native gesture selects reduced preview detail');
+        equal(decodeRecord(labWire.encode(preview)).plot_quality, 'preview', 'preview quality survives Protobuf');
+        for (const mode of ['equation', 'diffequation']) {
+            const solver = build(0, ['opaque mathematical source', '', '', 'x', 'plot', mode]);
+            equal(solver.plot_source_mode, mode, 'solver plot mode reaches the native parser');
+            equal(decodeRecord(labWire.encode(solver)).plot_source_mode, mode, 'solver mode survives Protobuf');
+        }
 
         // A targeted space-curve redraw must retain its dimensionality even at a real-valued sample range.
         native.lab_request_set_mode(0);
