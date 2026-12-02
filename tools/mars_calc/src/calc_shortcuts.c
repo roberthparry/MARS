@@ -256,7 +256,7 @@ GtkWidget *calc_shortcuts_wrap(GtkGrid *keypad, GtkWidget *stack_inspect, GtkWid
     return GTK_WIDGET(shortcuts);
 }
 
-/* Match the root caption to the operand names used by each entry convention. */
+/* Match operand captions and stack-control visibility to the active entry convention. */
 void calc_shortcuts_set_mode(GtkGrid *keypad, bool rpn)
 {
     GtkWidget *button = calc_shortcuts_button(keypad, CALC_SHORTCUT_ROOT);
@@ -267,6 +267,10 @@ void calc_shortcuts_set_mode(GtkGrid *keypad, bool rpn)
         shortcuts->rpn = rpn;
         shortcuts->layout_dirty = true;
         gtk_widget_queue_allocate(GTK_WIDGET(shortcuts));
+    }
+    if (shortcuts) {
+        gtk_widget_set_visible(shortcuts->groups.stack[0], rpn);
+        gtk_widget_set_visible(shortcuts->groups.stack[1], rpn);
     }
 }
 

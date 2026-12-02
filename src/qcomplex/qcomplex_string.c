@@ -5,6 +5,7 @@
  * Parses supported real and imaginary spellings and constructs or formats qcomplex_t values. String-backed
  * scanning separates component signs and suffixes without exposing graph or matrix parsing.
  * Implicit zero and unit coefficients use native values while preserving the signs of their components.
+ * Component separators exclude signs belonging to decimal exponents in Cartesian and polar input.
  *
  * This implements fixed double-double complex arithmetic for qcomplex_t. It is distinct from configurable
  * multiprecision complex arithmetic in the number module.
@@ -169,48 +170,28 @@ static bool qc_find_last_char(const string_t *text, char ch, string_pos_t *pos_o
     return found;
 }
 
-static bool qc_find_first_signed_split(const string_t *text, string_pos_t *pos_out)
+/* Exponent signs belong to their decimal coefficient, not the component separator. */
+static bool qc_find_signed_split(const string_t *text, string_pos_t *pos_out, bool last)
 {
     string_cursor_t *cursor = string_cursor_new(text);
     bool found = false;
-    unsigned char ascii = 0u;
+    unsigned char ascii = 0u, previous = 0u;
     bool first = true;
 
     if (!cursor)
         return false;
 
     while (!string_cursor_done(cursor)) {
-        if (!first && string_cursor_peek_ascii(cursor, &ascii) && (ascii == '+' || ascii == '-')) {
+        bool is_ascii = string_cursor_peek_ascii(cursor, &ascii);
+        bool exponent = previous == 'e' || previous == 'E';
+        if (!first && is_ascii && (ascii == '+' || ascii == '-') && !exponent) {
             if (pos_out)
                 *pos_out = string_cursor_position(cursor);
             found = true;
-            break;
+            if (!last)
+                break;
         }
-        first = false;
-        if (string_cursor_next(cursor) != 0)
-            break;
-    }
-
-    string_cursor_free(cursor);
-    return found;
-}
-
-static bool qc_find_last_signed_split(const string_t *text, string_pos_t *pos_out)
-{
-    string_cursor_t *cursor = string_cursor_new(text);
-    bool found = false;
-    unsigned char ascii = 0u;
-    bool first = true;
-
-    if (!cursor)
-        return false;
-
-    while (!string_cursor_done(cursor)) {
-        if (!first && string_cursor_peek_ascii(cursor, &ascii) && (ascii == '+' || ascii == '-')) {
-            if (pos_out)
-                *pos_out = string_cursor_position(cursor);
-            found = true;
-        }
+        previous = is_ascii ? ascii : 0u;
         first = false;
         if (string_cursor_next(cursor) != 0)
             break;
@@ -321,7 +302,7 @@ qcomplex_t qc_from_text(const string_t *text)
         {
             string_pos_t sign_pos;
 
-            if (qc_find_first_signed_split(inside, &sign_pos)) {
+            if (qc_find_signed_split(inside, &sign_pos, false)) {
                 string_t *left = qc_slice(inside, 0u, sign_pos);
                 string_t *right_with_i = qc_slice(inside, sign_pos, qc_text_end(inside));
                 string_t *right = qc_without_imag_suffix(right_with_i);
@@ -403,7 +384,7 @@ qcomplex_t qc_from_text(const string_t *text)
     {
         string_pos_t split;
 
-        if (qc_find_last_signed_split(compact, &split)) {
+        if (qc_find_signed_split(compact, &split, true)) {
             string_t *left = qc_slice(compact, 0u, split);
             string_t *right = qc_slice(compact, split, end);
             string_t *imag = NULL;

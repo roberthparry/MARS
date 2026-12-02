@@ -439,7 +439,8 @@ static bool eval_integral_antiderivative_difference(const expr_t *antiderivative
     simplified_diff = diff_expr ? expr_simplify(diff_expr) : NULL;
     value_expr = simplified_diff ? simplified_diff : diff_expr;
     value = value_expr ? expr_eval(value_expr) : num_clone(NUM_NAN);
-    ok = num_is_real(value) && num_is_finite(value);
+    /* Real bounds also admit finite complex antiderivative differences. */
+    ok = num_is_finite(value);
     if (ok)
         *out = value;
     else
@@ -556,7 +557,7 @@ static number_t eval_integral(expr_t *expr)
     }
     num_destroy(&result);
     result = expr_integrate_Li_definite(expr->a, dummy_expr, lower, upper);
-    if (num_is_real(result) && num_is_finite(result)) {
+    if (num_is_finite(result)) {
         num_destroy(&lower);
         num_destroy(&upper);
         return result;
@@ -646,7 +647,7 @@ static number_t eval_integral(expr_t *expr)
     num_destroy(&lower);
     num_destroy(&upper);
 
-    if (status != 0 || !num_is_real(result) || !num_is_finite(result)) {
+    if (status != 0 || !num_is_finite(result)) {
         num_destroy(&result);
         return num_clone(NUM_NAN);
     }

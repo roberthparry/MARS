@@ -2,11 +2,12 @@
  * @file calc_desktop.c
  * @brief Publish the selected calculator skin through the user's existing desktop launcher.
  *
- * Ubuntu's dock reads the launcher's Icon key instead of the window's in-memory icon. A content-addressed
- * SVG gives each drawing a distinct desktop cache identity. Atomic file-module replacements publish the
- * SVG before the launcher, preserving the application identifier and all other launcher metadata. A lock
- * serialises calculator instances; a successful change removes the previous generated SVG rather than
- * retaining a skin history. Explicit data roots and launcher templates isolate GUI regression fixtures.
+ * Ubuntu's dock reads the launcher's Icon key instead of the window's in-memory icon. A stable themed
+ * icon name preserves the running application's identity when a skin changes. Atomic file-module replacements
+ * publish the SVG before a revision marker notifies desktop caches; the icon-theme directory timestamp
+ * invalidates cached drawings. A lock serialises calculator instances. Previous generated SVGs are removed
+ * during migration rather than retained as a skin history. Explicit data roots and launcher templates isolate
+ * GUI regression fixtures.
  */
 #include <gio/gdesktopappinfo.h>
 #include <stdlib.h>
@@ -106,7 +107,24 @@ static bool calc_desktop_owned_icon(const string_t *directory, const char *path)
     return true;
 }
 
-static bool calc_desktop_publish_locked(file_t *desktop, file_t *source, const string_t *directory, const string_t *svg)
+static bool calc_desktop_refresh_theme(file_t *theme)
+{
+    file_info_t *info = file_get_info(theme);
+    int64_t accessed = 0, written = 0;
+    long access_nanoseconds = 0, write_nanoseconds = 0;
+    bool ok = info && file_info_last_access_time(info, &accessed, &access_nanoseconds) &&
+              file_info_last_write_time(info, &written, &write_nanoseconds);
+    int64_t now = g_get_real_time() / G_USEC_PER_SEC;
+
+    /* Desktop theme caches compare whole seconds, including rapid successive skin changes. */
+    if (ok)
+        ok = file_set_times(theme, accessed, access_nanoseconds, now > written ? now : written + 1, 0);
+    file_info_free(info);
+    return ok;
+}
+
+static bool calc_desktop_publish_locked(file_t *desktop, file_t *source, const string_t *root,
+                                        const string_t *directory, const string_t *svg)
 {
     string_t *text = calc_desktop_read(file_exists(desktop) ? desktop : source);
     GKeyFile *entry = g_key_file_new();
@@ -114,12 +132,18 @@ static bool calc_desktop_publish_locked(file_t *desktop, file_t *source, const s
                                                G_KEY_FILE_KEEP_COMMENTS | G_KEY_FILE_KEEP_TRANSLATIONS, NULL);
     char *previous = ok ? g_key_file_get_string(entry, "Desktop Entry", "Icon", NULL) : NULL;
     char *hash = g_compute_checksum_for_data(G_CHECKSUM_SHA256, (const guchar *)string_c_str(svg), string_byte_length(svg));
-    string_t *path = hash ? fmt_string("{directory}/{hash}.svg", FMT(directory), FMT(hash)) : NULL;
+    string_t *theme_path = fmt_string("{root}/icons/hicolor", FMT(root));
+    file_t *theme = theme_path ? file_new(theme_path) : NULL;
+    string_t *path = theme_path ? fmt_string("{theme_path}/scalable/apps/org.mars.marscalc.svg", FMT(theme_path)) : NULL;
     file_t *icon = path ? file_new(path) : NULL;
+    string_t *previous_svg = icon ? calc_desktop_read(icon) : NULL;
+    bool changed = !previous_svg || string_compare(previous_svg, svg);
     bool created = icon && !file_exists(icon);
-    ok = ok && icon && calc_desktop_write(icon, svg);
+    ok = ok && hash && icon && theme && calc_desktop_write(icon, svg) &&
+         (!changed || calc_desktop_refresh_theme(theme));
     if (ok) {
-        g_key_file_set_string(entry, "Desktop Entry", "Icon", string_c_str(path));
+        g_key_file_set_string(entry, "Desktop Entry", "Icon", "org.mars.marscalc");
+        g_key_file_set_string(entry, "Desktop Entry", "X-Marscalc-Icon-Revision", hash);
         char *serialized = g_key_file_to_data(entry, NULL, NULL);
         string_t *updated = serialized ? string_new_with(serialized) : NULL;
         ok = updated && calc_desktop_write(desktop, updated);
@@ -136,6 +160,9 @@ static bool calc_desktop_publish_locked(file_t *desktop, file_t *source, const s
         file_delete(icon);
     file_free(icon);
     string_free(path);
+    file_free(theme);
+    string_free(theme_path);
+    string_free(previous_svg);
     g_free(hash);
     g_free(previous);
     g_key_file_unref(entry);
@@ -168,7 +195,7 @@ bool calc_desktop_icon_publish(const string_t *svg, const string_t *data_root, c
     bool ok = desktop && (!template_path || source) &&
               (!installed || (folder && lock && file_create_directory(folder, 0700, true) &&
                               file_open(lock, FILE_MODE_OPEN_OR_CREATE, FILE_ACCESS_READ_WRITE) &&
-                              file_lock(lock, true, true) && calc_desktop_publish_locked(desktop, source, directory, svg)));
+                              file_lock(lock, true, true) && calc_desktop_publish_locked(desktop, source, root, directory, svg)));
     if (lock)
         ok = file_close(lock) && ok;
     file_free(lock);

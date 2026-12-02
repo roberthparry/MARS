@@ -7,9 +7,12 @@
  * Stateful presentation steps remain C fixtures; the harness runs them after ordinary calculator tests.
  */
 #include <string.h>
+#include <stdlib.h>
 
+#include "file-t.h"
 #include "format-t.h"
 #include "calc_engine.h"
+#include "calc_session.h"
 #include "test_harness.h"
 #include "test_calc_guide.h"
 
@@ -18,6 +21,36 @@ static bool guide_result(const char *label, string_t *text, const char *expected
     bool ok = text && !strcmp(string_c_str(text), expected);
     fmt_print("{label:<22}: {text}\n", FMT(label), FMT(text));
     string_free(text);
+    return ok;
+}
+
+static bool guide_resume_session(void)
+{
+    const char *temporary = getenv("TMPDIR");
+    string_t *parent = string_new_with(temporary && *temporary ? temporary : "/tmp");
+    file_t *root = parent ? file_create_temp_directory(parent) : NULL;
+    string_t *path = root ? fmt_string("{root}/session", FMT(root, file_path(root))) : NULL;
+    calc_t *first = calc_new(), *reopened = calc_new();
+    calc_session_view_t view = {.presentation = CALC_PERCENT}, restored = {0};
+    bool found = false;
+    bool ok = root && path && first && reopened && calc_set_mode(first, CALC_RPN) &&
+              calc_enter(first, "1") && calc_apply(first, "/", "2") && calc_session_save(path, first, &view) &&
+              calc_session_load(path, &reopened, &restored, &found) && found;
+    ok = guide_result("Reopened percentage", calc_result_present(reopened, restored.presentation), "50%") && ok;
+    ok = guide_result("Reopened decimal", calc_result_text(reopened), "0.5") && ok;
+    ok = calc_apply(reopened, "*", "2") && ok;
+    ok = guide_result("Continue after reopen", calc_result_text(reopened), "1") && ok;
+    file_t *file = path ? file_new(path) : NULL;
+    ok = file && file_delete(file) && ok;
+    file_free(file);
+    ok = root && file_remove_directory(root) && ok;
+    file_free(root);
+    string_free(path);
+    string_free(parent);
+    calc_session_view_clear(&restored);
+    calc_session_view_clear(&view);
+    calc_free(reopened);
+    calc_free(first);
     return ok;
 }
 
@@ -37,6 +70,26 @@ static void readme_calculator_user_guide(void)
     ok = guide_result("Binomial", calc_result_text(calculator), "10") && ok;
     ok = calc_enter(calculator, "abs(3+4i)") && ok;
     ok = guide_result("Complex magnitude", calc_result_text(calculator), "5") && ok;
+    ok = calc_enter(calculator, "sgn(3+4i)") && ok;
+    ok = guide_result("Complex direction", calc_result_text(calculator), "0.6 + 0.8i") && ok;
+    ok = calc_enter(calculator, "pow10(0.5)") && ok;
+    number_t decimal_power = calc_result(calculator);
+    ok = guide_result("Fractional 10^x", fmt_string("≈{decimal_power:0.000000000000}", FMT(decimal_power)),
+                      "≈3.162277660168") && ok;
+    num_destroy(&decimal_power);
+    ok = calc_set_mode(calculator, CALC_RPN) && calc_enter(calculator, "i*pi/ln(10)") &&
+         calc_apply(calculator, "pow10", "") && ok;
+    number_t complex_power = calc_result(calculator), residual = num_add(complex_power, NUM_ONE);
+    number_t power_error = num_abs(residual), power_tolerance = num_create_from_string("1e-70");
+    ok = num_lt(power_error, power_tolerance) && ok;
+    number_t real_power = num_real_part(complex_power);
+    ok = guide_result("Complex power of 10", fmt_string("≈{real_power:0}", FMT(real_power)), "≈-1") && ok;
+    num_destroy(&real_power);
+    num_destroy(&power_tolerance);
+    num_destroy(&power_error);
+    num_destroy(&residual);
+    num_destroy(&complex_power);
+    ok = calc_set_mode(calculator, CALC_INFIX) && ok;
     ok = calc_enter(calculator, "gamma(5)") && ok;
     ok = guide_result("Gamma", calc_result_text(calculator), "24") && ok;
     ok = calc_enter(calculator, "gammainv(24)") && ok;
@@ -101,6 +154,7 @@ static void readme_calculator_user_guide(void)
                            probability[i].expected) && ok;
         num_destroy(&result);
     }
+    ok = guide_resume_session() && ok;
     calc_free(calculator);
     TEST_ASSERT_TRUE(ok, "Marscalc user guide inputs and display conversions produce the documented results");
 }

@@ -134,10 +134,10 @@ number_t calc_mul_pow10(number_t x, number_t y);
 number_t calc_polygamma(number_t x, number_t y);
 
 /**
- * @brief Evaluate pow10 with validated native integer parameters.
- * @param x Borrowed numerical argument.
+ * @brief Evaluate ten raised to a real or complex exponent at the selected working precision.
+ * @param x Borrowed finite exponent, restricted to magnitude at most one million to bound work.
  * @return Owned result released with num_destroy(), or NUM_NAN for invalid input or native failure.
- * @note Integer adapter inputs are checked exactly before conversion and restricted to bounded work.
+ * @note Bounded integer exponents retain the native decimal-scaling fast path. Other exponents use num_pow().
  */
 number_t calc_pow10(number_t x);
 

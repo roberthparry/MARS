@@ -170,13 +170,18 @@ static void number_readme_struve_H_example(void)
 
 static void number_readme_sgn_example(void)
 {
-    /* README example: real signum (docs/number.md). */
+    /* README example: real signs and complex directions (docs/number.md). */
     NUM_SCOPE(scope);
     number_t sign = num_sgn(num_create_from_frac(-2, 3));
     fmt_print("sgn(-2/3) = {value:.0f}\n", FMT(value, num_to_double(sign)));
     char output[80];
     snprintf(output, sizeof(output), "sgn(-2/3) = %.0f\n", num_to_double(sign));
     ASSERT_TRUE(strcmp(output, "sgn(-2/3) = -1\n") == 0);
+    number_t direction = num_sgn(num_create_from_string("3+4i"));
+    string_t *text = fmt_string("sgn(3 + 4i) = {direction:.1n}\n", FMT(direction));
+    fmt_print("{text}", FMT(text));
+    ASSERT_TRUE(text && !strcmp(string_c_str(text), "sgn(3 + 4i) = 0.6 + 0.8i\n"));
+    string_free(text);
 }
 
 /* README example: exact physical definitions remain available at double precision. */

@@ -469,7 +469,7 @@ static void expression_sinc(void *out, const void *in)
     *(expr_t **)out = value;
 }
 
-/* Apply real signum to the spectrum. */
+/* Apply real signs or finite complex directions to the supported spectrum. */
 matrix_t *mat_sgn(const matrix_t *a) { return mat_apply_scalar_callbacks(a, number_sgn, expression_sgn); }
 /* Apply the unit step to the spectrum rather than individual matrix entries. */
 matrix_t *mat_step(const matrix_t *a) { return mat_apply_scalar_callbacks(a, number_step, expression_step); }

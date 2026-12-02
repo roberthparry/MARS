@@ -419,7 +419,7 @@ static expr_t *signal_new(const expr_ops_t *ops, const expr_t *argument)
     return expr_new_unary_internal(ops, argument);
 }
 
-/* Construct the real signum, including its zero value at the origin. */
+/* Construct real signum or complex direction, including zero at the origin. */
 expr_t *expr_sgn(const expr_t *a) { return signal_new(&ops_sgn, a); }
 /* Construct the real unit step with symmetric endpoint convention. */
 expr_t *expr_step(const expr_t *a) { return signal_new(&ops_step, a); }

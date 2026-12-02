@@ -5,6 +5,7 @@
  * Runs against one disposable calculator on an isolated Xvfb display at scale one. Pointer and keyboard
  * events exercise the cog after actual selector activation, rather than calling close callbacks directly.
  * A resize, normal close and independent relaunch verify that window dimensions survive between launches.
+ * Skin changes must notify desktop caches while preserving the launcher's icon identity and running-state association.
  * A separate private D-Bus session verifies that repeat launches share one desktop process and window.
  * The Make target owns temporary preferences; this fixture owns its calculator child processes. No user
  * settings or test database are read or written. XTEST is loaded dynamically so ordinary calculator builds and
@@ -21,16 +22,29 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "file-t.h"
+#include "format-t.h"
+#include "calc_preferences.h"
+#include "calc_session.h"
+
 static Bool (*fake_key)(Display *, unsigned int, Bool, unsigned long);
 static Bool (*fake_button)(Display *, unsigned int, Bool, unsigned long);
 static Bool (*fake_motion)(Display *, int, int, int, unsigned long);
 static unsigned desktop_changes;
+static GIcon *desktop_icon_identity;
+static bool desktop_identity_stable = true;
 
 static void desktop_changed(GAppInfoMonitor *monitor, gpointer data)
 {
     (void)monitor;
     (void)data;
     ++desktop_changes;
+    if (desktop_icon_identity) {
+        GDesktopAppInfo *current = g_desktop_app_info_new("org.mars.marscalc.desktop");
+        desktop_identity_stable = current &&
+            g_icon_equal(desktop_icon_identity, g_app_info_get_icon(G_APP_INFO(current))) && desktop_identity_stable;
+        g_clear_object(&current);
+    }
     /* Querying the catalogue rearms GIO's coalesced desktop-change notification. */
     GList *applications = g_app_info_get_all();
     g_list_free_full(applications, g_object_unref);
@@ -137,7 +151,7 @@ static Window wait_window(Display *display, XWindowAttributes *main)
     return found;
 }
 
-static bool close_calculator(Display *display, Window window, pid_t child)
+static void request_close(Display *display, Window window)
 {
     if (window) {
         XEvent event = {0};
@@ -149,6 +163,11 @@ static bool close_calculator(Display *display, Window window, pid_t child)
         XSendEvent(display, window, False, NoEventMask, &event);
         XFlush(display);
     }
+}
+
+static bool close_calculator(Display *display, Window window, pid_t child)
+{
+    request_close(display, window);
     int status = 0;
     for (unsigned attempt = 0; attempt < 200; ++attempt) {
         pid_t result = waitpid(child, &status, WNOHANG);
@@ -178,6 +197,129 @@ static bool restore_size(Display *display, const char *executable, unsigned widt
     printf("Window size after reopening: %d x %d; expected %u x %u: %s\n", main.width, main.height,
             width, height, ok ? "passed" : "failed");
     return close_calculator(display, window, child) && ok;
+}
+
+static bool session_same(calc_t *first, calc_t *second)
+{
+    bool ok = calc_mode(first) == calc_mode(second) && calc_precision(first) == calc_precision(second) &&
+              calc_angle_mode(first) == calc_angle_mode(second) && calc_depth(first) == calc_depth(second);
+    number_t a = calc_result(first), b = calc_result(second);
+    ok = num_eq(a, b) && num_get_prec_bits(a) == num_get_prec_bits(b) && ok;
+    num_destroy(&b);
+    num_destroy(&a);
+    for (size_t i = 0; ok && i < calc_depth(first); ++i) {
+        a = calc_stack_value(first, i);
+        b = calc_stack_value(second, i);
+        ok = num_eq(a, b) && num_get_prec_bits(a) == num_get_prec_bits(b);
+        num_destroy(&b);
+        num_destroy(&a);
+    }
+    return ok;
+}
+
+static bool session_window(Display *display, const char *executable, unsigned action,
+                            const string_t *path, calc_t **calculator, calc_session_view_t *view)
+{
+    pid_t child = fork();
+    if (!child) {
+        execl(executable, executable, (char *)NULL);
+        _exit(127);
+    }
+    if (child < 0)
+        return false;
+    XWindowAttributes geometry = {0};
+    Window window = wait_window(display, &geometry);
+    if (window && action)
+        click(display, geometry.x + 30, geometry.y + 95);
+    if (window && action == 1)
+        key(display, XK_Return);
+    if (window && action == 2) {
+        fake_key(display, XKeysymToKeycode(display, XK_Control_L), True, 0);
+        key(display, XK_z);
+        fake_key(display, XKeysymToKeycode(display, XK_Control_L), False, 0);
+        XFlush(display);
+    }
+    bool protected = true;
+    if (window && action == 3) {
+        string_t *backup_path = fmt_string("{path}.guard", FMT(path));
+        string_t *block_path = fmt_string("{path}/block", FMT(path));
+        string_t *text = string_new_with("block replacement while closing");
+        file_t *session = file_new(path), *backup = backup_path ? file_new(backup_path) : NULL;
+        file_t *block = block_path ? file_new(block_path) : NULL;
+        bool moved = session && backup && file_move(session, backup, false);
+        bool directory = moved && file_create_directory(session, 0700, false);
+        bool ready = directory && block && text && file_write_all_text(block, text);
+        if (ready) {
+            request_close(display, window);
+            usleep(400000);
+        }
+        int status = 0;
+        bool alive = waitpid(child, &status, WNOHANG) == 0;
+        XWindowAttributes actual = {0};
+        protected = ready && alive && XGetWindowAttributes(display, window, &actual) && actual.map_state == IsViewable;
+        if (block && file_exists(block))
+            protected = file_delete(block) && protected;
+        if (directory)
+            protected = file_remove_directory(session) && protected;
+        if (moved)
+            protected = file_move(backup, session, false) && protected;
+        file_free(block);
+        file_free(backup);
+        file_free(session);
+        string_free(text);
+        string_free(block_path);
+        string_free(backup_path);
+        if (!alive)
+            return false;
+    }
+    usleep(200000);
+    bool closed = close_calculator(display, window, child), found = false;
+    return window && protected && closed && calc_session_load(path, calculator, view, &found) && found;
+}
+
+static bool session_reopen(Display *display, const char *executable)
+{
+    string_t *preferences = calc_preferences_path(), *path = calc_session_path(preferences);
+    calc_t *source = calc_new(), *restored = calc_new();
+    calc_session_view_t view = {.input = string_new_with("12"),
+        .drafts = {string_new_with("1e-"), string_new_with("12")}, .editing = true,
+        .stack = true, .expanded = true, .inverse = true, .hyperbolic = true, .cursor = 1, .anchor = 0};
+    calc_session_view_t loaded = {0};
+    bool ok = path && source && restored && calc_set_mode(source, CALC_RPN) && calc_set_precision(source, 777) &&
+              calc_enter(source, "rand()") && calc_action(source, "ms") && calc_enter(source, "1/3") &&
+              calc_session_save(path, source, &view);
+    ok = ok && session_window(display, executable, 0, path, &restored, &loaded) && session_same(source, restored) &&
+         loaded.stack && loaded.expanded && loaded.editing && loaded.inverse && loaded.hyperbolic &&
+         loaded.cursor == 1 && loaded.anchor == 0 && !string_compare(view.input, loaded.input) &&
+         !string_compare(view.drafts[0], loaded.drafts[0]);
+    printf("Calculation after reopening: %s (random sample, exact fraction, pending entry, drafts, stack, Inv/Hyp and expansion)\n",
+           ok ? "passed" : "failed");
+    ok = ok && session_window(display, executable, 1, path, &restored, &loaded) && calc_enter(source, "12") &&
+         session_same(source, restored) && !loaded.editing && !loaded.stack;
+    printf("Enter after reopening: %s (pending operand committed once)\n", ok ? "passed" : "failed");
+    ok = ok && session_window(display, executable, 2, path, &restored, &loaded) && calc_action(source, "undo") &&
+         session_same(source, restored);
+    printf("Undo after reopening: %s\n", ok ? "passed" : "failed");
+    calc_session_view_clear(&view);
+    view.input = string_new();
+    const calc_presentation_t presentations[] = {CALC_FRACTION, CALC_PERCENT, CALC_DMS};
+    ok = calc_set_mode(source, CALC_INFIX) && calc_enter(source, "1/2") && ok;
+    for (unsigned i = 0; ok && i < sizeof presentations / sizeof *presentations; ++i) {
+        view.presentation = presentations[i];
+        ok = calc_session_save(path, source, &view) && session_window(display, executable, 0, path, &restored, &loaded) &&
+             session_same(source, restored) && !loaded.editing && loaded.presentation == presentations[i];
+    }
+    printf("Answer presentations after reopening: %s (fraction, percent and DMS)\n", ok ? "passed" : "failed");
+    ok = ok && session_window(display, executable, 3, path, &restored, &loaded) && session_same(source, restored) &&
+         loaded.presentation == CALC_DMS;
+    printf("Failed session save: %s (window stays open; retry retains the calculation)\n", ok ? "passed" : "failed");
+    calc_session_view_clear(&loaded);
+    calc_session_view_clear(&view);
+    calc_free(restored);
+    calc_free(source);
+    string_free(path);
+    string_free(preferences);
+    return ok;
 }
 
 static bool single_instance(Display *display, const char *executable)
@@ -283,6 +425,13 @@ int main(int argc, char **argv)
         return 1;
     }
     usleep(200000);
+    GDesktopAppInfo *registered = g_desktop_app_info_new("org.mars.marscalc.desktop");
+    if (registered) {
+        GIcon *icon = g_app_info_get_icon(G_APP_INFO(registered));
+        if (icon)
+            desktop_icon_identity = g_object_ref(icon);
+        g_object_unref(registered);
+    }
     bool ok = expect(display, "Initially closed", 0);
     click_settings(display, found);
     ok = expect(display, "Cog opens", 1) && ok;
@@ -341,7 +490,9 @@ int main(int argc, char **argv)
     }
     bool refreshed = desktop_changes > before_skin;
     printf("Desktop launcher icon change notifications: %s\n", refreshed ? "passed" : "failed");
-    ok = refreshed && ok;
+    printf("Dock icon identity across skin changes: %s\n",
+           desktop_icon_identity && desktop_identity_stable ? "passed" : "failed");
+    ok = refreshed && desktop_icon_identity && desktop_identity_stable && ok;
     for (unsigned custom = 0; custom < 2; ++custom) {
         click_settings(display, found);
         popup_count(display, &popup);
@@ -367,8 +518,11 @@ int main(int argc, char **argv)
     bool closed = close_calculator(display, found, child);
     if (closed && resized)
         ok = restore_size(display, argv[1], width, height) && ok;
+    if (closed && resized)
+        ok = session_reopen(display, argv[1]) && ok;
     XCloseDisplay(display);
     g_object_unref(monitor);
+    g_clear_object(&desktop_icon_identity);
     dlclose(xtest);
     return !(ok && closed);
 }

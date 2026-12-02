@@ -866,9 +866,11 @@ number_t num_rounds(const number_t number, unsigned int n);
 number_t num_ceil(const number_t number);
 
 /**
- * @brief Real signum using exact comparisons at the input's numeric precision.
- * @param argument Real input, including either infinity or a purely real complex value.
- * @return An owning exact -1, zero or +1, or NaN for NaN or non-real inputs. Either signed zero gives zero.
+ * @brief Return the real sign or finite complex direction without reducing the input's numeric precision.
+ * @param argument Borrowed real or complex input, left unchanged.
+ * @return An owning argument/abs(argument) for finite nonzero complex inputs, or an exact -1, zero or +1
+ * for real inputs, including signed infinities. Either signed zero gives exact zero. NaN inputs and
+ * non-real infinities return NaN. Release the result with num_destroy(). Intermediate scaling avoids overflow.
  */
 number_t num_sgn(number_t argument);
 

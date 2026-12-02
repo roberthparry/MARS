@@ -38,6 +38,27 @@ CREATE TABLE IF NOT EXISTS number_cases (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS number_cases_operation ON number_cases(operation, name);
 
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('number.sgn','tests/number/test_number_special_functions.c',
+     'tests.run_number_special_function_tests.test_number_sgn','number_cases','sgn')
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+WITH precisions(digits) AS (VALUES(80),(160),(300)), cases(name,input,expected) AS (VALUES
+    ('first_quadrant','3+4i','0.6+0.8i'),
+    ('second_quadrant','-3+4i','-0.6+0.8i'),
+    ('third_quadrant','-3-4i','-0.6-0.8i'),
+    ('fourth_quadrant','3-4i','0.6-0.8i'),
+    ('positive_imaginary','2i','i'),
+    ('negative_imaginary','-2i','-i'),
+    ('tiny_imaginary','1e-10000i','i'),
+    ('large','3e10000+4e10000i','0.6+0.8i'),
+    ('small','3e-10000+4e-10000i','0.6+0.8i'),
+    ('positive_real','7','1'),
+    ('negative_real','-7','-1'),
+    ('zero','0','0'))
+INSERT INTO number_cases(name,operation,input,expected,precision)
+SELECT 'sgn_' || name || '_' || digits, 'sgn', input, expected, digits FROM cases CROSS JOIN precisions WHERE true
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+
 -- Full-width defining-series references exercise product trees and both precision crossovers.
 WITH precisions(digits) AS (VALUES(80),(300),(900),(1234)),
 operations(name) AS (VALUES('bessel_i_reference'),('bessel_j_reference'),

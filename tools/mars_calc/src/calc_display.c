@@ -26,8 +26,71 @@ struct _calc_display_t {
     calc_presentation_t presentation, saved_presentation;
     guint scroll_tick;
     unsigned scroll_frames;
+    unsigned saved_cursor, saved_anchor;
     bool updating, infix, has_answer, editing_signal;
 };
+
+static void calc_display_selection(calc_display_t *display, unsigned *cursor, unsigned *anchor)
+{
+    GtkTextIter insert, bound;
+    gtk_text_buffer_get_iter_at_mark(display->buffer, &insert, gtk_text_buffer_get_insert(display->buffer));
+    gtk_text_buffer_get_iter_at_mark(display->buffer, &bound, gtk_text_buffer_get_selection_bound(display->buffer));
+    *cursor = (unsigned)gtk_text_iter_get_offset(&insert);
+    *anchor = (unsigned)gtk_text_iter_get_offset(&bound);
+}
+
+static void calc_display_select(calc_display_t *display, unsigned cursor, unsigned anchor)
+{
+    GtkTextIter insert, bound;
+    unsigned count = (unsigned)gtk_text_buffer_get_char_count(display->buffer);
+    gtk_text_buffer_get_iter_at_offset(display->buffer, &insert, (int)MIN(cursor, count));
+    gtk_text_buffer_get_iter_at_offset(display->buffer, &bound, (int)MIN(anchor, count));
+    gtk_text_buffer_select_range(display->buffer, &insert, &bound);
+}
+
+bool calc_display_capture_session(calc_display_t *display, calc_session_view_t *view)
+{
+    if (!display || !view || view->input)
+        return false;
+    bool retained = display->mode == CALC_DISPLAY_STACK || display->mode == CALC_DISPLAY_ERROR;
+    calc_display_mode_t mode = retained ? display->saved_mode : display->mode;
+    const char *input = calc_display_input(display);
+    string_t *text = string_new();
+    if (!text || string_append_bytes(text, input, strlen(input)) != 0) {
+        string_free(text);
+        return false;
+    }
+    view->input = text;
+    view->editing = mode == CALC_DISPLAY_INPUT;
+    view->presentation = retained ? display->saved_presentation : display->presentation;
+    view->stack = display->mode == CALC_DISPLAY_STACK;
+    view->expanded = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(display->expander));
+    if (retained) {
+        view->cursor = display->saved_cursor;
+        view->anchor = display->saved_anchor;
+    } else if (view->editing)
+        calc_display_selection(display, &view->cursor, &view->anchor);
+    return true;
+}
+
+bool calc_display_restore_session(calc_display_t *display, const calc_t *calculator, const calc_session_view_t *view)
+{
+    if (!display || !calculator || !view || !view->input)
+        return false;
+    if (view->editing) {
+        if (!calc_display_set_input(display, string_c_str(view->input)))
+            return false;
+        calc_display_select(display, view->cursor, view->anchor);
+    } else {
+        string_t *text = calc_result_present(calculator, view->presentation);
+        if (!text && view->presentation != CALC_DECIMAL)
+            return false;
+        calc_display_show_presentation(display, text ? string_c_str(text) : NULL, view->presentation);
+        string_free(text);
+    }
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(display->expander), view->expanded);
+    return true;
+}
 
 static void calc_display_changed(GtkTextBuffer *buffer, gpointer data)
 {
@@ -481,6 +544,7 @@ void calc_display_show_stack(calc_display_t *display, const char *text)
         display->saved = string_new_with(calc_display_text(display));
         display->saved_mode = display->mode;
         display->saved_presentation = display->presentation;
+        calc_display_selection(display, &display->saved_cursor, &display->saved_anchor);
     }
     display->mode = CALC_DISPLAY_STACK;
     calc_display_replace(display, text);
@@ -491,6 +555,8 @@ static void calc_display_restore(calc_display_t *display)
     display->mode = display->saved_mode;
     display->presentation = display->saved_presentation;
     calc_display_replace(display, display->saved ? string_c_str(display->saved) : "");
+    if (display->mode == CALC_DISPLAY_INPUT)
+        calc_display_select(display, display->saved_cursor, display->saved_anchor);
     string_free(display->saved);
     display->saved = NULL;
 }
@@ -511,6 +577,7 @@ void calc_display_show_error(calc_display_t *display, const char *message)
         display->saved = string_new_with(calc_display_text(display));
         display->saved_mode = display->mode;
         display->saved_presentation = display->presentation;
+        calc_display_selection(display, &display->saved_cursor, &display->saved_anchor);
     }
     display->mode = CALC_DISPLAY_ERROR;
     calc_display_replace(display, message);

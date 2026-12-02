@@ -1,0 +1,279 @@
+/**
+ * @file test_calc_session.c
+ * @brief Lossless session storage, bounded replacement and calculator continuation regressions.
+ *
+ * SQL owns numeric backend samples and rejected storage records. C retains file-failure, undo, register,
+ * mixed-precision and unfinished-entry fixtures. Private temporary directories isolate all persistence
+ * from the user's preferences and calculation. These ordinary tests require no GTK or memory tooling.
+ */
+#include <complex.h>
+#include <math.h>
+#include <sodium.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "file-t.h"
+#include "format-t.h"
+#define MARS_SHARED_NUMBER_STORAGE_INTERNAL_ACCESS
+#include "internal/number_storage_internal.h"
+#include "calc_session.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "../src/calc_state_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "../src/calc_storage_internal.h"
+#include "test_harness.h"
+#include "test_database.h"
+#include "test_calc_session.h"
+
+static file_t *session_test_root(void)
+{
+    const char *temporary = getenv("TMPDIR");
+    string_t *parent = string_new_with(temporary && *temporary ? temporary : "/tmp");
+    file_t *root = parent ? file_create_temp_directory(parent) : NULL;
+    string_free(parent);
+    return root;
+}
+
+static bool session_same_number(number_t first, number_t second)
+{
+    string_t *a = number_storage_encode(first), *b = number_storage_encode(second);
+    bool same = a && b && !string_compare(a, b) && num_eq(first, second) &&
+                num_get_prec_bits(first) == num_get_prec_bits(second);
+    string_free(b);
+    string_free(a);
+    return same;
+}
+
+static void test_session_numeric_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    const char *operation = string_c_str(row->operation);
+    if (!strcmp(operation, "reject")) {
+        number_t value = number_storage_decode(row->input);
+        bool rejected = !num_is_finite(value);
+        num_destroy(&value);
+        TEST_ASSERT_TRUE(rejected, "malformed numeric storage is rejected without evaluating an expression");
+        return;
+    }
+    NUM_SCOPE(scope);
+    size_t precision = num_get_default_prec_bits();
+    unsigned bits = row->precision;
+    if (strcmp(string_c_str(row->expected), "unchanged")) {
+        int used = 0;
+        if (sscanf(string_c_str(row->expected), "%u%n", &bits, &used) != 1 ||
+            string_c_str(row->expected)[used] || bits < 53 || bits > 262144) {
+            TEST_ASSERT_TRUE(false, "session fixture declares a valid expected binary precision");
+            return;
+        }
+    }
+    num_set_default_prec_bits(bits);
+    number_t value = NUM_NAN;
+    bool encoded = !strcmp(operation, "encoded");
+    bool constant = !strcmp(operation, "constant");
+    unsigned tag = constant ? 5 : encoded ? (unsigned)(string_c_str(row->input)[0] - '0') :
+                                          (unsigned)(operation[0] - '0');
+    calc_t *source = calc_new();
+    bool ok = source && calc_set_precision(source, bits);
+    if (encoded) {
+        value = number_storage_decode(row->input);
+    } else if (tag == 5 || tag == 7) {
+        ok = calc_enter(source, string_c_str(row->input)) && ok;
+        value = calc_result(source);
+    } else if (tag == 1) {
+        value = num_create_from_qfloat(qf_from_text(row->input));
+    } else if (tag == 2) {
+        value = num_create_from_qcomplex(qc_from_text(row->input));
+    } else {
+        number_t parsed = num_create_from_text(row->input);
+        if (tag == 0)
+            value = num_create_from_double(qf_to_double(qf_from_text(row->input)));
+        else if (tag == 6)
+            value = num_create_from_cdouble(CMPLX(num_to_double(num_real_part(parsed)),
+                                                num_to_double(num_imag_part(parsed))));
+        else
+            value = num_clone(parsed);
+    }
+    calc_free(source);
+    string_t *record = number_storage_encode(value);
+    number_t restored = record ? number_storage_decode(record) : NUM_NAN;
+    ok = record && (unsigned)(string_c_str(record)[0] - '0') == tag && session_same_number(value, restored) && ok;
+    if (tag == 0 && num_is_zero(value))
+        ok = !!signbit(num_to_double(value)) == !!signbit(num_to_double(restored)) && ok;
+    if (constant) {
+        number_t before = num_clone(value), after = num_clone(restored);
+        ok = !num_set_prec_bits(&before, bits + 256) && !num_set_prec_bits(&after, bits + 256) &&
+             session_same_number(before, after) && num_eq(num_sin(before), num_sin(after)) && ok;
+    }
+    test_detail_output("backend=%u; precision=%zu bits; record=%zu bytes", tag, num_get_prec_bits(restored),
+                        record ? string_byte_length(record) : 0);
+    num_destroy(&restored);
+    string_free(record);
+    num_set_default_prec_bits(precision);
+    TEST_ASSERT_TRUE(ok, "numeric storage retains backend words, exact values and original precision");
+}
+
+static void test_session_numeric_records(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "calculator.session_numbers",
+                            "tests.run_calc_session_tests.test_session_numeric_records", test_session_numeric_case);
+}
+
+static bool session_equal(calc_t *first, calc_t *second)
+{
+    if (calc_mode(first) != calc_mode(second) || calc_precision(first) != calc_precision(second) ||
+        calc_angle_mode(first) != calc_angle_mode(second) || first->values.has_result != second->values.has_result ||
+        first->values.has_memory != second->values.has_memory || calc_depth(first) != calc_depth(second))
+        return false;
+    if (first->values.has_result && !session_same_number(first->values.result, second->values.result))
+        return false;
+    if (first->values.has_memory && !session_same_number(first->values.memory, second->values.memory))
+        return false;
+    for (size_t i = 0; i < calc_depth(first); ++i) {
+        if (!session_same_number(first->values.stack[i], second->values.stack[i]))
+            return false;
+    }
+    return true;
+}
+
+static void test_session_continuation(void)
+{
+    file_t *root = session_test_root();
+    string_t *path = root ? fmt_string("{root}/session", FMT(root, file_path(root))) : NULL;
+    calc_t *first = calc_new(), *second = calc_new();
+    bool ok = path && first && second && calc_set_mode(first, CALC_RPN) && calc_set_angle_mode(first, CALC_DEGREES) &&
+              calc_set_precision(first, 2304) && calc_enter(first, "rand()") && calc_action(first, "ms") &&
+              calc_enter(first, "1/24024") && calc_set_precision(first, 777) && calc_enter(first, "3+4i") &&
+              calc_set_precision(first, 256);
+    calc_session_view_t view = {.input = string_new_with("1e-"),
+        .drafts = {string_new_with("sgn(3+4i)+π"), string_new_with("7")}, .editing = true,
+        .presentation = CALC_DECIMAL, .stack = true, .expanded = true, .inverse = true,
+        .hyperbolic = true, .cursor = 3, .anchor = 1};
+    ok = calc_session_save(path, first, &view) && ok;
+    calc_session_view_t restored = {0};
+    bool found = false;
+    ok = calc_session_load(path, &second, &restored, &found) && found && session_equal(first, second) &&
+         first->undo_count == second->undo_count && restored.editing && restored.stack && restored.expanded &&
+         restored.inverse && restored.hyperbolic && restored.cursor == 3 && restored.anchor == 1 &&
+         !string_compare(view.input, restored.input) && !string_compare(view.drafts[0], restored.drafts[0]) &&
+         !string_compare(view.drafts[1], restored.drafts[1]) && ok;
+    string_t *before = NULL, *after = NULL;
+    ok = calc_storage_read(path, 256 * 1024 * 1024, &before) && ok;
+    for (unsigned i = 0; ok && i < 8; ++i)
+        ok = calc_session_save(path, second, &restored);
+    ok = calc_storage_read(path, 256 * 1024 * 1024, &after) && before && after &&
+         !string_compare(before, after) && ok;
+    ok = calc_action(first, "mr") && calc_action(second, "mr") && session_equal(first, second) && ok;
+    ok = calc_apply(first, "+", "2") && calc_apply(second, "+", "2") && session_equal(first, second) && ok;
+    for (unsigned i = 0; i < 20; ++i) {
+        bool a = calc_action(first, "undo"), b = calc_action(second, "undo");
+        ok = a == b && session_equal(first, second) && ok;
+        if (!a || !b)
+            break;
+    }
+    for (unsigned i = 0; ok && i < CALC_STACK_LIMIT; ++i) {
+        string_t *entry = fmt_string("{value}", FMT(value, i + 1));
+        ok = entry && calc_enter(first, string_c_str(entry));
+        string_free(entry);
+    }
+    ok = calc_session_save(path, first, &view) && calc_session_load(path, &second, &restored, &found) && found &&
+         calc_depth(second) == CALC_STACK_LIMIT && second->undo_count == CALC_UNDO_LIMIT &&
+         !calc_enter(second, "65") && session_equal(first, second) && ok;
+    file_t *file = path ? file_new(path) : NULL;
+    ok = file && file_delete(file) && ok;
+    file_free(file);
+    ok = root && file_remove_directory(root) && ok;
+    file_free(root);
+    string_free(after);
+    string_free(before);
+    calc_session_view_clear(&restored);
+    calc_session_view_clear(&view);
+    calc_free(second);
+    calc_free(first);
+    string_free(path);
+    TEST_ASSERT_TRUE(ok, "reopening preserves precision, random sample, memory, drafts, all 64 operands and 16 Undo snapshots");
+}
+
+static string_t *session_bad_header(const string_t *record, const char *metadata)
+{
+    const char *body = record ? strchr(string_c_str(record), '\n') : NULL;
+    const char *rest = body ? strchr(body + 1, '\n') : NULL;
+    string_t *payload = rest ? string_sprintf("%s\n%s", metadata, rest + 1) : NULL;
+    unsigned char digest[crypto_hash_sha256_BYTES];
+    char hex[65];
+    if (payload) {
+        crypto_hash_sha256(digest, (const unsigned char *)string_c_str(payload), string_byte_length(payload));
+        sodium_bin2hex(hex, sizeof hex, digest, sizeof digest);
+    }
+    string_t *out = payload ? string_sprintf("MARS-CALC-SESSION 1 %s\n%s", hex, string_c_str(payload)) : NULL;
+    string_free(payload);
+    return out;
+}
+
+static void test_session_failure_atomicity(void)
+{
+    file_t *root = session_test_root();
+    string_t *path = root ? fmt_string("{root}/session", FMT(root, file_path(root))) : NULL;
+    file_t *file = path ? file_new(path) : NULL;
+    calc_t *calculator = calc_new(), *identity = calculator;
+    calc_session_view_t view = {.input = string_new_with("2+")};
+    bool found = true;
+    bool ok = file && calc_enter(calculator, "42") && calc_session_load(path, &calculator, &view, &found) &&
+              !found && calculator == identity && !file_exists(file) && calc_session_save(path, calculator, &view);
+    string_t *record = NULL;
+    ok = calc_storage_read(path, 256 * 1024 * 1024, &record) && record && ok;
+    const char *bad[] = {"", "MARS-CALC-SESSION 999\n", "MARS-CALC-SESSION 1 deadbeef\n"};
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
+        string_t *text = string_new_with(bad[i]);
+        ok = file_write_all_text(file, text) && !calc_session_load(path, &calculator, &view, &found) &&
+             !found && calculator == identity && !strcmp(string_c_str(view.input), "2+") && ok;
+        string_free(text);
+    }
+    const char *metadata[] = {"52 0 0 1", "262145 0 0 1", "256 2 0 1", "256 0 2 1",
+                               "256 0 0 17", "4294967552 0 0 1", "256 0 0 4294967297"};
+    for (unsigned i = 0; i < sizeof metadata / sizeof *metadata; ++i) {
+        string_t *text = session_bad_header(record, metadata[i]);
+        ok = text && file_write_all_text(file, text) && !calc_session_load(path, &calculator, &view, &found) &&
+             calculator == identity && !strcmp(string_c_str(view.input), "2+") && ok;
+        string_free(text);
+    }
+    string_t *truncated = record ? string_substr(record, 0, string_byte_length(record) - 1) : NULL;
+    ok = truncated && file_write_all_text(file, truncated) && !calc_session_load(path, &calculator, &view, &found) &&
+         calculator == identity && ok;
+    string_free(truncated);
+    string_t *block_path = root ? fmt_string("{root}/blocked", FMT(root, file_path(root))) : NULL;
+    file_t *block = block_path ? file_new(block_path) : NULL;
+    string_t *contents = string_new_with("preserve");
+    string_t *unwritable = block_path ? fmt_string("{block_path}/session", FMT(block_path)) : NULL;
+    ok = block && file_write_all_text(block, contents) && !calc_session_save(unwritable, calculator, &view) &&
+         file_write_all_text(file, record) && calc_session_load(path, &calculator, &view, &found) && found && ok;
+    string_t *directory_path = root ? string_new_with(file_path(root)) : NULL;
+    file_t *directory = directory_path ? file_new(directory_path) : NULL;
+    ok = directory && !calc_session_save(directory_path, calculator, &view) && ok;
+    file_free(directory);
+    string_free(directory_path);
+    if (block)
+        ok = file_delete(block) && ok;
+    if (file)
+        ok = file_delete(file) && ok;
+    ok = root && file_remove_directory(root) && ok;
+    file_free(block);
+    file_free(file);
+    file_free(root);
+    string_free(unwritable);
+    string_free(contents);
+    string_free(block_path);
+    string_free(record);
+    string_free(path);
+    calc_session_view_clear(&view);
+    calc_free(calculator);
+    TEST_ASSERT_TRUE(ok, "missing, corrupt, truncated and unwritable sessions preserve live state and clean staging files");
+}
+
+/* Keep all persistence fixtures ahead of the calculator's README group. */
+void run_calc_session_tests(void)
+{
+    TEST_RUN_SUBTEST(test_session_numeric_records, "calculator,session,precision,storage");
+    TEST_RUN_SUBTEST(test_session_continuation, "calculator,session,stack,undo");
+    TEST_RUN_SUBTEST(test_session_failure_atomicity, "calculator,session,storage,failure");
+}

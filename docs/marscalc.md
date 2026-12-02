@@ -3,7 +3,8 @@
 Marscalc is a native desktop scientific calculator built with GTK 4 and the
 `libmarscalc` calculator support library. It offers Infix and Reverse Polish Notation (RPN),
 adjustable multiprecision arithmetic, real and complex numbers, exact fractions
-and the same fourteen skins as MARS Lab.
+and the same fourteen skins as MARS Lab. Close it normally and reopen to continue
+with the same calculation, stack, memory and unfinished entry.
 
 [![Marscalc in Infix mode with the Earth skin, showing the result 14](images/marscalc/infix-earth.png)](images/marscalc/infix-earth.png)
 
@@ -75,6 +76,9 @@ The **π** and **e** buttons insert their numerical digits at the selected
 precision. The **i** button enters the imaginary unit; **ans** refers to the
 stored answer. Adjacent numeric operands receive an explicit multiplication
 operator when a constant button is used.
+
+Stack controls, including Swap and Drop, appear only in RPN mode. Infix keeps
+the memory, clear and copy controls available.
 
 ### RPN mode
 
@@ -190,7 +194,19 @@ follow the native complex continuations and work limits; outside the stated
 real intervals, Lambert W can return a complex value.
 
 Related scientific keys stay together: **10ˣ** touches **exp**, and **∛x** stays
-near **√x**. The nth-root shortcut sits below the power key at the right edge.
+near **√x**. Where these form a two-by-two block with the complex-component keys,
+**√x, ∛x** occupy the upper row and **Re, Im** the row below. The nth-root shortcut
+sits below the power key at the right edge.
+
+**10ˣ** and `pow10(x)` accept real and complex exponents, using the selected
+precision regardless of DEG/RAD. For complex x they evaluate `exp(x*ln(10))`;
+integer exponents retain a decimal-scaling fast path. As with the general power
+key, the exponent's magnitude must not exceed one million.
+
+**sgn** returns the sign of a real number or the unit direction `z/abs(z)` of a
+finite non-zero complex number. Zero gives zero. It preserves the selected
+precision and scales complex components before normalising, avoiding overflow
+when the components are large. Non-real infinities and NaNs report an error.
 
 In RPN mode, **Swap**, **Drop**, **Roll ↓**, **Roll ↑**, **Stack** and **Dup**
 occupy six adjacent cells along the top row. **MS/MR** remain adjacent; Copy
@@ -215,7 +231,7 @@ values. Negative integers are poles and report an error. `fact(x)` and
 
 **Inv** changes sin, cos and tan to their inverse functions. **Hyp** changes
 them to the hyperbolic functions; select both toggles for inverse hyperbolic
-functions. The toggles stay active until pressed again during that session.
+functions. The toggles stay active until pressed again, including after reopening the calculator.
 **Inv** stays directly above **sin**, and **Hyp** above **cos**, in every window
 size. Additional shortcut rows appear above this control row.
 
@@ -316,6 +332,9 @@ answers or explicitly selected presentations.
 | Infix | `0.5!`, Enter | `≈0.886226925453` |
 | Infix | `binomial(5,2)`, Enter | `10` |
 | Infix | `abs(3+4i)`, Enter | `5` |
+| Infix | `sgn(3+4i)`, Enter | `0.6 + 0.8i` |
+| Infix | `pow10(0.5)`, Enter | `≈3.162277660168` |
+| RPN, with the 10ˣ shortcut visible | `i*pi/ln(10)`, Enter, 10ˣ | `≈-1` |
 | Infix | `gamma(5)`, Enter | `24` |
 | Infix | `gammainv(24)`, Enter | `5` |
 | Either | Type `1.0e-122`, Enter | `1e-122` |
@@ -388,19 +407,30 @@ decimal presentations of exact fractions use the newly selected precision.
 The skins are **Earth, Mars, Mercury, Venus, Jupiter, Saturn, Neptune, Moon,
 Exoplanet, Asteroids, Galaxy, Nebula, Andromeda and Quasar**. Search fields,
 numeric editors, dropdowns and their open lists follow the selected palette,
-including hover, selection and keyboard-focus colours. Taller windows normally
-expand the keypad buttons to use the available space. Click the small diagonal
-grip, rounded to fit flush into the display's bottom-right corner, to give that space to the display
-instead, especially when inspecting the stack. Every keypad row remains visible.
+including hover, selection and keyboard-focus colours.
+
+Utility keys have distinct backgrounds: **AC** has a red tint, **stack controls**
+use the secondary accent, **MS/MR** use the primary accent, and **Copy** uses a
+neutral tint. Each blends with the selected skin's panel and retains its text colour.
+
+**EE** has its own violet tint. The representation controls **Frac**, **° ′ ″**
+and **%** share the skin's accent colour, including when they read **Dec**.
+
+Taller windows normally expand the keypad buttons to use the available space.
+Click the small diagonal grip, rounded to fit flush into the display's bottom-right
+corner and blending into its background, to give that space to the display instead,
+especially when inspecting the stack. Every keypad row remains visible.
 Click the grip again to restore the compact display and expanding buttons.
 Long entries and answers scroll vertically when needed; their precision is unchanged.
-The compact keypad has six equal-width buttons per row; expanded layouts add
+The compact keypad uses six equal-width columns; expanded layouts add
 matching rows or columns. Infix keeps ans at the right of the modifier row;
 RPN groups its stack controls along the top. EE stays on the bottom row.
 **Ctrl+Z** provides Undo.
 
 The dock and application-menu icon also follow the selected skin, and the saved
-skin restores those colours at the next launch. Existing dock pins are retained.
+skin restores those colours at the next launch. Skin changes retain the same
+launcher icon identity so the dock continues to recognise the running calculator.
+Existing dock pins are retained.
 If several calculator windows use different skins, the shared dock icon follows
 the most recently selected skin.
 
@@ -443,21 +473,52 @@ remain visible. The file is `$XDG_CONFIG_HOME/marscalc/preferences.conf`, or
 `~/.config/marscalc/preferences.conf` when no configuration root is set.
 `MARS_CALCULATOR_CONFIG` can select an absolute alternative filename.
 
-The answer, RPN stack, memory and Undo history belong to the current session.
-Inv/Hyp and temporary percentage, fraction and DMS presentations are not saved.
+Closing normally also saves the answer, complete RPN stack, memory register,
+up to sixteen Undo snapshots, unfinished entries in both modes, Inv/Hyp,
+percentage/fraction/DMS presentation, stack inspection and display expansion.
+An unfinished entry is restored with its cursor and selection; it is not
+evaluated merely by reopening the calculator. Saved numeric values retain their
+original precision and exact fractions. A saved random sample stays the same.
+
+For example, in RPN mode:
+
+| Action | Display |
+| --- | --- |
+| 1, Enter, 2, ÷, % | `50%` |
+| Close and reopen Marscalc | `50%`, with Dec available |
+| Dec | `0.5` |
+| 2, × | `1` |
+
+The session occupies one private file beside the preferences file:
+`preferences.conf.session` by default, or the `MARS_CALCULATOR_CONFIG` filename
+with `.session` appended. Each save atomically replaces the previous snapshot;
+there is no accumulating calculation-history database. Records are checksummed,
+versioned and capped at 256 MiB. If saving fails, the window stays open and
+reports the problem. Closing during a calculation cancels that work and retains
+the last committed values and pending entry. Diagnostics are not restored as
+mathematical input.
+
+Native callers can use `calc_session.h`: `calc_session_path()` derives the
+filename, `calc_session_save()` publishes a controller and `calc_session_view_t`,
+and `calc_session_load()` restores them without evaluating saved expressions.
+Release restored drafts with `calc_session_view_clear()` and the controller
+with `calc_free()`. Missing or invalid records do not change an existing controller.
+
 Missing settings use Infix, radians, 256 bits, the Earth skin and a 640 × 720 window.
 
 The coloured dock icon and per-user launcher override use `$XDG_DATA_HOME`,
-defaulting to `~/.local/share`. Generated icons are replaced rather than
-accumulated as a skin history. No test database is created by building,
+defaulting to `~/.local/share`. The current SVG occupies the calculator's stable
+`icons/hicolor/scalable/apps/org.mars.marscalc.svg` path. Generated icons are
+replaced rather than accumulated as a skin history. No test database is created by building,
 installing or launching the calculator.
 
 ## Tests and screenshot regeneration
 
 Run `make -j1 test_calculator` for the native controller tests and README examples.
 Run `make -j1 test_calculator_gui` for real pointer/keyboard checks, including
-settings dismissal and desktop icon notifications. GUI checks and screenshot
-generation require Xvfb and the XTEST runtime library; on Ubuntu, install them
+settings dismissal, session restoration, Enter and Undo after reopening, failed-save
+recovery, desktop icon notifications and stable dock icon identity across skin changes.
+GUI checks and screenshot generation require Xvfb and the XTEST runtime library; on Ubuntu, install them
 with `sudo apt install xvfb libxtst6`. Run test targets sequentially.
 
 `make -j1 memtest_calculator` runs the controller tests under Valgrind.
@@ -505,15 +566,18 @@ library, without changing its executable code or the system installation.
 Without matching symbols, an unrecognised report remains a failure.
 
 These optional tests use native Ubuntu module and locale settings instead of
-inherited editor Snap overrides. This avoids testing a mixture of editor and
+inherited editor Snap overrides. GUI checks and screenshot capture also use local
+file access, preventing remote-volume metadata services from recreating temporary
+files during cleanup. This avoids testing a mixture of editor and
 system GTK/image-loader libraries, and a glibc `LOCPATH` allocation leak that
 also occurs in a standalone `newlocale()`/`freelocale()` programme. The normal
 calculator launch environment is unaffected.
 
 `make -j1 calculator-screenshots` regenerates the nine PNGs in
 `docs/images/marscalc/`. Window captures retain the title bar and controls while
-excluding outer resize borders and shadows. The command uses an isolated display, preferences and
-desktop data directory, leaving your own settings untouched. The output lists
+excluding outer resize borders and shadows. Every scene uses its own temporary
+preferences and session file on an isolated display, with disposable desktop
+data. Your own settings and saved calculation are untouched. The output lists
 the generated files:
 
 ```text

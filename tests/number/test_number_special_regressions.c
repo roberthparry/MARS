@@ -1212,6 +1212,12 @@ typedef struct {
     number_t (*check)(const number_t *arguments);
 } regression_operation_t;
 
+/* Adapt scalar signum to the shared SQL regression runner's argument-array callback. */
+static number_t regression_sgn(const number_t *arguments)
+{
+    return num_sgn(arguments[0]);
+}
+
 static const regression_operation_t regression_operations[] = {
     {"acosec", 1, regression_acosec},
     {"appell_equal", 6, regression_appell_equal},
@@ -1305,6 +1311,7 @@ static const regression_operation_t regression_operations[] = {
     {"qc_erfcinv", 1, regression_qc_erfcinv},
     {"qc_lommel", 1, regression_qc_lommel},
     {"qf_normal_tail", 1, regression_qf_normal_tail},
+    {"sgn", 1, regression_sgn},
     {"struve_h_reference", 2, test_number_struve_h_reference},
     {"struve_l_reference", 2, test_number_struve_l_reference},
     {"tetragamma", 1, regression_tetragamma},

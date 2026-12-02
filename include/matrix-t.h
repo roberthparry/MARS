@@ -1394,10 +1394,12 @@ matrix_t *mat_roundn(const matrix_t *A, int n);
 matrix_t *mat_rounds(const matrix_t *A, unsigned int n);
 
 /**
- * @brief Apply real signum through spectral functional calculus on real spectra.
+ * @brief Apply scalar signum through spectral functional calculus on supported spectra.
  * @param A Square matrix belonging to a class supported by the spectral engine, as for mat_step().
- * @return A newly allocated matrix with eigenvalues mapped to -1, zero or +1, or NULL if unsupported.
- * Non-real scalar spectral values give NaN. Signum is discontinuous at zero and is not applied entry by entry.
+ * @return A newly allocated matrix released with mat_free(), or NULL if unsupported or allocation fails.
+ * Real eigenvalues map to -1, zero or +1; finite complex eigenvalues map to z/abs(z). Non-real infinities
+ * and NaN spectral values give NaN. This is spectral direction normalisation, not the conventional analytic
+ * matrix sign on complex spectra. The complex extension is not holomorphic and is not applied entry by entry.
  */
 matrix_t *mat_sgn(const matrix_t *A);
 

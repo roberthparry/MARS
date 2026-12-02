@@ -159,11 +159,21 @@ number_t calc_mul_pow10(number_t x, number_t y)
     return calc_integer(y, -1000000, 1000000, &n) ? num_mul_pow10(x, (int)n) : NUM_NAN;
 }
 
-/* Bound decimal exponent work before converting to the native integer parameter. */
+/* Retain decimal integer scaling and use the native general power for real or complex exponents. */
 number_t calc_pow10(number_t x)
 {
     long n;
-    return calc_integer(x, -1000000, 1000000, &n) ? num_pow10((int)n) : NUM_NAN;
+    if (calc_integer(x, -1000000, 1000000, &n))
+        return num_pow10((int)n);
+    number_t magnitude = num_abs(x), limit = num_create_from_long(1000000);
+    bool valid = num_is_finite(magnitude) && num_le(magnitude, limit);
+    num_destroy(&limit);
+    num_destroy(&magnitude);
+    if (!valid)
+        return NUM_NAN;
+    number_t ten = num_create_from_long(10), result = num_pow(ten, x);
+    num_destroy(&ten);
+    return result;
 }
 
 /* The derivative order precedes the numerical argument, matching the number API. */

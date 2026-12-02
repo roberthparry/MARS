@@ -1,4 +1,30 @@
 -- expression regression inputs and expectations. Checking logic remains in the module's C tests.
+CREATE TABLE IF NOT EXISTS expression_sgn_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL DEFAULT 'sgn', input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 28 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('expression.sgn','tests/expression/test_expr_fourier.c',
+     'tests.test_fourier_and_signal_functions.test_sgn_complex','expression_sgn_cases','sgn')
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO expression_sgn_cases(name,input,expected) VALUES
+    ('complex','sgn(3+4i)','0.6+0.8i'),
+    ('negative','sgn(-3-4i)','-0.6-0.8i'),
+    ('imaginary','sgn(-2i)','-i'),
+    ('zero','sgn(0)','0'),
+    ('sign_alias','sign(3+4i)','0.6+0.8i'),
+    ('signum_alias','signum(3+4i)','0.6+0.8i'),
+    ('bound','{sgn(x) | x=3+4i}','0.6+0.8i'),
+    ('unit','abs(sgn(1+i))','1'),
+    ('complex_sum','sum(k,1,3,sgn(k*i))','3i'),
+    ('complex_constant_integral','integral(sgn(i),x,0,2)','2i'),
+    ('bound_constant_integral','{integral(sgn(x),y,0,2) | x=3+4i}','1.2+1.6i'),
+    ('real_constant_integral','integral(sgn(-2),x,0,2)','-2'),
+    ('step_constant_integral','integral(step(1),x,0,2)','2'),
+    ('complex_polynomial_integral','integral(i*x,x,0,2)','2i')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+
 -- Sampling fixtures use their own registry and table; precision is binary bits for these exact stream cases.
 CREATE TABLE IF NOT EXISTS expression_random_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,

@@ -46,8 +46,21 @@ static qcomplex_t signal_real(qcomplex_t z, qfloat_t (*function)(qfloat_t))
     return qf_eq(qc_imag(z), QF_ZERO) ? qc_make(function(qc_real(z)), QF_ZERO) : qc_make(QF_NAN, QF_NAN);
 }
 
-/* Restrict signum to real arguments. */
-qcomplex_t qc_sgn(qcomplex_t z) { return signal_real(z, qf_sgn); }
+/* Normalise finite complex directions after scaling, retaining the exact real-axis convention. */
+qcomplex_t qc_sgn(qcomplex_t z)
+{
+    if (qf_eq(z.im, QF_ZERO))
+        return qc_make(qf_sgn(z.re), QF_ZERO);
+    if (qc_isnan(z) || qc_isinf(z))
+        return QC_NAN;
+    if (qf_eq(z.re, QF_ZERO))
+        return qc_make(QF_ZERO, qf_sgn(z.im));
+    qfloat_t real = qf_abs(z.re), imaginary = qf_abs(z.im);
+    qfloat_t scale = qf_gt(real, imaginary) ? real : imaginary;
+    qcomplex_t scaled = qc_make(qf_div(z.re, scale), qf_div(z.im, scale));
+    qfloat_t magnitude = qc_abs(scaled);
+    return qc_make(qf_div(scaled.re, magnitude), qf_div(scaled.im, magnitude));
+}
 /* Restrict the unit step to real arguments. */
 qcomplex_t qc_step(qcomplex_t z) { return signal_real(z, qf_step); }
 /* Restrict the rectangular pulse to real arguments. */

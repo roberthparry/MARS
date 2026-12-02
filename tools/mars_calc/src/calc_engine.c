@@ -14,23 +14,8 @@
 #include "computation-t.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_internal.h"
-
-enum { CALC_UNDO_LIMIT = 16 };
-
-typedef struct {
-    number_t stack[CALC_STACK_LIMIT], result, memory;
-    size_t count;
-    bool has_result, has_memory;
-} calc_values_t;
-
-struct _calc_t {
-    calc_values_t values;
-    calc_values_t *undo[CALC_UNDO_LIMIT];
-    unsigned undo_count, precision;
-    calc_mode_t mode;
-    calc_angle_mode_t angles;
-    const char *error;
-};
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_state_internal.h"
 
 static void calc_values_clear(calc_values_t *values)
 {

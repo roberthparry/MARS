@@ -1508,6 +1508,18 @@ static void example_bessel_i(void)
     TEST_ASSERT_TRUE(strcmp(output, "I_0(1) = 1.2660658777520083") == 0, "Bessel I README output");
 }
 
+static void test_sgn_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    qcomplex_t input = qc_from_text(row->input), expected = qc_from_text(row->expected);
+    qcomplex_t actual = qc_sgn(input);
+    check_qc("complex direction", actual, expected, pow(10.0, -(double)row->precision));
+    if (!qc_eq(input, QC_ZERO))
+        check_qf("unit magnitude", qc_abs(actual), QF_ONE, 1e-28);
+    check_qc("odd direction", qc_sgn(qc_neg(input)), qc_neg(actual), 1e-28);
+    check_qc("conjugate direction", qc_sgn(qc_conj(input)), qc_conj(actual), 1e-28);
+}
+
 static void test_sgn(void)
 {
     qfloat_t positive[] = {QF_ONE, QF_HALF, QF_TWO, qf_from_string("1e-300"), QF_INF};
@@ -1521,8 +1533,7 @@ static void test_sgn(void)
     }
     qcomplex_t zero = qc_sgn(qc_make(qf_from_double(-0.0), qf_from_double(-0.0)));
     TEST_ASSERT_TRUE(qf_eq(qc_real(zero), QF_ZERO) && qf_eq(qc_imag(zero), QF_ZERO), "signed zero signum");
-    TEST_ASSERT_TRUE(qc_isnan(qc_sgn(qc_make(QF_ONE, QF_ONE))), "non-real signum rejected");
-    TEST_ASSERT_TRUE(qc_isnan(qc_sgn(qc_make(QF_ZERO, qf_from_string("1e-300")))), "tiny imaginary part rejected");
+    test_run_database_cases(__FILE__, __LINE__, "qcomplex.sgn", "tests.test_special_group.test_sgn", test_sgn_case);
     TEST_ASSERT_TRUE(qc_isnan(qc_sgn(qc_make(QF_NAN, QF_ZERO))), "real NaN signum");
     TEST_ASSERT_TRUE(qc_isnan(qc_sgn(qc_make(QF_ONE, QF_NAN))), "imaginary NaN signum");
     TEST_ASSERT_TRUE(qc_isnan(qc_sgn(qc_make(QF_ONE, QF_INF))), "imaginary infinity rejected");
@@ -1530,7 +1541,7 @@ static void test_sgn(void)
 
 static void example_sgn(void)
 {
-    /* README example: real signum (docs/qcomplex.md). */
+    /* README example: real signs and complex directions (docs/qcomplex.md). */
     qcomplex_t sign = qc_sgn(qc_make(QF_NEG_ONE, QF_ZERO));
     fmt_print("sgn(-1 + 0i) = {real:.0f} + {imaginary:.0f}i\n",
         FMT(real, qf_to_double(qc_real(sign))),
@@ -1539,6 +1550,12 @@ static void example_sgn(void)
     snprintf(output, sizeof(output), "sgn(-1 + 0i) = %.0f + %.0fi\n",
              qf_to_double(qc_real(sign)), qf_to_double(qc_imag(sign)));
     TEST_ASSERT_TRUE(strcmp(output, "sgn(-1 + 0i) = -1 + 0i\n") == 0, "signum README output");
+    qcomplex_t direction = qc_sgn(qc_make(qf_from_double(3), qf_from_double(4)));
+    string_t *text = fmt_string("sgn(3 + 4i) = {direction:.1q}\n", FMT(direction));
+    fmt_print("{text}", FMT(text));
+    TEST_ASSERT_TRUE(text && !strcmp(string_c_str(text), "sgn(3 + 4i) = 0.6 + 0.8i\n"),
+                     "complex signum README output");
+    string_free(text);
 }
 
 static void test_special_group(void)

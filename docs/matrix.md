@@ -207,9 +207,11 @@ numeric matrices use its Taylor derivatives, including at zero.
 `mat_sgn(a)` maps negative, zero and positive real eigenvalues to -1, zero and
 +1 respectively. It uses the same supported spectral matrix classes as
 `mat_step`, including its symbolic callback path, and returns a newly allocated
-matrix or `NULL` when unsupported. Non-real scalar spectral values produce NaN.
-Signum is discontinuous at zero; there is no general holomorphic extension to
-arbitrary Jordan blocks at that point.
+matrix or `NULL` when unsupported. Finite complex eigenvalues map to `z/abs(z)`;
+this spectral direction convention differs from the conventional analytic matrix
+sign on complex spectra. NaN and non-real infinite spectral values produce NaN.
+Signum is discontinuous at zero, and complex direction normalisation is not
+holomorphic. General complex Jordan-block calculus is therefore unsupported.
 
 README signum example:
 

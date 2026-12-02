@@ -1126,12 +1126,15 @@ README examples (unbound Expression output):
 
 ### Sign function
 
-`sgn(x)`, `sign(x)` and `signum(x)` name the real sign function, with values
+`sgn(x)`, `sign(x)` and `signum(x)` name the sign function, with values
 `-1`, `0` and `1` for negative, zero and positive arguments respectively.
-Non-real arguments are undefined. The native constructor is `expr_sgn(x)`;
+Finite non-real arguments return `x/abs(x)`, a complex value of unit magnitude
+with the same direction. Zero still gives zero. NaN and non-real infinities
+give NaN. The native constructor is `expr_sgn(x)`;
 Expression, Function and TeX output use the canonical name `sgn`.
 
-Its symbolic derivative is the distribution `2δ(x)`, with the usual chain rule.
+On real arguments its symbolic derivative is the distribution `2δ(x)`, with the usual chain rule.
+The complex direction function is not holomorphic and has no ordinary complex derivative.
 Forward and reverse numerical differentiation give zero at finite real nonzero
 arguments and `NAN` at the jump. Real-affine primitives use the absolute value,
 retaining the real-variable domain. Finite sums with fixed integer bounds and
@@ -4225,7 +4228,9 @@ and the integration variable second. The three-argument upper-only form
 `integral(expression, variable, upper)` evaluates a chosen primitive at an endpoint
 without adding an arbitrary constant, matching `@S^upper`;
 `integral(expression, variable, lower, upper)` is a definite integral and
-generates no arbitrary constant. Unsupported integrands
+generates no arbitrary constant. With real bounds, a finite result obtained
+from a symbolic primitive may be complex, including integrals of complex
+signum constants. Unsupported integrands
 remain formal. `derivative(expression, variable, order)` performs the requested
 differentiation before numerical binding evaluation.
 Completing a symbolic integral preserves supplied values of its free coordinates

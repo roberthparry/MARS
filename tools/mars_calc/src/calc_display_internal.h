@@ -19,9 +19,28 @@
 
 #include "string-t.h"
 #include "calc_engine.h"
+#include "calc_session.h"
 
 /** @brief Owned single display; release with calc_display_free(). */
 typedef struct _calc_display_t calc_display_t;
+
+/**
+ * @brief Capture the underlying entry or answer view without serialising an error or stack transcript as input.
+ * @param display Borrowed display, accessed on the GTK main thread.
+ * @param view Required zero-initialised output; receives an owned input string released by calc_session_view_clear().
+ * @return True on success; false for invalid input or allocation failure. Numerical controller values are untouched.
+ * Only display-related fields are populated; the caller may then add mode drafts and keypad modifiers.
+ */
+bool calc_display_capture_session(calc_display_t *display, calc_session_view_t *view);
+
+/**
+ * @brief Restore editable text or an answer presentation from a validated session.
+ * @param display Borrowed display on the GTK main thread. @param calculator Borrowed restored controller.
+ * @param view Borrowed session view; never consumed or evaluated as mathematics.
+ * @return True on success; false on invalid input or unavailable presentation. No numerical values change.
+ * The window restores stack inspection separately after this underlying view has been restored.
+ */
+bool calc_display_restore_session(calc_display_t *display, const calc_t *calculator, const calc_session_view_t *view);
 
 /** @brief Create a display initially showing zero. @return Owned state, or NULL on allocation failure. */
 calc_display_t *calc_display_new(void);

@@ -27,7 +27,8 @@ CALC_CORE_SRCS := tools/mars_calc/src/calc_angles.c tools/mars_calc/src/calc_cat
     tools/mars_calc/src/calc_keypad.c tools/mars_calc/src/calc_layout.c \
     tools/mars_calc/src/calc_math.c \
     tools/mars_calc/src/calc_operations.c \
-    tools/mars_calc/src/calc_parse.c tools/mars_calc/src/calc_preferences.c
+    tools/mars_calc/src/calc_parse.c tools/mars_calc/src/calc_preferences.c \
+    tools/mars_calc/src/calc_session.c tools/mars_calc/src/calc_storage.c
 CALC_GUI_SRCS := tools/mars_calc/src/calc_chooser.c tools/mars_calc/src/calc_desktop.c \
     tools/mars_calc/src/calc_display.c tools/mars_calc/src/calc_icon.c \
     tools/mars_calc/src/calc_key_groups.c \
@@ -56,6 +57,7 @@ CALC_GUIDE_CAPTURE := $(CALC_BUILD_DIR)/tests/gui/capture_calc_guide
 CALC_SCREENSHOT_DIR ?= docs/images/marscalc
 CALC_XVFB_RUN ?= xvfb-run
 # Exercise the native desktop libraries rather than inherited editor Snap module and locale paths.
+# Local fixtures need no remote-volume service; keep its asynchronous metadata writers out of temporary data.
 CALC_VERIFY_ENV := env -u LOCPATH -u GIO_MODULE_DIR -u GIO_EXTRA_MODULES -u GTK_PATH -u GTK_EXE_PREFIX \
     -u GTK_DATA_PREFIX -u GDK_PIXBUF_MODULE_FILE -u GDK_PIXBUF_MODULEDIR -u GSK_RENDERER -u GDK_DISABLE
 
@@ -123,9 +125,11 @@ $(CALC_BUILD_DIR)/tests/%.o: tools/mars_calc/tests/%.c $(CALC_HEADERS) $(CALC_TE
 $(CALC_TEST_BIN): $(CALC_TEST_OBJS) $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB)
 	$(CC) $(LDFLAGS) -o $@ $(CALC_TEST_OBJS) $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(LDLIBS)
 
-$(CALC_GUI_INPUT_TEST): tools/mars_calc/tests/gui/test_calc_settings_input.c
+$(CALC_GUI_INPUT_TEST): tools/mars_calc/tests/gui/test_calc_settings_input.c $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) \
+    $(MARSCALC_STATIC_LIB) $(CALC_HEADERS)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(shell pkg-config --cflags x11 gio-unix-2.0) $< -o $@ \
+	$(CC) $(CFLAGS) $(INCLUDES) -Itools/mars_calc/include $(shell pkg-config --cflags x11 gio-unix-2.0) $< \
+	    $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) -o $@ \
 	    $(shell pkg-config --libs x11 gio-unix-2.0) -ldl
 
 # This optional real-input fixture owns one virtual display and never changes the user's preferences.
@@ -134,13 +138,13 @@ test_calculator_gui: calculator $(CALC_GUI_INPUT_TEST)
 	    trap 'rm -rf "$$calc_gui_dir"' EXIT; \
 	    $(INSTALL) -d "$$calc_gui_dir/share/applications"; \
 	    $(INSTALL) -m 644 $(CALC_DESKTOP) "$$calc_gui_dir/share/applications/"; \
-	    $(CALC_VERIFY_ENV) GDK_BACKEND=x11 GTK_A11Y=none GDK_SCALE=1 GDK_DPI_SCALE=1 \
+	    $(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GDK_SCALE=1 GDK_DPI_SCALE=1 \
 	    XDG_DATA_HOME="$$calc_gui_dir/share" \
 	    PATH="$(abspath $(CALC_BUILD_DIR)):$$PATH" \
 	    MARS_CALCULATOR_CONFIG="$$calc_gui_dir/preferences.conf" \
 	    $(CALC_XVFB_RUN) -a -s '-screen 0 1024x1200x24 -nolisten tcp' \
 	    "$(CALC_GUI_INPUT_TEST)" "$(abspath $(CALC_BIN))"; \
-	    $(CALC_VERIFY_ENV) -u MARS_CALCULATOR_CONFIG GDK_BACKEND=x11 GTK_A11Y=none \
+	    $(CALC_VERIFY_ENV) -u MARS_CALCULATOR_CONFIG GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none \
 	    XDG_CONFIG_HOME="$$calc_gui_dir/single-instance" \
 	    XDG_DATA_HOME="$$calc_gui_dir/share" PATH="$(abspath $(CALC_BUILD_DIR)):$$PATH" \
 	    dbus-run-session -- $(CALC_XVFB_RUN) -a -s '-screen 0 1024x1200x24 -nolisten tcp' \
@@ -185,7 +189,7 @@ memtest_calculator_gui:
 	            set -- "$(abspath $(CALC_MEMORY_BUILD_DIR))/marscalc" --smoke-test \
 	                "$$calc_memory_dir/window-$$calc_memory_mode-$$calc_memory_view.png"; \
 	        fi; \
-	        if $(CALC_VERIFY_ENV) GDK_BACKEND=x11 GTK_A11Y=none \
+	        if $(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none \
 	            LD_LIBRARY_PATH="$$calc_memory_libraries" \
 	            ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:allow_addr2line=1 UBSAN_OPTIONS=halt_on_error=1 \
 	            LSAN_OPTIONS="$$calc_lsan" \
@@ -214,7 +218,7 @@ calculator-screenshots: calculator $(CALC_GUIDE_CAPTURE)
 	    trap 'rm -rf "$$calc_guide_dir"' EXIT; \
 	    $(INSTALL) -d "$$calc_guide_dir/share/applications" "$(CALC_SCREENSHOT_DIR)"; \
 	    $(INSTALL) -m 644 $(CALC_DESKTOP) "$$calc_guide_dir/share/applications/"; \
-	    $(CALC_VERIFY_ENV) GDK_BACKEND=x11 GTK_A11Y=none GDK_SCALE=1 GDK_DPI_SCALE=1 \
+	    $(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GDK_SCALE=1 GDK_DPI_SCALE=1 \
 	    XDG_DATA_HOME="$$calc_guide_dir/share" PATH="$(abspath $(CALC_BUILD_DIR)):$$PATH" \
 	    $(CALC_XVFB_RUN) -a -s '-screen 0 1400x1400x24 -nolisten tcp' \
 	    "$(CALC_GUIDE_CAPTURE)" "$(abspath $(CALC_BIN))" "$(abspath $(CALC_SCREENSHOT_DIR))" "$$calc_guide_dir"

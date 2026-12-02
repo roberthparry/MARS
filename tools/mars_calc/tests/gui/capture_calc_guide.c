@@ -2,7 +2,8 @@
  * @file capture_calc_guide.c
  * @brief Reproduce the Marscalc user guide's screenshots with native calculator windows.
  *
- * Runs on the Make target's isolated Xvfb display, using disposable preferences and desktop data. Real
+ * Runs on the Make target's isolated Xvfb display, using separate disposable preferences and sessions for
+ * each scene, with disposable shared desktop data. Real
  * keyboard and pointer events enter the documented calculations and open the actual menus. Captures are
  * unmodified rendered pixels, framed to the calculator window or its visible popover. Native frame extents
  * exclude advertised resize borders and compositor shadows from window captures. This developer
@@ -277,7 +278,7 @@ int main(int argc, char **argv)
     };
     bool ok = true;
     for (unsigned i = 0; ok && i < sizeof scenes / sizeof *scenes; ++i) {
-        string_t *path = fmt_string("{work}/preferences.conf", FMT(work, argv[3]));
+        string_t *path = fmt_string("{work}/{name}.conf", FMT(work, argv[3]), FMT(name, scenes[i].name));
         string_t *record = fmt_string("mode={mode}\nprecision=256\nskin={skin}\nangle={angle}\n"
                                       "width={width}\nheight={height}\n",
                                       FMT(mode, scenes[i].mode), FMT(skin, scenes[i].skin), FMT(angle, scenes[i].angle),

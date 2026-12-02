@@ -145,7 +145,7 @@ polygamma|Gamma and beta|2|2|2|calc_polygamma|polygamma(order, x)|0
 polylog|Zeta and polylogarithms|2|2|2|num_polylog|polylog(x, y)|0
 polylog1|Zeta and polylogarithms|1|1|1|num_polylog1|polylog1(x)|0
 pow|Arithmetic|2|2|2|num_pow|pow(x, y)|0
-pow10|Arithmetic|1|1|1|calc_pow10|pow10(exponent10)|0
+pow10|Arithmetic|1|1|1|calc_pow10|pow10(x)|0
 powmod|Integer and bit operations|3|3|3|num_powmod|powmod(base, exponent, modulus)|0
 prev_prime|Integer and bit operations|1|1|1|num_prev_prime|prev_prime(x)|0
 productlog|Lambert functions|1|1|1|num_lambert_W0|productlog(x)|0

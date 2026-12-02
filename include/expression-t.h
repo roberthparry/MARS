@@ -1098,10 +1098,12 @@ expr_t *expr_roundn(const expr_t *expr, const expr_t *n);
 expr_t *expr_rounds(const expr_t *expr, const expr_t *n);
 
 /**
- * @brief Construct the real signum, with values -1, 0 and +1; non-real inputs are undefined.
+ * @brief Construct signum: zero at zero, otherwise the real sign or finite complex direction z/abs(z).
  *
  * @param argument Expression whose sign is required; it is retained.
- * @return A newly allocated signum expression, or NULL for a missing argument.
+ * @return A newly allocated signum expression released with expr_free(), or NULL for a missing argument
+ * or allocation failure. The complex extension is not holomorphic; distributional calculus rules apply
+ * to real arguments only. NaN and non-real infinite numerical arguments evaluate to NaN.
  */
 expr_t *expr_sgn(const expr_t *argument);
 

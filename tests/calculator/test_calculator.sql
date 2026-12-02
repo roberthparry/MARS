@@ -1,4 +1,54 @@
 -- Numeric calculator inputs and independent expectations; executable checking and stateful ownership remain in C.
+-- Session precision is binary bits; records exercise native storage, not display formatting.
+CREATE TABLE IF NOT EXISTS calculator_session_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL DEFAULT 'unchanged',
+    precision INTEGER NOT NULL DEFAULT 256 CHECK (precision BETWEEN 53 AND 262144),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.session_numbers','tools/mars_calc/tests/test_calc_session.c',
+     'tests.run_calc_session_tests.test_session_numeric_records','calculator_session_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_session_cases(name,operation,input,precision) VALUES
+    ('double','0','0.1',256),
+    ('double_negative_zero','0','-0',256),
+    ('double_subnormal','0','1e-310',256),
+    ('qfloat','1','1.2345678901234567890123456789',256),
+    ('qfloat_negative_zero','1','-0',256),
+    ('qcomplex','2','1.2345678901234567890123456789-2.345678901234567890123456789i',256),
+    ('qcomplex_signed_zeros','2','(-0,-0)',256),
+    ('integer','3','123456789012345678901234567890123456789012345678901',256),
+    ('rational','4','12345678901234567890123456789/23456789012345678901234567891',256),
+    ('mpfr_full_precision','5','sin(1)',777),
+    ('mpfr_random','5','rand()',2304),
+    ('mpfr_tiny','5','exp(-10000)',512),
+    ('constant_pi','constant','pi',777),
+    ('constant_e','constant','e',777),
+    ('constant_golden_ratio','constant','phi',777),
+    ('constant_euler_mascheroni','constant','γ',777),
+    ('mpfr_maximum_precision','5','rand()',10000),
+    ('cdouble','6','0.125-0.375i',256),
+    ('complex_full_precision','7','exp(i/7)',777),
+    ('complex_exact_components','7','1/3+2/7i',256),
+    ('complex_named_components','7','pi+i',777),
+    ('mpfr_negative_zero','encoded','5|777 0 1 0',256),
+    ('cdouble_negative_zeros','encoded','6|8000000000000000 8000000000000000',256),
+    ('reject_unknown_tag','reject','9|1',256),
+    ('reject_expression','reject','3|rand()',256),
+    ('reject_nonfinite','reject','0|7ff0000000000000',256),
+    ('reject_nan','reject','0|7ff8000000000000',256),
+    ('reject_trailing_data','reject','0|3ff0000000000000 extra',256),
+    ('reject_missing_component','reject','2|0000000000000000',256),
+    ('reject_zero_denominator','reject','4|1/0',256),
+    ('reject_zero_precision','reject','5|0 0 0 1',256),
+    ('reject_excessive_precision','reject','5|1048577 0 0 1',256),
+    ('reject_overlong_significand','reject','5|53 0 0 20000000000001',256),
+    ('reject_complex_length','reject','7|256|9999999|0|0000000000000000',256),
+    ('reject_nested_complex','reject','7|256|4|7|xx0|0000000000000000',256)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,precision=excluded.precision;
+-- The shared case loader caps its ordinary precision field at 10000; this expected storage precision is binary bits.
+UPDATE calculator_session_cases SET expected='262144' WHERE name='mpfr_maximum_precision';
+
 CREATE TABLE IF NOT EXISTS calculator_family_cases (
     name TEXT PRIMARY KEY,
     operation TEXT NOT NULL DEFAULT 'family',
@@ -782,3 +832,40 @@ INSERT INTO calculator_cases(name,operation,input,expected) VALUES
     ('rpn_xexp_principal_roundtrip','rpn','=2 xexp lambert_w0','2'),
     ('rpn_xexp_lower_roundtrip','rpn','=-2 xexp lambert_wm1','-2')
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
+-- Decimal powers accept continuous real and complex exponents, independently of angular display units.
+INSERT INTO calculator_cases(name,operation,input,expected,precision) VALUES
+    ('pow10_fractional','infix','pow10(0.5)-sqrt(10)','0',77),
+    ('pow10_negative_fractional','infix','pow10(-0.5)*sqrt(10)','1',77),
+    ('pow10_imaginary','infix','pow10(i)-cos(ln(10))-i*sin(ln(10))','0',77),
+    ('pow10_mixed_complex','infix','pow10(1+i)-10*cos(ln(10))-10i*sin(ln(10))','0',77),
+    ('pow10_conjugate','infix','pow10(-i)-cos(ln(10))+i*sin(ln(10))','0',77),
+    ('pow10_complex_negative_real','infix','pow10(-1+2i)-(cos(2*ln(10))+i*sin(2*ln(10)))/10','0',77),
+    ('pow10_complex_zero_imaginary','infix','pow10(0.5+0i)-sqrt(10)','0',77),
+    ('pow10_rpn_complex','rpn','=i pow10 =cos(ln(10))+i*sin(ln(10)) -','0',77),
+    ('pow10_rpn_fractional','rpn','=0.5 pow10 =sqrt(10) -','0',77),
+    ('pow10_rpn_degrees','rpn_degrees','=i*pi/ln(10) pow10','-1',77),
+    ('pow10_degrees','degrees','pow10(i*pi/ln(10))','-1',77),
+    ('pow10_zero','infix','pow10(0)','1',77),
+    ('pow10_positive_integer','infix','pow10(3)','1000',77),
+    ('pow10_negative_integer','infix','pow10(-3)','0.001',77),
+    ('pow10_complex_high_precision','infix','(pow10(0.5+i)-sqrt(10)*(cos(ln(10))+i*sin(ln(10))))*1e80','0',160),
+    ('pow10_reject_excessive_real','reject','pow10(1000001)','',77),
+    ('pow10_reject_excessive_imaginary','reject','pow10(1000001i)','',77)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,
+    precision=excluded.precision;
+
+INSERT INTO calculator_cases(name,operation,input,expected,precision) VALUES
+    ('sgn_complex','infix','sgn(3+4i)','0.6+0.8i',77),
+    ('sgn_complex_negative','infix','sgn(-3-4i)','-0.6-0.8i',77),
+    ('sgn_imaginary','infix','sgn(-2i)','-i',77),
+    ('sgn_complex_zero','infix','sgn(0+0i)','0',77),
+    ('sgn_complex_rpn','rpn','=3+4i sgn','0.6+0.8i',77),
+    ('sgn_complex_answer','answer:sgn','3+4i','0.6+0.8i',77),
+    ('sgn_complex_degrees','degrees','sgn(3+4i)','0.6+0.8i',77),
+    ('sgn_complex_alias','infix','sign(3-4i)','0.6-0.8i',77),
+    ('sgn_complex_unit_high_precision','infix','(abs(sgn(1+i))-1)*1e80','0',160),
+    ('sgn_complex_large','infix','sgn(3e10000+4e10000i)','0.6+0.8i',77),
+    ('sgn_complex_small','infix','sgn(3e-10000+4e-10000i)','0.6+0.8i',77)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,
+    precision=excluded.precision;

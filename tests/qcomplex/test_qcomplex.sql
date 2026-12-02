@@ -9,6 +9,26 @@ CREATE TABLE IF NOT EXISTS qcomplex_cases (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS qcomplex_cases_operation ON qcomplex_cases(operation,name);
 
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('qcomplex.sgn','tests/qcomplex/test_qcomplex.c','tests.test_special_group.test_sgn','qcomplex_cases','sgn')
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO qcomplex_cases(name,operation,input,expected,precision) VALUES
+    ('sgn_first_quadrant','sgn','3+4i','0.6+0.8i',28),
+    ('sgn_second_quadrant','sgn','-3+4i','-0.6+0.8i',28),
+    ('sgn_third_quadrant','sgn','-3-4i','-0.6-0.8i',28),
+    ('sgn_fourth_quadrant','sgn','3-4i','0.6-0.8i',28),
+    ('sgn_positive_imaginary','sgn','2i','i',28),
+    ('sgn_negative_imaginary','sgn','-2i','-i',28),
+    ('sgn_tiny_imaginary','sgn','1e-300i','i',28),
+    ('sgn_large','sgn','3e300+4e300i','0.6+0.8i',28),
+    -- Near underflow the stored coefficients have fewer significant bits; their direction tolerance reflects this.
+    ('sgn_small','sgn','3e-300+4e-300i','0.6+0.8i',23),
+    ('sgn_subnormal','sgn','3e-310+4e-310i','0.6+0.8i',12),
+    ('sgn_norm_overflow','sgn','1.6e308+1.6e308i',
+     '0.707106781186547524400844362104849+0.707106781186547524400844362104849i',28),
+    ('sgn_zero','sgn','0','0',28)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
 -- Independent 512-bit MPC references with exact native input and expected components.
 -- Operation codes: 0=exp, 1=sin, 2=cos, 3=sinh, 4=cosh, 5=tanh, 6=coth.
 INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES (
@@ -229,6 +249,13 @@ INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES (
 ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
 
 INSERT OR IGNORE INTO qcomplex_cases(name,operation,input,expected) VALUES
+    ('scientific_small_components','parse','3e-300+4e-300i','(3e-300,4e-300)'),
+    ('scientific_tiny_imaginary','parse','1e-300i','(0,1e-300)'),
+    ('scientific_signed_exponents','parse','2e+3-4e-2i','(2000,-0.04)'),
+    ('scientific_uppercase_exponents','parse','2E+3+4E-2i','(2000,0.04)'),
+    ('scientific_imaginary_first','parse','1e-2i+3e-4','(0.0003,0.01)'),
+    ('scientific_polar_exponent','parse','1*exp(0+1e-300i)','(1,1e-300)'),
+    ('scientific_polar_imaginary','parse','1*exp(1e-300i)','(1,1e-300)'),
     ('native_unit_i','parse','i','(0,1)'),
     ('native_unit_plus_i','parse','+i','(0,1)'),
     ('native_unit_minus_i','parse','-i','(0,-1)'),

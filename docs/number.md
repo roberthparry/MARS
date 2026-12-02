@@ -47,18 +47,27 @@ Scoped allocation declarations live in `src/number/number_internal.h`.
 Applications continue to use `number-t.h`; this organisation does not change
 the public API or ownership rules.
 
+Native application snapshots, including [Marscalc sessions](marscalc.md#what-is-remembered),
+retain numeric representations independently of display text: exact fractions,
+native floating-point words, signed zeros and MPFR significands with their
+original precision. Restoring a snapshot does not re-evaluate expressions or
+resample a saved random value. The storage codec is a controlled internal
+interface; `num_to_string()` remains the ordinary display conversion API.
+
 ## Signal functions
 
 The signal APIs `num_sgn`, `num_step`, `num_rect`, `num_tri`, `num_circ` and `num_sinc`
 follow the [expression-level definitions](expression.md#signal-functions-and-distributions),
-using the existing numeric precision policy. Piecewise functions require real
+using the existing numeric precision policy. Step and pulse functions require real
 arguments; sinc has an entire complex continuation and an exact removable value
 of one at zero. Distributional impulses and principal values are not numeric APIs.
 
 `num_sgn(x)` compares real inputs at their existing precision and returns an
 owning exact integer -1, zero or +1. Either signed zero gives zero, and signed
-infinities give their signs. Purely real complex values are accepted; NaN and
-non-real inputs return NaN. The input is unchanged.
+infinities give their signs. Finite non-real values return `x/abs(x)`: their
+direction with unit magnitude. Purely imaginary values give `i` or `-i`.
+Scaling avoids overflow when the unscaled magnitude would be too large.
+NaN and non-real infinite inputs return NaN. The input is unchanged.
 
 README signum example:
 
@@ -73,6 +82,8 @@ int main(void)
     NUM_SCOPE(scope);
     number_t sign = num_sgn(num_create_from_frac(-2, 3));
     fmt_print("sgn(-2/3) = {value:.0f}\n", FMT(value, num_to_double(sign)));
+    number_t direction = num_sgn(num_create_from_string("3+4i"));
+    fmt_print("sgn(3 + 4i) = {direction:.1n}\n", FMT(direction));
     return 0;
 }
 ```
@@ -81,6 +92,7 @@ Output:
 
 ```text
 sgn(-2/3) = -1
+sgn(3 + 4i) = 0.6 + 0.8i
 ```
 
 README example (the scope owns temporary numbers):

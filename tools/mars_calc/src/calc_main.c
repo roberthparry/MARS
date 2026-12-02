@@ -2,7 +2,7 @@
  * @file calc_main.c
  * @brief Desktop calculator entry point and display-independent numeric evaluation command.
  *
- * Ordinary invocation opens the native GTK window and restores its small preference record. --evaluate uses
+ * Ordinary invocation opens the native GTK window and restores preferences and the last saved calculation. --evaluate uses
  * the same controller without opening
  * a display, and --smoke-test exercises native widgets before saving a disposable verification image.
  */

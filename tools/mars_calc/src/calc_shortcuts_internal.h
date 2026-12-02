@@ -33,8 +33,9 @@ GtkWidget *calc_shortcuts_wrap(GtkGrid *keypad, GtkWidget *stack_inspect, GtkWid
                                calc_function_selected_fn selected, calc_constant_selected_fn constant_selected, void *context);
 
 /**
- * @brief Update the nth-root label to match the selected entry convention.
- * @param keypad Borrowed grid initialised by calc_shortcuts_wrap(). @param rpn True for the Xth root of Y.
+ * @brief Match the nth-root label and stack-action visibility to the selected entry convention.
+ * @param keypad Borrowed grid initialised by calc_shortcuts_wrap().
+ * @param rpn True for the Xth root of Y and visible Swap/Drop controls; false hides those RPN actions.
  * @note Invalid/uninitialised grids are ignored. This changes presentation only and retains all numerical values.
  */
 void calc_shortcuts_set_mode(GtkGrid *keypad, bool rpn);

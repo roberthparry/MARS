@@ -7,7 +7,7 @@
  * precision-preserving arithmetic and normal numeric-scope ownership rather than separate numerical backends.
  *
  * Cylindrical series and larger special-function algorithms remain in dedicated implementation units. Public
- * declarations and caller-visible behaviour are unchanged in number-t.h.
+ * declarations and the real and complex signum conventions are documented in number-t.h.
  */
 
 #include <limits.h>
@@ -54,11 +54,23 @@ number_t num_chebyshev_Un(number_t n, number_t x) { return polynomial(n, x, 1u);
 /* Evaluate the physicists' Hermite polynomial with precision-preserving number arithmetic. */
 number_t num_hermite_Hn(number_t n, number_t x) { return polynomial(n, x, 2u); }
 
-/* Return the exact real sign without reducing the input's numeric precision. */
+/* Retain exact real signs and normalise finite complex directions without overflowing their magnitude. */
 number_t num_sgn(number_t x)
 {
-    return num_clone(!num_is_real(x) || num_is_nan(x) ? NUM_NAN
-                     : num_is_zero(x) ? NUM_ZERO : num_gt(x, NUM_ZERO) ? NUM_ONE : NUM_NEG_ONE);
+    if (num_is_nan(x))
+        return num_clone(NUM_NAN);
+    if (num_is_real(x))
+        return num_clone(num_is_zero(x) ? NUM_ZERO : num_gt(x, NUM_ZERO) ? NUM_ONE : NUM_NEG_ONE);
+    if (!num_is_finite(x))
+        return num_clone(NUM_NAN);
+    NUM_SCOPE(scope);
+    number_t real = num_real_part(x), imaginary = num_imag_part(x);
+    if (num_is_zero(real))
+        return num_scope_detach(num_mul(NUM_I, num_sgn(imaginary)));
+    number_t real_size = num_abs(real), imaginary_size = num_abs(imaginary);
+    number_t scale = num_gt(real_size, imaginary_size) ? real_size : imaginary_size;
+    number_t scaled = num_add(num_div(real, scale), num_mul(NUM_I, num_div(imaginary, scale)));
+    return num_scope_detach(num_div(scaled, num_abs(scaled)));
 }
 
 /* Preserve exact half-height endpoints without reducing numeric precision. */

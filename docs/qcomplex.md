@@ -85,15 +85,16 @@ rendering and borrowing rules.
 ## Signal functions
 
 `qc_sinc` is the entire complex continuation of normalised sinc, with value one
-at zero. `qc_sgn`, `qc_step`, `qc_rect`, `qc_tri` and `qc_circ` follow the
+at zero. `qc_step`, `qc_rect`, `qc_tri` and `qc_circ` follow the
 [real signal definitions](expression.md#signal-functions-and-distributions)
 and return NaN for non-real arguments; they are not applied separately to the
 real and imaginary components.
 
-`qc_sgn(z)` returns a purely real -1, zero or +1 according to the sign of its
-real argument, including signed infinities. Either signed zero in the imaginary
-component is accepted; NaN inputs remain NaN. This is real signum, not a complex
-phase normalisation.
+`qc_sgn(z)` returns `z/abs(z)` for finite nonzero values, preserving direction
+with unit magnitude, and zero for zero. Purely real values retain their -1,
+zero or +1 convention, including signed infinities. Purely imaginary values
+give `i` or `-i`. Scaling avoids overflow in the intermediate magnitude.
+NaN inputs and non-real infinities return complex NaN.
 
 README signum example:
 
@@ -109,6 +110,8 @@ int main(void)
     fmt_print("sgn(-1 + 0i) = {real:.0f} + {imaginary:.0f}i\n",
         FMT(real, qf_to_double(qc_real(sign))),
         FMT(imaginary, qf_to_double(qc_imag(sign))));
+    qcomplex_t direction = qc_sgn(qc_make(qf_from_double(3), qf_from_double(4)));
+    fmt_print("sgn(3 + 4i) = {direction:.1q}\n", FMT(direction));
     return 0;
 }
 ```
@@ -117,6 +120,7 @@ Output:
 
 ```text
 sgn(-1 + 0i) = -1 + 0i
+sgn(3 + 4i) = 0.6 + 0.8i
 ```
 
 README example:
@@ -690,7 +694,10 @@ requested rather than rounding through this fixed-precision interface.
 
 ### `qc_from_text()`
 
-Creates or reconstructs the public value described by from text.
+Parses Cartesian, purely imaginary, tuple and exponential-polar input into a
+value. Signed decimal exponents remain attached to their
+coefficient, rather than being mistaken for component separators. The result
+is returned by value.
 
 ```c
 qcomplex_t qc_from_text(const string_t *text);

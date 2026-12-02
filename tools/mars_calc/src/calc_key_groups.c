@@ -176,6 +176,28 @@ static void calc_group_swap(GtkGrid *grid, calc_group_grid_t *cells, GtkWidget *
     cells->cells[old_row][old_column] = other;
 }
 
+static void calc_group_root_components(GtkGrid *grid, calc_group_grid_t *cells, const calc_key_groups_t *groups,
+                                       GtkWidget *const shortcuts[])
+{
+    GtkWidget *real = shortcuts[CALC_SHORTCUT_REAL], *imaginary = shortcuts[CALC_SHORTCUT_IMAG];
+    GtkWidget *cube_root = shortcuts[CALC_SHORTCUT_CBRT];
+    int real_column, real_row, imaginary_column, imaginary_row, root_column, root_row, cube_column, cube_row;
+
+    if (!gtk_widget_get_visible(real) || !gtk_widget_get_visible(imaginary))
+        return;
+    gtk_grid_query_child(grid, real, &real_column, &real_row, NULL, NULL);
+    gtk_grid_query_child(grid, imaginary, &imaginary_column, &imaginary_row, NULL, NULL);
+    gtk_grid_query_child(grid, groups->square_root, &root_column, &root_row, NULL, NULL);
+    gtk_grid_query_child(grid, cube_root, &cube_column, &cube_row, NULL, NULL);
+    if (real_column + 1 != cube_column || real_row != cube_row || imaginary_column != real_column ||
+        imaginary_row != real_row + 1 || root_column != cube_column || root_row != imaginary_row)
+        return;
+
+    /* Turn neighbouring vertical families into sqrt/cbrt above Re/Im, retaining every other cell. */
+    calc_group_swap(grid, cells, groups->square_root, (unsigned)real_column, (unsigned)real_row);
+    calc_group_swap(grid, cells, imaginary, (unsigned)root_column, (unsigned)root_row);
+}
+
 /* Apply explicit key positions after grouping, without disturbing fixed controls or arithmetic. */
 void calc_key_groups_order(GtkGrid *grid, const calc_key_groups_t *groups, GtkWidget *const shortcuts[],
                            calc_keypad_plan_t plan)
@@ -222,4 +244,5 @@ void calc_key_groups_order(GtkGrid *grid, const calc_key_groups_t *groups, GtkWi
     for (unsigned i = 3; i < CALC_SHORTCUT_KEYS; ++i)
         if (placement[i].column != UINT8_MAX)
             calc_group_swap(grid, &cells, shortcuts[i], placement[i].column, placement[i].row);
+    calc_group_root_components(grid, &cells, groups, shortcuts);
 }

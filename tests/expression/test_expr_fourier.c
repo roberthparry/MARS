@@ -12,6 +12,7 @@
 #include "format-t.h"
 #include "matrix-t.h"
 #include "qcomplex-t.h"
+#include "test_database.h"
 #include "test_expr.h"
 
 static void test_modified_bessel_k_numeric_layers(void)
@@ -519,6 +520,42 @@ static void test_imaginary_additive_parentheses(void)
     expr_free(x);
 }
 
+static void test_sgn_complex_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    NUM_SCOPE(scope);
+    expr_t *input = expr_from_string(string_c_str(row->input), NULL);
+    expr_t *simplified = input ? expr_simplify(input) : NULL;
+    number_t expected = num_create_from_text(row->expected);
+    number_t actual = simplified ? expr_eval(simplified) : NUM_NAN;
+    number_t tolerance = num_create_from_string("1e-28");
+    string_t *actual_text = num_to_string(actual);
+    char *body = simplified ? expr_to_string(simplified, style_EXPRESSION) : NULL;
+    test_detail_output("%s\n        expected = %s; expression = %s",
+                        actual_text ? string_c_str(actual_text) : "invalid", string_c_str(row->expected),
+                        body ? body : "invalid");
+    bool ok = simplified && num_lt(num_abs(num_sub(actual, expected)), tolerance);
+    expr_t *copy = body ? expr_from_string(body, NULL) : NULL;
+    ok = copy && num_lt(num_abs(num_sub(expr_eval(copy), expected)), tolerance) && ok;
+    char *function = simplified ? expr_to_string(simplified, style_FUNCTION) : NULL;
+    char *TeX = simplified ? expr_to_string(simplified, style_LATEX) : NULL;
+    ok = function && TeX && ok;
+    free(TeX);
+    free(function);
+    string_free(actual_text);
+    free(body);
+    expr_free(copy);
+    expr_free(simplified);
+    expr_free(input);
+    ASSERT_TRUE(ok);
+}
+
+static void test_sgn_complex(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "expression.sgn",
+                            "tests.test_fourier_and_signal_functions.test_sgn_complex", test_sgn_complex_case);
+}
+
 static void test_sgn_native_derivatives(void)
 {
     expr_t *x = expr_new_named_var(NUM_ZERO, "x");
@@ -549,6 +586,7 @@ static void test_sgn_native_derivatives(void)
 
 void test_fourier_and_signal_functions(void)
 {
+    TEST_RUN_SUBTEST(test_sgn_complex, "expression,sgn,complex");
     TEST_RUN_SUBTEST(test_sgn_native_derivatives, "expression,sgn,derivatives");
     TEST_RUN_SUBTEST(test_imaginary_additive_parentheses, NULL);
     TEST_RUN_SUBTEST(test_analytic_evaluation_functional, NULL);

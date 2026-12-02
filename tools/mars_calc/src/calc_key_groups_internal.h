@@ -71,7 +71,9 @@ void calc_key_groups_functions(GtkGrid *grid, const calc_key_groups_t *groups, G
  * @note The nth-root key takes the original square-root cell below the power key. Remaining exchanges affect
  * scientific keys only, preserving constants, stack controls, numeric/arithmetic keys and the exponential pair.
  * Cube root remains within two cells of square root. When the expanded utility position fits, Copy moves beside
- * the stack controls and its former position becomes a scientific cell. A bounded geometry planner groups all
+ * the stack controls. Adjacent vertical root and component pairs become sqrt/cbrt above Re/Im by exchanging
+ * square root with Re, then Im with Re. These exchanges preserve the surrounding scientific cells.
+ * Copy's former position becomes a scientific cell. A bounded geometry planner groups all
  * other visible scientific keys. If no family plan fits, the pre-existing scientific
  * positions are retained with a diagnostic. No widgets are allocated and no callbacks or ownership changes occur.
  * Use on the GTK thread; successful family plans are cached by geometry and cell mask.

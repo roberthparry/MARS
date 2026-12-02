@@ -30,6 +30,7 @@
 #include "test_calc_preferences.h"
 #include "test_calc_angles.h"
 #include "test_calc_guide.h"
+#include "test_calc_session.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 
@@ -95,9 +96,12 @@ static void test_calculator_case(const void *data)
         configured = calc_set_angle_mode(calculator, CALC_DEGREES) && configured;
     bool ok = configured && (script ? test_calculator_script(calculator, input) : calc_enter(calculator, input));
     if (ok && !strncmp(operation, "answer:", 7)) {
-        string_t *dms = calc_result_dms_text(calculator, 6);
+        number_t answer = calc_result(calculator);
+        bool real = num_is_real(answer);
+        string_t *dms = real ? calc_result_dms_text(calculator, 6) : NULL;
         const calc_function_t *function = calc_function_find(operation + 7);
-        ok = dms && function && calc_apply_answer(calculator, function->name, function->minimum_arity);
+        ok = (!real || dms) && function && calc_apply_answer(calculator, function->name, function->minimum_arity);
+        num_destroy(&answer);
         string_free(dms);
     }
     if (ok && !strcmp(operation, "roundtrip")) {
@@ -665,7 +669,7 @@ static void test_calculator_precision_rpn(void)
 
 static void test_calculator_operation_precision(void)
 {
-    static const char *const operations[] = {"sin", "sqrt", "square", "neg", "factorial", "xexp"};
+    static const char *const operations[] = {"sin", "sqrt", "square", "neg", "factorial", "xexp", "pow10"};
     size_t saved = num_get_default_prec_bits();
     bool ok = true;
     for (unsigned mode = CALC_INFIX; mode <= CALC_RPN; ++mode) {
@@ -931,6 +935,7 @@ static void readme_calculator_fractions(void)
 /* Run ordinary headless checks before the synchronised README examples. */
 int tests_main(void)
 {
+    TEST_RUN_IN_GROUP(run_calc_session_tests, tests, "calculator,session");
     TEST_RUN_IN_GROUP(test_calculator_cases, tests, "calculator,numeric");
     TEST_RUN_IN_GROUP(test_calculator_presentations, tests, "calculator,presentation,percent,fraction");
     TEST_RUN_IN_GROUP(test_calculator_presentation_state, tests, "calculator,presentation,state,precision");

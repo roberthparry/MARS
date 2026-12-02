@@ -79,8 +79,9 @@ bool calc_icon_apply(GtkWindow *window, GtkImage *image, const string_t *svg);
  * @param data_root Optional borrowed absolute desktop data root; NULL honours XDG_DATA_HOME, then HOME/.local/share.
  * @param launcher_template Optional borrowed launcher path for isolated fixtures; NULL discovers the registered launcher.
  * @return True after publication, when already current, or when no launcher is installed; false on invalid input or I/O failure.
- * @note Call on the GUI thread. Atomically replaces the per-user icon and Icon key, preserving all other launcher metadata.
- * Serialises overlapping instances and removes the previous owned SVG. Explicit fixture roots never modify host launchers.
+ * @note Call on the GUI thread. Atomically replaces the per-user themed icon while retaining its stable Icon name;
+ * a revision marker refreshes desktop caches without changing the running application identity. Serialises overlapping
+ * instances and removes a previous generated SVG during migration. Explicit fixture roots never modify host launchers.
  */
 bool calc_desktop_icon_publish(const string_t *svg, const string_t *data_root, const string_t *launcher_template);
 

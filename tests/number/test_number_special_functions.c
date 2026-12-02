@@ -17,6 +17,7 @@
 #include <stdlib.h>
 
 #include "string-t.h"
+#include "test_database.h"
 #include "test_number.h"
 
 static void assert_number_close_text(const char *label, number_t got, const char *want_text,
@@ -544,6 +545,24 @@ static void test_number_struve_h(void)
     ASSERT_EQ_INT(num_get_default_prec_bits(), precision);
 }
 
+static void test_number_sgn_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    ASSERT_EQ_INT(num_set_default_prec_digits(row->precision), 0);
+    number_t input = num_create_from_text(row->input), copy = num_clone(input);
+    number_t expected = num_create_from_text(row->expected), actual = num_sgn(input);
+    number_t tolerance = num_ldexp(NUM_ONE, 16 - (int)num_get_default_prec_bits());
+    bool ok = num_is_finite(actual) && num_lt(num_abs(num_sub(actual, expected)), tolerance) && num_eq(input, copy);
+    if (!num_is_zero(input))
+        ok = num_lt(num_abs(num_sub(num_abs(actual), NUM_ONE)), tolerance) && ok;
+    ok = num_lt(num_abs(num_add(num_sgn(num_neg(input)), actual)), tolerance) && ok;
+    ok = num_lt(num_abs(num_sub(num_sgn(num_conj(input)), num_conj(actual))), tolerance) && ok;
+    num_set_default_prec_bits(saved);
+    ASSERT_TRUE(ok);
+}
+
 static void test_number_sgn(void)
 {
     NUM_SCOPE(scope);
@@ -575,10 +594,16 @@ static void test_number_sgn(void)
         ASSERT_TRUE(num_is_zero(sign) && num_is_exact(sign));
     }
     ASSERT_TRUE(num_is_nan(num_sgn(NUM_NAN)));
-    ASSERT_TRUE(num_is_nan(num_sgn(NUM_I)));
-    ASSERT_TRUE(num_is_nan(num_sgn(num_create_from_cdouble(1.0 + 1.0 * I))));
-    ASSERT_TRUE(num_is_nan(num_sgn(num_create_from_qcomplex(qc_make(QF_ONE, QF_HALF)))));
-    ASSERT_TRUE(num_is_nan(num_sgn(tiny_complex)));
+    ASSERT_TRUE(num_eq(num_sgn(NUM_I), NUM_I));
+    number_t backends[] = {num_create_from_cdouble(3.0 + 4.0 * I),
+                            num_create_from_qcomplex(qc_make(qf_from_double(3), qf_from_double(4)))};
+    for (size_t i = 0u; i < sizeof backends / sizeof *backends; ++i)
+        assert_number_close_text("complex backend signum", num_sgn(backends[i]), "0.6+0.8i", "1e-28");
+    number_t tiny_sign = num_sgn(tiny_complex);
+    ASSERT_TRUE(num_gt(num_imag_part(tiny_sign), NUM_ZERO));
+    ASSERT_TRUE(num_is_nan(num_sgn(num_create_from_qcomplex(qc_make(QF_ONE, QF_INF)))));
+    test_run_database_cases(__FILE__, __LINE__, "number.sgn", "tests.run_number_special_function_tests.test_number_sgn",
+                            test_number_sgn_case);
     ASSERT_EQ_INT(num_get_default_prec_bits(), saved_precision);
 }
 

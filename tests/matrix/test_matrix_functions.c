@@ -123,7 +123,30 @@ static void test_mat_sgn_numeric(void)
     mat_free(sign);
     mat_free(a);
 
-    number_t invalid[] = {NUM_I, NUM_NAN};
+    number_t complex_diagonal[] = {NUM_I, num_create_from_string("3+4i"), NUM_ZERO};
+    number_t complex_signs[] = {NUM_I, num_create_from_string("0.6+0.8i"), NUM_ZERO};
+    a = mat_create_diagonal(3u, complex_diagonal);
+    sign = mat_sgn(a);
+    check_bool("complex diagonal direction produces a matrix", sign != NULL);
+    for (size_t row = 0u; row < 3u; ++row)
+        check_cylindrical_entry("complex spectral direction", sign, row, row, complex_signs[row]);
+    mat_free(sign);
+    mat_free(a);
+
+    number_t rotation[] = {num_create_from_long(3), num_create_from_long(-4),
+                           num_create_from_long(4), num_create_from_long(3)};
+    a = mat_create(2u, 2u, rotation);
+    sign = mat_sgn(a);
+    check_bool("complex conjugate spectrum produces a matrix", sign != NULL);
+    for (size_t row = 0u; row < 2u; ++row) {
+        for (size_t col = 0u; col < 2u; ++col)
+            check_cylindrical_entry("complex eigenvalues 3+/-4i give A/5", sign, row, col,
+                                    num_div(rotation[2u * row + col], num_create_from_long(5)));
+    }
+    mat_free(sign);
+    mat_free(a);
+
+    number_t invalid[] = {NUM_NAN};
     for (size_t i = 0u; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
         a = mat_create(1u, 1u, &invalid[i]);
         sign = mat_sgn(a);

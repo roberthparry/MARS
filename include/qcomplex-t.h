@@ -788,9 +788,11 @@ qcomplex_t qc_roundn(qcomplex_t z, int n);
 qcomplex_t qc_rounds(qcomplex_t z, unsigned int n);
 
 /**
- * @brief Real signum restricted to purely real complex arguments.
- * @param argument Input with a zero imaginary component; either signed zero is accepted.
- * @return The real value -1, zero or +1 (including at infinities), or NaN for NaN or non-real inputs.
+ * @brief Return the direction of a complex number, with zero mapped to zero.
+ * @param argument Complex value to normalise; the input is passed by value.
+ * @return argument/abs(argument) for finite nonzero inputs, or zero for either signed zero.
+ * Purely real inputs, including signed infinities, return real -1, zero or +1. NaN inputs and non-real
+ * infinities return complex NaN. Scaling avoids overflow in the intermediate magnitude.
  */
 qcomplex_t qc_sgn(qcomplex_t argument);
 
