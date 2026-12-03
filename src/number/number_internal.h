@@ -757,6 +757,14 @@ qfloat_t number_value_to_qfloat(const number_t *number);
 qcomplex_t number_value_to_qcomplex(const number_t *number);
 
 number_t number_invalid(void);
+
+/**
+ * @brief Evaluate a guarded numerical second zeta derivative for inverse calculus.
+ * @param[in] x Borrowed finite scalar away from one; unchanged.
+ * @return Owned value at the operand's precision, released with num_destroy(), or NaN on invalid input,
+ * stopped work or forward-evaluation failure. Supports at most 32768 bits and preserves global precision.
+ */
+number_t number_zeta_second_derivative(number_t x);
 bool num_is_immortal(number_t number);
 bool num_get_small_rational(number_t number, long *numerator, long *denominator);
 

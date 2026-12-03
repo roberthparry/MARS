@@ -99,24 +99,28 @@ static matrix_t *mat_erf_number_triangular_equal_diag(const matrix_t *A);
 static matrix_t *mat_erfc_number_triangular_equal_diag(const matrix_t *A);
 static matrix_t *mat_erfinv_number_triangular_equal_diag(const matrix_t *A);
 static matrix_t *mat_erfcinv_number_triangular_equal_diag(const matrix_t *A);
-static matrix_t *mat_gamma_number_triangular_equal_diag(const matrix_t *A);
-static matrix_t *mat_lgamma_number_triangular_equal_diag(const matrix_t *A);
-static matrix_t *mat_digamma_number_triangular_equal_diag(const matrix_t *A);
-static matrix_t *mat_trigamma_number_triangular_equal_diag(const matrix_t *A);
-static matrix_t *mat_gammainv_number_triangular_equal_diag(const matrix_t *A);
-static matrix_t *mat_normal_pdf_number_triangular_equal_diag(const matrix_t *A);
 static matrix_t *mat_normal_cdf_number_triangular_equal_diag(const matrix_t *A);
-static matrix_t *mat_normal_logpdf_number_triangular_equal_diag(const matrix_t *A);
 static matrix_t *mat_lambert_W0_number_triangular_equal_diag(const matrix_t *A);
 static matrix_t *mat_lambert_Wm1_number_triangular_equal_diag(const matrix_t *A);
 static matrix_t *mat_productlog_number_triangular_equal_diag(const matrix_t *A);
-static matrix_t *mat_Ei_number_triangular_equal_diag(const matrix_t *A);
-static matrix_t *mat_E1_number_triangular_equal_diag(const matrix_t *A);
 
 static matrix_t *mat_apply_unary(const matrix_t *A, void (*number_f)(void *out, const void *a),
                                  void (*expr_f)(void *out, const void *a), void (*native_f)(void *out, const void *a))
 {
     return mat_fun_apply(A, number_f, expr_elem.fun ? expr_f : NULL, native_f);
+}
+
+/* Apply analytic scalar functions through the same Taylor and spectral engines for both directions. */
+matrix_t *mat_apply_analytic_unary(const matrix_t *A, void (*number_f)(void *, const void *),
+                                  void (*expression_f)(void *, const void *), void (*native_f)(void *, const void *),
+                                  expr_t *(*build_expr)(const expr_t *))
+{
+    if (!A || A->rows != A->cols) return NULL;
+    if (A->elem == &number_elem && !mat_is_diagonal(A)) {
+        matrix_t *structured = mat_number_unary_taylor_from_expr(A, build_expr);
+        if (structured) return structured;
+    }
+    return mat_apply_unary(A, number_f, expression_f, native_f);
 }
 
 /* Share spectral functional calculus with scalar families defined in separate source files. */
@@ -1578,44 +1582,9 @@ static matrix_t *mat_erfcinv_number_triangular_equal_diag(const matrix_t *A)
     return mat_number_unary_taylor_from_expr(A, expr_erfcinv);
 }
 
-static matrix_t *mat_gamma_number_triangular_equal_diag(const matrix_t *A)
-{
-    return mat_number_unary_taylor_from_expr(A, expr_gamma);
-}
-
-static matrix_t *mat_lgamma_number_triangular_equal_diag(const matrix_t *A)
-{
-    return mat_number_unary_taylor_from_expr(A, expr_lgamma);
-}
-
-static matrix_t *mat_digamma_number_triangular_equal_diag(const matrix_t *A)
-{
-    return mat_number_unary_taylor_from_expr(A, expr_digamma);
-}
-
-static matrix_t *mat_trigamma_number_triangular_equal_diag(const matrix_t *A)
-{
-    return mat_number_unary_taylor_from_expr(A, expr_trigamma);
-}
-
-static matrix_t *mat_gammainv_number_triangular_equal_diag(const matrix_t *A)
-{
-    return mat_number_unary_taylor_from_expr(A, expr_gammainv);
-}
-
-static matrix_t *mat_normal_pdf_number_triangular_equal_diag(const matrix_t *A)
-{
-    return mat_number_unary_taylor_from_expr(A, expr_normal_pdf);
-}
-
 static matrix_t *mat_normal_cdf_number_triangular_equal_diag(const matrix_t *A)
 {
     return mat_number_unary_taylor_from_expr(A, expr_normal_cdf);
-}
-
-static matrix_t *mat_normal_logpdf_number_triangular_equal_diag(const matrix_t *A)
-{
-    return mat_number_unary_taylor_from_expr(A, expr_normal_logpdf);
 }
 
 static matrix_t *mat_lambert_W0_number_triangular_equal_diag(const matrix_t *A)
@@ -1631,16 +1600,6 @@ static matrix_t *mat_lambert_Wm1_number_triangular_equal_diag(const matrix_t *A)
 static matrix_t *mat_productlog_number_triangular_equal_diag(const matrix_t *A)
 {
     return mat_number_unary_taylor_from_expr(A, expr_lambert_W0);
-}
-
-static matrix_t *mat_Ei_number_triangular_equal_diag(const matrix_t *A)
-{
-    return mat_number_unary_taylor_from_expr(A, expr_Ei);
-}
-
-static matrix_t *mat_E1_number_triangular_equal_diag(const matrix_t *A)
-{
-    return mat_number_unary_taylor_from_expr(A, expr_E1);
 }
 
 static matrix_t *mat_fun_expr_diagonalizable_2x2(const matrix_t *A, void (*scalar_f)(void *out, const void *in))
@@ -3950,13 +3909,120 @@ DEFINE_MATRIX_UNARY_FUNCTION(acosech)
 /* Apply the principal inverse scalar hyperbolic cotangent through matrix functional calculus. */
 DEFINE_MATRIX_UNARY_FUNCTION(acoth)
 /* Apply the analytically continued scalar Riemann zeta function through matrix functional calculus. */
-DEFINE_MATRIX_UNARY_FUNCTION(zeta)
+/* Apply zeta through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_zeta(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->zeta, expr_elem.fun->zeta,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->zeta : NULL, expr_zeta);
+}
+
+/* Apply zetainv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_zetainv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->zetainv, expr_elem.fun->zetainv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->zetainv : NULL, expr_zetainv);
+}
+
+/* A synchronous, nestable scalar parameter is shared by the ordinary parameterised-function callbacks. */
+typedef struct _mat_scalar_parameter_t {
+    number_t parameter;
+    number_t (*number)(number_t, number_t);
+    expr_t *(*expression)(const expr_t *, const expr_t *);
+} mat_scalar_parameter_t;
+
+static _Thread_local const mat_scalar_parameter_t *mat_scalar_parameter;
+
+static expr_t *mat_parameter_expression(const expr_t *y)
+{
+    const mat_scalar_parameter_t *context = mat_scalar_parameter;
+    expr_t *parameter = expr_new_const(context->parameter);
+    expr_t *result = parameter ? context->expression(y, parameter) : NULL;
+    expr_free(parameter);
+    return result;
+}
+
+static void mat_parameter_number(void *out, const void *input)
+{
+    const mat_scalar_parameter_t *context = mat_scalar_parameter;
+    number_t value = context->number(*(const number_t *)input, context->parameter);
+    num_destroy((number_t *)out);
+    *(number_t *)out = value;
+}
+
+static void mat_parameter_symbolic(void *out, const void *input)
+{
+    expr_t *value = mat_parameter_expression(*(expr_t *const *)input);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
+static matrix_t *mat_apply_parameter_unary(const matrix_t *A, number_t parameter,
+                                           number_t (*number)(number_t, number_t),
+                                           expr_t *(*expression)(const expr_t *, const expr_t *))
+{
+    const mat_scalar_parameter_t context = {parameter, number, expression};
+    const mat_scalar_parameter_t *previous = mat_scalar_parameter;
+    mat_scalar_parameter = &context;
+    matrix_t *result = mat_apply_analytic_unary(A, mat_parameter_number, mat_parameter_symbolic,
+                                               A && A->elem == &number_elem ? mat_parameter_number : NULL,
+                                               mat_parameter_expression);
+    mat_scalar_parameter = previous;
+    return result;
+}
+
+/* Recover the Hurwitz exponent while retaining the scalar shift as the fixed parameter. */
+matrix_t *mat_invzetah_s(const matrix_t *y, number_t a)
+{
+    return mat_apply_parameter_unary(y, a, num_invzetah_s, expr_invzetah_s);
+}
+
+/* Recover the Hurwitz shift while retaining the scalar exponent as the fixed parameter. */
+matrix_t *mat_invzetah_a(const matrix_t *y, number_t s)
+{
+    return mat_apply_parameter_unary(y, s, num_invzetah_a, expr_invzetah_a);
+}
 /* Apply the scalar Riemann zeta derivative through matrix functional calculus. */
-DEFINE_MATRIX_UNARY_FUNCTION(zetap)
+/* Apply zetap through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_zetap(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->zetap, expr_elem.fun->zetap,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->zetap : NULL, expr_zetap);
+}
+
+/* Apply zetapinv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_zetapinv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->zetapinv, expr_elem.fun->zetapinv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->zetapinv : NULL, expr_zetapinv);
+}
 /* Apply the principal scalar dilogarithm through matrix functional calculus. */
-DEFINE_MATRIX_UNARY_FUNCTION(dilog)
+/* Apply dilog through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_dilog(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->dilog, expr_elem.fun->dilog,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->dilog : NULL, expr_dilog);
+}
+
+/* Apply diloginv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_diloginv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->diloginv, expr_elem.fun->diloginv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->diloginv : NULL, expr_diloginv);
+}
 /* Apply the scalar order-one polylogarithm through matrix functional calculus. */
-DEFINE_MATRIX_UNARY_FUNCTION(polylog1)
+/* Apply polylog1 through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_polylog1(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->polylog1, expr_elem.fun->polylog1,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->polylog1 : NULL, expr_polylog1);
+}
+
+/* Apply polylog1inv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_polylog1inv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->polylog1inv, expr_elem.fun->polylog1inv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->polylog1inv : NULL, expr_polylog1inv);
+}
 
 #undef DEFINE_MATRIX_UNARY_FUNCTION
 
@@ -4050,14 +4116,18 @@ bool mat_clausen_scalar_coeffs(number_t *c1, number_t *c2, void (*scalar_f)(void
 }
 
 /* Apply the order-two Clausen function through matrix functional calculus. */
+/* Apply clausen2 through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_clausen2(const matrix_t *A)
 {
-    matrix_t *structured = A && !mat_is_diagonal(A) ? mat_number_unary_taylor_from_expr(A, expr_clausen2) : NULL;
+    return mat_apply_analytic_unary(A, number_elem.fun->clausen2, expr_elem.fun->clausen2,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->clausen2 : NULL, expr_clausen2);
+}
 
-    if (structured)
-        return structured;
-    return mat_apply_unary(A, number_elem.fun->clausen2, expr_elem.fun->clausen2,
-                           A && A->elem && A->elem->fun ? A->elem->fun->clausen2 : NULL);
+/* Apply clausen2inv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_clausen2inv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->clausen2inv, expr_elem.fun->clausen2inv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->clausen2inv : NULL, expr_clausen2inv);
 }
 
 /* Apply the generalised integer-order Clausen function through matrix functional calculus. */
@@ -4258,82 +4328,95 @@ matrix_t *mat_erfcinv(const matrix_t *A)
                            A && A->elem && A->elem->fun ? A->elem->fun->erfcinv : NULL);
 }
 
+/* Apply gamma through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_gamma(const matrix_t *A)
 {
-    if (A && A->elem == &number_elem && A->rows == A->cols &&
-        (mat_is_upper_triangular(A) || mat_is_lower_triangular(A)) && mat_number_diagonal_equal_local(A)) {
-        matrix_t *structured = mat_gamma_number_triangular_equal_diag(A);
-        if (structured)
-            return structured;
-    }
-    return mat_apply_unary(A, number_elem.fun->gamma, expr_elem.fun->gamma,
-                           A && A->elem && A->elem->fun ? A->elem->fun->gamma : NULL);
+    return mat_apply_analytic_unary(A, number_elem.fun->gamma, expr_elem.fun->gamma,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->gamma : NULL, expr_gamma);
 }
 
+/* Apply factorialinv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_factorialinv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->factorialinv, expr_elem.fun->factorialinv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->factorialinv : NULL, expr_factorialinv);
+}
+
+/* Apply lgamma through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_lgamma(const matrix_t *A)
 {
-    if (A && A->elem == &number_elem && A->rows == A->cols &&
-        (mat_is_upper_triangular(A) || mat_is_lower_triangular(A)) && mat_number_diagonal_equal_local(A)) {
-        matrix_t *structured = mat_lgamma_number_triangular_equal_diag(A);
-        if (structured)
-            return structured;
-    }
-    return mat_apply_unary(A, number_elem.fun->lgamma, expr_elem.fun->lgamma,
-                           A && A->elem && A->elem->fun ? A->elem->fun->lgamma : NULL);
+    return mat_apply_analytic_unary(A, number_elem.fun->lgamma, expr_elem.fun->lgamma,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->lgamma : NULL, expr_lgamma);
 }
 
+/* Apply lgammainv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_lgammainv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->lgammainv, expr_elem.fun->lgammainv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->lgammainv : NULL, expr_lgammainv);
+}
+
+/* Apply digamma through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_digamma(const matrix_t *A)
 {
-    if (A && A->elem == &number_elem && A->rows == A->cols &&
-        (mat_is_upper_triangular(A) || mat_is_lower_triangular(A)) && mat_number_diagonal_equal_local(A)) {
-        matrix_t *structured = mat_digamma_number_triangular_equal_diag(A);
-        if (structured)
-            return structured;
-    }
-    return mat_apply_unary(A, number_elem.fun->digamma, expr_elem.fun->digamma,
-                           A && A->elem && A->elem->fun ? A->elem->fun->digamma : NULL);
+    return mat_apply_analytic_unary(A, number_elem.fun->digamma, expr_elem.fun->digamma,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->digamma : NULL, expr_digamma);
 }
 
+/* Apply digammainv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_digammainv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->digammainv, expr_elem.fun->digammainv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->digammainv : NULL, expr_digammainv);
+}
+
+/* Apply trigamma through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_trigamma(const matrix_t *A)
 {
-    if (A && A->elem == &number_elem && A->rows == A->cols &&
-        (mat_is_upper_triangular(A) || mat_is_lower_triangular(A)) && mat_number_diagonal_equal_local(A)) {
-        matrix_t *structured = mat_trigamma_number_triangular_equal_diag(A);
-        if (structured)
-            return structured;
-    }
-    return mat_apply_unary(A, number_elem.fun->trigamma, expr_elem.fun->trigamma,
-                           A && A->elem && A->elem->fun ? A->elem->fun->trigamma : NULL);
+    return mat_apply_analytic_unary(A, number_elem.fun->trigamma, expr_elem.fun->trigamma,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->trigamma : NULL, expr_trigamma);
 }
 
+/* Apply trigammainv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_trigammainv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->trigammainv, expr_elem.fun->trigammainv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->trigammainv : NULL, expr_trigammainv);
+}
+
+/* Apply tetragamma through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_tetragamma(const matrix_t *A)
 {
-    return mat_apply_unary(A, number_elem.fun->tetragamma, expr_elem.fun->tetragamma,
-                           A && A->elem && A->elem->fun ? A->elem->fun->tetragamma : NULL);
+    return mat_apply_analytic_unary(A, number_elem.fun->tetragamma, expr_elem.fun->tetragamma,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->tetragamma : NULL, expr_tetragamma);
 }
 
+/* Apply tetragammainv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_tetragammainv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->tetragammainv, expr_elem.fun->tetragammainv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->tetragammainv : NULL, expr_tetragammainv);
+}
+
+/* Apply gammainv through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_gammainv(const matrix_t *A)
 {
-    if (A && A->elem == &number_elem && A->rows == A->cols &&
-        (mat_is_upper_triangular(A) || mat_is_lower_triangular(A)) && mat_number_diagonal_equal_local(A)) {
-        matrix_t *structured = mat_gammainv_number_triangular_equal_diag(A);
-        if (structured)
-            return structured;
-    }
-    return mat_apply_unary(A, number_elem.fun->gammainv, expr_elem.fun->gammainv,
-                           A && A->elem && A->elem->fun ? A->elem->fun->gammainv : NULL);
+    return mat_apply_analytic_unary(A, number_elem.fun->gammainv, expr_elem.fun->gammainv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->gammainv : NULL, expr_gammainv);
 }
 
+/* Apply normal_pdf through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_normal_pdf(const matrix_t *A)
 {
-    if (A && A->elem == &number_elem && A->rows == A->cols &&
-        (mat_is_upper_triangular(A) || mat_is_lower_triangular(A)) && mat_number_diagonal_equal_local(A)) {
-        matrix_t *structured = mat_normal_pdf_number_triangular_equal_diag(A);
-        if (structured)
-            return structured;
-    }
-    return mat_apply_unary(A, number_elem.fun->normal_pdf, expr_elem.fun->normal_pdf,
-                           A && A->elem && A->elem->fun ? A->elem->fun->normal_pdf : NULL);
+    return mat_apply_analytic_unary(A, number_elem.fun->normal_pdf, expr_elem.fun->normal_pdf,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->normal_pdf : NULL, expr_normal_pdf);
+}
+
+/* Apply normal_pdfinv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_normal_pdfinv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->normal_pdfinv, expr_elem.fun->normal_pdfinv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->normal_pdfinv : NULL, expr_normal_pdfinv);
 }
 
 matrix_t *mat_normal_cdf(const matrix_t *A)
@@ -4348,16 +4431,18 @@ matrix_t *mat_normal_cdf(const matrix_t *A)
                            A && A->elem && A->elem->fun ? A->elem->fun->normal_cdf : NULL);
 }
 
+/* Apply normal_logpdf through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_normal_logpdf(const matrix_t *A)
 {
-    if (A && A->elem == &number_elem && A->rows == A->cols &&
-        (mat_is_upper_triangular(A) || mat_is_lower_triangular(A)) && mat_number_diagonal_equal_local(A)) {
-        matrix_t *structured = mat_normal_logpdf_number_triangular_equal_diag(A);
-        if (structured)
-            return structured;
-    }
-    return mat_apply_unary(A, number_elem.fun->normal_logpdf, expr_elem.fun->normal_logpdf,
-                           A && A->elem && A->elem->fun ? A->elem->fun->normal_logpdf : NULL);
+    return mat_apply_analytic_unary(A, number_elem.fun->normal_logpdf, expr_elem.fun->normal_logpdf,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->normal_logpdf : NULL, expr_normal_logpdf);
+}
+
+/* Apply normal_logpdfinv through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_normal_logpdfinv(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->normal_logpdfinv, expr_elem.fun->normal_logpdfinv,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->normal_logpdfinv : NULL, expr_normal_logpdfinv);
 }
 
 matrix_t *mat_lambert_W0(const matrix_t *A)
@@ -4399,38 +4484,47 @@ matrix_t *mat_productlog(const matrix_t *A)
                            A && A->elem && A->elem->fun ? A->elem->fun->productlog : NULL);
 }
 
+/* Apply Ei through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_Ei(const matrix_t *A)
 {
-    if (A && A->elem == &number_elem && A->rows == A->cols &&
-        (mat_is_upper_triangular(A) || mat_is_lower_triangular(A)) && mat_number_diagonal_equal_local(A)) {
-        matrix_t *structured = mat_Ei_number_triangular_equal_diag(A);
-        if (structured)
-            return structured;
-    }
-    return mat_apply_unary(A, number_elem.fun->ei, expr_elem.fun->ei,
-                           A && A->elem && A->elem->fun ? A->elem->fun->ei : NULL);
+    return mat_apply_analytic_unary(A, number_elem.fun->ei, expr_elem.fun->ei,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->ei : NULL, expr_Ei);
+}
+
+/* Apply invEi through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_invEi(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->inv_ei, expr_elem.fun->inv_ei,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->inv_ei : NULL, expr_invEi);
 }
 
 /* Evaluate Li(A) through the principal matrix logarithm and Ei. */
+/* Apply Li through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_Li(const matrix_t *A)
 {
-    matrix_t *logarithm = mat_log(A);
-    matrix_t *result = logarithm ? mat_Ei(logarithm) : NULL;
-
-    mat_free(logarithm);
-    return result;
+    return mat_apply_analytic_unary(A, number_elem.fun->li, expr_elem.fun->li,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->li : NULL, expr_Li);
 }
 
+/* Apply invLi through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_invLi(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->inv_li, expr_elem.fun->inv_li,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->inv_li : NULL, expr_invLi);
+}
+
+/* Apply E1 through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_E1(const matrix_t *A)
 {
-    if (A && A->elem == &number_elem && A->rows == A->cols &&
-        (mat_is_upper_triangular(A) || mat_is_lower_triangular(A)) && mat_number_diagonal_equal_local(A)) {
-        matrix_t *structured = mat_E1_number_triangular_equal_diag(A);
-        if (structured)
-            return structured;
-    }
-    return mat_apply_unary(A, number_elem.fun->e1, expr_elem.fun->e1,
-                           A && A->elem && A->elem->fun ? A->elem->fun->e1 : NULL);
+    return mat_apply_analytic_unary(A, number_elem.fun->e1, expr_elem.fun->e1,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->e1 : NULL, expr_E1);
+}
+
+/* Apply invE1 through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_invE1(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->inv_e1, expr_elem.fun->inv_e1,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->inv_e1 : NULL, expr_invE1);
 }
 
 /* ============================================================

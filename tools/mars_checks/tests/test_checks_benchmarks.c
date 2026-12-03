@@ -129,6 +129,31 @@ static void test_benchmarks_catalogue(void)
     TEST_ASSERT_TRUE(ok, "benchmark storage is explicit, profiles cover every documented precision, and sync preserves cases");
 }
 
+static void test_benchmarks_inverse_measurements(void)
+{
+    string_t *root = test_checks_root();
+    const char *names = "zetainv,digammainv,trigammainv,tetragammainv,invE1,invEi,invLi,diloginv,polylog1inv,"
+                        "lgammainv,factorialinv,normal_pdfinv,normal_logpdfinv,invsinc,clausen2inv,zetapinv,"
+                        "invzetah_s,invzetah_a";
+    const char *backends[] = {"number-double", "qfloat", "qcomplex", "mpfr", "mpc"};
+    const char *bits[] = {"53", "106", "106", "256", "256"};
+    bool ok = benchmark_test_fixture(root);
+    for (size_t i = 0; ok && i < sizeof backends / sizeof *backends; ++i) {
+        /* The deadline covers all three cold calls, including checked complex continuation. */
+        const char *run[] = {"run", "--operation", names, "--backend", backends[i], "--bits", bits[i],
+                             "--samples", "3", "--timeout", "15", "--mode", "cold"};
+        ok = benchmark_test_command(root, run, sizeof run / sizeof *run, 0, NULL);
+    }
+    sqlite_t *db = ok ? benchmark_test_open(root) : NULL;
+    ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_result WHERE outcome='pass'") == 90 &&
+         benchmark_test_integer(db, "SELECT count(DISTINCT operation) FROM benchmark_result") == 18 &&
+         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample") == 270 &&
+         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_result WHERE outcome<>'pass'") == 0 && ok;
+    sqlite_close(db);
+    ok = test_checks_finish(root) && ok;
+    TEST_ASSERT_TRUE(ok, "all selected inverses have executable, precision-preserving direct benchmark backends");
+}
+
 static void test_benchmarks_precision(void)
 {
     string_t *root = test_checks_root(), *diagnostics = NULL;
@@ -1037,8 +1062,7 @@ static void test_benchmarks_api_coverage(void)
     bool ok = benchmark_test_fixture(root) && benchmark_test_command(root, sync, 1, 0, NULL);
     string_t *path = checks_path(repository, "include/number-t.h"), *header = checks_read(path);
     const char *begin = header ? strstr(string_c_str(header), "number_t num_neg(") : NULL;
-    const char *end = begin ? strstr(begin, "number_t num_E1(") : NULL;
-    const char *close = end ? strchr(end, ';') : NULL;
+    const char *close = begin ? strstr(begin, "/** @} */") : NULL;
     string_t *region = close ? checks_slice(header, (size_t)(begin - string_c_str(header)),
                                              (size_t)(close - begin + 1)) : NULL;
     checks_strings_t *functions = region ? checks_header_functions(region) : NULL;
@@ -1575,6 +1599,7 @@ void test_checks_benchmark_cases(void)
     TEST_RUN_IN_GROUP(test_benchmarks_catalogue, tests, "benchmark,storage");
     TEST_RUN_IN_GROUP(test_benchmarks_precision, tests, "benchmark,precision");
     TEST_RUN_IN_GROUP(test_benchmarks_api_coverage, tests, "benchmark,coverage");
+    TEST_RUN_IN_GROUP(test_benchmarks_inverse_measurements, tests, "benchmark,inverse,precision");
     TEST_RUN_IN_GROUP(test_benchmarks_expression_coverage, tests, "benchmark,expression,coverage");
     TEST_RUN_IN_GROUP(test_benchmarks_measurements, tests, "benchmark,timing");
     TEST_RUN_IN_GROUP(test_benchmarks_protocols, tests, "benchmark,timing,protocol");

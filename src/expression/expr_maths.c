@@ -13,11 +13,14 @@
 #include <stddef.h>
 #include <stdlib.h>
 
+#include "string-t.h"
+
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_bindings.h"
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_maths.h"
-#include "string-t.h"
+#define MARS_EXPR_INTEGRATE_INTERNAL_ACCESS
+#include "expr_integrate_internal.h"
 
 static int expr_text_to_unsigned_long(const string_t *text, unsigned long *out)
 {
@@ -494,6 +497,11 @@ number_t eval_qdigamma(expr_t *expr)
 number_t eval_trigamma(expr_t *expr)
 {
     return expr_eval_unary_num(expr, num_trigamma);
+}
+
+number_t eval_tetragamma(expr_t *expr)
+{
+    return expr_eval_unary_num(expr, num_tetragamma);
 }
 number_t eval_polygamma(expr_t *expr)
 {
@@ -1804,6 +1812,30 @@ expr_t *deriv_trigamma(expr_t *expr)
     expr_t *factor = expr_polygamma(2u, expr->a);
 
     return expr_chain_rule_with_factor(expr, factor);
+}
+
+expr_t *deriv_tetragamma(expr_t *expr)
+{
+    NUM_SCOPE(scope);
+    expr_t *order = expr_new_const(num_create_from_long(4));
+    expr_t *zeta = order ? expr_zetah(order, expr->a) : NULL;
+    number_t six = num_create_from_long(6);
+    expr_t *factor = zeta ? expr_mul_num(zeta, &six) : NULL;
+    expr_t *out = factor ? expr_chain_rule_with_factor(expr, factor) : NULL;
+    expr_free(zeta); expr_free(order);
+    return out;
+}
+
+expr_t *integrate_tetragamma(const expr_t *expr, const expr_t *wrt)
+{
+    NUM_SCOPE(scope);
+    number_t offset = NUM_NAN, coefficient = NUM_NAN;
+    if (!match_nonconstant_affine_linear_expr(expr->a, wrt, &offset, &coefficient)) return NULL;
+    expr_t *primitive = expr_trigamma(expr->a);
+    expr_t *scale = expr_new_const(num_inv(coefficient));
+    expr_t *out = primitive && scale ? expr_mul(scale, primitive) : NULL;
+    expr_free(scale); expr_free(primitive);
+    return out;
 }
 
 expr_t *deriv_polygamma(expr_t *expr)

@@ -40,6 +40,19 @@ void run_number_physical_constant_tests(void);
 void run_number_public_api_tests(void);
 void run_number_formatting_tests(void);
 void run_number_special_function_tests(void);
+
+/**
+ * @brief Check SQL-authored inverse branches at several precisions and across real and complex backends.
+ * @return Nothing; reports assertions through the sequential harness, releasing all owned temporary values.
+ * The caller's default precision is restored, including on numerical domain failures.
+ */
+void run_number_inverse_tests(void);
+
+/**
+ * @brief Print and check the number guide's inverse zeta and Hurwitz README programme.
+ * @return Nothing; owns and releases its numeric scope and output, reporting through the harness.
+ */
+void example_number_inverse(void);
 /**
  * @brief Check SQL-authored special-function identities at fixed and multiprecision working sizes.
  * @return Nothing; records failures through the test harness. Restores the caller's default precision.

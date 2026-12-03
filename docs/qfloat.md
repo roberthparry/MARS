@@ -437,14 +437,14 @@ All declarations are in `include/qfloat-t.h`.
 **Gamma family**
 
 - `qfloat_t qf_gamma(qfloat_t x)` — Γ(x)
-- `qfloat_t qf_lgamma(qfloat_t x)` — ln|Γ(x)|
-- `qfloat_t qf_digamma(qfloat_t x)` — ψ(x) = d/dx ln Γ(x)
+- `qfloat_t qf_lgamma(qfloat_t x)` — ln|Γ(x)|. Selected inverse: `qf_lgammainv(y)`.
+- `qfloat_t qf_digamma(qfloat_t x)` — ψ(x) = d/dx ln Γ(x). Selected inverse: `qf_digammainv(y)`.
 - `qfloat_t qf_qdigamma(qfloat_t q, qfloat_t x)` — the q-digamma ψ_q(x), using the real defining
   series for `0 < q < 1`, reciprocal-q continuation for `q > 1`, and ordinary digamma at `q = 1`
-- `qfloat_t qf_trigamma(qfloat_t x)` — ψ'(x); pole at non-positive integers
-- `qfloat_t qf_tetragamma(qfloat_t x)` — ψ''(x); pole at non-positive integers
+- `qfloat_t qf_trigamma(qfloat_t x)` — ψ'(x); pole at non-positive integers. Selected inverse: `qf_trigammainv(y)`.
+- `qfloat_t qf_tetragamma(qfloat_t x)` — ψ''(x); pole at non-positive integers. Selected inverse: `qf_tetragammainv(y)`.
 - `qfloat_t qf_polygamma(unsigned int order, qfloat_t x)` — ψ⁽ⁿ⁾(x)
-- `qfloat_t qf_gammainv(qfloat_t y)` — principal branch of Γ⁻¹(y)
+- `qfloat_t qf_gammainv(qfloat_t y)` — positive-argument inverse gamma selection: smaller positive root for β ≤ y ≤ 1, larger positive root for y > 1, with β ≈ 0.8856031944; returns NaN below β and does not search negative-argument lobes
 - `qfloat_t qf_gammainc_lower(qfloat_t s, qfloat_t x)` — lower incomplete γ(s, x)
 - `qfloat_t qf_gammainc_upper(qfloat_t s, qfloat_t x)` — upper incomplete Γ(s, x)
 - `qfloat_t qf_gammainc_P(qfloat_t s, qfloat_t x)` — regularised P(s, x) = γ(s,x)/Γ(s)
@@ -467,8 +467,8 @@ Real-valued qcomplex calls share these real kernels.
 
 **Zeta family**
 
-- `qfloat_t qf_zeta(qfloat_t s)` — Riemann zeta ζ(s), analytically continued away from its pole at `s = 1`
-- `qfloat_t qf_zetap(qfloat_t s)` — derivative ζ′(s) with respect to `s`
+- `qfloat_t qf_zeta(qfloat_t s)` — Riemann zeta ζ(s), analytically continued away from its pole at `s = 1`. Selected inverse: `qf_zetainv(y)`.
+- `qfloat_t qf_zetap(qfloat_t s)` — derivative ζ′(s) with respect to `s`. Selected inverse: `qf_zetapinv(y)`.
 - `qfloat_t qf_zetah(qfloat_t s, qfloat_t a)` — Hurwitz zeta ζ(s, a)
 - `qfloat_t qf_zatahp(qfloat_t s, qfloat_t a)` — partial derivative ∂ζ(s, a)/∂s
 
@@ -572,25 +572,25 @@ Y_0(1) = 0.088256964215677
 
 **Normal distribution**
 
-- `qfloat_t qf_normal_pdf(qfloat_t x)` — φ(x), standard normal PDF
+- `qfloat_t qf_normal_pdf(qfloat_t x)` — φ(x), standard normal PDF. Selected inverse: `qf_normal_pdfinv(y)`.
 - `qfloat_t qf_normal_cdf(qfloat_t x)` — Φ(x), standard normal CDF
-- `qfloat_t qf_normal_logpdf(qfloat_t x)` — ln φ(x)
+- `qfloat_t qf_normal_logpdf(qfloat_t x)` — ln φ(x). Selected inverse: `qf_normal_logpdfinv(y)`.
 
 The standard normal CDF uses `erfc(-x/sqrt(2))/2` to retain small negative-tail
 probabilities without subtracting nearly equal quantities.
 
 **Exponential integrals**
 
-- `qfloat_t qf_Ei(qfloat_t x)` — Ei(x) = −PV∫_{-x}^∞ (e^{-t}/t) dt, principal value; branch cut on (−∞, 0]
-- `qfloat_t qf_Li(qfloat_t x)` — logarithmic integral Li(x) = Ei(ln(x)), using the principal branch
-- `qfloat_t qf_E1(qfloat_t x)` — E₁(x) = ∫_x^∞ (e^{-t}/t) dt, for x > 0
+- `qfloat_t qf_Ei(qfloat_t x)` — Ei(x) = −PV∫_{-x}^∞ (e^{-t}/t) dt, principal value; branch cut on (−∞, 0]. Selected inverse: `qf_invEi(y)`.
+- `qfloat_t qf_Li(qfloat_t x)` — logarithmic integral Li(x) = Ei(ln(x)), using the principal branch. Selected inverse: `qf_invLi(y)`.
+- `qfloat_t qf_E1(qfloat_t x)` — E₁(x) = ∫_x^∞ (e^{-t}/t) dt, for x > 0. Selected inverse: `qf_invE1(y)`.
 
 **Polylogarithms**
 
-- `qfloat_t qf_dilog(qfloat_t x)` — principal dilogarithm Li₂(x)
-- `qfloat_t qf_clausen2(qfloat_t theta)` — real periodic Clausen function Cl₂(θ)
+- `qfloat_t qf_dilog(qfloat_t x)` — principal dilogarithm Li₂(x). Selected inverse: `qf_diloginv(y)`.
+- `qfloat_t qf_clausen2(qfloat_t theta)` — real periodic Clausen function Cl₂(θ). Selected inverse: `qf_clausen2inv(y)`.
 - `qfloat_t qf_clausen(unsigned long order, qfloat_t theta)` — positive integer-order Clausen family, evaluated using real arithmetic
-- `qfloat_t qf_polylog1(qfloat_t x)` — order-one polylogarithm Li₁(x) = −ln(1−x) on the real principal branch
+- `qfloat_t qf_polylog1(qfloat_t x)` — order-one polylogarithm Li₁(x) = −ln(1−x) on the real principal branch. Selected inverse: `qf_polylog1inv(y)`.
 - `qfloat_t qf_polylog(qfloat_t s, qfloat_t x)` — polylogarithm Li_s(x) for integer real orders currently supported by the implementation
 - `qfloat_t qf_lerch_phi(qfloat_t z, qfloat_t s, qfloat_t a)` — Lerch transcendent Φ(z,s,a) in the defining disc |z| < 1, with exact reductions at z = 0, z = 1 and s = 0
 - `qfloat_t qf_harmonic_poly(unsigned long degree, qfloat_t argument)` — finite harmonic polynomial Hₙ(x) = Σₖ₌₁ⁿ xᵏ/k
@@ -661,6 +661,26 @@ int main(void)
 ```text
 0F0(0.2) = 1.2214027581601698339210719946396940
 ```
+
+### Selected special-function inverses
+
+The following APIs share the [number module's selected inverse branches](number.md#selected-special-function-inverses):
+
+| Family | APIs |
+| --- | --- |
+| Zeta | `qf_zetainv`, `qf_zetapinv`, `qf_invzetah_s`, `qf_invzetah_a` |
+| Gamma | `qf_digammainv`, `qf_trigammainv`, `qf_tetragammainv`, `qf_lgammainv`, `qf_factorialinv` |
+| Exponential integrals | `qf_invE1`, `qf_invEi`, `qf_invLi` |
+| Polylogarithms | `qf_diloginv`, `qf_polylog1inv`, `qf_clausen2inv` |
+| Density and signal | `qf_normal_pdfinv`, `qf_normal_logpdfinv`, `qf_invsinc` |
+
+Each unary function accepts and returns `qfloat_t`; the Hurwitz functions accept
+the target followed by the fixed shift or exponent. They preserve both input
+components, use guarded native arithmetic and round the result to double-double.
+There is no decimal-string conversion and no change to the caller's precision.
+Invalid real domains, non-finite inputs or unresolved iterations return NaN.
+For example, `qf_factorialinv(qf_from_double(120))` returns 5, while
+`qf_invsinc(QF_ZERO)` returns 1 for the normalised sinc branch.
 
 ### Modified Bessel K
 

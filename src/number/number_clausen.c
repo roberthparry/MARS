@@ -1,9 +1,10 @@
 /**
  * @file number_clausen.c
- * @brief Clausen function evaluation.
+ * @brief Integer-order Clausen function evaluation.
  *
- * Computes supported Clausen values and the order-two convenience form. Argument reduction and the layer's numeric
- * representation determine the evaluation path. Moderate complex order-two arguments use the shared dilogarithm
+ * Computes supported Clausen values. Scalar order-two entry points share the ordinary mathematics layer.
+ * Argument reduction and numeric representation determine the evaluation path. Moderate complex order-two arguments
+ * use the shared dilogarithm
  * continuation; other orders retain the coefficient series and precision-aware even-zeta reuse.
  *
  * This belongs to number_t's shared scalar layer. Preserve exactness, precision policy and the distinction between
@@ -488,10 +489,4 @@ number_t num_clausen(unsigned long order, const number_t theta)
         number_box_free(promoted);
         return wrapped ? number_take(wrapped) : number_invalid();
     }
-}
-
-/* Evaluate the order-two Clausen function at native precision. */
-number_t num_clausen2(const number_t theta)
-{
-    return num_clausen(2ul, theta);
 }

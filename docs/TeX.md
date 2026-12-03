@@ -29,6 +29,13 @@ the exponent on the function name, as in \(\sin^{2}(x/2)\). The native expressio
 adapter applies this convention to both expression graphs and preserved binding
 arithmetic. It changes presentation only; other powers retain their usual bases.
 
+Special-function inverses use the same native spelling dictionary as their forward
+functions. For example, `zetainv` uses `\zeta^{-1}`, `digammainv` uses `\psi^{-1}`,
+and `trigammainv` uses `(\psi^{(1)})^{-1}`. Hurwitz inverse subscripts identify the
+recovered coordinate: s or a. The dictionary has one occupied hash slot per name;
+`make regenerate-TeX-functions` rebuilds it after editing the maintained C spelling
+rows. This changes presentation without evaluating the selected inverse branch.
+
 Every push and operation returns a Boolean. A failure leaves the stack unchanged and
 saves the first error. Later operations and finish fail until you explicitly
 clear that error. This means the examples can check the finished result once,

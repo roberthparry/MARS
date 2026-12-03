@@ -1838,10 +1838,45 @@ DEFINE_NUM_SCALAR_FUNCTION(asech)
 DEFINE_NUM_SCALAR_FUNCTION(acosech)
 DEFINE_NUM_SCALAR_FUNCTION(acoth)
 DEFINE_NUM_SCALAR_FUNCTION(zeta)
+
+void num_scalar_zetainv(void *out, const void *a)
+{
+    num_replace_value(out, num_zetainv(*(const number_t *)a));
+}
 DEFINE_NUM_SCALAR_FUNCTION(zetap)
+
+void num_scalar_zetapinv(void *out, const void *a)
+{
+    num_replace_value(out, num_zetapinv(*(const number_t *)a));
+}
 DEFINE_NUM_SCALAR_FUNCTION(dilog)
+
+void num_scalar_diloginv(void *out, const void *a)
+{
+    num_replace_value(out, num_diloginv(*(const number_t *)a));
+}
 DEFINE_NUM_SCALAR_FUNCTION(clausen2)
+
+void num_scalar_clausen2inv(void *out, const void *a)
+{
+    num_replace_value(out, num_clausen2inv(*(const number_t *)a));
+}
 DEFINE_NUM_SCALAR_FUNCTION(polylog1)
+
+void num_scalar_polylog1inv(void *out, const void *a)
+{
+    num_replace_value(out, num_polylog1inv(*(const number_t *)a));
+}
+
+void num_scalar_sinc(void *out, const void *a)
+{
+    num_replace_value(out, num_sinc(*(const number_t *)a));
+}
+
+void num_scalar_invsinc(void *out, const void *a)
+{
+    num_replace_value(out, num_invsinc(*(const number_t *)a));
+}
 
 #undef DEFINE_NUM_SCALAR_FUNCTION
 void num_scalar_sinh(void *out, const void *a)
@@ -1904,21 +1939,46 @@ void num_scalar_gamma(void *out, const void *a)
 {
     num_replace_value(out, num_gamma(*(const number_t *)a));
 }
+
+void num_scalar_factorialinv(void *out, const void *a)
+{
+    num_replace_value(out, num_factorialinv(*(const number_t *)a));
+}
 void num_scalar_lgamma(void *out, const void *a)
 {
     num_replace_value(out, num_lgamma(*(const number_t *)a));
+}
+
+void num_scalar_lgammainv(void *out, const void *a)
+{
+    num_replace_value(out, num_lgammainv(*(const number_t *)a));
 }
 void num_scalar_digamma(void *out, const void *a)
 {
     num_replace_value(out, num_digamma(*(const number_t *)a));
 }
+
+void num_scalar_digammainv(void *out, const void *a)
+{
+    num_replace_value(out, num_digammainv(*(const number_t *)a));
+}
 void num_scalar_trigamma(void *out, const void *a)
 {
     num_replace_value(out, num_trigamma(*(const number_t *)a));
 }
+
+void num_scalar_trigammainv(void *out, const void *a)
+{
+    num_replace_value(out, num_trigammainv(*(const number_t *)a));
+}
 void num_scalar_tetragamma(void *out, const void *a)
 {
     num_replace_value(out, num_tetragamma(*(const number_t *)a));
+}
+
+void num_scalar_tetragammainv(void *out, const void *a)
+{
+    num_replace_value(out, num_tetragammainv(*(const number_t *)a));
 }
 void num_scalar_gammainv(void *out, const void *a)
 {
@@ -1928,6 +1988,11 @@ void num_scalar_normal_pdf(void *out, const void *a)
 {
     num_replace_value(out, num_normal_pdf(*(const number_t *)a));
 }
+
+void num_scalar_normal_pdfinv(void *out, const void *a)
+{
+    num_replace_value(out, num_normal_pdfinv(*(const number_t *)a));
+}
 void num_scalar_normal_cdf(void *out, const void *a)
 {
     num_replace_value(out, num_normal_cdf(*(const number_t *)a));
@@ -1935,6 +2000,11 @@ void num_scalar_normal_cdf(void *out, const void *a)
 void num_scalar_normal_logpdf(void *out, const void *a)
 {
     num_replace_value(out, num_normal_logpdf(*(const number_t *)a));
+}
+
+void num_scalar_normal_logpdfinv(void *out, const void *a)
+{
+    num_replace_value(out, num_normal_logpdfinv(*(const number_t *)a));
 }
 void num_scalar_lambert_W0(void *out, const void *a)
 {
@@ -1952,9 +2022,29 @@ void num_scalar_Ei(void *out, const void *a)
 {
     num_replace_value(out, num_Ei(*(const number_t *)a));
 }
+
+void num_scalar_invEi(void *out, const void *a)
+{
+    num_replace_value(out, num_invEi(*(const number_t *)a));
+}
+
+void num_scalar_Li(void *out, const void *a)
+{
+    num_replace_value(out, num_Li(*(const number_t *)a));
+}
+
+void num_scalar_invLi(void *out, const void *a)
+{
+    num_replace_value(out, num_invLi(*(const number_t *)a));
+}
 void num_scalar_E1(void *out, const void *a)
 {
     num_replace_value(out, num_E1(*(const number_t *)a));
+}
+
+void num_scalar_invE1(void *out, const void *a)
+{
+    num_replace_value(out, num_invE1(*(const number_t *)a));
 }
 
 /* ---------- expr_t* ---------- */
@@ -2127,10 +2217,59 @@ DEFINE_EXPR_SCALAR_FUNCTION(asech)
 DEFINE_EXPR_SCALAR_FUNCTION(acosech)
 DEFINE_EXPR_SCALAR_FUNCTION(acoth)
 DEFINE_EXPR_SCALAR_FUNCTION(zeta)
+
+void expr_scalar_zetainv(void *out, const void *a)
+{
+    expr_t *value = expr_zetainv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
 DEFINE_EXPR_SCALAR_FUNCTION(zetap)
+
+void expr_scalar_zetapinv(void *out, const void *a)
+{
+    expr_t *value = expr_zetapinv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
 DEFINE_EXPR_SCALAR_FUNCTION(dilog)
+
+void expr_scalar_diloginv(void *out, const void *a)
+{
+    expr_t *value = expr_diloginv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
 DEFINE_EXPR_SCALAR_FUNCTION(clausen2)
+
+void expr_scalar_clausen2inv(void *out, const void *a)
+{
+    expr_t *value = expr_clausen2inv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
 DEFINE_EXPR_SCALAR_FUNCTION(polylog1)
+
+void expr_scalar_polylog1inv(void *out, const void *a)
+{
+    expr_t *value = expr_polylog1inv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
+void expr_scalar_sinc(void *out, const void *a)
+{
+    expr_t *value = expr_sinc(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
+void expr_scalar_invsinc(void *out, const void *a)
+{
+    expr_t *value = expr_invsinc(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
 
 #undef DEFINE_EXPR_SCALAR_FUNCTION
 
@@ -2299,6 +2438,13 @@ void expr_scalar_gamma(void *out, const void *a)
     *(expr_t **)out = res;
 }
 
+void expr_scalar_factorialinv(void *out, const void *a)
+{
+    expr_t *value = expr_factorialinv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
 void expr_scalar_gammainv(void *out, const void *a)
 {
     expr_t *arg = *(expr_t *const *)a;
@@ -2321,6 +2467,13 @@ void expr_scalar_lgamma(void *out, const void *a)
     *(expr_t **)out = res;
 }
 
+void expr_scalar_lgammainv(void *out, const void *a)
+{
+    expr_t *value = expr_lgammainv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
 void expr_scalar_digamma(void *out, const void *a)
 {
     expr_t *arg = *(expr_t *const *)a;
@@ -2330,6 +2483,13 @@ void expr_scalar_digamma(void *out, const void *a)
     if (prev)
         expr_free(prev);
     *(expr_t **)out = res;
+}
+
+void expr_scalar_digammainv(void *out, const void *a)
+{
+    expr_t *value = expr_digammainv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
 }
 
 void expr_scalar_trigamma(void *out, const void *a)
@@ -2343,6 +2503,27 @@ void expr_scalar_trigamma(void *out, const void *a)
     *(expr_t **)out = res;
 }
 
+void expr_scalar_trigammainv(void *out, const void *a)
+{
+    expr_t *value = expr_trigammainv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
+void expr_scalar_tetragamma(void *out, const void *a)
+{
+    expr_t *value = expr_tetragamma(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
+void expr_scalar_tetragammainv(void *out, const void *a)
+{
+    expr_t *value = expr_tetragammainv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
 void expr_scalar_normal_pdf(void *out, const void *a)
 {
     expr_t *arg = *(expr_t *const *)a;
@@ -2352,6 +2533,13 @@ void expr_scalar_normal_pdf(void *out, const void *a)
     if (prev)
         expr_free(prev);
     *(expr_t **)out = res;
+}
+
+void expr_scalar_normal_pdfinv(void *out, const void *a)
+{
+    expr_t *value = expr_normal_pdfinv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
 }
 
 void expr_scalar_normal_cdf(void *out, const void *a)
@@ -2374,6 +2562,13 @@ void expr_scalar_normal_logpdf(void *out, const void *a)
     if (prev)
         expr_free(prev);
     *(expr_t **)out = res;
+}
+
+void expr_scalar_normal_logpdfinv(void *out, const void *a)
+{
+    expr_t *value = expr_normal_logpdfinv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
 }
 
 void expr_scalar_lambert_W0(void *out, const void *a)
@@ -2421,6 +2616,27 @@ void expr_scalar_Ei(void *out, const void *a)
     *(expr_t **)out = res;
 }
 
+void expr_scalar_invEi(void *out, const void *a)
+{
+    expr_t *value = expr_invEi(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
+void expr_scalar_Li(void *out, const void *a)
+{
+    expr_t *value = expr_Li(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
+void expr_scalar_invLi(void *out, const void *a)
+{
+    expr_t *value = expr_invLi(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
 void expr_scalar_E1(void *out, const void *a)
 {
     expr_t *arg = *(expr_t *const *)a;
@@ -2430,6 +2646,13 @@ void expr_scalar_E1(void *out, const void *a)
     if (prev)
         expr_free(prev);
     *(expr_t **)out = res;
+}
+
+void expr_scalar_invE1(void *out, const void *a)
+{
+    expr_t *value = expr_invE1(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
 }
 
 /* ============================================================

@@ -3,8 +3,8 @@
  * @brief Double-double complex special-function algorithms.
  *
  * Implements supported complex mathematical functions and series, including hypergeometric families.
- * Appell entry points live in qcomplex_appell.c. The native fixed-precision layer does not depend on a public
- * multiprecision representation.
+ * Appell entry points live in qcomplex_appell.c. Selected inverses sit alongside their forward functions and refine
+ * through shared number kernels before rounding back to fixed double-double complex values.
  *
  * This implements fixed double-double complex arithmetic for qcomplex_t. It is distinct from configurable
  * multiprecision complex arithmetic in the number module.
@@ -14,7 +14,10 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "number-t.h"
 #include "qcomplex-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_SHARED_QFLOAT_INTERNAL_ACCESS
 #include "internal/qfloat_internal.h"
 #define MARS_QCOMPLEX_INTERNAL_ACCESS
@@ -74,6 +77,14 @@ qcomplex_t qc_gamma(qcomplex_t z)
     return qc_mul(qci_mul_real(qc_pow(t, qc_sub(z, QC_HALF)), QF_SQRT_2PI), qc_mul(qc_exp(qc_neg(t)), sum));
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_factorialinv(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_factorialinv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
+}
+
 qcomplex_t qc_lgamma(qcomplex_t z)
 {
     if (qf_eq(qc_imag(z), qf_from_double(0.0)))
@@ -90,6 +101,14 @@ qcomplex_t qc_lgamma(qcomplex_t z)
     qcomplex_t sum = lanczos_sum(z_minus_one);
     qcomplex_t t = qc_add(z_minus_one, qc_make(QFI_LANCZOS_SHIFT, QF_ZERO));
     return qc_add(qc_add(QC_LOG_SQRT_2PI, qc_mul(qc_sub(z, QC_HALF), qc_log(t))), qc_add(qc_neg(t), qc_log(sum)));
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_lgammainv(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_lgammainv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
 }
 
 qcomplex_t qc_digamma(qcomplex_t z)
@@ -129,6 +148,14 @@ qcomplex_t qc_digamma(qcomplex_t z)
     result = qc_sub(result, qci_mul_real(qci_mul_real(z10, QF_ONE_TENTH), QFI_BERNOULLI_B10));
 
     return qc_add(result, psi);
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_digammainv(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_digammainv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
 }
 
 /* Evaluate the q-digamma function on the complex principal branch. */
@@ -217,13 +244,24 @@ qcomplex_t qc_trigamma(qcomplex_t z)
     return qc_add(result, accum);
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_trigammainv(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_trigammainv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
+}
+
+static qcomplex_t qc_polygamma_asymp(unsigned int order, qcomplex_t z);
+
+/* Use the ordinary second digamma derivative consistently for real and non-real arguments. */
 qcomplex_t qc_tetragamma(qcomplex_t z)
 {
     if (qf_eq(qc_imag(z), qf_from_double(0.0)))
         return qc_make(qf_tetragamma(qc_real(z)), QF_ZERO);
 
     if (qf_lt(qc_real(z), qf_from_double(0.5))) {
-        /* Reflection: ψ₂(z) = ψ₂(1-z) + 2π³ csc²(πz) cot(πz) */
+        /* Reflection: ψ''(z) = ψ''(1-z) - 2π³ csc²(πz) cot(πz). */
         qcomplex_t pi_z = qci_mul_real(z, QF_PI);
         qcomplex_t sin_pz, cos_pz;
         qci_sin_cos(pi_z, &sin_pz, &cos_pz);
@@ -231,35 +269,28 @@ qcomplex_t qc_tetragamma(qcomplex_t z)
         qcomplex_t csc2 = qci_sqr(csc);
         qcomplex_t cot_pz = qc_div(cos_pz, sin_pz);
         qcomplex_t term = qci_mul_real(qc_mul(csc2, cot_pz), QF_2PI_CUBED);
-        return qc_add(qc_tetragamma(qc_sub(QC_ONE, z)), term);
+        return qc_sub(qc_tetragamma(qc_sub(QC_ONE, z)), term);
     }
 
-    /* Recurrence upward until |z| >= 10 */
+    /* Share the full Bernoulli expansion with higher polygamma orders after shifting to |z| >= 20. */
     qcomplex_t accum = QC_ZERO;
     qcomplex_t zz = z;
-    while (qf_lt(qc_abs2_local(zz), qf_from_double(100.0))) {
+    while (qf_lt(qc_abs2_local(zz), qf_from_double(400.0))) {
         qcomplex_t invz = qci_inv(zz);
         qcomplex_t invz3 = qc_mul(invz, qci_sqr(invz));
-        accum = qc_add(accum, qci_mul_double(invz3, 2.0));
+        accum = qc_sub(accum, qci_mul_double(invz3, 2.0));
         zz = qc_add(zz, QC_ONE);
     }
 
-    /* Asymptotic: ψ₂(z) ≈ 1/z² + 1/z³ + Σ B_{2k}/z^{2k+2} */
-    qcomplex_t invz = qci_inv(zz);
-    qcomplex_t invz2 = qci_sqr(invz);
-    qcomplex_t result = qc_add(invz2, qc_mul(invz2, invz));
+    return qc_add(qc_polygamma_asymp(2, zz), accum);
+}
 
-    qcomplex_t z4 = qci_sqr(invz2);
-    qcomplex_t z6 = qc_mul(z4, invz2);
-    qcomplex_t z8 = qc_mul(z6, invz2);
-    qcomplex_t z10 = qc_mul(z8, invz2);
-
-    result = qc_add(result, qci_mul_real(z4, QFI_BERNOULLI_B2));
-    result = qc_add(result, qci_mul_real(z6, QFI_BERNOULLI_B4));
-    result = qc_add(result, qci_mul_real(z8, QFI_BERNOULLI_B6));
-    result = qc_add(result, qci_mul_real(z10, QFI_BERNOULLI_B8));
-
-    return qc_add(result, accum);
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_tetragammainv(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_tetragammainv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
 }
 
 static qfloat_t qc_factorial_uint(unsigned int n)
@@ -527,6 +558,14 @@ qcomplex_t qc_zeta(qcomplex_t s)
     return value;
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_zetainv(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_zetainv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
+}
+
 /* Evaluate the Hurwitz zeta function on its principal branch. */
 qcomplex_t qc_zetah(qcomplex_t s, qcomplex_t a)
 {
@@ -543,6 +582,24 @@ qcomplex_t qc_zetah(qcomplex_t s, qcomplex_t a)
         return QC_NAN;
     qc_zetah_euler_maclaurin(s, a, &value, NULL);
     return value;
+}
+
+/* Invert the named Hurwitz argument without changing either operand. */
+qcomplex_t qc_invzetah_s(qcomplex_t y, qcomplex_t parameter)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invzetah_s(num_as_complex_prec(num_create_from_qcomplex(y), 106),
+                                    num_as_complex_prec(num_create_from_qcomplex(parameter), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
+}
+
+/* Invert the named Hurwitz argument without changing either operand. */
+qcomplex_t qc_invzetah_a(qcomplex_t y, qcomplex_t parameter)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invzetah_a(num_as_complex_prec(num_create_from_qcomplex(y), 106),
+                                    num_as_complex_prec(num_create_from_qcomplex(parameter), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
 }
 
 /* Evaluate the first Hurwitz zeta derivative with respect to its exponent. */
@@ -587,6 +644,14 @@ qcomplex_t qc_zetap(qcomplex_t s)
 
     qc_zeta_euler_maclaurin(s, NULL, &derivative);
     return derivative;
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_zetapinv(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_zetapinv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
 }
 
 qcomplex_t qc_gammainv(qcomplex_t z)
@@ -670,6 +735,16 @@ qcomplex_t qc_normal_pdf(qcomplex_t z)
     return qci_mul_real(qc_exp(qci_mul_double(qci_sqr(z), -0.5)), QF_INV_SQRT_2PI);
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_normal_pdfinv(qcomplex_t y)
+{
+    qcomplex_t peak = qc_normal_pdf(QC_ZERO);
+    if (qf_eq(qc_real(y), qc_real(peak)) && qf_eq(qc_imag(y), qc_imag(peak))) return QC_ZERO;
+    NUM_SCOPE(scope);
+    number_t value = num_normal_pdfinv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
+}
+
 /* Preserve the Gaussian negative tail through the complementary error function. */
 qcomplex_t qc_normal_cdf(qcomplex_t z)
 {
@@ -687,6 +762,16 @@ qcomplex_t qc_normal_logpdf(qcomplex_t z)
 
     /* log φ(z) = -z²/2 - log(2π)/2 */
     return qc_sub(qci_mul_double(qci_sqr(z), -0.5), QC_LOG_SQRT_2PI);
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_normal_logpdfinv(qcomplex_t y)
+{
+    qcomplex_t peak = qc_normal_logpdf(QC_ZERO);
+    if (qf_eq(qc_real(y), qc_real(peak)) && qf_eq(qc_imag(y), qc_imag(peak))) return QC_ZERO;
+    NUM_SCOPE(scope);
+    number_t value = num_normal_logpdfinv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
 }
 
 static qcomplex_t qc_lambert_w_series_guess(qcomplex_t z, int branch)
@@ -904,10 +989,26 @@ qcomplex_t qc_Ei(qcomplex_t z)
     return sum;
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_invEi(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invEi(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
+}
+
 /* Evaluate the principal logarithmic integral. */
 qcomplex_t qc_Li(qcomplex_t z)
 {
     return qc_Ei(qc_log(z));
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_invLi(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invLi(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
 }
 
 /* Evaluate the principal E1 branch, including its off-axis logarithmic correction. */
@@ -919,6 +1020,14 @@ qcomplex_t qc_E1(qcomplex_t z)
     qcomplex_t result = qc_neg(qc_Ei(qc_neg(z)));
     qfloat_t correction = qf_gt(qc_imag(z), QF_ZERO) ? QF_PI : qf_neg(QF_PI);
     return qc_sub(result, qc_make(QF_ZERO, correction));
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_invE1(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invE1(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
 }
 
 static int qc_to_integer_order(qcomplex_t value, int *order)
@@ -994,6 +1103,14 @@ qcomplex_t qc_dilog(qcomplex_t z)
     return qc_polylog_series_int(2, z);
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_diloginv(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_diloginv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
+}
+
 qcomplex_t qc_polylog(qcomplex_t s, qcomplex_t z)
 {
     int order;
@@ -1018,6 +1135,14 @@ qcomplex_t qc_polylog(qcomplex_t s, qcomplex_t z)
 qcomplex_t qc_polylog1(qcomplex_t z)
 {
     return qc_neg(qc_log(qc_sub(QC_ONE, z)));
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_polylog1inv(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_polylog1inv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
 }
 
 /* Evaluate the Lerch transcendent in the defining complex convergence domain. */

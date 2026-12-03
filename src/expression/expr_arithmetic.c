@@ -46,6 +46,9 @@ static number_t eval_var(expr_t *expr)
 
 static number_t eval_formal_derivative(expr_t *expr)
 {
+    if (expr->formal_wrt_count == 1 && expr->a && expr->a->ops == &ops_zetap &&
+        expr_struct_eq(expr->formal_wrts[0], expr->a->a))
+        return number_zeta_second_derivative(expr_eval_num_internal(expr->a->a));
     if (expr->a && expr->a->ops->kind == EXPR_KIND_QDIGAMMA) {
         NUM_SCOPE(scope);
         unsigned orders[2] = {0, 0};
@@ -683,13 +686,14 @@ static expr_t *deriv_formal_derivative(expr_t *expr)
     if (!wrt)
         return NULL;
 
-    if (expr->a && expr->a->ops->kind == EXPR_KIND_QDIGAMMA) {
+    if (expr_formal_derivative_is_argument_partial(expr)) {
         const expr_t *arguments[] = {expr->a->a, expr->a->b};
+        unsigned count = expr->a->ops->kind == EXPR_KIND_QDIGAMMA ? 2 : 1;
         expr_t *sum = expr_const_zero();
         expr_t **coordinates = calloc(expr->formal_wrt_count + 1, sizeof *coordinates);
         if (!coordinates) { expr_free(sum); return NULL; }
         for (size_t j = 0; j < expr->formal_wrt_count; ++j) coordinates[j] = expr->formal_wrts[j];
-        for (unsigned axis = 0; sum && axis < 2; ++axis) {
+        for (unsigned axis = 0; sum && axis < count; ++axis) {
             expr_t *dx = expr_get_dx_internal(arguments[axis]);
             if (dx && !expr_is_exact_zero(dx)) {
                 coordinates[expr->formal_wrt_count] = (expr_t *)arguments[axis];
@@ -897,6 +901,13 @@ expr_t *expr_new_formal_derivative(const expr_t *dependent, size_t wrt_count, ex
 bool expr_is_formal_derivative(const expr_t *expr)
 {
     return expr && expr->ops == &ops_formal_derivative;
+}
+
+/* Native partials use their operand expressions as coordinates, including composed evaluation points. */
+bool expr_formal_derivative_is_argument_partial(const expr_t *expr)
+{
+    return expr_is_formal_derivative(expr) && expr->a &&
+           (expr->a->ops == &ops_qdigamma || expr->a->ops == &ops_zetap);
 }
 
 const expr_t *expr_formal_derivative_dependent(const expr_t *expr)

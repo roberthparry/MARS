@@ -903,6 +903,7 @@ int tests_main(void)
     TEST_SECTION("Arithmetic");
     TEST_RUN_IN_GROUP(test_expression_database_cases, tests, "expression,database-cases");
     TEST_RUN_IN_GROUP(test_expr_numeric_callables, tests, "expression,numeric-callables");
+    TEST_RUN_IN_GROUP(test_expr_inverse, tests, "expression,inverse,calculus");
     TEST_RUN_IN_GROUP(test_expr_random, tests, "expression,random,precision");
     TEST_RUN_IN_GROUP(test_arithmetic, tests, NULL);
 

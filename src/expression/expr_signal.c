@@ -13,6 +13,8 @@
 
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_internal.h"
+#define MARS_EXPR_INTERNAL_ACCESS
+#include "expr_maths.h"
 
 typedef number_t (*signal_numeric_fn)(number_t);
 static const signal_numeric_fn signal_numeric[EXPR_KIND_COUNT] = {
@@ -404,7 +406,52 @@ SIGNAL_OP(step, EXPR_KIND_STEP, "step");
 SIGNAL_OP(rect, EXPR_KIND_RECT, "rect");
 SIGNAL_OP(tri, EXPR_KIND_TRI, "tri");
 SIGNAL_OP(circ, EXPR_KIND_CIRC, "circ");
-SIGNAL_OP(sinc, EXPR_KIND_SINC, "sinc");
+const expr_ops_t ops_sinc = {
+    .eval = signal_eval,
+    .deriv = signal_deriv,
+    .reverse = expr_reverse_not_differentiable,
+    .kind = EXPR_KIND_SINC,
+    .arity = EXPR_OP_UNARY,
+    .expression_name = "sinc",
+    .function_name = "sinc",
+    .direct_inverse = &ops_invsinc,
+    .direct_inverse_requires_finite_value = true,
+    .inverse_unary = expr_invsinc,
+    .apply_unary = expr_sinc,
+    .simplify = signal_simplify,
+    .integrate = signal_integrate,
+};
+
+static number_t eval_invsinc(expr_t *expr)
+{
+    return num_invsinc(expr_eval_num_internal(expr->a));
+}
+
+const expr_ops_t ops_invsinc = {
+    .eval = eval_invsinc,
+    .deriv = deriv_selected_inverse,
+    .reverse = reverse_selected_inverse,
+    .kind = EXPR_KIND_INVSINC,
+    .arity = EXPR_OP_UNARY,
+    .expression_name = "invsinc",
+    .function_name = "invsinc",
+    .inverse_unary = expr_sinc,
+    .inverse_of = &ops_sinc,
+    .inverse_integral_anchor = 0,
+    .apply_unary = expr_invsinc,
+    .integrate = integrate_selected_inverse,
+    .finite_progression_term_eval = num_invsinc,
+    .simplify = expr_simplify_unary_operator,
+};
+
+/* Construct this family's selected inverse, retaining its target. */
+expr_t *expr_invsinc(const expr_t *y)
+{
+    if (!y) return NULL;
+    expr_retain(y);
+    return expr_new_unary_internal(&ops_invsinc, y);
+}
+
 SIGNAL_OP(delta, EXPR_KIND_DELTA, "δ");
 SIGNAL_OP(analytic_delta, EXPR_KIND_ANALYTIC_DELTA, "analytic_delta");
 SIGNAL_OP(principal_value, EXPR_KIND_PRINCIPAL_VALUE, "principal_value");

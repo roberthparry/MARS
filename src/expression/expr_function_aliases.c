@@ -58,16 +58,6 @@ expr_t *expr_alias_ldexp(const expr_t *argument, const expr_t *exponent)
     return scaled_power(argument, exponent, 2);
 }
 
-expr_t *expr_alias_tetragamma(const expr_t *argument)
-{
-    number_t two = num_create_from_long(2);
-    expr_t *order = expr_new_const(two);
-    expr_t *result = expr_polygamma_xp(order, argument);
-    expr_free(order);
-    num_destroy(&two);
-    return result;
-}
-
 expr_t *expr_alias_arg(const expr_t *argument)
 {
     expr_t *real = expr_real_coordinate(argument);

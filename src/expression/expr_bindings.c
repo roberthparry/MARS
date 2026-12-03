@@ -704,6 +704,18 @@ static bool binding_ascii_is_function_name_char(unsigned char ch)
     return binding_ascii_is_alpha(ch) || binding_ascii_is_digit(ch) || ch == '_' || ch == '-';
 }
 
+/* Resolve complete UTF-8 spellings through the existing perfect hashes, including rendered mathematical names. */
+static void binding_scan_function_name(string_cursor_t *cursor)
+{
+    while (string_cursor_position(cursor) < string_cursor_end_position(cursor)) {
+        unsigned char byte;
+        if (string_cursor_peek_ascii(cursor, &byte) && !binding_ascii_is_function_name_char(byte) && byte != '\'')
+            break;
+        if (string_cursor_next(cursor) != 0)
+            break;
+    }
+}
+
 static bool binding_cursor_consume_ascii(string_cursor_t *cursor, char ch)
 {
     if (!rune_is_equal(string_cursor_peek(cursor), ch))
@@ -2571,8 +2583,7 @@ static expr_binding_expr_t *parse_binding_native_call(binding_parser_t *p)
     unsigned char byte;
     if (!scan)
         return NULL;
-    while (string_cursor_peek_ascii(scan, &byte) && binding_ascii_is_function_name_char(byte))
-        string_cursor_skip(scan, 1);
+    binding_scan_function_name(scan);
     size_t name_end = string_cursor_position(scan);
     string_view_t name = string_cursor_view_between(start, name_end, p->cursor);
     const binding_func_entry_t *existing = binding_func_lookup(name);
@@ -2633,10 +2644,8 @@ static const binding_func_entry_t *parse_binding_function_head(binding_parser_t 
         return NULL;
     }
 
-    while (string_cursor_peek_ascii(scan, &b) && binding_ascii_is_function_name_char(b)) {
-        string_cursor_skip(scan, 1u);
-        id_end = string_cursor_position(scan);
-    }
+    binding_scan_function_name(scan);
+    id_end = string_cursor_position(scan);
 
     if (id_end > id_start) {
         string_view_t id = string_cursor_view_between(id_start, id_end, p->cursor);
@@ -2646,36 +2655,6 @@ static const binding_func_entry_t *parse_binding_function_head(binding_parser_t 
             string_cursor_seek(scan, id_end);
             string_cursor_skip_spaces(scan);
             if (string_cursor_peek_ascii(scan, &b) && b == '(') {
-                *paren_pos_out = string_cursor_position(scan);
-                string_cursor_free(scan);
-                return entry;
-            }
-        }
-    }
-
-    {
-        static const struct {
-            const char *text;
-            size_t len;
-        } unicode_aliases[] = {{"W₀", sizeof("W₀") - 1u}, {"W₋₁", sizeof("W₋₁") - 1u},
-                              {"ℋ", sizeof("ℋ") - 1u}};
-
-        for (size_t i = 0u; i < sizeof(unicode_aliases) / sizeof(unicode_aliases[0]); ++i) {
-            size_t len = unicode_aliases[i].len;
-            string_view_t alias_span;
-            const binding_func_entry_t *entry;
-
-            if (!string_cursor_match_at(p->cursor, binding_pos(p), unicode_aliases[i].text))
-                continue;
-
-            alias_span = string_cursor_view_between(binding_pos(p), binding_pos(p) + len, p->cursor);
-
-            entry = binding_func_lookup(alias_span);
-            string_cursor_seek(scan, binding_pos(p));
-
-            string_cursor_skip(scan, len);
-            string_cursor_skip_spaces(scan);
-            if (entry && string_cursor_peek_ascii(scan, &b) && b == '(') {
                 *paren_pos_out = string_cursor_position(scan);
                 string_cursor_free(scan);
                 return entry;

@@ -82,8 +82,10 @@ static bool expr_has_composite_preserved_binding_leaf(const expr_t *expr)
            expr->binding_expr->kind != EXPR_BINDING_EXPR_CONST && !expr_binding_expr_is_array(expr->binding_expr);
 }
 
-static bool expr_is_same_named_leaf_for_substitution(const expr_t *expr, const expr_t *needle)
+static bool expr_is_same_leaf_for_substitution(const expr_t *expr, const expr_t *needle)
 {
+    if (expr && needle && expr_is_var(expr) && expr_is_var(needle) && expr->var_id && expr->var_id == needle->var_id)
+        return true;
     return expr && needle && expr != needle && expr_is_var(needle) && expr_is_named_leaf(expr) && needle->name &&
            *needle->name && strcmp(expr->name, needle->name) == 0;
 }
@@ -534,7 +536,7 @@ expr_t *expr_substitute(const expr_t *expr, const expr_t *needle, const expr_t *
     if (!expr)
         return NULL;
 
-    if (expr == needle || expr_is_same_named_leaf_for_substitution(expr, needle) ||
+    if (expr == needle || expr_is_same_leaf_for_substitution(expr, needle) ||
         (expr_is_formal_derivative(expr) && expr_is_formal_derivative(needle) && expr_struct_eq(expr, needle))) {
         expr_retain(replacement);
         return (expr_t *)replacement;
@@ -543,7 +545,7 @@ expr_t *expr_substitute(const expr_t *expr, const expr_t *needle, const expr_t *
     /* Transform sources are bound variables; substitution may still change the target or free parameters. */
     if (expr_is_integral_transform(expr)) {
         const expr_t *source = expr->b->a;
-        const bool shadowed = source == needle || expr_is_same_named_leaf_for_substitution(source, needle);
+        const bool shadowed = source == needle || expr_is_same_leaf_for_substitution(source, needle);
 
         left = shadowed ? expr_clone(expr->a) : expr_substitute(expr->a, needle, replacement);
         right = expr_substitute(expr->b->b->a, needle, replacement);
@@ -583,7 +585,7 @@ expr_t *expr_substitute(const expr_t *expr, const expr_t *needle, const expr_t *
         const expr_t *limits = expr_is_op(expr->b, &ops_argument_list) ? expr->b->b : NULL;
         const expr_t *lower = expr_is_op(limits, &ops_argument_list) ? limits->a : NULL;
         const expr_t *upper = lower ? limits->b : limits;
-        const bool shadowed = index == needle || expr_is_same_named_leaf_for_substitution(index, needle);
+        const bool shadowed = index == needle || expr_is_same_leaf_for_substitution(index, needle);
         expr_t *term = shadowed ? expr_clone(expr->a) : expr_substitute(expr->a, needle, replacement);
         expr_t *lower_copy = lower ? expr_substitute(lower, needle, replacement) : NULL;
         expr_t *upper_copy = upper ? expr_substitute(upper, needle, replacement) : NULL;
@@ -609,7 +611,7 @@ expr_t *expr_substitute(const expr_t *expr, const expr_t *needle, const expr_t *
     if (expr_is_formal_derivative(expr)) {
         const expr_t *dependent = expr_formal_derivative_dependent(expr);
 
-        if (dependent == needle || expr_is_same_named_leaf_for_substitution(dependent, needle)) {
+        if (dependent == needle || expr_is_same_leaf_for_substitution(dependent, needle)) {
             expr_t *value = expr_clone(replacement);
 
             for (size_t i = 0u; value && i < expr_formal_derivative_order(expr); ++i) {
@@ -626,9 +628,9 @@ expr_t *expr_substitute(const expr_t *expr, const expr_t *needle, const expr_t *
         bool coordinate = false;
         for (size_t j = 0u; j < order; ++j) {
             const expr_t *wrt = expr_formal_derivative_wrt_at(expr, j);
-            coordinate |= wrt == needle || expr_is_same_named_leaf_for_substitution(wrt, needle);
+            coordinate |= wrt == needle || expr_is_same_leaf_for_substitution(wrt, needle);
         }
-        if (!coordinate || expr_is_var(replacement)) {
+        if (!coordinate || expr_is_var(replacement) || expr_formal_derivative_is_argument_partial(expr)) {
             expr_t **wrts = calloc(order, sizeof(*wrts));
             left = expr_substitute(dependent, needle, replacement);
             if (!wrts || !left) {
@@ -638,7 +640,7 @@ expr_t *expr_substitute(const expr_t *expr, const expr_t *needle, const expr_t *
             }
             for (size_t j = 0u; j < order; ++j) {
                 const expr_t *wrt = expr_formal_derivative_wrt_at(expr, j);
-                bool match = wrt == needle || expr_is_same_named_leaf_for_substitution(wrt, needle);
+                bool match = wrt == needle || expr_is_same_leaf_for_substitution(wrt, needle);
                 wrts[j] = (expr_t *)(match ? replacement : wrt);
             }
             out = expr_new_formal_derivative(left, order, wrts);
@@ -706,7 +708,7 @@ expr_t *expr_substitute(const expr_t *expr, const expr_t *needle, const expr_t *
             shadowed =
                 dummy == needle ||
                 (expr_is_var(dummy) && expr_is_var(needle) && dummy->var_id != 0 && dummy->var_id == needle->var_id) ||
-                expr_is_same_named_leaf_for_substitution(dummy, needle);
+                expr_is_same_leaf_for_substitution(dummy, needle);
         }
 
         left = shadowed ? expr_clone(expr->a) : expr_substitute(expr->a, needle, replacement);

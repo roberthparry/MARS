@@ -213,10 +213,44 @@ const expr_ops_t ops_clausen2 = {
     .arity = EXPR_OP_UNARY,
     .expression_name = "Cl₂",
     .function_name = "clausen2",
+    .direct_inverse = &ops_clausen2inv,
+    .direct_inverse_requires_finite_value = true,
+    .inverse_unary = expr_clausen2inv,
     .apply_unary = expr_clausen2,
     .integrate = integrate_clausen,
-    .simplify = simplify_clausen
+    .simplify = simplify_clausen,
 };
+
+static number_t eval_clausen2inv(expr_t *expr)
+{
+    return num_clausen2inv(expr_eval_num_internal(expr->a));
+}
+
+const expr_ops_t ops_clausen2inv = {
+    .eval = eval_clausen2inv,
+    .deriv = deriv_selected_inverse,
+    .reverse = reverse_selected_inverse,
+    .kind = EXPR_KIND_CLAUSEN2INV,
+    .arity = EXPR_OP_UNARY,
+    .expression_name = "Cl₂⁻¹",
+    .function_name = "clausen2inv",
+    .inverse_unary = expr_clausen2,
+    .inverse_of = &ops_clausen2,
+    .inverse_integral_anchor = 0,
+    .apply_unary = expr_clausen2inv,
+    .integrate = integrate_selected_inverse,
+    .finite_progression_term_eval = num_clausen2inv,
+    .simplify = expr_simplify_unary_operator,
+};
+
+/* Construct this family's selected inverse, retaining its target. */
+expr_t *expr_clausen2inv(const expr_t *y)
+{
+    if (!y) return NULL;
+    expr_retain(y);
+    return expr_new_unary_internal(&ops_clausen2inv, y);
+}
+
 
 const expr_ops_t ops_clausen = {
     .eval = eval_clausen,

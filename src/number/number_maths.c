@@ -3,6 +3,8 @@
  * @brief Generic elementary and special mathematical functions.
  *
  * Dispatches supported scalar functions across number representations and manages mathematical domain handling.
+ * Forward functions and their selected inverses share their owning families. Guarded real and complex refinement
+ * is private shared machinery used by ordinary per-function backend callbacks.
  * Dedicated cylindrical, polynomial and signal families live in companion units.
  *
  * This belongs to number_t's shared scalar layer. Preserve exactness, precision policy and the distinction between
@@ -22,6 +24,345 @@
 #include "internal/qfloat_internal.h"
 #define MARS_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
+
+/* Ordinary forward and slope callbacks describe a branch to the shared guarded root refiner. */
+typedef struct _number_root_problem_t number_root_problem_t;
+
+struct _number_root_problem_t {
+    number_t (*forward)(number_t);
+    number_t (*slope)(number_t);
+    number_t (*binary_forward)(number_t, number_t);
+    number_t (*binary_slope)(number_t, number_t);
+    bool second_argument;
+    bool increasing;
+    bool grow_lower;
+    bool grow_upper;
+    bool stationary_zero;
+    double anchor;
+    bool (*prepare)(mpfr_srcptr, number_t, mpfr_ptr, mpfr_ptr, mpfr_ptr, mpfr_ptr, size_t, bool *);
+    bool (*real_inverse)(mpfr_ptr, mpfr_srcptr, number_t, size_t);
+    bool (*complex_inverse)(mpc_ptr, mpc_srcptr, size_t);
+    bool (*parameter_valid)(number_t);
+};
+
+/* Forward declarations for the ordinary cross-family gamma and exponential-integral identities. */
+static const number_root_problem_t digamma_root, lgamma_root, ei_root;
+
+static bool inverse_checkpoint(void)
+{
+    computation_t *control = computation_current();
+    return !control || computation_checkpoint(control, 1);
+}
+
+static number_t inverse_real_number(mpfr_srcptr x)
+{
+    return number_take_mpfr(number_mpfr_from_mpfr(x, (size_t)mpfr_get_prec(x)));
+}
+
+static bool inverse_real_copy(mpfr_ptr out, number_t x)
+{
+    if (!num_is_real(x)) return false;
+    number_kind_t kind = number_kind_value(&x);
+    bool complex_storage = kind == NUMBER_COMPLEX || kind == NUMBER_QCOMPLEX || kind == NUMBER_CDOUBLE;
+    number_t component = complex_storage ? num_real_part(x) : NUM_NAN;
+    if (complex_storage) x = component;
+    number_t real = num_as_inexact_real_prec(x, (size_t)mpfr_get_prec(out));
+    bool ok = num_is_real(real) && !num_is_nan(real);
+    if (ok) mpfr_set(out, number_mpfr_value(number_impl_const(&real)->value.mpfr), MPFR_RNDN);
+    num_destroy(&real);
+    if (complex_storage) num_destroy(&component);
+    return ok;
+}
+
+static number_t inverse_forward(const number_root_problem_t *problem, number_t x, number_t parameter)
+{
+    if (problem->binary_forward)
+        return problem->second_argument ? problem->binary_forward(parameter, x) : problem->binary_forward(x, parameter);
+    return problem->forward(x);
+}
+
+static number_t inverse_slope(const number_root_problem_t *problem, number_t x, number_t parameter)
+{
+    return problem->binary_slope ? problem->binary_slope(x, parameter) : problem->slope(x);
+}
+
+static bool inverse_forward_real(mpfr_ptr out, const number_root_problem_t *problem, mpfr_srcptr x,
+                                 number_t parameter, bool slope)
+{
+    NUM_SCOPE(scope);
+    number_t argument = inverse_real_number(x);
+    number_t value = slope ? inverse_slope(problem, argument, parameter) : inverse_forward(problem, argument, parameter);
+    return inverse_real_copy(out, value);
+}
+
+static bool inverse_real(mpfr_ptr out, const number_root_problem_t *problem, mpfr_srcptr target,
+                          number_t parameter, size_t accuracy);
+
+/* Set a native asymptotic starting value and certify the monotone branch before growing its bracket. */
+static bool inverse_real_start(const number_root_problem_t *problem, mpfr_srcptr y, number_t parameter,
+                                mpfr_ptr lo, mpfr_ptr hi, mpfr_ptr x, mpfr_ptr temporary, size_t accuracy,
+                                bool *complete)
+{
+    mpfr_set_zero(lo, 1);
+    mpfr_set_ui(hi, 1, MPFR_RNDN);
+    mpfr_set_d(x, 0.5, MPFR_RNDN);
+    *complete = false;
+    return !problem->prepare || problem->prepare(y, parameter, lo, hi, x, temporary, accuracy, complete);
+}
+
+static bool inverse_real(mpfr_ptr out, const number_root_problem_t *problem, mpfr_srcptr target,
+                          number_t parameter, size_t accuracy)
+{
+    mpfr_prec_t work = mpfr_get_prec(out);
+    mpfr_t lo, hi, x, value, derivative, residual, next, bound, temporary;
+    mpfr_inits2(work, lo, hi, x, value, derivative, residual, next, bound, temporary, (mpfr_ptr)0);
+    bool ok = false, endpoint = false, increasing = problem->increasing;
+    if (!mpfr_number_p(target) ||
+        !inverse_real_start(problem, target, parameter, lo, hi, x, temporary, accuracy, &endpoint)) goto done;
+    if (endpoint) { mpfr_set(out, x, MPFR_RNDN); ok = true; goto done; }
+    for (unsigned i = 0; i < 8192; ++i) {
+        if (!inverse_checkpoint() || !inverse_forward_real(value, problem, hi, parameter, false) || mpfr_nan_p(value)) goto done;
+        int comparison = mpfr_cmp(value, target);
+        if (comparison == 0) { mpfr_set(out, hi, MPFR_RNDN); ok = true; goto done; }
+        if (increasing ? comparison > 0 : comparison < 0) break;
+        if (!problem->grow_upper) goto done;
+        mpfr_mul_ui(hi, hi, 2, MPFR_RNDN);
+        if (!mpfr_number_p(hi) || i == 8191) goto done;
+    }
+    if (problem->grow_lower) {
+        for (unsigned i = 0; i < 8192; ++i) {
+            if (!inverse_checkpoint() || !inverse_forward_real(value, problem, lo, parameter, false)) goto done;
+            if (mpfr_lessequal_p(value, target)) break;
+            mpfr_mul_ui(lo, lo, 2, MPFR_RNDN);
+            if (i == 8191) goto done;
+        }
+    }
+    if (mpfr_lessequal_p(x, lo) || mpfr_greaterequal_p(x, hi)) {
+        mpfr_add(x, lo, hi, MPFR_RNDN);
+        mpfr_div_ui(x, x, 2, MPFR_RNDN);
+    }
+    for (size_t i = 0; i < accuracy * 2 + 256; ++i) {
+        if (!inverse_checkpoint() || !inverse_forward_real(value, problem, x, parameter, false) || !mpfr_number_p(value))
+            goto done;
+        mpfr_sub(residual, value, target, MPFR_RNDN);
+        if (mpfr_zero_p(residual)) { mpfr_set(out, x, MPFR_RNDN); ok = true; goto done; }
+        if (!inverse_forward_real(derivative, problem, x, parameter, true) || !mpfr_number_p(derivative) ||
+            mpfr_zero_p(derivative)) goto done;
+        mpfr_div(next, residual, derivative, MPFR_RNDN);
+        mpfr_abs(bound, x, MPFR_RNDN);
+        mpfr_mul_2si(bound, bound, -(long)accuracy - 8, MPFR_RNDN);
+        mpfr_abs(temporary, next, MPFR_RNDN);
+        if (mpfr_lessequal_p(temporary, bound)) {
+            mpfr_abs(bound, target, MPFR_RNDN);
+            if (mpfr_cmp_ui(bound, 1) < 0) mpfr_set_ui(bound, 1, MPFR_RNDN);
+            mpfr_mul_2si(bound, bound, -(long)accuracy - 8, MPFR_RNDN);
+            mpfr_abs(temporary, residual, MPFR_RNDN);
+            if (mpfr_lessequal_p(temporary, bound)) { mpfr_set(out, x, MPFR_RNDN); ok = true; goto done; }
+        }
+        if ((mpfr_sgn(residual) > 0) == increasing) mpfr_set(hi, x, MPFR_RNDN);
+        else mpfr_set(lo, x, MPFR_RNDN);
+        mpfr_sub(next, x, next, MPFR_RNDN);
+        if (!mpfr_number_p(next) || mpfr_lessequal_p(next, lo) || mpfr_greaterequal_p(next, hi)) {
+            mpfr_add(next, lo, hi, MPFR_RNDN);
+            mpfr_div_ui(next, next, 2, MPFR_RNDN);
+        }
+        mpfr_set(x, next, MPFR_RNDN);
+    }
+done:
+    mpfr_clears(lo, hi, x, value, derivative, residual, next, bound, temporary, (mpfr_ptr)0);
+    return ok;
+}
+
+static bool inverse_elementary(mpfr_ptr out, const number_root_problem_t *problem, mpfr_srcptr y,
+                               number_t parameter, size_t accuracy)
+{
+    return problem->real_inverse ? problem->real_inverse(out, y, parameter, accuracy) :
+                                   inverse_real(out, problem, y, parameter, accuracy);
+}
+
+static bool inverse_complex_copy(mpc_ptr out, number_t value)
+{
+    if (num_is_real(value)) {
+        mpfr_set_zero(mpc_imagref(out), 1);
+        return inverse_real_copy(mpc_realref(out), value);
+    }
+    const complex_t *parts = number_complex_value(&value);
+    return parts && number_complex_get_mpc(out, parts, (size_t)mpc_get_prec(out)) == 0;
+}
+
+static bool inverse_complex_finite(mpc_srcptr x)
+{
+    return mpfr_number_p(mpc_realref(x)) && mpfr_number_p(mpc_imagref(x));
+}
+
+static bool inverse_complex_forward(mpc_ptr out, const number_root_problem_t *problem, mpc_srcptr x,
+                                     number_t parameter, bool slope)
+{
+    NUM_SCOPE(scope);
+    number_t argument = number_take(number_wrap_complex_mpc(x, (size_t)mpc_get_prec(x)));
+    number_t value = slope ? inverse_slope(problem, argument, parameter) : inverse_forward(problem, argument, parameter);
+    return inverse_complex_copy(out, value) && inverse_complex_finite(out);
+}
+
+static bool inverse_complex(mpc_ptr out, const number_root_problem_t *problem, mpc_srcptr y, number_t parameter, size_t accuracy)
+{
+    if (problem->complex_inverse) return problem->complex_inverse(out, y, accuracy);
+    mpfr_prec_t work = mpc_get_prec(out);
+    mpc_t x, guess, forward, slope, correction, residual, delta, stage_y, anchor, trial;
+    mpc_init2(x, work); mpc_init2(guess, work); mpc_init2(forward, work); mpc_init2(slope, work);
+    mpc_init2(correction, work); mpc_init2(residual, work); mpc_init2(delta, work); mpc_init2(stage_y, work);
+    mpc_init2(anchor, work); mpc_init2(trial, work);
+    mpfr_t t, next_t, step, distance, limit, scale;
+    mpfr_inits2(work, t, next_t, step, distance, limit, scale, (mpfr_ptr)0);
+    bool ok = false;
+    if (problem->parameter_valid && !problem->parameter_valid(parameter)) goto done;
+    mpfr_set_zero(mpc_imagref(x), 1);
+    mpfr_set_zero(mpc_imagref(anchor), 1);
+    mpfr_set(mpc_realref(anchor), mpc_realref(y), MPFR_RNDN);
+    bool seeded = inverse_elementary(mpc_realref(x), problem, mpc_realref(anchor), parameter, accuracy + 32);
+    if (seeded) {
+        seeded = inverse_complex_forward(slope, problem, x, parameter, true);
+        if (seeded) { mpc_abs(distance, slope, MPFR_RNDN); seeded = !mpfr_zero_p(distance); }
+    }
+    if (!seeded) {
+        mpfr_set_d(mpc_realref(x), problem->anchor, MPFR_RNDN);
+        if (!inverse_complex_forward(anchor, problem, x, parameter, false)) goto done;
+    }
+    mpc_sub(delta, y, anchor, MPC_RNDNN);
+    mpfr_set_zero(t, 1);
+    mpfr_set_d(step, 0.125, MPFR_RNDN);
+    for (unsigned segment = 0; segment < 1024; ++segment) {
+        if (!inverse_checkpoint()) goto done;
+        mpfr_add(next_t, t, step, MPFR_RNDN);
+        if (mpfr_cmp_ui(next_t, 1) > 0) mpfr_set_ui(next_t, 1, MPFR_RNDN);
+        if (mpfr_cmp_ui(next_t, 1) == 0) mpc_set(stage_y, y, MPC_RNDNN);
+        else { mpc_mul_fr(stage_y, delta, next_t, MPC_RNDNN); mpc_add(stage_y, stage_y, anchor, MPC_RNDNN); }
+        if (!inverse_complex_forward(slope, problem, x, parameter, true)) goto done;
+        mpc_abs(distance, slope, MPFR_RNDN);
+        if (mpfr_zero_p(distance)) goto done;
+        mpfr_sub(scale, next_t, t, MPFR_RNDN);
+        mpc_mul_fr(correction, delta, scale, MPC_RNDNN);
+        mpc_div(correction, correction, slope, MPC_RNDNN);
+        mpc_add(guess, x, correction, MPC_RNDNN);
+        mpc_abs(limit, correction, MPFR_RNDN);
+        mpfr_mul_ui(limit, limit, 8, MPFR_RNDN);
+        mpfr_add_ui(limit, limit, 1, MPFR_RNDN);
+        bool converged = false;
+        for (unsigned iteration = 0; iteration < 32; ++iteration) {
+            if (!inverse_checkpoint() || !inverse_complex_forward(forward, problem, guess, parameter, false) ||
+                !inverse_complex_forward(slope, problem, guess, parameter, true)) break;
+            mpc_abs(distance, slope, MPFR_RNDN);
+            if (mpfr_zero_p(distance)) break;
+            mpc_sub(residual, forward, stage_y, MPC_RNDNN);
+            mpc_div(correction, residual, slope, MPC_RNDNN);
+            mpc_abs(distance, correction, MPFR_RNDN);
+            mpc_abs(scale, guess, MPFR_RNDN);
+            if (mpfr_cmp_ui(scale, 1) < 0) mpfr_set_ui(scale, 1, MPFR_RNDN);
+            mpfr_mul_2si(scale, scale, -(long)accuracy - 24, MPFR_RNDN);
+            if (mpfr_lessequal_p(distance, scale)) {
+                mpc_abs(distance, residual, MPFR_RNDN);
+                mpc_abs(scale, stage_y, MPFR_RNDN);
+                if (mpfr_cmp_ui(scale, 1) < 0) mpfr_set_ui(scale, 1, MPFR_RNDN);
+                mpfr_mul_2si(scale, scale, -(long)accuracy - 24, MPFR_RNDN);
+                if (mpfr_lessequal_p(distance, scale)) { converged = true; break; }
+            }
+            mpc_sub(guess, guess, correction, MPC_RNDNN);
+            mpc_sub(trial, guess, x, MPC_RNDNN);
+            mpc_abs(distance, trial, MPFR_RNDN);
+            if (!inverse_complex_finite(guess) || mpfr_greater_p(distance, limit)) break;
+        }
+        if (!converged) {
+            mpfr_div_ui(step, step, 2, MPFR_RNDN);
+            if (mpfr_cmp_ui_2exp(step, 1, -32) < 0) goto done;
+            continue;
+        }
+        mpc_set(x, guess, MPC_RNDNN);
+        mpfr_set(t, next_t, MPFR_RNDN);
+        if (mpfr_cmp_ui(t, 1) == 0) { mpc_set(out, x, MPC_RNDNN); ok = true; break; }
+        mpfr_mul_ui(step, step, 2, MPFR_RNDN);
+        if (mpfr_cmp_d(step, 0.25) > 0) mpfr_set_d(step, 0.25, MPFR_RNDN);
+    }
+done:
+    mpfr_clears(t, next_t, step, distance, limit, scale, (mpfr_ptr)0);
+    mpc_clear(x); mpc_clear(guess); mpc_clear(forward); mpc_clear(slope); mpc_clear(correction);
+    mpc_clear(residual); mpc_clear(delta); mpc_clear(stage_y); mpc_clear(anchor); mpc_clear(trial);
+    return ok;
+}
+
+static number_t number_math_result_like(number_t value, number_t source)
+{
+    number_kind_t kind = number_kind_value(&source);
+    if (kind == NUMBER_DOUBLE) return num_create_from_double(num_to_double(value));
+    if (kind == NUMBER_QFLOAT) return num_create_from_qfloat(num_to_qfloat(value));
+    if (kind == NUMBER_QCOMPLEX || kind == NUMBER_CDOUBLE) {
+        NUM_SCOPE(scope);
+        number_t real = num_real_part(value), imaginary = num_imag_part(value);
+        number_t result = kind == NUMBER_QCOMPLEX ?
+                          num_create_from_qcomplex(qc_make(num_to_qfloat(real), num_to_qfloat(imaginary))) :
+                          num_create_from_cdouble(num_to_double(real) + I * num_to_double(imaginary));
+        return number_scope_result(&scope, result);
+    }
+    return num_clone(value);
+}
+
+/* Refine a selected scalar inverse without changing caller precision or representation. */
+static int number_root_mpfr(mpfr_ptr value, number_t parameter, const number_root_problem_t *problem)
+{
+    NUM_SCOPE(scope);
+    size_t target = (size_t)mpfr_get_prec(value), work = 2 * target + 160;
+    bool ok = target <= 32768 && mpfr_number_p(value) && num_is_finite(parameter) && inverse_checkpoint() &&
+              (!problem->parameter_valid || problem->parameter_valid(parameter));
+    if (ok && problem->stationary_zero) {
+        number_t input = inverse_real_number(value);
+        number_t zero = number_const_return_like(&input, NUMBER_CONST_ZERO);
+        number_t peak = inverse_forward(problem, zero, parameter);
+        if (num_cmp(input, peak) == 0) {
+            mpfr_set_zero(value, 1);
+            return 0;
+        }
+    }
+    if (!ok) { mpfr_set_nan(value); return -1; }
+    mpfr_t input, result;
+    mpfr_inits2((mpfr_prec_t)work, input, result, (mpfr_ptr)0);
+    mpfr_set(input, value, MPFR_RNDN);
+    ok = ok && inverse_elementary(result, problem, input, parameter, target);
+    if (ok) mpfr_set(value, result, MPFR_RNDN);
+    else mpfr_set_nan(value);
+    mpfr_clears(input, result, (mpfr_ptr)0);
+    return ok ? 0 : -1;
+}
+
+static int number_root_mpc(mpc_ptr out, mpc_srcptr value, number_t parameter, mpc_rnd_t rnd,
+                           const number_root_problem_t *problem)
+{
+    size_t target = (size_t)mpc_get_prec(out), work = 2 * target + 160;
+    bool ok = target <= 32768 && inverse_complex_finite(value) && num_is_finite(parameter) && inverse_checkpoint() &&
+              (!problem->parameter_valid || problem->parameter_valid(parameter));
+    if (!ok) { mpfr_set_nan(mpc_realref(out)); mpfr_set_nan(mpc_imagref(out)); return -1; }
+    mpc_t input, result;
+    mpc_init2(input, (mpfr_prec_t)work);
+    mpc_init2(result, (mpfr_prec_t)work);
+    mpc_set(input, value, MPC_RNDNN);
+    if (ok && mpfr_zero_p(mpc_imagref(input))) {
+        mpfr_set_zero(mpc_imagref(result), 1);
+        ok = inverse_elementary(mpc_realref(result), problem, mpc_realref(input), parameter, target);
+    } else if (ok) ok = inverse_complex(result, problem, input, parameter, target);
+    if (ok) mpc_set(out, result, rnd);
+    else { mpfr_set_nan(mpc_realref(out)); mpfr_set_nan(mpc_imagref(out)); }
+    mpc_clear(input); mpc_clear(result);
+    return ok ? 0 : -1;
+}
+
+static double number_root_double(double y, number_t parameter, const number_root_problem_t *problem)
+{
+    mpfr_t value;
+    mpfr_init2(value, 53);
+    mpfr_set_d(value, y, MPFR_RNDN);
+    int status = number_root_mpfr(value, parameter, problem);
+    double result = status ? NAN : mpfr_get_d(value, MPFR_RNDN);
+    mpfr_clear(value);
+    return result;
+}
 
 enum {
     NUMBER_LAMBERT_W_HALLEY_STEPS = 12,
@@ -1480,7 +1821,6 @@ static int number_mpc_gammainc_q(mpc_ptr out, mpc_srcptr a, mpc_srcptr z, mpc_rn
     return number_mpc_gammainc(out, a, z, NUMBER_GAMMA_Q, rounding);
 }
 
-
 static size_t number_bernoulli_term_budget(mpfr_prec_t precision)
 {
     size_t terms = (size_t)precision / 4u + 64u;
@@ -2745,13 +3085,16 @@ static number_t number_apply_binary_mpfr_bridge(const number_t *a, const number_
 {
     number_t *lhs = NULL;
     number_t *rhs = NULL;
+    size_t precision_bits;
 
     if (!ops || !ops->mpfr || !a || !b)
         return number_invalid();
     lhs = number_coerce(a, target_kind);
     rhs = number_coerce(b, target_kind);
-    if (!lhs || !rhs || number_mpfr_ensure(number_impl(lhs)->value.mpfr, num_get_prec_bits(*lhs)) != 0 ||
-        number_mpfr_ensure(number_impl_const(rhs)->value.mpfr, num_get_prec_bits(*rhs)) != 0 ||
+    precision_bits = lhs ? num_get_prec_bits(*lhs) : 0u;
+    if (rhs && num_get_prec_bits(*rhs) > precision_bits) precision_bits = num_get_prec_bits(*rhs);
+    if (!lhs || !rhs || number_mpfr_ensure(number_impl(lhs)->value.mpfr, precision_bits) != 0 ||
+        number_mpfr_ensure(number_impl(rhs)->value.mpfr, precision_bits) != 0 ||
         ops->mpfr(number_impl(lhs)->value.mpfr->value, number_impl_const(rhs)->value.mpfr->value) != 0) {
         number_box_free(lhs);
         number_box_free(rhs);
@@ -2967,6 +3310,26 @@ static number_t number_apply_binary_math_with_double(const number_t a, const num
                    number_kind_value(&b) == NUMBER_DOUBLE && d_fn
                ? num_create_from_double(d_fn(number_impl_const(&a)->value.d, number_impl_const(&b)->value.d))
                : number_apply_binary_math(a, b, qf_fn, qc_fn, mpfr_fn, mpc_fn);
+}
+
+static number_t number_apply_root_unary(number_t y, number_double_unary_fn fast,
+                                        number_qfloat_unary_fn qf, number_qcomplex_unary_fn qc,
+                                        number_mpfr_unary_mut_fn mpfr, number_mpc_complex_unary_mut_fn mpc)
+{
+    NUM_SCOPE(scope);
+    /* Keep rounded stationary endpoints at the original complex-double precision. */
+    number_t argument = number_kind_value(&y) == NUMBER_CDOUBLE ? num_as_complex_prec(y, 53) : y;
+    number_t value = number_apply_nonreal_complex_unary_or_dispatch(argument, fast, qf, qc, mpfr, mpc);
+    return number_scope_result(&scope, number_math_result_like(value, y));
+}
+
+static number_t number_apply_root_binary(number_t y, number_t parameter, number_double_binary_fn fast,
+                                         number_qfloat_binary_fn qf, number_qcomplex_binary_fn qc,
+                                         number_mpfr_binary_mut_fn mpfr, number_mpc_complex_binary_mut_fn mpc)
+{
+    NUM_SCOPE(scope);
+    number_t value = number_apply_binary_math_with_double(y, parameter, fast, qf, qc, mpfr, mpc);
+    return number_scope_result(&scope, number_math_result_like(value, y));
 }
 
 static number_t number_apply_ternary_math(const number_t x, const number_t a, const number_t b,
@@ -3581,6 +3944,60 @@ number_t num_factorial(unsigned long n)
     out = number_from_mpz_value(value);
     mpz_clear(value);
     return out;
+}
+
+static number_t number_factorial_forward(number_t x)
+{
+    NUM_SCOPE(scope);
+    return number_scope_result(&scope, num_gamma(num_add(x, NUM_ONE)));
+}
+
+static number_t number_factorial_slope(number_t x)
+{
+    NUM_SCOPE(scope);
+    number_t next = num_add(x, NUM_ONE);
+    return number_scope_result(&scope, num_mul(num_gamma(next), num_digamma(next)));
+}
+
+static bool number_factorialinv_real(mpfr_ptr out, mpfr_srcptr y, number_t parameter, size_t accuracy)
+{
+
+    if (mpfr_sgn(y) <= 0) return false;
+    mpfr_log(out, y, MPFR_RNDN);
+    if (!inverse_real(out, &lgamma_root, out, parameter, accuracy)) return false;
+    mpfr_sub_ui(out, out, 1, MPFR_RNDN);
+    return mpfr_number_p(out);
+}
+
+static const number_root_problem_t factorial_root = {
+    .forward = number_factorial_forward,
+    .slope = number_factorial_slope,
+    .increasing = true,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .real_inverse = number_factorialinv_real,
+};
+
+static int number_mpfr_factorialinv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &factorial_root);
+}
+
+static int number_mpc_factorialinv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &factorial_root);
+}
+
+static double number_double_factorialinv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &factorial_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_factorialinv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_factorialinv, qf_factorialinv, qc_factorialinv,
+                                     number_mpfr_factorialinv_mut, number_mpc_factorialinv_mut);
 }
 
 number_t num_fibonacci(unsigned long n)
@@ -4399,6 +4816,70 @@ number_t num_sin(const number_t number)
     return number_apply_nonreal_complex_unary_or_dispatch(number, sin, qf_sin, qc_sin, number_mpfr_sin_mut, mpc_sin);
 }
 
+/* Evaluate normalised sinc at the active real or complex precision. */
+number_t num_sinc(number_t x)
+{
+    NUM_SCOPE(scope);
+    if (num_is_zero(x))
+        return number_scope_result(&scope, num_clone(NUM_ONE));
+    size_t precision = num_get_effective_prec_bits(x), defaults = num_get_default_prec_bits();
+    if (precision < defaults) precision = defaults;
+    number_t angle = num_mul(num_const_prec(NUM_PI, precision), x);
+    return number_scope_result(&scope, num_div(num_sin(angle), angle));
+}
+
+static number_t number_sinc_slope(number_t x)
+{
+    if (num_is_zero(x)) return num_clone(NUM_ZERO);
+    NUM_SCOPE(scope);
+    number_t pi = num_const(NUM_PI), angle = num_mul(pi, x);
+    return number_scope_result(&scope, num_div(num_sub(num_mul(angle, num_cos(angle)), num_sin(angle)),
+                                               num_mul(pi, num_sqr(x))));
+}
+
+static bool number_invsinc_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)lo;
+    (void)hi;
+    (void)temporary;
+    (void)accuracy;
+    if (mpfr_sgn(y) < 0 || mpfr_cmp_ui(y, 1) > 0) return false;
+    if (mpfr_zero_p(y)) { mpfr_set_ui(x, 1, MPFR_RNDN); *complete = true; }
+    else if (mpfr_cmp_ui(y, 1) == 0) { mpfr_set_zero(x, 1); *complete = true; }
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t sinc_root = {
+    .forward = num_sinc,
+    .slope = number_sinc_slope,
+    .anchor = 0.5,
+    .prepare = number_invsinc_prepare,
+};
+
+static int number_mpfr_invsinc_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &sinc_root);
+}
+
+static int number_mpc_invsinc_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &sinc_root);
+}
+
+static double number_double_invsinc(double y)
+{
+    return number_root_double(y, NUM_ZERO, &sinc_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_invsinc(number_t y)
+{
+    return number_apply_root_unary(y, number_double_invsinc, qf_invsinc, qc_invsinc,
+                                     number_mpfr_invsinc_mut, number_mpc_invsinc_mut);
+}
+
 number_t num_cos(const number_t number)
 {
     number_t out;
@@ -5013,10 +5494,106 @@ number_t num_lgamma(const number_t number)
                                                           number_mpc_lgamma);
 }
 
+static bool number_lgammainv_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)complete;
+    mpfr_set_zero(temporary, 1);
+    if (!inverse_real(lo, &digamma_root, temporary, NUM_ZERO, accuracy + 32)) return false;
+    mpfr_lngamma(temporary, lo, MPFR_RNDN);
+    if (mpfr_less_p(y, temporary)) return false;
+    mpfr_set_ui(hi, 2, MPFR_RNDN);
+    mpfr_set_ui(x, 2, MPFR_RNDN);
+    if (mpfr_cmp_ui(y, 2) > 0) {
+        mpfr_log(temporary, y, MPFR_RNDN);
+        mpfr_div(x, y, temporary, MPFR_RNDN);
+        mpfr_add_ui(x, x, 2, MPFR_RNDN);
+        mpfr_set(hi, x, MPFR_RNDN);
+    }
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t lgamma_root = {
+    .forward = num_lgamma,
+    .slope = num_digamma,
+    .increasing = true,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .prepare = number_lgammainv_prepare,
+};
+
+static int number_mpfr_lgammainv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &lgamma_root);
+}
+
+static int number_mpc_lgammainv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &lgamma_root);
+}
+
+static double number_double_lgammainv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &lgamma_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_lgammainv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_lgammainv, qf_lgammainv, qc_lgammainv,
+                                     number_mpfr_lgammainv_mut, number_mpc_lgammainv_mut);
+}
+
 number_t num_digamma(const number_t number)
 {
     return number_apply_nonreal_complex_unary_or_dispatch(number, NULL, qf_digamma, qc_digamma, number_mpfr_digamma_mut,
                                                           number_mpc_digamma_mut);
+}
+
+static bool number_digammainv_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)lo;
+    (void)temporary;
+    (void)accuracy;
+    (void)complete;
+    if (mpfr_cmp_si(y, -2) < 0) { mpfr_ui_div(x, 1, y, MPFR_RNDN); mpfr_neg(x, x, MPFR_RNDN); }
+    else { mpfr_exp(x, y, MPFR_RNDN); mpfr_add_d(x, x, 0.5, MPFR_RNDN); }
+    if (mpfr_cmp_ui(x, 1) > 0) mpfr_mul_ui(hi, x, 2, MPFR_RNDN);
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t digamma_root = {
+    .forward = num_digamma,
+    .slope = num_trigamma,
+    .increasing = true,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .prepare = number_digammainv_prepare,
+};
+
+static int number_mpfr_digammainv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &digamma_root);
+}
+
+static int number_mpc_digammainv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &digamma_root);
+}
+
+static double number_double_digammainv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &digamma_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_digammainv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_digammainv, qf_digammainv, qc_digammainv,
+                                     number_mpfr_digammainv_mut, number_mpc_digammainv_mut);
 }
 
 /* Evaluate q-digamma through the qfloat or qcomplex backend. */
@@ -5046,6 +5623,51 @@ number_t num_trigamma(const number_t number)
                                                           number_mpfr_trigamma_mut, number_mpc_trigamma_mut);
 }
 
+static bool number_trigammainv_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)lo;
+    (void)temporary;
+    (void)accuracy;
+    (void)complete;
+    if (mpfr_sgn(y) <= 0) return false;
+    if (mpfr_cmp_ui(y, 1) > 0) { mpfr_sqrt(x, y, MPFR_RNDN); mpfr_ui_div(x, 1, x, MPFR_RNDN); }
+    else mpfr_ui_div(x, 1, y, MPFR_RNDN);
+    if (mpfr_cmp_ui(x, 1) > 0) mpfr_mul_ui(hi, x, 2, MPFR_RNDN);
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t trigamma_root = {
+    .forward = num_trigamma,
+    .slope = num_tetragamma,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .prepare = number_trigammainv_prepare,
+};
+
+static int number_mpfr_trigammainv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &trigamma_root);
+}
+
+static int number_mpc_trigammainv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &trigamma_root);
+}
+
+static double number_double_trigammainv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &trigamma_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_trigammainv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_trigammainv, qf_trigammainv, qc_trigammainv,
+                                     number_mpfr_trigammainv_mut, number_mpc_trigammainv_mut);
+}
+
 /* Evaluate the second polygamma through the same guarded asymptotic kernel. */
 number_t num_tetragamma(const number_t number)
 {
@@ -5054,6 +5676,63 @@ number_t num_tetragamma(const number_t number)
 
     return number_apply_nonreal_complex_unary_or_dispatch(number, NULL, qf_tetragamma, qc_tetragamma,
                                                           number_mpfr_tetragamma_mut, number_mpc_tetragamma_mut);
+}
+
+static number_t number_polygamma_three(number_t x)
+{
+    NUM_SCOPE(scope);
+    return number_scope_result(&scope, num_mul(num_create_from_long(6), num_zetah(num_create_from_long(4), x)));
+}
+
+static bool number_tetragammainv_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)lo;
+    (void)accuracy;
+    (void)complete;
+    if (mpfr_sgn(y) >= 0) return false;
+    mpfr_neg(temporary, y, MPFR_RNDN);
+    if (mpfr_cmp_ui(temporary, 1) > 0) {
+        mpfr_ui_div(x, 2, temporary, MPFR_RNDN);
+        mpfr_cbrt(x, x, MPFR_RNDN);
+    } else {
+        mpfr_ui_div(x, 1, temporary, MPFR_RNDN);
+        mpfr_sqrt(x, x, MPFR_RNDN);
+    }
+    if (mpfr_cmp_ui(x, 1) > 0) mpfr_mul_ui(hi, x, 2, MPFR_RNDN);
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t tetragamma_root = {
+    .forward = num_tetragamma,
+    .slope = number_polygamma_three,
+    .increasing = true,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .prepare = number_tetragammainv_prepare,
+};
+
+static int number_mpfr_tetragammainv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &tetragamma_root);
+}
+
+static int number_mpc_tetragammainv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &tetragamma_root);
+}
+
+static double number_double_tetragammainv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &tetragamma_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_tetragammainv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_tetragammainv, qf_tetragammainv, qc_tetragammainv,
+                                     number_mpfr_tetragammainv_mut, number_mpc_tetragammainv_mut);
 }
 
 number_t num_polygamma(unsigned int order, const number_t number)
@@ -5129,6 +5808,56 @@ number_t num_zeta(const number_t number)
                                                           number_mpfr_zeta_mut, number_mpc_zeta_mut);
 }
 
+static bool number_zetainv_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)accuracy;
+    (void)complete;
+    mpfr_set_ui(lo, 1, MPFR_RNDN);
+    mpfr_set_ui(hi, 2, MPFR_RNDN);
+    mpfr_set_d(x, 1.5, MPFR_RNDN);
+    if (mpfr_cmp_ui(y, 1) <= 0) return false;
+    if (mpfr_cmp_ui(y, 2) < 0) {
+        mpfr_sub_ui(temporary, y, 1, MPFR_RNDN);
+        mpfr_log2(x, temporary, MPFR_RNDN);
+        mpfr_neg(x, x, MPFR_RNDN);
+        if (mpfr_cmp_ui(x, 2) < 0) mpfr_set_ui(x, 2, MPFR_RNDN);
+        mpfr_add_ui(hi, x, 1, MPFR_RNDN);
+    }
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t zeta_root = {
+    .forward = num_zeta,
+    .slope = num_zetap,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .prepare = number_zetainv_prepare,
+};
+
+static int number_mpfr_zetainv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &zeta_root);
+}
+
+static int number_mpc_zetainv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &zeta_root);
+}
+
+static double number_double_zetainv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &zeta_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_zetainv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_zetainv, qf_zetainv, qc_zetainv,
+                                     number_mpfr_zetainv_mut, number_mpc_zetainv_mut);
+}
+
 /* Share the finite sum and analytic Euler–Maclaurin recurrence between zeta and its derivative. */
 number_t num_zeta_pair(const number_t number, number_t *derivative)
 {
@@ -5186,6 +5915,120 @@ number_t num_zetah(const number_t s, const number_t a)
                                                 number_mpfr_zetah_mut, number_mpc_zetah_mut);
 }
 
+static bool root_hurwitz_s_parameter(number_t a)
+{
+    return num_is_real(a) && num_ge(a, NUM_ONE);
+}
+
+static bool root_hurwitz_a_parameter(number_t s)
+{
+    return num_is_real(s) && num_gt(s, NUM_ONE);
+}
+
+static number_t root_hurwitz_a_slope(number_t x, number_t s)
+{
+    NUM_SCOPE(scope);
+    return number_scope_result(&scope, num_neg(num_mul(s, num_zetah(num_add(s, NUM_ONE), x))));
+}
+
+static bool number_invzetah_s_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)temporary;
+    (void)accuracy;
+    (void)complete;
+    mpfr_set_ui(lo, 1, MPFR_RNDN);
+    mpfr_set_ui(hi, 2, MPFR_RNDN);
+    mpfr_set_d(x, 1.5, MPFR_RNDN);
+    if (mpfr_sgn(y) <= 0 || (num_cmp(parameter, NUM_ONE) == 0 && mpfr_cmp_ui(y, 1) <= 0)) return false;
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t zetah_s_root = {
+    .binary_forward = num_zetah,
+    .binary_slope = num_zatahp,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .prepare = number_invzetah_s_prepare,
+    .parameter_valid = root_hurwitz_s_parameter,
+};
+
+static int number_mpfr_invzetah_s_mut(mpfr_t y, const mpfr_t parameter)
+{
+    NUM_SCOPE(scope);
+    return number_root_mpfr(y, inverse_real_number(parameter), &zetah_s_root);
+}
+
+static int number_mpc_invzetah_s_mut(mpc_ptr out, mpc_srcptr y, mpc_srcptr parameter, mpc_rnd_t rnd)
+{
+    NUM_SCOPE(scope);
+    number_t fixed = number_take(number_wrap_complex_mpc(parameter, (size_t)mpc_get_prec(parameter)));
+    return number_root_mpc(out, y, fixed, rnd, &zetah_s_root);
+}
+
+static double number_double_invzetah_s(double y, double parameter)
+{
+    NUM_SCOPE(scope);
+    return number_root_double(y, num_create_from_double(parameter), &zetah_s_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_invzetah_s(number_t y, number_t a)
+{
+    return number_apply_root_binary(y, a, number_double_invzetah_s, qf_invzetah_s, qc_invzetah_s,
+                                     number_mpfr_invzetah_s_mut, number_mpc_invzetah_s_mut);
+}
+
+static bool number_invzetah_a_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)lo;
+    (void)hi;
+    (void)x;
+    (void)temporary;
+    (void)accuracy;
+    (void)complete;
+    if (mpfr_sgn(y) <= 0) return false;
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t zetah_a_root = {
+    .binary_forward = num_zetah,
+    .binary_slope = root_hurwitz_a_slope,
+    .second_argument = true,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .prepare = number_invzetah_a_prepare,
+    .parameter_valid = root_hurwitz_a_parameter,
+};
+
+static int number_mpfr_invzetah_a_mut(mpfr_t y, const mpfr_t parameter)
+{
+    NUM_SCOPE(scope);
+    return number_root_mpfr(y, inverse_real_number(parameter), &zetah_a_root);
+}
+
+static int number_mpc_invzetah_a_mut(mpc_ptr out, mpc_srcptr y, mpc_srcptr parameter, mpc_rnd_t rnd)
+{
+    NUM_SCOPE(scope);
+    number_t fixed = number_take(number_wrap_complex_mpc(parameter, (size_t)mpc_get_prec(parameter)));
+    return number_root_mpc(out, y, fixed, rnd, &zetah_a_root);
+}
+
+static double number_double_invzetah_a(double y, double parameter)
+{
+    NUM_SCOPE(scope);
+    return number_root_double(y, num_create_from_double(parameter), &zetah_a_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_invzetah_a(number_t y, number_t s)
+{
+    return number_apply_root_binary(y, s, number_double_invzetah_a, qf_invzetah_a, qc_invzetah_a,
+                                     number_mpfr_invzetah_a_mut, number_mpc_invzetah_a_mut);
+}
+
 /* Evaluate the first Riemann zeta derivative while preserving the selected numeric backend. */
 number_t num_zetap(const number_t number)
 {
@@ -5197,6 +6040,90 @@ number_t num_zetap(const number_t number)
     return number_apply_nonreal_complex_unary_or_dispatch(number, number_double_zetap, qf_zetap,
                                                           qc_zetap, number_mpfr_zetap_mut,
                                                           number_mpc_zetap_mut);
+}
+
+/* The finite difference only supplies a Newton slope; acceptance uses the unmodified forward residual. */
+static number_t number_zetap_slope(number_t x)
+{
+    NUM_SCOPE(scope);
+    size_t bits = num_get_effective_prec_bits(x);
+    number_t scale = num_abs(num_sub(x, NUM_ONE));
+    if (num_is_zero(scale)) return number_scope_result(&scope, num_clone(NUM_NAN));
+    if (num_gt(scale, NUM_ONE)) scale = NUM_ONE;
+    number_t h = num_ldexp(scale, -(int)(bits / 3));
+    number_t difference = num_sub(num_zetap(num_add(x, h)), num_zetap(num_sub(x, h)));
+    return number_scope_result(&scope, num_div(difference, num_mul(num_create_from_long(2), h)));
+}
+
+/* Supply guarded numerical evaluation of a formal second zeta derivative. */
+number_t number_zeta_second_derivative(number_t x)
+{
+    NUM_SCOPE(scope);
+    size_t target = num_get_effective_prec_bits(x);
+    if (target < 53) target = 53;
+    if (target > 32768 || !num_is_finite(x) || !inverse_checkpoint())
+        return number_scope_result(&scope, num_clone(NUM_NAN));
+    size_t work = 2 * target + 160;
+    number_t argument = NUM_NAN;
+    if (num_is_real(x)) {
+        mpfr_t value;
+        mpfr_init2(value, (mpfr_prec_t)work);
+        if (inverse_real_copy(value, x)) argument = inverse_real_number(value);
+        mpfr_clear(value);
+    } else {
+        mpc_t value;
+        mpc_init2(value, (mpfr_prec_t)work);
+        if (inverse_complex_copy(value, x)) argument = number_take(number_wrap_complex_mpc(value, work));
+        mpc_clear(value);
+    }
+    number_t result = number_zetap_slope(argument);
+    if (num_set_prec_bits(&result, target) != 0) result = num_clone(NUM_NAN);
+    return number_scope_result(&scope, result);
+}
+
+static bool number_zetapinv_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)temporary;
+    (void)accuracy;
+    (void)complete;
+    mpfr_set_ui(lo, 1, MPFR_RNDN);
+    mpfr_set_ui(hi, 2, MPFR_RNDN);
+    mpfr_set_d(x, 1.5, MPFR_RNDN);
+    if (mpfr_sgn(y) >= 0) return false;
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t zetap_root = {
+    .forward = num_zetap,
+    .slope = number_zetap_slope,
+    .increasing = true,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .prepare = number_zetapinv_prepare,
+};
+
+static int number_mpfr_zetapinv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &zetap_root);
+}
+
+static int number_mpc_zetapinv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &zetap_root);
+}
+
+static double number_double_zetapinv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &zetap_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_zetapinv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_zetapinv, qf_zetapinv, qc_zetapinv,
+                                     number_mpfr_zetapinv_mut, number_mpc_zetapinv_mut);
 }
 
 /* Evaluate the first Hurwitz zeta derivative while preserving the selected numeric backend. */
@@ -5563,7 +6490,6 @@ static int number_mpc_polylog_int(mpc_ptr out, int order, mpc_srcptr z, mpc_rnd_
     return rc;
 }
 
-
 static number_t number_dilog_real_gt_one(const number_t *number)
 {
     number_t *promoted = NULL;
@@ -5779,6 +6705,120 @@ number_t num_dilog(const number_t number)
     return number_apply_unary_math(number, qf_dilog, qc_dilog, number_mpfr_dilog_mut, number_mpc_dilog);
 }
 
+
+
+static number_t number_dilog_slope(number_t x)
+{
+    if (num_is_zero(x)) return num_clone(NUM_ONE);
+    NUM_SCOPE(scope);
+    return number_scope_result(&scope, num_neg(num_div(num_ln(num_sub(NUM_ONE, x)), x)));
+}
+
+static bool number_diloginv_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)hi;
+    (void)accuracy;
+    mpfr_const_pi(temporary, MPFR_RNDN);
+    mpfr_sqr(temporary, temporary, MPFR_RNDN);
+    mpfr_div_ui(temporary, temporary, 6, MPFR_RNDN);
+    if (mpfr_greater_p(y, temporary)) return false;
+    if (mpfr_equal_p(y, temporary)) { mpfr_set_ui(x, 1, MPFR_RNDN); *complete = true; }
+    else { mpfr_set_si(lo, -1, MPFR_RNDN); mpfr_set(x, y, MPFR_RNDN); }
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t dilog_root = {
+    .forward = num_dilog,
+    .slope = number_dilog_slope,
+    .increasing = true,
+    .grow_lower = true,
+    .anchor = 0.5,
+    .prepare = number_diloginv_prepare,
+};
+
+static int number_mpfr_diloginv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &dilog_root);
+}
+
+static int number_mpc_diloginv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &dilog_root);
+}
+
+static double number_double_diloginv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &dilog_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_diloginv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_diloginv, qf_diloginv, qc_diloginv,
+                                     number_mpfr_diloginv_mut, number_mpc_diloginv_mut);
+}
+
+/* Evaluate the order-two Clausen function at native precision. */
+number_t num_clausen2(const number_t theta)
+{
+    return num_clausen(2ul, theta);
+}
+
+static number_t number_clausen_slope(number_t x)
+{
+    NUM_SCOPE(scope);
+    return number_scope_result(&scope, num_neg(num_ln(num_mul(num_create_from_long(2), num_sin(num_div(x,
+                                                                                      num_create_from_long(2)))))));
+}
+
+static bool number_clausen2inv_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)lo;
+    (void)accuracy;
+    NUM_SCOPE(scope);
+    mpfr_const_pi(hi, MPFR_RNDN);
+    mpfr_div_ui(hi, hi, 3, MPFR_RNDN);
+    number_t maximum = num_clausen2(inverse_real_number(hi));
+    if (!inverse_real_copy(temporary, maximum) || mpfr_sgn(y) < 0 || mpfr_greater_p(y, temporary)) return false;
+    mpfr_div_ui(x, hi, 2, MPFR_RNDN);
+    if (mpfr_zero_p(y)) { mpfr_set_zero(x, 1); *complete = true; }
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t clausen2_root = {
+    .forward = num_clausen2,
+    .slope = number_clausen_slope,
+    .increasing = true,
+    .anchor = 0.5,
+    .prepare = number_clausen2inv_prepare,
+};
+
+static int number_mpfr_clausen2inv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &clausen2_root);
+}
+
+static int number_mpc_clausen2inv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &clausen2_root);
+}
+
+static double number_double_clausen2inv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &clausen2_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_clausen2inv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_clausen2inv, qf_clausen2inv, qc_clausen2inv,
+                                     number_mpfr_clausen2inv_mut, number_mpc_clausen2inv_mut);
+}
+
 /* Evaluate the order-one polylogarithm using the number's native precision. */
 number_t num_polylog1(const number_t number)
 {
@@ -5790,6 +6830,98 @@ number_t num_polylog1(const number_t number)
     num_destroy(&logarithm);
     num_destroy(&one_minus_number);
     return result;
+}
+
+static number_t number_polylog1_slope(number_t x)
+{
+    NUM_SCOPE(scope);
+    return number_scope_result(&scope, num_inv(num_sub(NUM_ONE, x)));
+}
+
+/* A Taylor sum preserves every component of expm1(-y), including subnormal-sized complex targets. */
+static bool inverse_complex_polylog1(mpc_ptr out, mpc_srcptr y, size_t accuracy)
+{
+    mpfr_prec_t work = mpc_get_prec(out);
+    mpfr_t size, bound;
+    mpfr_inits2(work, size, bound, (mpfr_ptr)0);
+    mpfr_const_pi(bound, MPFR_RNDN);
+    mpfr_abs(size, mpc_imagref(y), MPFR_RNDN);
+    if (mpfr_greaterequal_p(size, bound)) {
+        mpfr_clears(size, bound, (mpfr_ptr)0);
+        return false;
+    }
+    mpc_abs(size, y, MPFR_RNDN);
+    bool ok = true;
+    if (mpfr_cmp_d(size, 0.5) >= 0) {
+        mpc_neg(out, y, MPC_RNDNN);
+        mpc_exp(out, out, MPC_RNDNN);
+        mpc_ui_sub(out, 1, out, MPC_RNDNN);
+    } else {
+        mpc_t term, argument;
+        mpc_init2(term, work);
+        mpc_init2(argument, work);
+        mpc_neg(argument, y, MPC_RNDNN);
+        mpc_set(term, argument, MPC_RNDNN);
+        mpc_set(out, term, MPC_RNDNN);
+        ok = false;
+        for (size_t n = 2; n < accuracy * 2 + 256; ++n) {
+            if (!inverse_checkpoint()) break;
+            mpc_mul(term, term, argument, MPC_RNDNN);
+            mpc_div_ui(term, term, (unsigned long)n, MPC_RNDNN);
+            mpc_add(out, out, term, MPC_RNDNN);
+            mpc_abs(size, term, MPFR_RNDN);
+            mpc_abs(bound, out, MPFR_RNDN);
+            mpfr_mul_2si(bound, bound, -(long)accuracy - 32, MPFR_RNDN);
+            if (mpfr_lessequal_p(size, bound)) { ok = true; break; }
+        }
+        mpc_neg(out, out, MPC_RNDNN);
+        mpc_clear(argument);
+        mpc_clear(term);
+    }
+    mpfr_clears(size, bound, (mpfr_ptr)0);
+    return ok && inverse_complex_finite(out);
+}
+
+static bool number_polylog1inv_real(mpfr_ptr out, mpfr_srcptr y, number_t parameter, size_t accuracy)
+{
+    (void)parameter;
+    (void)accuracy;
+    mpfr_neg(out, y, MPFR_RNDN);
+    mpfr_expm1(out, out, MPFR_RNDN);
+    mpfr_neg(out, out, MPFR_RNDN);
+    return mpfr_number_p(out);
+}
+
+static const number_root_problem_t polylog1_root = {
+    .forward = num_polylog1,
+    .slope = number_polylog1_slope,
+    .increasing = true,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .real_inverse = number_polylog1inv_real,
+    .complex_inverse = inverse_complex_polylog1,
+};
+
+static int number_mpfr_polylog1inv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &polylog1_root);
+}
+
+static int number_mpc_polylog1inv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &polylog1_root);
+}
+
+static double number_double_polylog1inv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &polylog1_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_polylog1inv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_polylog1inv, qf_polylog1inv, qc_polylog1inv,
+                                     number_mpfr_polylog1inv_mut, number_mpc_polylog1inv_mut);
 }
 
 /* Evaluate supported integer-order polylogarithms with explicit NaN propagation. */
@@ -6176,6 +7308,82 @@ number_t num_normal_pdf(const number_t number)
                               number_mpfr_normal_pdf_mut, number_mpc_normal_pdf);
 }
 
+static number_t number_normal_pdf_slope(number_t x)
+{
+    NUM_SCOPE(scope);
+    return number_scope_result(&scope, num_neg(num_mul(x, num_normal_pdf(x))));
+}
+
+static bool number_normal_inverse_real(mpfr_ptr out, mpfr_srcptr y, size_t accuracy, bool logarithmic)
+{
+    mpfr_t logarithm, rounded_peak;
+    mpfr_init2(logarithm, mpfr_get_prec(out));
+    mpfr_init2(rounded_peak, (mpfr_prec_t)accuracy);
+    mpfr_const_pi(out, MPFR_RNDN);
+    mpfr_mul_ui(out, out, 2, MPFR_RNDN);
+    mpfr_log(out, out, MPFR_RNDN);
+    /* A rounded forward peak represents the zero endpoint, whose inverse is ill-conditioned. */
+    mpfr_div_si(logarithm, out, -2, MPFR_RNDN);
+    if (!logarithmic) mpfr_exp(logarithm, logarithm, MPFR_RNDN);
+    mpfr_set(rounded_peak, logarithm, MPFR_RNDN);
+    if (mpfr_equal_p(y, rounded_peak)) {
+        mpfr_set_zero(out, 1);
+        mpfr_clears(logarithm, rounded_peak, (mpfr_ptr)0);
+        return true;
+    }
+    if (!logarithmic) {
+        if (mpfr_sgn(y) <= 0) {
+            mpfr_clears(logarithm, rounded_peak, (mpfr_ptr)0);
+            return false;
+        }
+        mpfr_log(logarithm, y, MPFR_RNDN);
+    } else mpfr_set(logarithm, y, MPFR_RNDN);
+    mpfr_mul_ui(logarithm, logarithm, 2, MPFR_RNDN);
+    mpfr_add(out, out, logarithm, MPFR_RNDN);
+    mpfr_neg(out, out, MPFR_RNDN);
+    bool valid = mpfr_sgn(out) >= 0;
+    if (valid) mpfr_sqrt(out, out, MPFR_RNDN);
+    mpfr_clears(logarithm, rounded_peak, (mpfr_ptr)0);
+    return valid && mpfr_number_p(out);
+}
+
+static bool number_normal_pdfinv_real(mpfr_ptr out, mpfr_srcptr y, number_t parameter, size_t accuracy)
+{
+    (void)parameter;
+    return number_normal_inverse_real(out, y, accuracy, false);
+}
+
+static const number_root_problem_t normal_pdf_root = {
+    .forward = num_normal_pdf,
+    .slope = number_normal_pdf_slope,
+    .grow_upper = true,
+    .stationary_zero = true,
+    .anchor = 2.0,
+    .real_inverse = number_normal_pdfinv_real,
+};
+
+static int number_mpfr_normal_pdfinv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &normal_pdf_root);
+}
+
+static int number_mpc_normal_pdfinv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &normal_pdf_root);
+}
+
+static double number_double_normal_pdfinv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &normal_pdf_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_normal_pdfinv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_normal_pdfinv, qf_normal_pdfinv, qc_normal_pdfinv,
+                                     number_mpfr_normal_pdfinv_mut, number_mpc_normal_pdfinv_mut);
+}
+
 /* Evaluate the Gaussian cumulative distribution through complementary error functions. */
 number_t num_normal_cdf(const number_t number)
 {
@@ -6188,6 +7396,43 @@ number_t num_normal_logpdf(const number_t number)
 {
     return number_error_math(number, number_double_normal_logpdf, qf_normal_logpdf,
                               number_mpfr_normal_logpdf_mut, number_mpc_normal_logpdf);
+}
+
+static bool number_normal_logpdfinv_real(mpfr_ptr out, mpfr_srcptr y, number_t parameter, size_t accuracy)
+{
+    (void)parameter;
+    return number_normal_inverse_real(out, y, accuracy, true);
+}
+
+static const number_root_problem_t normal_logpdf_root = {
+    .forward = num_normal_logpdf,
+    .slope = num_neg,
+    .grow_upper = true,
+    .stationary_zero = true,
+    .anchor = 2.0,
+    .real_inverse = number_normal_logpdfinv_real,
+};
+
+static int number_mpfr_normal_logpdfinv_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &normal_logpdf_root);
+}
+
+static int number_mpc_normal_logpdfinv_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &normal_logpdf_root);
+}
+
+static double number_double_normal_logpdfinv(double y)
+{
+    return number_root_double(y, NUM_ZERO, &normal_logpdf_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_normal_logpdfinv(number_t y)
+{
+    return number_apply_root_unary(y, number_double_normal_logpdfinv, qf_normal_logpdfinv, qc_normal_logpdfinv,
+                                     number_mpfr_normal_logpdfinv_mut, number_mpc_normal_logpdfinv_mut);
 }
 
 number_t num_productlog(const number_t number)
@@ -6234,6 +7479,59 @@ number_t num_Ei(const number_t number)
                                                           number_mpc_Ei);
 }
 
+static number_t number_ei_slope(number_t x)
+{
+    NUM_SCOPE(scope);
+    return number_scope_result(&scope, num_div(num_exp(x), x));
+}
+
+static bool number_invEi_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)lo;
+    (void)hi;
+    (void)accuracy;
+    (void)complete;
+    if (mpfr_sgn(y) < 0) {
+        mpfr_const_euler(temporary, MPFR_RNDN);
+        mpfr_sub(x, y, temporary, MPFR_RNDN);
+        mpfr_exp(x, x, MPFR_RNDN);
+    }
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t ei_root = {
+    .forward = num_Ei,
+    .slope = number_ei_slope,
+    .increasing = true,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .prepare = number_invEi_prepare,
+};
+
+static int number_mpfr_invEi_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &ei_root);
+}
+
+static int number_mpc_invEi_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &ei_root);
+}
+
+static double number_double_invEi(double y)
+{
+    return number_root_double(y, NUM_ZERO, &ei_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_invEi(number_t y)
+{
+    return number_apply_root_unary(y, number_double_invEi, qf_invEi, qc_invEi,
+                                     number_mpfr_invEi_mut, number_mpc_invEi_mut);
+}
+
 /* Evaluate Li(x) through the public number operations. */
 number_t num_Li(const number_t number)
 {
@@ -6244,8 +7542,107 @@ number_t num_Li(const number_t number)
     return result;
 }
 
+static number_t number_li_slope(number_t x)
+{
+    NUM_SCOPE(scope);
+    return number_scope_result(&scope, num_inv(num_ln(x)));
+}
+
+static bool number_invLi_real(mpfr_ptr out, mpfr_srcptr y, number_t parameter, size_t accuracy)
+{
+
+    if (!inverse_real(out, &ei_root, y, parameter, accuracy)) return false;
+    mpfr_exp(out, out, MPFR_RNDN);
+    return mpfr_number_p(out);
+}
+
+static const number_root_problem_t Li_root = {
+    .forward = num_Li,
+    .slope = number_li_slope,
+    .increasing = true,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .real_inverse = number_invLi_real,
+};
+
+static int number_mpfr_invLi_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &Li_root);
+}
+
+static int number_mpc_invLi_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &Li_root);
+}
+
+static double number_double_invLi(double y)
+{
+    return number_root_double(y, NUM_ZERO, &Li_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_invLi(number_t y)
+{
+    return number_apply_root_unary(y, number_double_invLi, qf_invLi, qc_invLi,
+                                     number_mpfr_invLi_mut, number_mpc_invLi_mut);
+}
+
 number_t num_E1(const number_t number)
 {
     return number_apply_nonreal_complex_unary_or_dispatch(number, NULL, qf_E1, qc_E1, number_mpfr_E1_mut,
                                                           number_mpc_E1);
+}
+
+static number_t number_e1_slope(number_t x)
+{
+    NUM_SCOPE(scope);
+    return number_scope_result(&scope, num_neg(num_div(num_exp(num_neg(x)), x)));
+}
+
+static bool number_invE1_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
+                                       mpfr_ptr x, mpfr_ptr temporary, size_t accuracy, bool *complete)
+{
+    (void)parameter;
+    (void)lo;
+    (void)accuracy;
+    (void)complete;
+    if (mpfr_sgn(y) <= 0) return false;
+    if (mpfr_cmp_ui(y, 1) > 0) {
+        mpfr_const_euler(temporary, MPFR_RNDN);
+        mpfr_add(x, y, temporary, MPFR_RNDN);
+        mpfr_neg(x, x, MPFR_RNDN);
+        mpfr_exp(x, x, MPFR_RNDN);
+    }
+    if (mpfr_cmp_ui(x, 1) > 0) mpfr_mul_ui(hi, x, 2, MPFR_RNDN);
+    return mpfr_number_p(x) && mpfr_number_p(hi);
+}
+
+static const number_root_problem_t E1_root = {
+    .forward = num_E1,
+    .slope = number_e1_slope,
+    .grow_upper = true,
+    .anchor = 2.0,
+    .prepare = number_invE1_prepare,
+};
+
+static int number_mpfr_invE1_mut(mpfr_t y)
+{
+    return number_root_mpfr(y, NUM_ZERO, &E1_root);
+}
+
+static int number_mpc_invE1_mut(mpc_ptr out, mpc_srcptr y, mpc_rnd_t rnd)
+{
+    return number_root_mpc(out, y, NUM_ZERO, rnd, &E1_root);
+}
+
+static double number_double_invE1(double y)
+{
+    return number_root_double(y, NUM_ZERO, &E1_root);
+}
+
+/* Evaluate the selected inverse with the ordinary scalar backend dispatch. */
+number_t num_invE1(number_t y)
+{
+    return number_apply_root_unary(y, number_double_invE1, qf_invE1, qc_invE1,
+                                     number_mpfr_invE1_mut, number_mpc_invE1_mut);
 }

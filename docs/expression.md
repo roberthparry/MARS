@@ -3046,17 +3046,18 @@ placement and displacement data together, while retaining the aligned layout.
 - `expr_t *expr_erfinv(const expr_t *expr)` — inverse error function
 - `expr_t *expr_erfcinv(const expr_t *expr)` — inverse complementary error function
 - `expr_t *expr_gamma(const expr_t *expr)` — Γ(x)
-- `expr_t *expr_lgamma(const expr_t *expr)` — ln|Γ(x)|
-- `expr_t *expr_digamma(const expr_t *expr)` — ψ(x) = d/dx ln Γ(x)
+- `expr_t *expr_lgamma(const expr_t *expr)` — ln|Γ(x)|. Selected inverse: `expr_lgammainv(y)`.
+- `expr_t *expr_digamma(const expr_t *expr)` — ψ(x) = d/dx ln Γ(x). Selected inverse: `expr_digammainv(y)`.
 - `expr_t *expr_qdigamma(const expr_t *q, const expr_t *expr)` — q-digamma ψ_q(x), with formal
   partial derivatives in both arguments and a formal primitive when no elementary antiderivative is available
-- `expr_t *expr_trigamma(const expr_t *expr)` — ψ'(x)
+- `expr_t *expr_trigamma(const expr_t *expr)` — ψ'(x). Selected inverse: `expr_trigammainv(y)`.
+- `expr_t *expr_tetragamma(const expr_t *expr)` — ψ⁽²⁾(x), paired with `expr_tetragammainv(y)`
 - `expr_t *expr_polygamma(unsigned int order, const expr_t *expr)` — ψ⁽ⁿ⁾(x)
-- `expr_t *expr_zeta(const expr_t *s)` — Riemann zeta ζ(s)
-- `expr_t *expr_zetap(const expr_t *s)` — derivative ζ′(s)
+- `expr_t *expr_zeta(const expr_t *s)` — Riemann zeta ζ(s). Selected inverse: `expr_zetainv(y)`.
+- `expr_t *expr_zetap(const expr_t *s)` — derivative ζ′(s). Selected inverse: `expr_zetapinv(y)`.
 - `expr_t *expr_zetah(const expr_t *s, const expr_t *a)` — Hurwitz zeta ζ(s, a)
 - `expr_t *expr_zatahp(const expr_t *s, const expr_t *a)` — partial derivative ∂ζ(s, a)/∂s
-- `expr_t *expr_gammainv(const expr_t *expr)` — principal Γ⁻¹(x)
+- `expr_t *expr_gammainv(const expr_t *expr)` — selected Γ⁻¹(x), following `num_gammainv`'s branch restrictions
 - `expr_t *expr_gammainc_lower(const expr_t *s, const expr_t *x)` — lower incomplete gamma γ(s, x)
 - `expr_t *expr_gammainc_upper(const expr_t *s, const expr_t *x)` — upper incomplete gamma Γ(s, x)
 - `expr_t *expr_gammainc_P(const expr_t *s, const expr_t *x)` — regularised lower incomplete gamma P(s, x)
@@ -3072,16 +3073,16 @@ placement and displacement data together, while retaining the aligned layout.
 - `expr_t *expr_beta_pdf(const expr_t *x, const expr_t *a, const expr_t *b)` — beta distribution PDF
 - `expr_t *expr_logbeta_pdf(const expr_t *x, const expr_t *a, const expr_t *b)` — log beta distribution PDF
 - `expr_t *expr_binomial(const expr_t *n, const expr_t *k)` — binomial coefficient
-- `expr_t *expr_normal_pdf(const expr_t *expr)` — standard normal PDF φ(x)
+- `expr_t *expr_normal_pdf(const expr_t *expr)` — standard normal PDF φ(x). Selected inverse: `expr_normal_pdfinv(y)`.
 - `expr_t *expr_normal_cdf(const expr_t *expr)` — standard normal CDF Φ(x)
-- `expr_t *expr_normal_logpdf(const expr_t *expr)` — ln φ(x)
-- `expr_t *expr_Ei(const expr_t *expr)` — Ei(x), exponential integral
-- `expr_t *expr_Li(const expr_t *expr)` — Li(x), logarithmic integral on the principal branch
-- `expr_t *expr_E1(const expr_t *expr)` — E₁(x), exponential integral
-- `expr_t *expr_dilog(const expr_t *expr)` — principal dilogarithm Li₂(x)
-- `expr_t *expr_clausen2(const expr_t *argument)` — order-two Clausen function, with native differentiation, integration and summation support
+- `expr_t *expr_normal_logpdf(const expr_t *expr)` — ln φ(x). Selected inverse: `expr_normal_logpdfinv(y)`.
+- `expr_t *expr_Ei(const expr_t *expr)` — Ei(x), exponential integral. Selected inverse: `expr_invEi(y)`.
+- `expr_t *expr_Li(const expr_t *expr)` — Li(x), logarithmic integral on the principal branch. Selected inverse: `expr_invLi(y)`.
+- `expr_t *expr_E1(const expr_t *expr)` — E₁(x), exponential integral. Selected inverse: `expr_invE1(y)`.
+- `expr_t *expr_dilog(const expr_t *expr)` — principal dilogarithm Li₂(x). Selected inverse: `expr_diloginv(y)`.
+- `expr_t *expr_clausen2(const expr_t *argument)` — order-two Clausen function, with native differentiation, integration and summation support. Selected inverse: `expr_clausen2inv(y)`.
 - `expr_t *expr_clausen(unsigned long order, const expr_t *argument)` — positive integer-order Clausen family
-- `expr_t *expr_polylog1(const expr_t *expr)` — order-one polylogarithm Li₁(x) = −Log(1−x), with dedicated derivative, reverse-mode and antiderivative operations
+- `expr_t *expr_polylog1(const expr_t *expr)` — order-one polylogarithm Li₁(x) = −Log(1−x), with dedicated derivative, reverse-mode and antiderivative operations. Selected inverse: `expr_polylog1inv(y)`.
 - `expr_t *expr_polylog(unsigned int order, const expr_t *expr)` — polylogarithm Liₙ(x) for non-negative integer orders currently supported by the implementation
 - `expr_t *expr_harmonic_poly(const expr_t *degree, const expr_t *argument)` — native harmonic polynomial Hₙ(x) = Σₖ₌₁ⁿ xᵏ/k with a symbolic degree expression
 - `expr_t *expr_lerch_phi(const expr_t *z, const expr_t *s, const expr_t *a)` — Lerch transcendent Φ(z,s,a), with derivatives in all three arguments
@@ -3129,6 +3130,50 @@ styles render the former as Hₙ(x); `style_FUNCTION` emits the typeable
 differentiation uses `(1 - x^n)/(1 - x)`, and direct integration uses
 `x*Hn(n, x) - Hn(n + 1, x) + x`. These rules remain available under repeated
 differentiation.
+
+#### Selected special-function inverses
+
+The following APIs share the [number module's selected inverse branches](number.md#selected-special-function-inverses):
+
+| Family | APIs |
+| --- | --- |
+| Zeta | `expr_zetainv`, `expr_zetapinv`, `expr_invzetah_s`, `expr_invzetah_a` |
+| Gamma | `expr_digammainv`, `expr_trigammainv`, `expr_tetragammainv`, `expr_lgammainv`, `expr_factorialinv` |
+| Exponential integrals | `expr_invE1`, `expr_invEi`, `expr_invLi` |
+| Polylogarithms | `expr_diloginv`, `expr_polylog1inv`, `expr_clausen2inv` |
+| Density and signal | `expr_normal_pdfinv`, `expr_normal_logpdfinv`, `expr_invsinc` |
+
+Unary constructors accept a borrowed `const expr_t *` target. The two Hurwitz
+constructors accept target and fixed-parameter expressions. They retain their
+operands and return owned expressions, released with `expr_free()`; a missing
+operand or allocation failure returns NULL. Scalar domain failures evaluate to NaN.
+
+The parser recognises the canonical names above without their `expr_` prefix,
+along with `ζ⁻¹`, `ψ⁻¹`, `ψ⁽¹⁾⁻¹`, `ψ⁽²⁾⁻¹`, `Li₂⁻¹` and `Cl₂⁻¹`. Expression output uses these mathematical
+spellings where available; Function output uses the canonical callable names. TeX preserves the corresponding
+function symbols and inverse notation. The generated
+perfect hash has no empty function slots. Run
+`make regenerate-expression-functions` after editing the shared function registry.
+
+Forward and inverse operations share the same operator properties as the trigonometric family.
+Each operation has its own numerical evaluation callback; shared inverse calculus
+uses its recorded forward relationship and branch anchor. These relationships
+also supply inverse notation and domain-aware composition rules, so calculus and
+rendering use the same operation definitions.
+For example, `zeta^-1(y)` constructs `zetainv(y)`. Two-argument inverse notation
+requires an explicit recovered coordinate, using `invzetah_s` or `invzetah_a`.
+
+Derivatives follow the implicit function theorem: for the selected branch g = f⁻¹,
+g′(y) = 1/f′(g(y)) wherever f′ is non-zero. Thus `zetainv'(x)` is
+`1/zetap(zetainv(x))`, using the existing zeta derivative. The same rule handles
+a varying Hurwitz parameter through implicit partial derivatives. The inverse nodes support reverse differentiation
+and finite numerical sums. An affine inverse argument has an integration-by-parts
+primitive; a forward integral remains explicit when no supported closed form
+exists. Higher derivatives of zeta can remain formal. These operations do not
+cancel restricted forward/inverse compositions unconditionally.
+For example, `zetainv(zeta(2))` evaluates to 2;
+`zetainv(zeta(-2))` evaluates to NaN rather than −2. Likewise,
+`normal_pdfinv(normal_pdf(-2))` returns the selected root +2.
 
 #### Clausen functions
 

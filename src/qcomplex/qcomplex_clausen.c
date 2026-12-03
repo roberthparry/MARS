@@ -1,6 +1,6 @@
 /**
  * @file qcomplex_clausen.c
- * @brief Clausen function evaluation.
+ * @brief Clausen function evaluation and its selected order-two inverse.
  *
  * Computes supported Clausen values and the order-two convenience form. Argument reduction and the layer's numeric
  * representation determine the evaluation path.
@@ -11,7 +11,10 @@
 
 #include <stdbool.h>
 
+#include "number-t.h"
 #include "qcomplex-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_SHARED_QFLOAT_INTERNAL_ACCESS
 #include "internal/qfloat_internal.h"
 #define MARS_QCOMPLEX_INTERNAL_ACCESS
@@ -149,4 +152,12 @@ qcomplex_t qc_clausen(unsigned long order, qcomplex_t z)
 qcomplex_t qc_clausen2(qcomplex_t z)
 {
     return qc_clausen(2ul, z);
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_clausen2inv(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_clausen2inv(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
 }

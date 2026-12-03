@@ -65,22 +65,103 @@ void expr_scalar_atanh(void *out, const void *a);
 void expr_scalar_cos(void *out, const void *a);
 void expr_scalar_cosh(void *out, const void *a);
 void expr_scalar_digamma(void *out, const void *a);
+
+/**
+ * @brief Apply digammainv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_digammainv(void *out, const void *a);
 void expr_scalar_E1(void *out, const void *a);
+
+/**
+ * @brief Apply invE1 through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_invE1(void *out, const void *a);
 void expr_scalar_Ei(void *out, const void *a);
+
+/**
+ * @brief Apply invEi through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_invEi(void *out, const void *a);
+
+/**
+ * @brief Apply Li through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_Li(void *out, const void *a);
+
+/**
+ * @brief Apply invLi through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_invLi(void *out, const void *a);
 void expr_scalar_erf(void *out, const void *a);
 void expr_scalar_erfc(void *out, const void *a);
 void expr_scalar_erfcinv(void *out, const void *a);
 void expr_scalar_erfinv(void *out, const void *a);
 void expr_scalar_exp(void *out, const void *a);
 void expr_scalar_gamma(void *out, const void *a);
+
+/**
+ * @brief Apply factorialinv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_factorialinv(void *out, const void *a);
 void expr_scalar_gammainv(void *out, const void *a);
 void expr_scalar_lambert_W0(void *out, const void *a);
 void expr_scalar_lambert_Wm1(void *out, const void *a);
 void expr_scalar_lgamma(void *out, const void *a);
+
+/**
+ * @brief Apply lgammainv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_lgammainv(void *out, const void *a);
 void expr_scalar_log(void *out, const void *a);
 void expr_scalar_normal_cdf(void *out, const void *a);
 void expr_scalar_normal_logpdf(void *out, const void *a);
+
+/**
+ * @brief Apply normal_logpdfinv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_normal_logpdfinv(void *out, const void *a);
 void expr_scalar_normal_pdf(void *out, const void *a);
+
+/**
+ * @brief Apply normal_pdfinv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_normal_pdfinv(void *out, const void *a);
 void expr_scalar_productlog(void *out, const void *a);
 void expr_scalar_sin(void *out, const void *a);
 void expr_scalar_sinh(void *out, const void *a);
@@ -88,6 +169,33 @@ void expr_scalar_sqrt(void *out, const void *a);
 void expr_scalar_tan(void *out, const void *a);
 void expr_scalar_tanh(void *out, const void *a);
 void expr_scalar_trigamma(void *out, const void *a);
+
+/**
+ * @brief Apply trigammainv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_trigammainv(void *out, const void *a);
+
+/**
+ * @brief Apply tetragamma through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_tetragamma(void *out, const void *a);
+
+/**
+ * @brief Apply tetragammainv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_tetragammainv(void *out, const void *a);
 void expr_scalar_sec(void *out, const void *a);
 void expr_scalar_cosec(void *out, const void *a);
 void expr_scalar_cot(void *out, const void *a);
@@ -118,10 +226,73 @@ void expr_scalar_asech(void *out, const void *a);
 void expr_scalar_acosech(void *out, const void *a);
 void expr_scalar_acoth(void *out, const void *a);
 void expr_scalar_zeta(void *out, const void *a);
+
+/**
+ * @brief Apply zetainv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_zetainv(void *out, const void *a);
 void expr_scalar_zetap(void *out, const void *a);
+
+/**
+ * @brief Apply zetapinv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_zetapinv(void *out, const void *a);
 void expr_scalar_dilog(void *out, const void *a);
+
+/**
+ * @brief Apply diloginv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_diloginv(void *out, const void *a);
 void expr_scalar_clausen2(void *out, const void *a);
+
+/**
+ * @brief Apply clausen2inv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_clausen2inv(void *out, const void *a);
 void expr_scalar_polylog1(void *out, const void *a);
+
+/**
+ * @brief Apply polylog1inv through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_polylog1inv(void *out, const void *a);
+
+/**
+ * @brief Apply sinc through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_sinc(void *out, const void *a);
+
+/**
+ * @brief Apply invsinc through the ordinary symbolic matrix element table.
+ * @param[out] out Initialised expr_t * slot replaced by an owned result.
+ * @param[in] a Borrowed expr_t * slot; its value is not consumed.
+ * @return No value. Allocation or construction failure stores NULL; release a successful result with expr_free().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void expr_scalar_invsinc(void *out, const void *a);
 void expr_simplify_value(void *slot);
 void expr_sub_wrap(void *o, const void *a, const void *b);
 int expr_cmp_wrap(const void *a, const void *b);
@@ -168,22 +339,103 @@ void num_scalar_atanh(void *out, const void *a);
 void num_scalar_cos(void *out, const void *a);
 void num_scalar_cosh(void *out, const void *a);
 void num_scalar_digamma(void *out, const void *a);
+
+/**
+ * @brief Apply digammainv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_digammainv(void *out, const void *a);
 void num_scalar_E1(void *out, const void *a);
+
+/**
+ * @brief Apply invE1 through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_invE1(void *out, const void *a);
 void num_scalar_Ei(void *out, const void *a);
+
+/**
+ * @brief Apply invEi through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_invEi(void *out, const void *a);
+
+/**
+ * @brief Apply Li through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_Li(void *out, const void *a);
+
+/**
+ * @brief Apply invLi through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_invLi(void *out, const void *a);
 void num_scalar_erf(void *out, const void *a);
 void num_scalar_erfc(void *out, const void *a);
 void num_scalar_erfcinv(void *out, const void *a);
 void num_scalar_erfinv(void *out, const void *a);
 void num_scalar_exp(void *out, const void *a);
 void num_scalar_gamma(void *out, const void *a);
+
+/**
+ * @brief Apply factorialinv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_factorialinv(void *out, const void *a);
 void num_scalar_gammainv(void *out, const void *a);
 void num_scalar_lambert_W0(void *out, const void *a);
 void num_scalar_lambert_Wm1(void *out, const void *a);
 void num_scalar_lgamma(void *out, const void *a);
+
+/**
+ * @brief Apply lgammainv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_lgammainv(void *out, const void *a);
 void num_scalar_log(void *out, const void *a);
 void num_scalar_normal_cdf(void *out, const void *a);
 void num_scalar_normal_logpdf(void *out, const void *a);
+
+/**
+ * @brief Apply normal_logpdfinv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_normal_logpdfinv(void *out, const void *a);
 void num_scalar_normal_pdf(void *out, const void *a);
+
+/**
+ * @brief Apply normal_pdfinv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_normal_pdfinv(void *out, const void *a);
 void num_scalar_productlog(void *out, const void *a);
 void num_scalar_sin(void *out, const void *a);
 void num_scalar_sinh(void *out, const void *a);
@@ -191,7 +443,25 @@ void num_scalar_sqrt(void *out, const void *a);
 void num_scalar_tan(void *out, const void *a);
 void num_scalar_tanh(void *out, const void *a);
 void num_scalar_tetragamma(void *out, const void *a);
+
+/**
+ * @brief Apply tetragammainv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_tetragammainv(void *out, const void *a);
 void num_scalar_trigamma(void *out, const void *a);
+
+/**
+ * @brief Apply trigammainv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_trigammainv(void *out, const void *a);
 void num_scalar_sec(void *out, const void *a);
 void num_scalar_cosec(void *out, const void *a);
 void num_scalar_cot(void *out, const void *a);
@@ -222,10 +492,73 @@ void num_scalar_asech(void *out, const void *a);
 void num_scalar_acosech(void *out, const void *a);
 void num_scalar_acoth(void *out, const void *a);
 void num_scalar_zeta(void *out, const void *a);
+
+/**
+ * @brief Apply zetainv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_zetainv(void *out, const void *a);
 void num_scalar_zetap(void *out, const void *a);
+
+/**
+ * @brief Apply zetapinv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_zetapinv(void *out, const void *a);
 void num_scalar_dilog(void *out, const void *a);
+
+/**
+ * @brief Apply diloginv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_diloginv(void *out, const void *a);
 void num_scalar_clausen2(void *out, const void *a);
+
+/**
+ * @brief Apply clausen2inv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_clausen2inv(void *out, const void *a);
 void num_scalar_polylog1(void *out, const void *a);
+
+/**
+ * @brief Apply polylog1inv through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_polylog1inv(void *out, const void *a);
+
+/**
+ * @brief Apply sinc through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_sinc(void *out, const void *a);
+
+/**
+ * @brief Apply invsinc through the ordinary numeric matrix element table.
+ * @param[out] out Initialised number_t slot replaced by an owned result.
+ * @param[in] a Borrowed number_t slot; its value is not consumed.
+ * @return No value. Domain or evaluation failure stores NaN; release the result with num_destroy().
+ * Input and output may alias; replacement releases the previous output and retains required operand storage.
+ */
+void num_scalar_invsinc(void *out, const void *a);
 void num_sub_wrap(void *o, const void *a, const void *b);
 int number_cmp_wrap(const void *a, const void *b);
 bool sparse_alloc(struct _matrix_t *A);

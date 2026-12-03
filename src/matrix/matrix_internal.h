@@ -33,6 +33,20 @@ matrix_t *mat_number_unary_taylor_from_expr(const matrix_t *A, expr_t *(*build_e
 matrix_t *mat_apply_scalar_callbacks(const matrix_t *A, void (*number_f)(void *, const void *),
                                     void (*expression_f)(void *, const void *));
 
+/**
+ * @brief Apply one analytic scalar function using ordinary numeric and symbolic matrix dispatch.
+ * @param[in] A Borrowed square input, unchanged.
+ * @param number_f Numeric element callback, borrowing its input and replacing an initialised output.
+ * @param expression_f Symbolic element callback, retaining required operands in its result.
+ * @param native_f Matching native element callback, or NULL when the representation has none.
+ * @param build_expr Borrowed expression constructor used for Taylor derivatives at repeated eigenvalues.
+ * @return Owned matrix released with mat_free(), or NULL for an unsupported shape, failed decomposition or allocation.
+ * Callbacks run synchronously; their context need only outlive this call. No input storage is consumed.
+ */
+matrix_t *mat_apply_analytic_unary(const matrix_t *A, void (*number_f)(void *, const void *),
+                                  void (*expression_f)(void *, const void *), void (*native_f)(void *, const void *),
+                                  expr_t *(*build_expr)(const expr_t *));
+
 /* ============================================================
    Element kinds
    ============================================================ */
@@ -103,24 +117,168 @@ struct elem_fun_vtable {
     void (*erfinv)(void *out, const void *a);
     void (*erfcinv)(void *out, const void *a);
     void (*gamma)(void *out, const void *a);
+
+    /**
+     * @brief Apply factorialinv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*factorialinv)(void *out, const void *a);
     void (*lgamma)(void *out, const void *a);
+
+    /**
+     * @brief Apply lgammainv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*lgammainv)(void *out, const void *a);
     void (*digamma)(void *out, const void *a);
+
+    /**
+     * @brief Apply digammainv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*digammainv)(void *out, const void *a);
     void (*trigamma)(void *out, const void *a);
+
+    /**
+     * @brief Apply trigammainv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*trigammainv)(void *out, const void *a);
     void (*tetragamma)(void *out, const void *a);
+
+    /**
+     * @brief Apply tetragammainv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*tetragammainv)(void *out, const void *a);
     void (*zeta)(void *out, const void *a);
+
+    /**
+     * @brief Apply zetainv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*zetainv)(void *out, const void *a);
     void (*zetap)(void *out, const void *a);
+
+    /**
+     * @brief Apply zetapinv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*zetapinv)(void *out, const void *a);
     void (*dilog)(void *out, const void *a);
+
+    /**
+     * @brief Apply diloginv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*diloginv)(void *out, const void *a);
     void (*clausen2)(void *out, const void *a);
+
+    /**
+     * @brief Apply clausen2inv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*clausen2inv)(void *out, const void *a);
     void (*polylog1)(void *out, const void *a);
+
+    /**
+     * @brief Apply polylog1inv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*polylog1inv)(void *out, const void *a);
+
+    /**
+     * @brief Apply sinc to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*sinc)(void *out, const void *a);
+
+    /**
+     * @brief Apply invsinc to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*invsinc)(void *out, const void *a);
     void (*gammainv)(void *out, const void *a);
     void (*normal_pdf)(void *out, const void *a);
+
+    /**
+     * @brief Apply normal_pdfinv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*normal_pdfinv)(void *out, const void *a);
     void (*normal_cdf)(void *out, const void *a);
     void (*normal_logpdf)(void *out, const void *a);
+
+    /**
+     * @brief Apply normal_logpdfinv to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*normal_logpdfinv)(void *out, const void *a);
     void (*lambert_W0)(void *out, const void *a);
     void (*lambert_Wm1)(void *out, const void *a);
     void (*productlog)(void *out, const void *a);
     void (*ei)(void *out, const void *a);
+
+    /**
+     * @brief Apply invEi to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*inv_ei)(void *out, const void *a);
+
+    /**
+     * @brief Apply Li to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*li)(void *out, const void *a);
+
+    /**
+     * @brief Apply invLi to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*inv_li)(void *out, const void *a);
     void (*e1)(void *out, const void *a);
+
+    /**
+     * @brief Apply invE1 to one borrowed scalar and replace an initialised output slot.
+     * @param[out] out Owned numeric or expression slot to replace; released with its element destructor.
+     * @param[in] a Borrowed slot in this element table's representation; input and output may alias.
+     * @return No value; failures store NaN for numeric values or NULL for expressions.
+     */
+    void (*inv_e1)(void *out, const void *a);
 };
 
 /* ============================================================

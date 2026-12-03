@@ -1,4 +1,174 @@
 -- Precision regressions for previously failing or timed-out benchmark functions.
+
+-- Selected monotone branches and their analytic continuations; assertions remain native C.
+CREATE TABLE IF NOT EXISTS number_inverse_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 50 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('number.inverse','tests/number/test_number_inverse.c','tests.run_number_inverse_tests','number_inverse_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
+    table_name=excluded.table_name,operation=excluded.operation;
+
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH functions(i,label) AS (VALUES (11,'pdf'),(12,'logpdf')),
+backends(backend) AS (VALUES (0),(1),(2),(3),(4))
+SELECT label||'_rounded_peak_'||backend,i||':'||backend||':2','0','0',80
+FROM functions CROSS JOIN backends
+WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH functions(i,label,x) AS (VALUES
+    (0,'zetainv','2.5'),
+    (1,'digammainv','2.5'),
+    (2,'trigammainv','2.5'),
+    (3,'tetragammainv','2.5'),
+    (4,'E1inv','2.5'),
+    (5,'Eiinv','2.5'),
+    (6,'Liinv','2.5'),
+    (7,'diloginv','-2.5'),
+    (8,'polylog1inv','0.5'),
+    (9,'lgammainv','2.5'),
+    (10,'factorialinv','2.5'),
+    (11,'normal_pdfinv','2.5'),
+    (12,'normal_logpdfinv','2.5'),
+    (13,'sincinv','0.5'),
+    (14,'clausen2inv','0.5'),
+    (15,'zetapinv','2.5')),
+precisions(digits) AS (VALUES (34),(80),(150)),
+backends(backend) AS (VALUES (0),(1),(2),(3),(4))
+SELECT label||'_real_'||digits||'_'||backend,i||':'||backend||':0',x,x,digits
+FROM functions CROSS JOIN precisions CROSS JOIN backends
+WHERE true
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH functions(i,label,x) AS (VALUES
+    (0,'zetainv','2.5'),
+    (1,'digammainv','2.5'),
+    (2,'trigammainv','2.5'),
+    (3,'tetragammainv','2.5'),
+    (4,'E1inv','2.5'),
+    (5,'Eiinv','2.5'),
+    (6,'Liinv','2.5'),
+    (7,'diloginv','-2.5'),
+    (8,'polylog1inv','0.5'),
+    (9,'lgammainv','2.5'),
+    (10,'factorialinv','2.5'),
+    (11,'normal_pdfinv','2.5'),
+    (12,'normal_logpdfinv','2.5'),
+    (13,'sincinv','0.5'),
+    (14,'clausen2inv','0.5'),
+    (15,'zetapinv','2.5')),
+precisions(digits) AS (VALUES (34),(80)),backends(backend) AS (VALUES (0),(3),(4))
+SELECT label||'_complex_'||digits||'_'||backend,i||':'||backend||':0',x||'+0.125i',x||'+0.125i',digits
+FROM functions CROSS JOIN precisions CROSS JOIN backends
+WHERE true
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision) VALUES
+    ('hurwitz_s_real','16:0:0','2.5;1.5','2.5',80),
+    ('hurwitz_a_real','17:0:0','1.5;2.5','1.5',80),
+    ('hurwitz_s_complex','16:0:0','2.5+0.125i;1.5','2.5+0.125i',80),
+    ('hurwitz_a_complex','17:0:0','1.5+0.125i;2.5','1.5+0.125i',80),
+    ('hurwitz_s_qfloat','16:2:0','2.5;1.5','2.5',34),
+    ('hurwitz_a_qfloat','17:2:0','1.5;2.5','1.5',34),
+    ('hurwitz_s_qcomplex','16:3:0','2.5+0.125i;1.5','2.5+0.125i',34),
+    ('hurwitz_a_qcomplex','17:3:0','1.5+0.125i;2.5','1.5+0.125i',34),
+    ('zeta_one_invalid','0:0:1','1','NAN',80),
+    ('zeta_negative_invalid','0:0:1','-2','NAN',80),
+    ('zeta_nan','0:0:1','NAN','NAN',80),
+    ('trigamma_zero_invalid','2:0:1','0','NAN',80),
+    ('trigamma_negative_invalid','2:0:1','-1','NAN',80),
+    ('tetragamma_positive_invalid','3:0:1','1','NAN',80),
+    ('e1_negative_invalid','4:0:1','-1','NAN',80),
+    ('dilog_outside_branch','7:0:1','2','NAN',80),
+    ('lgamma_below_minimum','9:0:1','-1','NAN',80),
+    ('factorial_below_minimum','10:0:1','0.5','NAN',80),
+    ('pdf_above_peak','11:0:1','0.5','NAN',80),
+    ('pdf_zero_invalid','11:0:1','0','NAN',80),
+    ('pdf_peak_endpoint','11:0:0','0','0',80),
+    ('logpdf_peak_endpoint','12:0:0','0','0',80),
+    ('dilog_one_endpoint','7:0:0','1','1',80),
+    ('tetragamma_qfloat_reflection','3:2:2','0.25','0.25',34),
+    ('tetragamma_qcomplex_reflection','3:3:2','0.25+0.125i','0.25+0.125i',34),
+    ('tetragamma_qcomplex_forward','3:3:2','2.5+0.125i','2.5+0.125i',34),
+    ('tetragamma_qcomplex_conjugate','3:3:2','2.5-0.125i','2.5-0.125i',34),
+    ('logpdf_above_peak','12:0:1','0','NAN',80),
+    ('sinc_negative_invalid','13:0:1','-0.1','NAN',80),
+    ('sinc_above_peak','13:0:1','1.1','NAN',80),
+    ('sinc_zero','13:0:1','0','1',80),
+    ('sinc_one','13:0:1','1','0',80),
+    ('clausen_zero','14:0:1','0','0',80),
+    ('clausen_above_peak','14:0:1','2','NAN',80),
+    ('zetap_positive_invalid','15:0:1','1','NAN',80),
+    ('hurwitz_s_bad_shift','16:0:1','2;0.5','NAN',80),
+    ('hurwitz_a_bad_exponent','17:0:1','2;1','NAN',80),
+    ('hurwitz_s_bad_target','16:0:1','0;2','NAN',80),
+    ('hurwitz_a_bad_target','17:0:1','0;2','NAN',80),
+    ('factorial_120','10:0:1','120','5',80),
+    ('lgamma_zero','9:0:1','0','2',80),
+    ('polylog1_zero','8:0:1','0','0',80),
+    ('polylog1_tiny','8:0:1','1e-400','1e-400',80),
+    ('polylog1_tiny_complex','8:0:1','1e-400+2e-400i','1e-400+2e-400i',80),
+    ('digamma_small','1:0:0','1e-100','1e-100',80),
+    ('trigamma_large','2:0:0','1e100','1e100',80),
+    ('tetragamma_large','3:0:0','1e100','1e100',80),
+    ('ei_small','5:0:0','1e-100','1e-100',80),
+    ('e1_small','4:0:0','1e-100','1e-100',80)
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+-- Independent 2048-bit MPFR constants from closed identities, eint, and a centred zeta difference
+-- with step 2^-800. These targets do not call any MARS forward or inverse special-function implementation.
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision) VALUES
+    ('zeta_two_independent','0:0:1','1.64493406684822643647241516664602518921894990120679843773555822937000747040320087383362890061975870530400431896233719067962872468700500778793510294633086627683173330936776260509525100687214005479681155879489036082327776191984075645587696323563670971','2',150),
+    ('trigamma_one_independent','2:0:1','1.64493406684822643647241516664602518921894990120679843773555822937000747040320087383362890061975870530400431896233719067962872468700500778793510294633086627683173330936776260509525100687214005479681155879489036082327776191984075645587696323563670971','1',150),
+    ('digamma_one_independent','1:0:1','-0.577215664901532860606512090082402431042159335939923598805767234884867726777664670936947063291746749514631447249807082480960504014486542836224173997644923536253500333742937337737673942792595258247094916008735203948165670853233151776611528621199501508','1',150),
+    ('sinc_half_independent','13:0:1','0.636619772367581343075535053490057448137838582961825794990669376235587190536906140360455211065012343824291370907031832147571647384458314611511869642926799356916959867749636310292310985587701230754869571584869590646773449560966894516047329520456890799','0.5',150),
+    ('dilog_half_independent','7:0:1','0.5822405264650125059026563201596801087441984748061264254343470478731710440716832008168403185879158571856443606504891465991867981368233696423787738257250109929962743222844331003799992915992481983519651639544303608552353044440070694089579882524048425895','0.5',150),
+    ('polylog1_half_independent','8:0:1','0.6931471805599453094172321214581765680755001343602552541206800094933936219696947156058633269964186875420014810205706857336855202357581305570326707516350759619307275708283714351903070386238916734711233501153644979552391204751726815749320651555247341395','0.5',150),
+    ('density_two_independent','11:0:1','0.05399096651318805195056420041071358173981454044685830746811774339465122742609319420749797088683425747806816278644593579336513051790502891326356876171873958786704437441710511497827956877044247747916349591447865877708829868289527999907374991197081258282','2',150),
+    ('logdensity_two_independent','12:0:1','-2.918938533204672741780329736405617639861397473637783412817151540482765695927260397694743298635954197622005646624634337446366862881840793572155875915222681393603560742547358669046395905991380805630163234873094627374625518251694954477410095859351391982','2',150),
+    ('e1_one_independent','4:0:1','0.2193839343955202736771637754601216490310472934069082075779786130735686985591415447222102510351372499547582346308741095901763785205370960099567044878767774129313472607957338658928051397881295371811343600593450128247655854623683249694880733436798274707','1',150),
+    ('ei_one_independent','5:0:1','1.895117816355936755466520934331634269017060581732707591646228431882513834533804153548900710126138956971811095317944653742588149164163064688088186682538828669632338545095227555258481392212166459936359948543306285455761625228166868118802856637846665687','1',150),
+    ('li_two_independent','6:0:1','1.045163780117492784844588889194613136522615578151201575832909144075013205210359530172717405626383356306020829768874746622285239785219650279021082334557845405515905300322263274828454390514853496622863305476199330304419170943406418354714966728596717017','2',150),
+    ('zetap_two_independent','15:0:1','-0.9375482543158437537025740945678649778978602886148299258854334803604438113127075227936894151411515174931138211624163853505940417159617332471971851749124026882144437001639310150451071603735748731352956057133552593318050514872534799984717397570317550303','2',150)
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+
+-- Benchmark operands are checked by forward composition outside every timed interval.
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH functions(i,label,target,parameter) AS (VALUES
+    (0,'zetainv','2',NULL),
+    (1,'digammainv','1',NULL),
+    (2,'trigammainv','1',NULL),
+    (3,'tetragammainv','-1',NULL),
+    (4,'invE1','0.25',NULL),
+    (5,'invEi','1',NULL),
+    (6,'invLi','1',NULL),
+    (7,'diloginv','0.5',NULL),
+    (8,'polylog1inv','0.5',NULL),
+    (9,'lgammainv','1',NULL),
+    (10,'factorialinv','2',NULL),
+    (11,'normal_pdfinv','0.125',NULL),
+    (12,'normal_logpdfinv','-2',NULL),
+    (13,'invsinc','0.5',NULL),
+    (14,'clausen2inv','0.5',NULL),
+    (15,'zetapinv','-1',NULL),
+    (16,'invzetah_s','1','1.5'),
+    (17,'invzetah_a','1','2')),
+backends(backend,complex_input) AS (VALUES (0,0),(1,0),(2,0),(3,0),(4,0),(0,1),(3,1),(4,1)),
+inputs AS (
+    SELECT *, target || CASE WHEN complex_input THEN '+0.125i' ELSE '' END AS value
+    FROM functions CROSS JOIN backends
+)
+SELECT 'benchmark_'||label||'_'||backend||'_'||complex_input,i||':'||backend||':3',
+       value || CASE WHEN parameter IS NULL THEN '' ELSE ';'||parameter END,value,80
+FROM inputs WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
 CREATE TABLE IF NOT EXISTS number_dms_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
     precision INTEGER NOT NULL DEFAULT 80 CHECK (precision BETWEEN 1 AND 10000),

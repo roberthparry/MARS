@@ -2,8 +2,8 @@
  * @file number_special.c
  * @brief Orthogonal polynomials and scalar signal functions over generic numbers.
  *
- * Implements Chebyshev and Hermite recurrences together with sign, step, rectangular, triangular, circular and
- * sinc functions using the public numeric operations. These small algebraic families share exact comparisons,
+ * Implements Chebyshev and Hermite recurrences together with sign, step, rectangular, triangular and circular
+ * pulse functions. The sinc pair lives with scalar trigonometric functions. These families share exact comparisons,
  * precision-preserving arithmetic and normal numeric-scope ownership rather than separate numerical backends.
  *
  * Cylindrical series and larger special-function algorithms remain in dedicated implementation units. Public
@@ -106,14 +106,4 @@ number_t num_circ(number_t x)
     if (!num_is_real(x))
         return number_scope_result(&scope, num_clone(NUM_NAN));
     return number_scope_result(&scope, num_step(num_sub(NUM_ONE, num_abs(x))));
-}
-
-/* Evaluate normalised sinc at the active real or complex precision. */
-number_t num_sinc(number_t x)
-{
-    NUM_SCOPE(scope);
-    if (num_is_zero(x))
-        return number_scope_result(&scope, num_clone(NUM_ONE));
-    number_t angle = num_mul(num_const(NUM_PI), x);
-    return number_scope_result(&scope, num_div(num_sin(angle), angle));
 }

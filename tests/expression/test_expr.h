@@ -18,6 +18,12 @@
 void test_expr_numeric_callables(void);
 
 /**
+ * @brief Run SQL-backed inverse branch, calculus, parser and rendering checks.
+ * @return Nothing; releases all owned fixtures, restores precision and reports through the sequential harness.
+ */
+void test_expr_inverse(void);
+
+/**
  * @brief Check parsed random calls, exact scripted samples, frozen bindings and constant calculus.
  * @return Nothing; records sequential SQL-backed assertions and restores precision and the live random source.
  * Temporary expressions, numbers and fixture buffers are released within each case.

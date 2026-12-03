@@ -691,10 +691,10 @@ static void test_digamma(void)
     }
 
     {
-        /* ψ₂(z+1) = ψ₂(z) - 2/z³  (tetragamma = -ψ^(2), recurrence subtracts) */
+        /* The ordinary tetragamma derivative satisfies ψ''(z+1) = ψ''(z) + 2/z³. */
         qcomplex_t z3 = qcz(2.0, 0.5);
-        check_qc("ψ₂(z+1) = ψ₂(z) - 2/z³", qc_tetragamma(qc_add(z3, qcr(1.0))),
-                 qc_sub(qc_tetragamma(z3), qc_div(qcr(2.0), qc_mul(z3, qc_mul(z3, z3)))), 1e-24);
+        check_qc("ψ''(z+1) = ψ''(z) + 2/z³", qc_tetragamma(qc_add(z3, qcr(1.0))),
+                 qc_add(qc_tetragamma(z3), qc_div(qcr(2.0), qc_mul(z3, qc_mul(z3, z3)))), 1e-24);
     }
 
     {

@@ -5,8 +5,11 @@
  * Use number_t as the common scalar type when arithmetic must combine exact values,
  * high-precision real or complex numbers and mathematical or exact physical constants. The API
  * supplies construction, conversion, comparison, arithmetic, mathematical functions
- * and textual presentation across its supported numeric representations. Uniform random real construction fills
- * every bit of the current default precision directly, without passing through a fixed-precision representation.
+ * and textual presentation across its supported numeric representations. Special-function inverses use explicit
+ * monotone real branches and checked complex continuation. Uniform random real construction fills every bit of
+ * the current default precision directly, without passing through a fixed-precision representation.
+ * Selected inverse functions support up to 32768 requested bits; non-real targets follow a checked straight
+ * continuation from their real inverse germ. Invalid real domains and unresolved continuation produce NaN.
  * Sexagesimal angle output preserves multiprecision values and rounds carries before displaying degrees,
  * minutes and seconds; the dms brace presentation interprets bare numerical angles as radians.
  *
@@ -753,6 +756,14 @@ number_t num_ldexp(const number_t number, int exponent2);
  * @{
  */
 number_t num_factorial(unsigned long n);
+
+/**
+ * @brief Evaluate the selected inverse of factorial: y >= Gamma(x_min); returns x >= x_min - 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_factorialinv(number_t y);
 number_t num_fibonacci(unsigned long n);
 
 /**
@@ -903,6 +914,14 @@ number_t num_circ(number_t argument);
 
 /** @brief Normalised sinc sin(pi*x)/(pi*x), continued by one at zero. */
 number_t num_sinc(number_t argument);
+
+/**
+ * @brief Evaluate the selected inverse of sinc: 0 <= y <= 1; returns x in [0, 1] for sin(pi*x)/(pi*x).
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_invsinc(number_t y);
 number_t num_mul_pow10(const number_t number, int exponent10);
 number_t num_hypot(const number_t a, const number_t b);
 
@@ -978,7 +997,23 @@ number_t num_acoth(const number_t number);
  */
 number_t num_gamma(const number_t number);
 number_t num_lgamma(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of lgamma: y >= log Gamma(x_min); returns x >= x_min, where digamma(x_min) = 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_lgammainv(number_t y);
 number_t num_digamma(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of digamma: all finite real y; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_digammainv(number_t y);
 
 /**
  * @brief Evaluate the q-digamma function using the widest participating backend.
@@ -1022,6 +1057,14 @@ number_t num_lambert_S(number_t a, number_t q, number_t z, number_t weight, numb
  * Release with num_destroy(), or use an enclosing NUM_SCOPE. The input is not consumed or modified.
  */
 number_t num_trigamma(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of trigamma: y > 0; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_trigammainv(number_t y);
 /**
  * @brief Evaluate the second polygamma with guarded multiprecision real and complex asymptotics.
  * @param number Argument, retained by the caller; non-positive integers are poles.
@@ -1029,6 +1072,14 @@ number_t num_trigamma(const number_t number);
  * Release with num_destroy(), or use an enclosing NUM_SCOPE. The input is not consumed or modified.
  */
 number_t num_tetragamma(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of tetragamma: y < 0; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_tetragammainv(number_t y);
 /**
  * @brief Evaluate an integral-order derivative of digamma without narrowing multiprecision operands.
  * @param order Derivative order, with zero denoting digamma.
@@ -1045,6 +1096,14 @@ number_t num_polygamma(unsigned int order, const number_t number);
  * @return An owning number containing ζ(number).
  */
 number_t num_zeta(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of zeta: y > 1; returns x > 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_zetainv(number_t y);
 
 /**
  * @brief Evaluate Riemann zeta and its first derivative together.
@@ -1066,6 +1125,22 @@ number_t num_zeta_pair(const number_t number, number_t *derivative);
  * @return An owning number containing ζ(s, a).
  */
 number_t num_zetah(const number_t s, const number_t a);
+
+/**
+ * @brief Recover the positive shift a in Hurwitz zeta on its positive real monotone branch.
+ * @param[in] y Positive target value, borrowed and unchanged.
+ * @param s Fixed real exponent greater than 1; borrowed and unchanged.
+ * @return Owned scalar; release with num_destroy(). NaN denotes invalid arguments, stopped work or failed convergence.
+ */
+number_t num_invzetah_a(number_t y, number_t s);
+
+/**
+ * @brief Recover the exponent s > 1 in Hurwitz zeta on its positive real monotone branch.
+ * @param[in] y Target value; positive, and greater than 1 when the fixed shift is 1.
+ * @param a Fixed real shift at least 1; borrowed and unchanged.
+ * @return Owned scalar; release with num_destroy(). NaN denotes invalid arguments, stopped work or failed convergence.
+ */
+number_t num_invzetah_s(number_t y, number_t a);
 
 /** Compute the Lerch transcendent Phi(z,s,a), preserving the numeric backend. */
 number_t number_lerch_phi(const number_t z, const number_t s, const number_t a);
@@ -1089,7 +1164,23 @@ number_t num_zatahp(const number_t s, const number_t a);
  * @return An owning number containing ζ′(number).
  */
 number_t num_zetap(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of zetap: y < 0; returns x > 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_zetapinv(number_t y);
 number_t num_dilog(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of dilog: y <= pi^2/6; returns x <= 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_diloginv(number_t y);
 
 /**
  * @brief Evaluate the integer-order Clausen function at the number's native precision.
@@ -1119,12 +1210,28 @@ number_t num_clausen(unsigned long order, const number_t theta);
 number_t num_clausen2(const number_t theta);
 
 /**
+ * @brief Evaluate the selected inverse of clausen2: 0 <= y <= Cl2(pi/3); returns x in [0, pi/3].
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_clausen2inv(number_t y);
+
+/**
  * @brief Evaluate the order-one polylogarithm Li₁(z).
  *
  * @param number Real or complex argument on the principal branch.
  * @return An owning number containing Li₁(number).
  */
 number_t num_polylog1(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of polylog1: all finite real y; returns x < 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_polylog1inv(number_t y);
 number_t num_polylog(const number_t order, const number_t number);
 
 /**
@@ -1384,6 +1491,14 @@ number_t num_logbeta_pdf(const number_t x, const number_t a, const number_t b);
  * Release with num_destroy(), or use an enclosing NUM_SCOPE. The input is not consumed or modified.
  */
 number_t num_normal_pdf(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of normal_pdf: 0 < y <= 1/sqrt(2*pi); returns the non-negative x.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_normal_pdfinv(number_t y);
 /**
  * @brief Evaluate the standard Gaussian cumulative distribution without cancelling its negative tail.
  * @param number Real or complex argument retained by the caller.
@@ -1399,6 +1514,14 @@ number_t num_normal_cdf(const number_t number);
  * Release with num_destroy(), or use an enclosing NUM_SCOPE. The input is not consumed or modified.
  */
 number_t num_normal_logpdf(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of normal_logpdf: y <= -log(2*pi)/2; returns the non-negative x.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_normal_logpdfinv(number_t y);
 number_t num_productlog(const number_t number);
 number_t num_gammainc_lower(const number_t s, const number_t x);
 number_t num_gammainc_upper(const number_t s, const number_t x);
@@ -1406,9 +1529,33 @@ number_t num_gammainc_P(const number_t s, const number_t x);
 number_t num_gammainc_Q(const number_t s, const number_t x);
 number_t num_Ei(const number_t number);
 
+/**
+ * @brief Evaluate the selected inverse of Ei: all finite real y; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_invEi(number_t y);
+
 /** @brief Evaluate the logarithmic integral Li(x) = Ei(ln(x)). */
 number_t num_Li(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of Li: all finite real y; returns x > 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_invLi(number_t y);
 number_t num_E1(const number_t number);
+
+/**
+ * @brief Evaluate the selected inverse of E1: y > 0; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return Owned result at the operand's effective precision; release with num_destroy().
+ * NaN denotes a domain, convergence, work-limit or cancellation failure; inputs and global precision are unchanged.
+ */
+number_t num_invE1(number_t y);
 /** @} */
 
 /**

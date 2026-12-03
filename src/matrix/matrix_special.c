@@ -453,22 +453,6 @@ static void expression_circ(void *out, const void *in)
     *(expr_t **)out = value;
 }
 
-static void number_sinc(void *out, const void *in)
-{
-    number_t value = num_sinc(*(const number_t *)in);
-
-    num_destroy((number_t *)out);
-    *(number_t *)out = value;
-}
-
-static void expression_sinc(void *out, const void *in)
-{
-    expr_t *value = expr_sinc(*(expr_t *const *)in);
-
-    expr_free(*(expr_t **)out);
-    *(expr_t **)out = value;
-}
-
 /* Apply real signs or finite complex directions to the supported spectrum. */
 matrix_t *mat_sgn(const matrix_t *a) { return mat_apply_scalar_callbacks(a, number_sgn, expression_sgn); }
 /* Apply the unit step to the spectrum rather than individual matrix entries. */
@@ -480,8 +464,16 @@ matrix_t *mat_tri(const matrix_t *a) { return mat_apply_scalar_callbacks(a, numb
 /* Apply the even aperture profile to the spectrum. */
 matrix_t *mat_circ(const matrix_t *a) { return mat_apply_scalar_callbacks(a, number_circ, expression_circ); }
 /* Apply the entire normalised sinc function to the spectrum. */
-matrix_t *mat_sinc(const matrix_t *a)
+/* Apply sinc through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_sinc(const matrix_t *A)
 {
-    matrix_t *structured = a && !mat_is_diagonal(a) ? mat_number_unary_taylor_from_expr(a, expr_sinc) : NULL;
-    return structured ? structured : mat_apply_scalar_callbacks(a, number_sinc, expression_sinc);
+    return mat_apply_analytic_unary(A, number_elem.fun->sinc, expr_elem.fun->sinc,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->sinc : NULL, expr_sinc);
+}
+
+/* Apply invsinc through the ordinary analytic matrix function dispatch. */
+matrix_t *mat_invsinc(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->invsinc, expr_elem.fun->invsinc,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->invsinc : NULL, expr_invsinc);
 }

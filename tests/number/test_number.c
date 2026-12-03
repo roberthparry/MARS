@@ -58,6 +58,7 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(run_number_appell_alias_tests, tests, "number,appell,precision,alias");
     TEST_RUN_IN_GROUP(run_number_benchmark_regressions, tests, "number,special-functions,precision");
     TEST_RUN_IN_GROUP(run_number_special_function_tests, tests, "number,special-functions");
+    TEST_RUN_IN_GROUP(run_number_inverse_tests, tests, "number,inverse,precision");
     TEST_RUN_IN_GROUP(run_number_bessel_k_ownership_tests, tests, "number,bessel-k,scope,ownership");
     TEST_RUN_IN_GROUP(run_number_bessel_y_qfloat_ownership_tests, tests, "number,bessel-y,qfloat,ownership");
     TEST_RUN_IN_GROUP(run_number_bessel_y_qcomplex_ownership_tests, tests, "number,bessel-y,qcomplex,ownership");
@@ -81,6 +82,7 @@ int tests_main(void)
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_number_orthogonal_approximations, readme_examples,
                                   "number,readme,legendre,jacobi");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_number_dms, readme_examples, "number,readme,format,dms");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_number_inverse, readme_examples, "number,readme,inverse");
 
     return TEST_EXIT_CODE();
 }

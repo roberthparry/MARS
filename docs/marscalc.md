@@ -265,6 +265,22 @@ You can also type a supported function call directly in the display. The
 worked examples below include factorial, a binomial coefficient and a complex
 magnitude.
 
+### Selected special-function inverses
+
+The ƒ(x) menu includes `zetainv`, `digammainv`, `trigammainv`, `tetragammainv`,
+`invE1`, `invEi`, `invLi`, `diloginv`, `polylog1inv`, `lgammainv`,
+`factorialinv`, `normal_pdfinv`, `normal_logpdfinv`, `invsinc`, `clausen2inv`
+and `zetapinv`. The two Hurwitz operations are `invzetah_s(target, shift)` and
+`invzetah_a(target, exponent)`. They are available in Infix input and through
+RPN function application, and remain replayable when precision changes.
+
+Each selects an explicit branch; see the [inverse branch table](number.md#selected-special-function-inverses).
+For example, `factorialinv(120)` returns 5, `invsinc(0)` returns 1 and
+`normal_pdfinv(normal_pdf(-2))` returns the non-negative root 2.
+The normal-density inverse differs from `normal_inv`, which converts cumulative
+probability into a standard-normal quantile. Invalid real targets and unresolved
+complex continuations report an operation failure.
+
 ## Percentages and fractions
 
 The **%** key changes how a value is displayed. It does not divide or otherwise

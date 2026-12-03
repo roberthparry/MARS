@@ -374,39 +374,39 @@ components remain present. See [the shared numerical description](expression.md#
 | `qc_bessel_J(order, z)` | principal Bessel function of the first kind |
 | `qc_lommel_S(mu, nu, z)` | principal Lommel s function |
 | `qc_gamma(z)` | Γ(z) |
-| `qc_lgamma(z)` | ln Γ(z) |
-| `qc_digamma(z)` | ψ(z) = Γ′(z)/Γ(z) |
+| `qc_lgamma(z)` | ln Γ(z). Selected inverse: `qc_lgammainv(y)`. |
+| `qc_digamma(z)` | ψ(z) = Γ′(z)/Γ(z). Selected inverse: `qc_digammainv(y)`. |
 | `qc_qdigamma(q, z)` | q-digamma ψ_q(z), defined by its principal complex series for `abs(q) < 1`, reciprocal-q continuation for `abs(q) > 1`, and ordinary digamma at `q = 1` |
 | `qc_lambert_S(a, q, z, r, s, N)` | MARS-defined Lambert sum, evaluated natively at double-double precision; every argument is `qcomplex_t`. Discrete parameters must be real integers. See [the definition and limits](expression.md#mars-defined-lambert-sum); invalid inputs or poles return NaN. |
-| `qc_trigamma(z)` | ψ₁(z) = ψ′(z) |
-| `qc_tetragamma(z)` | ψ₂(z) = −ψ^(2)(z) (positive, = +2Σ 1/(z+k)³) |
+| `qc_trigamma(z)` | ψ₁(z) = ψ′(z). Selected inverse: `qc_trigammainv(y)`. |
+| `qc_tetragamma(z)` | ψ⁽²⁾(z), the ordinary second digamma derivative, equal to −2Σ 1/(z+k)³ for Re(z) > 0. Selected inverse: `qc_tetragammainv(y)`. |
 | `qc_polygamma(n, z)` | ψ⁽ⁿ⁾(z) |
-| `qc_zeta(s)` | Riemann zeta ζ(s), analytically continued away from `s = 1` |
-| `qc_zetap(s)` | derivative ζ′(s) with respect to `s` |
+| `qc_zeta(s)` | Riemann zeta ζ(s), analytically continued away from `s = 1`. Selected inverse: `qc_zetainv(y)`. |
+| `qc_zetap(s)` | derivative ζ′(s) with respect to `s`. Selected inverse: `qc_zetapinv(y)`. |
 | `qc_zetah(s, a)` | Hurwitz zeta ζ(s, a) |
 | `qc_zatahp(s, a)` | partial derivative ∂ζ(s, a)/∂s |
-| `qc_gammainv(z)` | inverse of the gamma function (principal branch, Re z ≥ 1.46) |
+| `qc_gammainv(z)` | selected inverse gamma: real targets use `qf_gammainv`'s positive-argument branches; non-real targets use complex Newton iteration, without enumerating other roots |
 | `qc_beta(a, b)` | B(a,b) = Γ(a)Γ(b)/Γ(a+b) |
 | `qc_logbeta(a, b)` | ln B(a,b) |
 | `qc_binomial(a, b)` | generalised binomial coefficient Γ(a+1)/(Γ(b+1)Γ(a−b+1)) |
 | `qc_beta_pdf(x, a, b)` | beta distribution PDF |
 | `qc_logbeta_pdf(x, a, b)` | log beta distribution PDF |
-| `qc_normal_pdf(z)` | standard normal PDF φ(z) |
+| `qc_normal_pdf(z)` | standard normal PDF φ(z). Selected inverse: `qc_normal_pdfinv(y)`. |
 | `qc_normal_cdf(z)` | standard normal CDF Φ(z) |
-| `qc_normal_logpdf(z)` | log standard normal PDF |
+| `qc_normal_logpdf(z)` | log standard normal PDF. Selected inverse: `qc_normal_logpdfinv(y)`. |
 | `qc_lambert_Wm1(z)` | Lambert W branch W₋₁(z) |
 | `qc_productlog(z)` | principal Lambert W function W₀(z): W·e^W = z |
 | `qc_gammainc_lower(s, x)` | lower incomplete gamma γ(s,x) |
 | `qc_gammainc_upper(s, x)` | upper incomplete gamma Γ(s,x) |
 | `qc_gammainc_P(s, x)` | regularised lower incomplete gamma P(s,x) = γ(s,x)/Γ(s) |
 | `qc_gammainc_Q(s, x)` | regularised upper incomplete gamma Q(s,x) = Γ(s,x)/Γ(s) |
-| `qc_Ei(z)` | exponential integral Ei(z) |
-| `qc_Li(z)` | logarithmic integral Li(z) = Ei(log(z)), using the principal branch |
-| `qc_E1(z)` | exponential integral E₁(z); satisfies E₁(z) = −Ei(−z) for real z > 0 |
-| `qc_dilog(z)` | principal dilogarithm Li₂(z) |
-| `qc_clausen2(z)` | order-two Clausen function, with a real-axis bridge |
+| `qc_Ei(z)` | exponential integral Ei(z). Selected inverse: `qc_invEi(y)`. |
+| `qc_Li(z)` | logarithmic integral Li(z) = Ei(log(z)), using the principal branch. Selected inverse: `qc_invLi(y)`. |
+| `qc_E1(z)` | exponential integral E₁(z); satisfies E₁(z) = −Ei(−z) for real z > 0. Selected inverse: `qc_invE1(y)`. |
+| `qc_dilog(z)` | principal dilogarithm Li₂(z). Selected inverse: `qc_diloginv(y)`. |
+| `qc_clausen2(z)` | order-two Clausen function, with a real-axis bridge. Selected inverse: `qc_clausen2inv(y)`. |
 | `qc_clausen(order, z)` | positive integer-order Clausen continuation, analytic between its vertical branch cuts |
-| `qc_polylog1(z)` | order-one polylogarithm Li₁(z) = −Log(1−z) on the principal branch |
+| `qc_polylog1(z)` | order-one polylogarithm Li₁(z) = −Log(1−z) on the principal branch. Selected inverse: `qc_polylog1inv(y)`. |
 | `qc_polylog(s, z)` | polylogarithm Li_s(z) for integer real orders currently supported by the implementation |
 | `qc_lerch_phi(z, s, a)` | Lerch transcendent Φ(z,s,a) in the defining disc `abs(z) < 1`, with exact reductions at z = 0, z = 1 and s = 0 |
 | `qc_harmonic_poly(degree, z)` | finite harmonic polynomial Hₙ(z) = Σₖ₌₁ⁿ zᵏ/k for an `unsigned long` degree |
@@ -431,6 +431,28 @@ The Riemann and Hurwitz zeta Euler–Maclaurin paths reuse successive rising
 products and endpoint powers, and omit derivative work for value-only calls.
 The truncation and branch conventions are unchanged; real arguments still
 use the real implementation where applicable.
+
+#### Selected special-function inverses
+
+The following APIs share the [number module's selected inverse branches](number.md#selected-special-function-inverses):
+
+| Family | APIs |
+| --- | --- |
+| Zeta | `qc_zetainv`, `qc_zetapinv`, `qc_invzetah_s`, `qc_invzetah_a` |
+| Gamma | `qc_digammainv`, `qc_trigammainv`, `qc_tetragammainv`, `qc_lgammainv`, `qc_factorialinv` |
+| Exponential integrals | `qc_invE1`, `qc_invEi`, `qc_invLi` |
+| Polylogarithms | `qc_diloginv`, `qc_polylog1inv`, `qc_clausen2inv` |
+| Density and signal | `qc_normal_pdfinv`, `qc_normal_logpdfinv`, `qc_invsinc` |
+
+Each unary function accepts and returns `qcomplex_t`; the Hurwitz functions take
+the target followed by a fixed parameter whose imaginary component must be zero.
+The native engine continues the documented real inverse germ along a checked
+straight path to a non-real target. An obstructed path returns NaN; these APIs
+do not enumerate all roots or promise a globally single-valued inverse.
+Real targets retain the documented real-domain restrictions. Results have
+fixed double-double components and the caller's precision remains unchanged.
+For example, `qc_polylog1inv(QC_ZERO)` returns zero and
+`qc_factorialinv(qc_make(qf_from_double(120), QF_ZERO))` returns 5.
 
 #### Clausen functions
 

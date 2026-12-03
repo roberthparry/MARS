@@ -6,6 +6,7 @@
  * determinants, linear systems, decompositions and supported matrix functions.
  * The shared interface allows algorithms to work with structured or general
  * matrices without exposing their storage layout.
+ * Selected special-function inverses use the scalar branches through analytic matrix functional calculus.
  *
  * Element domains, dimensions and structural assumptions determine which operations
  * are meaningful. Use number_t for scalar arithmetic and expr_t for symbolic
@@ -1417,6 +1418,14 @@ matrix_t *mat_circ(const matrix_t *A);
 
 /** @brief Apply the entire normalised sinc function through spectral functional calculus. */
 matrix_t *mat_sinc(const matrix_t *A);
+
+/**
+ * @brief Evaluate the selected inverse of sinc: 0 <= y <= 1; returns x in [0, 1] for sin(pi*x)/(pi*x).
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_invsinc(const matrix_t *y);
 matrix_t *mat_cos(const matrix_t *A);
 matrix_t *mat_tan(const matrix_t *A);
 
@@ -1550,6 +1559,14 @@ matrix_t *mat_erfcinv(const matrix_t *A);
 matrix_t *mat_gamma(const matrix_t *A);
 
 /**
+ * @brief Evaluate the selected inverse of factorial: y >= Gamma(x_min); returns x >= x_min - 1.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_factorialinv(const matrix_t *y);
+
+/**
  * @brief Apply K_order to a diagonalisable numeric square matrix through spectral functional calculus.
  * @param[in] A Borrowed numeric square matrix; neither consumed nor modified.
  * @param[in] order Borrowed scalar order, valid during the call.
@@ -1609,7 +1626,23 @@ matrix_t *mat_struve_H(const matrix_t *A, const number_t *order);
  */
 matrix_t *mat_struve_L(const matrix_t *A, const number_t *order);
 matrix_t *mat_lgamma(const matrix_t *A);
+
+/**
+ * @brief Evaluate the selected inverse of lgamma: y >= log Gamma(x_min); returns x >= x_min, where digamma(x_min) = 0.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_lgammainv(const matrix_t *y);
 matrix_t *mat_digamma(const matrix_t *A);
+
+/**
+ * @brief Evaluate the selected inverse of digamma: all finite real y; returns x > 0.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_digammainv(const matrix_t *y);
 
 /**
  * @brief Evaluate the q-digamma matrix function @f$\psi_q(Z)@f$.
@@ -1642,16 +1675,74 @@ matrix_t *mat_qdigamma(const matrix_t *Z, const number_t *q);
 matrix_t *mat_lambert_S(const matrix_t *Z, number_t a, number_t q, number_t weight, number_t order, number_t count);
 
 matrix_t *mat_trigamma(const matrix_t *A);
+
+/**
+ * @brief Evaluate the selected inverse of trigamma: y > 0; returns x > 0.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_trigammainv(const matrix_t *y);
 matrix_t *mat_tetragamma(const matrix_t *A);
+
+/**
+ * @brief Evaluate the selected inverse of tetragamma: y < 0; returns x > 0.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_tetragammainv(const matrix_t *y);
 
 /** @brief Return the analytically continued Riemann zeta matrix function. */
 matrix_t *mat_zeta(const matrix_t *A);
 
+/**
+ * @brief Recover the positive shift a in Hurwitz zeta on its positive real monotone branch.
+ * @param y Borrowed target, never consumed.
+ * @param s Fixed real exponent greater than 1; borrowed and unchanged.
+ * @return Owned matrix, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Invalid scalar branches or convergence failures evaluate to NaN.
+ */
+matrix_t *mat_invzetah_a(const matrix_t *y, number_t s);
+
+/**
+ * @brief Recover the exponent s > 1 in Hurwitz zeta on its positive real monotone branch.
+ * @param y Borrowed target, never consumed.
+ * @param a Fixed real shift at least 1; borrowed and unchanged.
+ * @return Owned matrix, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Invalid scalar branches or convergence failures evaluate to NaN.
+ */
+matrix_t *mat_invzetah_s(const matrix_t *y, number_t a);
+
+/**
+ * @brief Evaluate the selected inverse of zeta: y > 1; returns x > 1.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_zetainv(const matrix_t *y);
+
 /** @brief Return the derivative of the Riemann zeta matrix function. */
 matrix_t *mat_zetap(const matrix_t *A);
 
+/**
+ * @brief Evaluate the selected inverse of zetap: y < 0; returns x > 1.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_zetapinv(const matrix_t *y);
+
 /** @brief Return the principal matrix dilogarithm. */
 matrix_t *mat_dilog(const matrix_t *A);
+
+/**
+ * @brief Evaluate the selected inverse of dilog: y <= pi^2/6; returns x <= 1.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_diloginv(const matrix_t *y);
 
 /**
  * @brief Evaluate the order-two Clausen matrix function by functional calculus.
@@ -1660,6 +1751,14 @@ matrix_t *mat_dilog(const matrix_t *A);
  * @return A newly allocated result matrix, or NULL on error.
  */
 matrix_t *mat_clausen2(const matrix_t *A);
+
+/**
+ * @brief Evaluate the selected inverse of clausen2: 0 <= y <= Cl2(pi/3); returns x in [0, pi/3].
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_clausen2inv(const matrix_t *y);
 
 /**
  * @brief Evaluate the generalised integer-order Clausen matrix function.
@@ -1746,6 +1845,14 @@ matrix_t *mat_appell_F4(number_t a, number_t b, number_t c1, number_t c2, const 
 matrix_t *mat_polylog1(const matrix_t *A);
 
 /**
+ * @brief Evaluate the selected inverse of polylog1: all finite real y; returns x < 1.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_polylog1inv(const matrix_t *y);
+
+/**
  * @brief Evaluate the harmonic matrix polynomial @f$H_n(A)=\sum_{k=1}^{n}A^k/k@f$.
  *
  * @param A Square matrix argument.
@@ -1792,8 +1899,24 @@ matrix_t *mat_hermite_Hn(const matrix_t *A, unsigned int degree);
 matrix_t *mat_lerch_phi(const matrix_t *Z, const number_t *s, const number_t *a);
 matrix_t *mat_gammainv(const matrix_t *A);
 matrix_t *mat_normal_pdf(const matrix_t *A);
+
+/**
+ * @brief Evaluate the selected inverse of normal_pdf: 0 < y <= 1/sqrt(2*pi); returns the non-negative x.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_normal_pdfinv(const matrix_t *y);
 matrix_t *mat_normal_cdf(const matrix_t *A);
 matrix_t *mat_normal_logpdf(const matrix_t *A);
+
+/**
+ * @brief Evaluate the selected inverse of normal_logpdf: y <= -log(2*pi)/2; returns the non-negative x.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_normal_logpdfinv(const matrix_t *y);
 /**
  * @brief Evaluate the principal Lambert W matrix function using the matrix module's supported calculus.
  * @param[in] A Borrowed matrix; neither consumed nor modified.
@@ -1810,9 +1933,33 @@ matrix_t *mat_lambert_Wm1(const matrix_t *A);
 matrix_t *mat_productlog(const matrix_t *A);
 matrix_t *mat_Ei(const matrix_t *A);
 
+/**
+ * @brief Evaluate the selected inverse of Ei: all finite real y; returns x > 0.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_invEi(const matrix_t *y);
+
 /** @brief Evaluate the principal logarithmic integral of a square matrix. */
 matrix_t *mat_Li(const matrix_t *A);
+
+/**
+ * @brief Evaluate the selected inverse of Li: all finite real y; returns x > 1.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_invLi(const matrix_t *y);
 matrix_t *mat_E1(const matrix_t *A);
+
+/**
+ * @brief Evaluate the selected inverse of E1: y > 0; returns x > 0.
+ * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
+ * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+matrix_t *mat_invE1(const matrix_t *y);
 
 /**
  * @brief Return a copy of a matrix with every symbolic entry simplified.

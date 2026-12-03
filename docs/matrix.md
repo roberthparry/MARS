@@ -170,7 +170,9 @@ shared helpers are private to the file.
 `src/matrix/matrix_special.c` groups the polynomial recurrences, harmonic
 polynomials, Lerch and q-digamma series, and spectral signal functions.
 `matrix_maths.c` owns the common functional-calculus engine and elementary
-matrix functions. Formatting, integration and beautification retain their
+and special matrix functions, with inverse operations beside their forward
+partners. Both use the normal numeric and symbolic element tables and the same
+analytic evaluation path. Formatting, integration and beautification retain their
 separate source files because they have distinct responsibilities.
 
 ## Appell functions of two matrices
@@ -1359,30 +1361,62 @@ For `MAT_TYPE_EXPR`, the story is different:
 | `mat_bessel_Y(A, order)` | Principal ordinary Bessel matrix function Y_order(A), including Y₀ and analytic Jordan terms |
 | `mat_struve_H(A, order)` | Principal ordinary Struve matrix function H_order(A), using its alternating matrix series |
 | `mat_struve_L(A, order)` | Principal modified Struve matrix function L_order(A), including Jordan blocks |
-| `mat_lgamma(A)` | Matrix log gamma function |
-| `mat_digamma(A)` | Matrix digamma function (psi) |
+| `mat_lgamma(A)` | Matrix log gamma function. Selected inverse: `mat_lgammainv(y)`. |
+| `mat_digamma(A)` | Matrix digamma function (psi). Selected inverse: `mat_digammainv(y)`. |
 | `mat_qdigamma(A, q)` | Matrix q-digamma function ψ_q(A), using the convergent Lambert matrix series and reciprocal-q continuation |
 | `mat_lambert_S(Z, a, q, r, s, N)` | MARS-defined Lambert function of square matrix `Z`, with five scalar `number_t` parameters. Uses Taylor or spectral functional calculus, including supported non-diagonal matrices, rather than entrywise evaluation. See [the scalar definition and limits](expression.md#mars-defined-lambert-sum). The result is owned; release it with `mat_free()`. |
-| `mat_trigamma(A)` | Matrix trigamma function |
-| `mat_tetragamma(A)` | Matrix tetragamma function |
-| `mat_zeta(A)` | Analytically continued Riemann zeta matrix function |
-| `mat_zetap(A)` | Derivative of the Riemann zeta matrix function |
-| `mat_dilog(A)` | Principal matrix dilogarithm |
-| `mat_clausen2(A)` | Analytic matrix Clausen function Cl₂(A) |
+| `mat_trigamma(A)` | Matrix trigamma function. Selected inverse: `mat_trigammainv(y)`. |
+| `mat_tetragamma(A)` | Matrix tetragamma function. Selected inverse: `mat_tetragammainv(y)`. |
+| `mat_zeta(A)` | Analytically continued Riemann zeta matrix function. Selected inverse: `mat_zetainv(y)`. |
+| `mat_zetap(A)` | Derivative of the Riemann zeta matrix function. Selected inverse: `mat_zetapinv(y)`. |
+| `mat_dilog(A)` | Principal matrix dilogarithm. Selected inverse: `mat_diloginv(y)`. |
+| `mat_clausen2(A)` | Analytic matrix Clausen function Cl₂(A). Selected inverse: `mat_clausen2inv(y)`. |
 | `mat_clausen(order, A)` | Positive integer-order Clausen matrix function, including symbolic entries and repeated eigenvalues |
-| `mat_polylog1(A)` | Principal order-one matrix polylogarithm Li₁(A) |
+| `mat_polylog1(A)` | Principal order-one matrix polylogarithm Li₁(A). Selected inverse: `mat_polylog1inv(y)`. |
 | `mat_harmonic_poly(A, degree)` | Finite harmonic matrix polynomial Hₙ(A) = Σₖ₌₁ⁿ Aᵏ/k |
 | `mat_lerch_phi(A, s, a)` | Lerch matrix function Φ(A,s,a), evaluated by its convergent matrix power series |
 | `mat_gammainv(A)` | Matrix inverse gamma function |
-| `mat_normal_pdf(A)` | Matrix normal probability density function |
+| `mat_normal_pdf(A)` | Matrix normal probability density function. Selected inverse: `mat_normal_pdfinv(y)`. |
 | `mat_normal_cdf(A)` | Matrix normal cumulative distribution function |
-| `mat_normal_logpdf(A)` | Matrix normal log probability density function |
+| `mat_normal_logpdf(A)` | Matrix normal log probability density function. Selected inverse: `mat_normal_logpdfinv(y)`. |
 | `mat_lambert_W0(A)` | Matrix Lambert W function (principal branch) |
 | `mat_lambert_Wm1(A)` | Matrix Lambert W function (-1 branch) |
 | `mat_productlog(A)` | Matrix product logarithm (Lambert W) |
-| `mat_Ei(A)` | Matrix exponential integral Ei |
-| `mat_Li(A)` | Principal matrix logarithmic integral Li(A) = Ei(log(A)) |
-| `mat_E1(A)` | Matrix exponential integral E1 |
+| `mat_Ei(A)` | Matrix exponential integral Ei. Selected inverse: `mat_invEi(y)`. |
+| `mat_Li(A)` | Principal matrix logarithmic integral Li(A) = Ei(log(A)). Selected inverse: `mat_invLi(y)`. |
+| `mat_E1(A)` | Matrix exponential integral E1. Selected inverse: `mat_invE1(y)`. |
+
+#### Selected special-function inverses
+
+Forward and inverse functions share the ordinary numeric and symbolic element
+tables, Taylor evaluation at repeated eigenvalues and spectral functional calculus.
+Symbolic results retain live bindings after their input matrices are released,
+including the tetragamma family. The ordinary matrix-function tests cover scalar
+parity, supported Jordan blocks and changes to these retained bindings.
+
+The following APIs share the [number module's selected inverse branches](number.md#selected-special-function-inverses):
+
+| Family | APIs |
+| --- | --- |
+| Zeta | `mat_zetainv`, `mat_zetapinv`, `mat_invzetah_s`, `mat_invzetah_a` |
+| Gamma | `mat_digammainv`, `mat_trigammainv`, `mat_tetragammainv`, `mat_lgammainv`, `mat_factorialinv` |
+| Exponential integrals | `mat_invE1`, `mat_invEi`, `mat_invLi` |
+| Polylogarithms | `mat_diloginv`, `mat_polylog1inv`, `mat_clausen2inv` |
+| Density and signal | `mat_normal_pdfinv`, `mat_normal_logpdfinv`, `mat_invsinc` |
+
+Each unary function accepts a borrowed square matrix and returns an owned matrix,
+released with `mat_free()`. `mat_invzetah_s(y, a)` and
+`mat_invzetah_a(y, s)` take a matrix target and a fixed scalar `number_t` parameter.
+The scalar branches and their Hurwitz parameter restrictions are unchanged.
+Missing or non-square inputs, allocation failures and unsupported matrix cases
+return NULL. Invalid scalar branches can produce NaN entries.
+
+These are analytic matrix functions: diagonal spectra use scalar values,
+non-diagonal matrices use functional calculus, and supported repeated-eigenvalue
+blocks use symbolic Taylor derivatives. They do not apply the inverse to each
+entry. Branch singularities and unresolved formal higher derivatives may prevent
+a repeated-eigenvalue calculation.
+For example, applying `mat_factorialinv()` to diag(120, 720) yields diag(5, 6).
 
 #### Ordinary Bessel Y
 

@@ -26,6 +26,18 @@ and special functions, distributions, polynomials and integer mathematics.
 Names without a corresponding direct backend API are recorded as unsupported;
 so are floating results whose representation has fewer bits than requested.
 This prevents a fixed-precision fallback from masquerading as a fast high-precision measurement.
+
+The catalogue includes all 18 selected special-function inverses, with direct
+qfloat and qcomplex entry points and real/complex multiprecision profiles.
+Their operands lie within the documented selected branches; Hurwitz parameters
+remain real and only the target receives the complex perturbation. Forward
+composition checks for these exact benchmark operands live in the number
+regressions and run outside benchmark timing. A disposable-database test exercises
+all 18 operations through double, qfloat, qcomplex, MPFR and MPC measurements,
+checking result status, precision and retention of every sample. This catalogue
+coverage does not imply a measured speed improvement; published comparisons
+require matched runs using the same inputs and precision.
+
 Parenthesised qualifiers in the tables describe parameter-specific workloads
 of the same public function. The internal keys used by `--operation` filters
 and the benchmark database remain separate from these display labels.

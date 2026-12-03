@@ -24,6 +24,16 @@
 #include "number-t.h"
 
 /**
+ * @brief Evaluate the second zeta derivative for formal expression calculus at the operand's precision.
+ * @param[in] x Borrowed finite scalar away from the pole at one; unchanged.
+ * @return Owned guarded finite-difference result, released with num_destroy(), or NaN on invalid input,
+ * stopped work or unresolved forward evaluation. Does not change global precision; supports at most 32768 bits.
+ * @note This controlled helper supports numerical evaluation of a first derivative of zetap; higher orders
+ * remain formal. Both forward evaluations use extended precision before the final rounding.
+ */
+number_t number_zeta_second_derivative(number_t x);
+
+/**
  * @brief Evaluate the private weighted polylogarithmic Lambert kernel used by q-function calculus.
  * @param a Borrowed polylogarithm multiplier.
  * @param q Borrowed non-zero base, with principal powers.

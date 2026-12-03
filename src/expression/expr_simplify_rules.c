@@ -305,7 +305,8 @@ static bool expr_contains_var_for_value_fold(const expr_t *expr)
 {
     if (!expr)
         return false;
-    if (expr_is_var(expr) || (expr_is_named_const(expr) && !expr_simplify_allows_const_identity_fold(expr)))
+    if (expr_is_var(expr) || expr_has_sampled_call(expr) ||
+        (expr_is_named_const(expr) && !expr_simplify_allows_const_identity_fold(expr)))
         return true;
     return expr_contains_var_for_value_fold(expr->a) || expr_contains_var_for_value_fold(expr->b);
 }
@@ -571,12 +572,28 @@ expr_t *expr_simplify_try_sqrt_quotient(expr_t *num, expr_t *den)
     return out;
 }
 
+static bool direct_inverse_has_proven_domain(const expr_t *outer, const expr_t *inner)
+{
+    if (!outer->ops->direct_inverse_requires_finite_value) return true;
+    if (expr_contains_var_for_value_fold(inner)) return false;
+    number_t value = expr_eval(inner);
+    bool valid = num_is_finite(value);
+    num_destroy(&value);
+    if (valid) {
+        value = expr_eval(outer);
+        valid = num_is_finite(value);
+        num_destroy(&value);
+    }
+    return valid;
+}
+
 expr_t *expr_simplify_direct_inverse_pair(const expr_t *outer, expr_t *inner)
 {
     expr_t *arg;
 
     if (!outer || !inner || inner->ops->arity != EXPR_OP_UNARY ||
-        !expr_ops_are_direct_inverse_pair(outer->ops, inner->ops))
+        !expr_ops_are_direct_inverse_pair(outer->ops, inner->ops) ||
+        !direct_inverse_has_proven_domain(outer, inner))
         return NULL;
 
     arg = inner->a;
@@ -591,7 +608,8 @@ expr_t *expr_simplify_direct_inverse_pair_from_raw(const expr_t *outer, const ex
     expr_t *arg;
 
     if (!outer || !raw_inner || raw_inner->ops->arity != EXPR_OP_UNARY ||
-        !expr_ops_are_direct_inverse_pair(outer->ops, raw_inner->ops) || !raw_inner->a)
+        !expr_ops_are_direct_inverse_pair(outer->ops, raw_inner->ops) || !raw_inner->a ||
+        !direct_inverse_has_proven_domain(outer, raw_inner))
         return NULL;
 
     arg = expr_simplify(raw_inner->a);

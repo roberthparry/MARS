@@ -14,6 +14,10 @@ rendering and borrowing rules.
 
 Related algorithms are grouped by function family, with common numerical kernels shared where needed:
 
+- `src/number/number_maths.c` defines the ordinary scalar dispatch for each
+  forward function and its inverse together. Shared root refinement receives
+  each family's forward value, derivative and branch bounds; backend promotion,
+  ownership and precision follow the same rules as other mathematical functions.
 - `src/number/number_bessel.c` contains the principal Bessel K and Y algorithms.
   `number_cylindrical_series.c` contains Bessel I and Struve H/L,
   their shared guarded series and cylindrical precision selection. Integral and half-integral
@@ -727,20 +731,20 @@ their existing backend-specific precision and representation.
 | Function | Meaning |
 | --- | --- |
 | `num_gamma(x)` | Evaluates Euler's gamma function `Γ(x)`. |
-| `num_lgamma(x)` | Evaluates the principal logarithm of `Γ(x)`. |
-| `num_digamma(x)` | Evaluates `ψ(x)`, the logarithmic derivative of gamma; arbitrary-precision complex inputs retain the active precision and use recurrence and reflection across the complex plane. |
+| `num_lgamma(x)` | Evaluates the principal logarithm of `Γ(x)`. Selected inverse: `num_lgammainv(y)`. |
+| `num_digamma(x)` | Evaluates `ψ(x)`, the logarithmic derivative of gamma; arbitrary-precision complex inputs retain the active precision and use recurrence and reflection across the complex plane. Selected inverse: `num_digammainv(y)`. |
 | `number_qdigamma(q, x)` | Evaluates the q-digamma `ψ_q(x)` while preserving the active real or complex backend. |
 | `num_qdigamma(q, x)` | Compatibility spelling for `number_qdigamma(q, x)`. |
 | `num_lambert_S(a, q, z, r, s, N)` | MARS-defined generalised Lambert sum; all six arguments are `number_t`. See the definition, domains and calculus in [the expression guide](expression.md#mars-defined-lambert-sum). Finite sections and convergent infinite sums preserve the selected real or complex precision. |
-| `num_trigamma(x)` | Evaluates `ψ⁽¹⁾(x)`, the derivative of digamma. |
-| `num_tetragamma(x)` | Evaluates `ψ⁽²⁾(x)`, the derivative of trigamma. |
+| `num_trigamma(x)` | Evaluates `ψ⁽¹⁾(x)`, the derivative of digamma. Selected inverse: `num_trigammainv(y)`. |
+| `num_tetragamma(x)` | Evaluates `ψ⁽²⁾(x)`, the derivative of trigamma. Selected inverse: `num_tetragammainv(y)`. |
 | `num_polygamma(m, x)` | Evaluates the order-`m` polygamma function `ψ⁽ᵐ⁾(x)`. |
-| `num_zeta(s)` | Evaluates the analytically continued Riemann zeta function `ζ(s)`. |
-| `num_zetap(s)` | Evaluates the derivative `ζ′(s)` with respect to `s`. |
+| `num_zeta(s)` | Evaluates the analytically continued Riemann zeta function `ζ(s)`. Selected inverse: `num_zetainv(y)`. |
+| `num_zetap(s)` | Evaluates the derivative `ζ′(s)` with respect to `s`. Selected inverse: `num_zetapinv(y)`. |
 | `num_zeta_pair(s, &derivative)` | Returns `ζ(s)` and writes its independently owned derivative, sharing multiprecision work. |
 | `num_zetah(s, a)` | Evaluates the analytically continued Hurwitz zeta function `ζ(s, a)`. |
 | `num_zatahp(s, a)` | Evaluates the derivative of Hurwitz zeta with respect to its first argument. |
-| `num_gammainv(x)` | Evaluates the inverse gamma function used by MARS, returning the principal inverse branch. |
+| `num_gammainv(x)` | Evaluates MARS's selected inverse gamma branches; see the real-domain restriction below. |
 | `num_erf(x)` | Evaluates the Gaussian error function. |
 | `num_erfc(x)` | Evaluates the complementary error function `1 - erf(x)`. |
 | `num_erfinv(x)` | Evaluates the principal inverse error function. |
@@ -754,20 +758,20 @@ their existing backend-specific precision and representation.
 | `num_binomial(n, k)` | Evaluates the generalised binomial coefficient. |
 | `num_beta_pdf(x, a, b)` | Evaluates the beta-distribution probability density at `x`. |
 | `num_logbeta_pdf(x, a, b)` | Evaluates the natural logarithm of the beta density. |
-| `num_normal_pdf(x)` | Evaluates the standard normal probability density. |
+| `num_normal_pdf(x)` | Evaluates the standard normal probability density. Selected inverse: `num_normal_pdfinv(y)`. |
 | `num_normal_cdf(x)` | Evaluates the standard normal cumulative distribution. |
-| `num_normal_logpdf(x)` | Evaluates the natural logarithm of the standard normal density. |
+| `num_normal_logpdf(x)` | Evaluates the natural logarithm of the standard normal density. Selected inverse: `num_normal_logpdfinv(y)`. |
 | `num_gammainc_lower(s, x)` | Evaluates the lower incomplete gamma function `γ(s, x)`. |
 | `num_gammainc_upper(s, x)` | Evaluates the upper incomplete gamma function `Γ(s, x)`. |
 | `num_gammainc_P(s, x)` | Evaluates the regularised lower incomplete gamma function. |
 | `num_gammainc_Q(s, x)` | Evaluates the regularised upper incomplete gamma function. |
-| `num_E1(x)` | Evaluates the exponential integral `E₁(x)`. |
-| `num_Ei(x)` | Evaluates the principal exponential integral `Ei(x)`. |
-| `num_Li(x)` | Evaluates the principal logarithmic integral `Li(x) = Ei(log(x))`. |
-| `num_dilog(x)` | Evaluates the dilogarithm `Li₂(x)`. |
-| `num_clausen2(theta)` | Evaluates the Clausen function `Cl₂(theta)` at native precision. |
+| `num_E1(x)` | Evaluates the exponential integral `E₁(x)`. Selected inverse: `num_invE1(y)`. |
+| `num_Ei(x)` | Evaluates the principal exponential integral `Ei(x)`. Selected inverse: `num_invEi(y)`. |
+| `num_Li(x)` | Evaluates the principal logarithmic integral `Li(x) = Ei(log(x))`. Selected inverse: `num_invLi(y)`. |
+| `num_dilog(x)` | Evaluates the dilogarithm `Li₂(x)`. Selected inverse: `num_diloginv(y)`. |
+| `num_clausen2(theta)` | Evaluates the Clausen function `Cl₂(theta)` at native precision. Selected inverse: `num_clausen2inv(y)`. |
 | `num_clausen(order, theta)` | Evaluates the positive integer-order Clausen family, with real arithmetic for real inputs. |
-| `num_polylog1(x)` | Evaluates the order-one polylogarithm `Li₁(x) = −Log(1−x)` on the active backend's principal branch. |
+| `num_polylog1(x)` | Evaluates the order-one polylogarithm `Li₁(x) = −Log(1−x)` on the active backend's principal branch. Selected inverse: `num_polylog1inv(y)`. |
 | `num_polylog(s, x)` | Evaluates the polylogarithm `Liₛ(x)`. |
 | `number_lerch_phi(z, s, a)` | Evaluates the Lerch transcendent `Φ(z,s,a)` while preserving the active real or complex backend. |
 | `num_lerch_phi(z, s, a)` | Compatibility spelling for `number_lerch_phi(z, s, a)`. |
@@ -786,6 +790,114 @@ their existing backend-specific precision and representation.
 | `num_appell_F4(a, b, c1, c2, x, y)` | Appell F₄, with two shared upper parameters and two separate lower parameters. |
 | `num_lauricella_F(a, b, c, x, count)` | Evaluates Lauricella `F_D` for the paired parameter and argument arrays. |
 | `num_hypergeometric_pFq(upper, p, lower, q, x)` | Evaluates the generalised hypergeometric function with `p` upper and `q` lower parameters. |
+
+For real targets, `num_gammainv(y)` retains its positive-argument root selection:
+the smaller positive root for β ≤ y ≤ 1, and the larger positive root for y > 1,
+where β ≈ 0.8856031944 is gamma's minimum on the positive axis. In particular,
+`num_gammainv(1)` returns 1. Real targets below β return NaN.
+Gamma also has negative-argument lobes with valid real preimages below β;
+those are outside this routine's selected branches, not mathematically impossible.
+
+#### Selected special-function inverses
+
+These functions choose a documented monotone real branch. They preserve the input
+and the caller's default precision. Results are owned `number_t` values; release
+them with `num_destroy()`.
+
+Forward and inverse functions use the ordinary scalar backend dispatch, including
+fixed double, double-double and multiprecision real and complex values. Their
+shared numerical refinement preserves the branch restrictions described below.
+
+| API | Real target | Returned branch |
+| --- | --- | --- |
+| `num_zetainv(y)` | y > 1 | x > 1 |
+| `num_digammainv(y)` | any finite real y | x > 0 |
+| `num_trigammainv(y)` | y > 0 | x > 0 |
+| `num_tetragammainv(y)` | y < 0 | x > 0 |
+| `num_invE1(y)` | y > 0 | x > 0 |
+| `num_invEi(y)` | any finite real y | x > 0 |
+| `num_invLi(y)` | any finite real y | x > 1 |
+| `num_diloginv(y)` | y ≤ π²/6 | x ≤ 1 |
+| `num_polylog1inv(y)` | any finite real y | x < 1 |
+| `num_lgammainv(y)` | y ≥ log Γ(xₘᵢₙ) | x ≥ xₘᵢₙ |
+| `num_factorialinv(y)` | y ≥ Γ(xₘᵢₙ) | x ≥ xₘᵢₙ − 1 |
+| `num_normal_pdfinv(y)` | 0 < y ≤ 1/√(2π) | x ≥ 0 |
+| `num_normal_logpdfinv(y)` | y ≤ −log(2π)/2 | x ≥ 0 |
+| `num_invsinc(y)` | 0 ≤ y ≤ 1 | 0 ≤ x ≤ 1 |
+| `num_clausen2inv(y)` | 0 ≤ y ≤ Cl₂(π/3) | 0 ≤ x ≤ π/3 |
+| `num_zetapinv(y)` | y < 0 | x > 1 |
+
+Here xₘᵢₙ is the unique positive zero of digamma, approximately 1.46163.
+`num_factorialinv()` inverts Γ(x + 1), including non-integer arguments.
+`invsinc` uses MARS's **normalised** sinc, sin(πx)/(πx). The density inverses
+return the non-negative root; they differ from `num_normal_inv()`, which
+inverts cumulative probability.
+The density and log-density peaks rounded to the operand's precision return
+zero, preserving that endpoint despite rounding in the forward calculation.
+
+Hurwitz zeta has two distinct inverses:
+
+- `num_invzetah_s(y, a)` recovers the exponent s > 1 with a fixed real shift
+  a ≥ 1. The target must be positive, and must exceed 1 when a = 1.
+- `num_invzetah_a(y, s)` recovers the positive shift a with a fixed real
+  exponent s > 1 and positive target y.
+
+With multiprecision operands, forward and inverse Hurwitz functions use the wider
+operand precision without changing either input or the caller's default.
+
+These domains follow the positive defining series and its derivatives.
+See [DLMF, Hurwitz zeta](https://dlmf.nist.gov/25.11) and
+[DLMF, polygamma functions](https://dlmf.nist.gov/5.15).
+
+For non-real targets, the iterative inverses continue a real inverse germ along
+a straight path in the target plane. The starting point is the real inverse of
+Re(y) when available and regular; otherwise it is the forward value at x = 2,
+or x = 1/2 for dilogarithm, sinc and Clausen inverses. `polylog1inv` instead
+uses the analytic identity 1 − exp(−y), with cancellation-safe evaluation near
+zero, restricted to −π < Im(y) < π for the forward function's principal logarithm.
+This selects a continuation branch; it does not enumerate every complex
+root or assert that all the forward functions are globally one-to-one.
+Hurwitz parameters remain real in the domains above. Purely real targets outside
+the specified real domain are rejected.
+
+Native multiprecision work supports operands up to 32768 bits. Fixed double and
+double-double operands retain their representation. Safeguarded iterations check
+both the forward residual and the root correction, and honour computation
+cancellation and work limits. Invalid domains, non-finite inputs or unresolved
+continuation return NaN; mathematical infinities at limiting inputs are not
+returned by these APIs.
+
+A known zeta value and the two Hurwitz inverses:
+
+```c
+#include "format-t.h"
+#include "number-t.h"
+
+int main(void)
+{
+    NUM_SCOPE(scope);
+    number_t pi = num_const(NUM_PI);
+    number_t zeta_two = num_div(num_sqr(pi), num_create_from_long(6));
+    number_t exponent = num_zetainv(zeta_two);
+    number_t shift = num_create_from_frac(3, 2);
+    number_t target = num_zetah(NUM_TWO, shift);
+    number_t recovered_s = num_invzetah_s(target, shift);
+    number_t recovered_a = num_invzetah_a(target, NUM_TWO);
+    int bytes = fmt_print("zeta inverse: {exponent:0.0(12)}\n"
+                          "Hurwitz exponent: {recovered_s:0.0(12)}\n"
+                          "Hurwitz shift: {recovered_a:0.0(12)}\n",
+                          FMT(exponent), FMT(recovered_s), FMT(recovered_a));
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+zeta inverse: 2.000000000000
+Hurwitz exponent: 2.000000000000
+Hurwitz shift: 1.500000000000
+```
 
 #### Appell functions F₂, F₃ and F₄
 

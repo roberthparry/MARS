@@ -4,6 +4,8 @@
  *
  * Implements the broad real mathematical function families, including supported multivariate and special-function
  * series. Dedicated error-function, Appell, cylindrical and orthogonal-polynomial families have their own units.
+ * Selected inverses sit alongside their forward functions, using guarded number refinement before rounding
+ * back to the double-double representation.
  *
  * This implements fixed double-double real arithmetic for qfloat_t. Its approximately 106-bit representation
  * is not arbitrary precision or a universal accuracy guarantee.
@@ -12,6 +14,10 @@
 #include <limits.h>
 #include <math.h>
 #include <stdlib.h>
+
+#include "number-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 
 #define MARS_QFLOAT_INTERNAL_ACCESS
 #include "qfloat_internal.h"
@@ -1028,6 +1034,14 @@ qfloat_t qf_gamma(qfloat_t x)
     return qf_div(f, temp);
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_factorialinv(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_factorialinv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
+}
+
 /* lgamma */
 
 /* Chebyshev coefficients for lgamma on x in [1,2] */
@@ -1141,6 +1155,14 @@ qfloat_t qf_lgamma(qfloat_t x)
     /* Now z in [1,2] */
     qfloat_t core = qf_lgamma_core_1_2(z);
     return qf_add(core, acc);
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_lgammainv(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_lgammainv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
 }
 
 /* digamma */
@@ -1335,6 +1357,14 @@ qfloat_t qf_digamma(qfloat_t x)
     return qf_digamma_asymp(x);
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_digammainv(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_digammainv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
+}
+
 /* Evaluate the q-digamma function on its real principal branch. */
 qfloat_t qf_qdigamma(qfloat_t q, qfloat_t z)
 {
@@ -1431,6 +1461,14 @@ qfloat_t qf_trigamma(qfloat_t x)
     return qf_trigamma_asymp(x);
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_trigammainv(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_trigammainv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
+}
+
 /* tetragamma — ψ''(x), second derivative of digamma
  *
  * Derived by differentiating the trigamma asymptotic series term by term:
@@ -1477,14 +1515,14 @@ qfloat_t qf_tetragamma(qfloat_t x)
     if (x.hi <= 0.0 && x.hi == floor(x.hi))
         return QF_NAN;
 
-    /* Reflection: ψ''(x) = ψ''(1-x) + 2π³cos(πx)/sin³(πx) */
+    /* Reflection: ψ''(x) = ψ''(1-x) - 2π³cos(πx)/sin³(πx). */
     if (x.hi < 0.5) {
         qfloat_t px = qf_mul(QF_PI, x);
         qfloat_t spx, cpx;
         qfi_sin_cos(px, &spx, &cpx);
         qfloat_t pi3 = qf_mul(QF_PI, qf_sqr(QF_PI));
         qfloat_t refl = qf_div(qf_mul(QF_TWO, qf_mul(pi3, cpx)), qf_mul(spx, qf_sqr(spx)));
-        return qf_add(qf_tetragamma(qf_sub(one, x)), refl);
+        return qf_sub(qf_tetragamma(qf_sub(one, x)), refl);
     }
 
     /* Recurrence: ψ''(x) = ψ''(x+1) − 2/x³ — shift x > 20 */
@@ -1494,6 +1532,14 @@ qfloat_t qf_tetragamma(qfloat_t x)
     }
 
     return qf_tetragamma_asymp(x);
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_tetragammainv(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_tetragammainv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
 }
 
 static qfloat_t qf_factorial_uint(unsigned int n)
@@ -1823,6 +1869,14 @@ qfloat_t qf_zeta(qfloat_t s)
     return value;
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_zetainv(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_zetainv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
+}
+
 /* Evaluate the Hurwitz zeta function on its real principal domain. */
 qfloat_t qf_zetah(qfloat_t s, qfloat_t a)
 {
@@ -1840,6 +1894,24 @@ qfloat_t qf_zetah(qfloat_t s, qfloat_t a)
         return qf_isposinf(s) && qf_ge(a, QF_ONE) ? (qf_eq(a, QF_ONE) ? QF_ONE : QF_ZERO) : QF_NAN;
     qf_zetah_euler_maclaurin(s, a, &value, NULL);
     return value;
+}
+
+/* Invert the named Hurwitz argument without changing either operand. */
+qfloat_t qf_invzetah_s(qfloat_t y, qfloat_t parameter)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invzetah_s(num_as_inexact_real_prec(num_create_from_qfloat(y), 106),
+                                    num_as_inexact_real_prec(num_create_from_qfloat(parameter), 106));
+    return num_to_qfloat(value);
+}
+
+/* Invert the named Hurwitz argument without changing either operand. */
+qfloat_t qf_invzetah_a(qfloat_t y, qfloat_t parameter)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invzetah_a(num_as_inexact_real_prec(num_create_from_qfloat(y), 106),
+                                    num_as_inexact_real_prec(num_create_from_qfloat(parameter), 106));
+    return num_to_qfloat(value);
 }
 
 /* Evaluate the first Hurwitz zeta derivative with respect to its exponent. */
@@ -1894,6 +1966,14 @@ qfloat_t qf_zetap(qfloat_t s)
 
     qf_zeta_euler_maclaurin(s, NULL, &derivative);
     return derivative;
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_zetapinv(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_zetapinv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
 }
 
 /* Evaluate ζ'(1) - ζ'(1, a) after cancelling the shared pole analytically. */
@@ -1958,39 +2038,29 @@ qfloat_t qfi_zetap_difference_at_one(qfloat_t a)
 
 static const qfloat_t QF_GAMMA_MIN_VAL = {0.885603194410888700278815900582588, 0.0};
 
+/* Invert gamma with the established positive-argument root selection. */
 qfloat_t qf_gammainv(qfloat_t y)
 {
     qfloat_t one = QF_ONE;
     qfloat_t logy = qf_log(y);
 
-    /* y <= 0: no real solution */
+    /* Non-positive targets are outside the selected positive-argument inverse. */
     if (y.hi <= 0.0)
         return QF_NAN;
 
-    /* y < Gamma_min: no real solution on R */
+    /* Below this minimum there is no positive-argument root; negative lobes are not searched. */
     if (qf_lt(y, QF_GAMMA_MIN_VAL))
         return QF_NAN;
 
     qfloat_t x;
 
-    /* ---------------------------------------------------------
-       BRANCH SELECTION
-       ---------------------------------------------------------
-       Gamma(x) has:
-         - a decreasing branch on (0, x_min)
-         - a minimum at x_min ≈ 1.461632
-         - an increasing branch on (x_min, ∞)
-
-       For 0 < y <= 1:
-         There are TWO solutions: x=1 and x=2.
-         We want the PRINCIPAL branch: x in (0,1].
-
-       For y > 1:
-         Only one solution, on the increasing branch.
-       --------------------------------------------------------- */
+    /* On the positive axis gamma decreases to its minimum at x_min ≈ 1.461632, then increases.
+       The existing selection uses the smaller positive root for Gamma_min <= y <= 1,
+       and the larger positive root for y > 1. At y = 1 the two positive roots are 1 and 2;
+       this implementation selects 1. Negative-argument branches are separate. */
 
     if (qf_le(y, one)) {
-        /* y <= 1: principal branch root is in (0,1] */
+        /* Gamma_min <= y <= 1: start the smaller positive root in [1, x_min]. */
         x = one; /* perfect starting point for Γ(x)=1 */
     } else {
         /* For larger y, invert the leading Stirling shape
@@ -2364,6 +2434,15 @@ qfloat_t qf_normal_pdf(qfloat_t x)
     return qf_mul(inv_sqrt_2pi, e);
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_normal_pdfinv(qfloat_t y)
+{
+    if (qf_eq(y, qf_normal_pdf(QF_ZERO))) return QF_ZERO;
+    NUM_SCOPE(scope);
+    number_t value = num_normal_pdfinv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
+}
+
 /* Standard normal log-PDF: log φ(x) = -0.5 * log(2π) - 0.5 * x^2 */
 
 qfloat_t qf_normal_logpdf(qfloat_t x)
@@ -2379,6 +2458,15 @@ qfloat_t qf_normal_logpdf(qfloat_t x)
     qfloat_t term2 = qf_mul(half, x2); /* 0.5 * x^2 */
 
     return qf_neg(qf_add(term1, term2));
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_normal_logpdfinv(qfloat_t y)
+{
+    if (qf_eq(y, qf_normal_logpdf(QF_ZERO))) return QF_ZERO;
+    NUM_SCOPE(scope);
+    number_t value = num_normal_logpdfinv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
 }
 
 /* ProductLog(x) = LambertW_0(x) */
@@ -2739,10 +2827,26 @@ qfloat_t qf_Ei(qfloat_t x)
     return qf_Ei_asymp_neg(x);
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_invEi(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invEi(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
+}
+
 /* Evaluate Li(x) through its defining Ei(log(x)) identity. */
 qfloat_t qf_Li(qfloat_t x)
 {
     return qf_Ei(qf_log(x));
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_invLi(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invLi(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
 }
 
 /*===============================================================
@@ -2761,6 +2865,14 @@ qfloat_t qf_E1(qfloat_t x)
         return qf_neg(qf_Ei(qf_neg(x)));
 
     return qf_E1_asymp_pos(x);
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_invE1(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invE1(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
 }
 
 static int qf_to_integer_order(qfloat_t value, int *order)
@@ -2837,6 +2949,14 @@ qfloat_t qf_dilog(qfloat_t x)
     return qf_polylog_series_int(2, x);
 }
 
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_diloginv(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_diloginv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
+}
+
 qfloat_t qf_polylog(qfloat_t s, qfloat_t x)
 {
     int order;
@@ -2861,6 +2981,14 @@ qfloat_t qf_polylog(qfloat_t s, qfloat_t x)
 qfloat_t qf_polylog1(qfloat_t x)
 {
     return qf_neg(qf_log(qf_sub(QF_ONE, x)));
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_polylog1inv(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_polylog1inv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
 }
 
 /* Evaluate the Lerch transcendent in the defining real convergence domain. */

@@ -679,6 +679,15 @@ void expr_reverse_trigamma(const expr_t *expr, const number_t *out_bar, number_t
     expr_reverse_unary(expr_reverse_num_clone(factor), a_bar, b_bar);
 }
 
+void expr_reverse_tetragamma(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar)
+{
+    NUM_SCOPE(scope);
+    number_t slope = num_mul(num_create_from_long(6), num_zetah(num_create_from_long(4),
+                                                               expr_eval_num_internal(expr->a)));
+    *a_bar = num_scope_detach(num_mul(*out_bar, slope));
+    *b_bar = num_scope_detach(num_clone(NUM_ZERO));
+}
+
 void expr_reverse_zeta(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar)
 {
     number_t derivative = num_zetap(expr_eval_num_internal(expr->a));

@@ -7,6 +7,9 @@
  * parsing, bindings, simplification, numerical evaluation, differentiation and
  * supported symbolic integration, summation and transforms, with expression,
  * function and LaTeX output.
+ * Selected special-function inverse nodes retain branch restrictions, implicit derivatives and inverse primitives.
+ * Forward and inverse operations share operator properties; implicit differentiation reuses the forward
+ * operation's existing derivative and preserves singularities where that derivative vanishes.
  *
  * Use this module when a calculation must retain its algebra or depend on symbols,
  * rather than immediately produce a number_t value. It supplies the expressions
@@ -1148,6 +1151,14 @@ expr_t *expr_circ(const expr_t *argument);
 expr_t *expr_sinc(const expr_t *argument);
 
 /**
+ * @brief Evaluate the selected inverse of sinc: 0 <= y <= 1; returns x in [0, 1] for sin(pi*x)/(pi*x).
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_invsinc(const expr_t *y);
+
+/**
  * @brief Construct a Dirac distribution, evaluating to zero off its support and NAN on it.
  *
  * @param argument Borrowed function argument expression; retained, not consumed.
@@ -1339,11 +1350,27 @@ expr_t *expr_gamma(const expr_t *expr);
 expr_t *expr_lgamma(const expr_t *expr);
 
 /**
+ * @brief Evaluate the selected inverse of lgamma: y >= log Gamma(x_min); returns x >= x_min, where digamma(x_min) = 0.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_lgammainv(const expr_t *y);
+
+/**
  * @brief Construct a digamma function expression.
  * @param expr Borrowed input expression; not consumed. Its evaluation caches may be updated.
  * @return Owned expression; release with expr_free. NULL when the operation reports failure.
  */
 expr_t *expr_digamma(const expr_t *expr);
+
+/**
+ * @brief Evaluate the selected inverse of digamma: all finite real y; returns x > 0.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_digammainv(const expr_t *y);
 
 /**
  * @brief Construct a q-digamma expression @f$\psi_q(z)@f$.
@@ -1378,6 +1405,30 @@ expr_t *expr_lambert_S(const expr_t *a, const expr_t *q, const expr_t *z, const 
 expr_t *expr_trigamma(const expr_t *expr);
 
 /**
+ * @brief Evaluate the selected inverse of trigamma: y > 0; returns x > 0.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_trigammainv(const expr_t *y);
+
+/**
+ * @brief Construct the tetragamma function, the second derivative of digamma.
+ * @param[in] expr Borrowed argument; retained by the result and never consumed.
+ * @return Owned expression, released with expr_free(), or NULL on a missing argument or allocation failure.
+ * Evaluation uses the native real or complex tetragamma kernel and preserves its pole restrictions.
+ */
+expr_t *expr_tetragamma(const expr_t *expr);
+
+/**
+ * @brief Evaluate the selected inverse of tetragamma: y < 0; returns x > 0.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_tetragammainv(const expr_t *y);
+
+/**
  * @brief Construct the polygamma function of a fixed non-negative integer order.
  * @param order Fixed non-negative integer order.
  * @param expr Borrowed input expression; not consumed. Its evaluation caches may be updated.
@@ -1394,6 +1445,14 @@ expr_t *expr_polygamma(unsigned int order, const expr_t *expr);
 expr_t *expr_zeta(const expr_t *expr);
 
 /**
+ * @brief Evaluate the selected inverse of zeta: y > 1; returns x > 1.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_zetainv(const expr_t *y);
+
+/**
  * @brief Construct a Hurwitz zeta function expression.
  *
  * @param s Exponent expression; it is retained.
@@ -1401,6 +1460,24 @@ expr_t *expr_zeta(const expr_t *expr);
  * @return A newly allocated ζ(s, a) expression, or NULL on error.
  */
 expr_t *expr_zetah(const expr_t *s, const expr_t *a);
+
+/**
+ * @brief Recover the positive shift a in Hurwitz zeta on its positive real monotone branch.
+ * @param y Borrowed target, never consumed.
+ * @param s Fixed real exponent greater than 1; borrowed and unchanged.
+ * @return Owned result, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Invalid scalar branches or convergence failures evaluate to NaN.
+ */
+expr_t *expr_invzetah_a(const expr_t *y, const expr_t *s);
+
+/**
+ * @brief Recover the exponent s > 1 in Hurwitz zeta on its positive real monotone branch.
+ * @param y Borrowed target, never consumed.
+ * @param a Fixed real shift at least 1; borrowed and unchanged.
+ * @return Owned result, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Invalid scalar branches or convergence failures evaluate to NaN.
+ */
+expr_t *expr_invzetah_s(const expr_t *y, const expr_t *a);
 
 /**
  * @brief Construct a first Hurwitz zeta derivative expression.
@@ -1420,11 +1497,27 @@ expr_t *expr_zatahp(const expr_t *s, const expr_t *a);
 expr_t *expr_zetap(const expr_t *expr);
 
 /**
+ * @brief Evaluate the selected inverse of zetap: y < 0; returns x > 1.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_zetapinv(const expr_t *y);
+
+/**
  * @brief Construct a dilogarithm expression.
  * @param expr Borrowed input expression; not consumed. Its evaluation caches may be updated.
  * @return Owned expression; release with expr_free. NULL when the operation reports failure.
  */
 expr_t *expr_dilog(const expr_t *expr);
+
+/**
+ * @brief Evaluate the selected inverse of dilog: y <= pi^2/6; returns x <= 1.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_diloginv(const expr_t *y);
 
 /**
  * @brief Construct the Clausen integral Cl₂ of an angle in radians.
@@ -1437,6 +1530,14 @@ expr_t *expr_dilog(const expr_t *expr);
  * @return An owning Clausen expression; release with expr_free(). NULL on error.
  */
 expr_t *expr_clausen2(const expr_t *argument);
+
+/**
+ * @brief Evaluate the selected inverse of clausen2: 0 <= y <= Cl2(pi/3); returns x in [0, pi/3].
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_clausen2inv(const expr_t *y);
 
 /**
  * @brief Construct an integer-order Clausen function.
@@ -1459,6 +1560,14 @@ expr_t *expr_clausen(unsigned long order, const expr_t *argument);
  * @return A newly allocated order-one polylogarithm expression, or NULL on error.
  */
 expr_t *expr_polylog1(const expr_t *expr);
+
+/**
+ * @brief Evaluate the selected inverse of polylog1: all finite real y; returns x < 1.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_polylog1inv(const expr_t *y);
 
 /**
  * @brief Construct the polylogarithm of a fixed non-negative integer order.
@@ -1826,6 +1935,14 @@ expr_t *expr_binomial(const expr_t *n, const expr_t *k);
 expr_t *expr_factorial(const expr_t *n);
 
 /**
+ * @brief Evaluate the selected inverse of factorial: y >= Gamma(x_min); returns x >= x_min - 1.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_factorialinv(const expr_t *y);
+
+/**
  * @brief Construct the Fibonacci value function.
  * @param n Borrowed integer argument expression; retained, not consumed.
  * @return Owned expression; release with expr_free. NULL when the operation reports failure.
@@ -2045,6 +2162,14 @@ expr_t *expr_factors(const expr_t *n);
 expr_t *expr_normal_pdf(const expr_t *expr);
 
 /**
+ * @brief Evaluate the selected inverse of normal_pdf: 0 < y <= 1/sqrt(2*pi); returns the non-negative x.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_normal_pdfinv(const expr_t *y);
+
+/**
  * @brief Construct a standard normal cumulative distribution expression.
  * @param expr Borrowed input expression; not consumed. Its evaluation caches may be updated.
  * @return Owned expression; release with expr_free. NULL when the operation reports failure.
@@ -2057,6 +2182,14 @@ expr_t *expr_normal_cdf(const expr_t *expr);
  * @return Owned expression; release with expr_free. NULL when the operation reports failure.
  */
 expr_t *expr_normal_logpdf(const expr_t *expr);
+
+/**
+ * @brief Evaluate the selected inverse of normal_logpdf: y <= -log(2*pi)/2; returns the non-negative x.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_normal_logpdfinv(const expr_t *y);
 
 /**
  * @brief Construct a standard normal probability density (alias of expr_normal_pdf) expression.
@@ -2087,6 +2220,14 @@ expr_t *expr_logpdf(const expr_t *expr);
 expr_t *expr_Ei(const expr_t *expr);
 
 /**
+ * @brief Evaluate the selected inverse of Ei: all finite real y; returns x > 0.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_invEi(const expr_t *y);
+
+/**
  * @brief Construct the logarithmic integral Li(expr).
  *
  * @param expr Borrowed input expression; not consumed. Its evaluation caches may be updated.
@@ -2095,11 +2236,27 @@ expr_t *expr_Ei(const expr_t *expr);
 expr_t *expr_Li(const expr_t *expr);
 
 /**
+ * @brief Evaluate the selected inverse of Li: all finite real y; returns x > 1.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_invLi(const expr_t *y);
+
+/**
  * @brief Construct an exponential integral E1 expression.
  * @param expr Borrowed input expression; not consumed. Its evaluation caches may be updated.
  * @return Owned expression; release with expr_free. NULL when the operation reports failure.
  */
 expr_t *expr_E1(const expr_t *expr);
+
+/**
+ * @brief Evaluate the selected inverse of E1: y > 0; returns x > 0.
+ * @param[in] y Borrowed target expression; retained by the result, never consumed.
+ * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
+ * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
+ */
+expr_t *expr_invE1(const expr_t *y);
 
 /**
  * @brief Return true when every operation in @p expr is differentiable.

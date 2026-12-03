@@ -182,9 +182,12 @@ static calc_term_t calc_parse_name(calc_parser_t *parser)
         parser->error = "Function name is too long";
         return (calc_term_t){NUM_NAN, 0};
     }
-    for (size_t i = 0; i < parser->length; ++i)
-        name[i] = (char)tolower((unsigned char)parser->start[i]);
+    memcpy(name, parser->start, parser->length);
     name[parser->length] = 0;
+    /* Preserve canonical mixed-case names before trying the existing lowercase spellings. */
+    const calc_operation_t *operation = calc_operation_find(name);
+    for (size_t i = 0; i < parser->length; ++i)
+        name[i] = (char)tolower((unsigned char)name[i]);
     calc_lex(parser);
     if (!strcmp(name, "ans")) {
         if (!num_is_finite(parser->previous))
@@ -195,7 +198,8 @@ static calc_term_t calc_parse_name(calc_parser_t *parser)
         return calc_term_record(parser, calc_value_clone(parser->previous), position);
     }
     number_t constant = NUM_NAN;
-    const calc_operation_t *operation = calc_operation_find(name);
+    if (!operation)
+        operation = calc_operation_find(name);
     if ((!operation || parser->token != '(') &&
         calc_constant_value(name, (unsigned)num_get_default_prec_bits(), &constant)) {
         const char *identity = name;

@@ -114,6 +114,7 @@ typedef enum {
     EXPR_KIND_CIRC,                         /**< Native circ expression operation. */
     EXPR_KIND_CLAUSEN,                      /**< Native clausen expression operation. */
     EXPR_KIND_CLAUSEN2,                     /**< Native clausen2 expression operation. */
+    EXPR_KIND_CLAUSEN2INV,                 /**< Native clausen2inv expression operation. */
     EXPR_KIND_CLEAR_BIT,                    /**< Exact integer clear bit operation. */
     EXPR_KIND_CONJ,                         /**< Native conj expression operation. */
     EXPR_KIND_CONST,                        /**< Numerical constant leaf. */
@@ -129,7 +130,9 @@ typedef enum {
     EXPR_KIND_CUBRT,                        /**< Native cubrt expression operation. */
     EXPR_KIND_DELTA,                        /**< Native delta expression operation. */
     EXPR_KIND_DIGAMMA,                      /**< Native digamma expression operation. */
+    EXPR_KIND_DIGAMMAINV,                  /**< Native digammainv expression operation. */
     EXPR_KIND_DILOG,                        /**< Native dilog expression operation. */
+    EXPR_KIND_DILOGINV,                    /**< Native diloginv expression operation. */
     EXPR_KIND_DIV,                          /**< Native div expression operation. */
     EXPR_KIND_DIVMOD,                       /**< Exact integer divmod operation. */
     EXPR_KIND_E1,                           /**< Native e1 expression operation. */
@@ -140,6 +143,7 @@ typedef enum {
     EXPR_KIND_ERFINV,                       /**< Native erfinv expression operation. */
     EXPR_KIND_EXP,                          /**< Native exp expression operation. */
     EXPR_KIND_FACTORIAL,                    /**< Native factorial expression operation. */
+    EXPR_KIND_FACTORIALINV,                /**< Native factorialinv expression operation. */
     EXPR_KIND_FACTORS,                      /**< Native factors expression operation. */
     EXPR_KIND_FIBONACCI,                    /**< Native fibonacci expression operation. */
     EXPR_KIND_FINITE_PART,                  /**< Native finite part expression operation. */
@@ -167,6 +171,12 @@ typedef enum {
     EXPR_KIND_INTEGRAL,                     /**< Native integral expression operation. */
     EXPR_KIND_INTEGRAL_BOUNDS,              /**< Native integral bounds expression operation. */
     EXPR_KIND_INTEGRAL_META,                /**< Native integral meta expression operation. */
+    EXPR_KIND_INVE1,                       /**< Native invE1 expression operation. */
+    EXPR_KIND_INVEI,                       /**< Native invEi expression operation. */
+    EXPR_KIND_INVLI,                       /**< Native invLi expression operation. */
+    EXPR_KIND_INVSINC,                     /**< Native invsinc expression operation. */
+    EXPR_KIND_INVZETAH_A,                  /**< Native invzetah_a expression operation. */
+    EXPR_KIND_INVZETAH_S,                  /**< Native invzetah_s expression operation. */
     EXPR_KIND_INVERSE_FOURIER,              /**< Native inverse fourier expression operation. */
     EXPR_KIND_INVERSE_LAPLACE,              /**< Native inverse laplace expression operation. */
     EXPR_KIND_ISQRT,                        /**< Native isqrt expression operation. */
@@ -182,6 +192,7 @@ typedef enum {
     EXPR_KIND_LEGENDRE_CHI,                 /**< Native legendre chi expression operation. */
     EXPR_KIND_LERCH_PHI,                    /**< Native lerch phi expression operation. */
     EXPR_KIND_LGAMMA,                       /**< Native lgamma expression operation. */
+    EXPR_KIND_LGAMMAINV,                   /**< Native lgammainv expression operation. */
     EXPR_KIND_LI,                           /**< Native li expression operation. */
     EXPR_KIND_LOG,                          /**< Native log expression operation. */
     EXPR_KIND_LOG10,                        /**< Native log10 expression operation. */
@@ -196,11 +207,14 @@ typedef enum {
     EXPR_KIND_NORMAL_CDF,                   /**< Native normal cdf expression operation. */
     EXPR_KIND_NORMAL_LOGPDF,                /**< Native normal logpdf expression operation. */
     EXPR_KIND_NORMAL_PDF,                   /**< Native normal pdf expression operation. */
+    EXPR_KIND_NORMAL_LOGPDFINV,            /**< Native normal_logpdfinv expression operation. */
+    EXPR_KIND_NORMAL_PDFINV,               /**< Native normal_pdfinv expression operation. */
     EXPR_KIND_ORDERED_DERIVATIVE,           /**< Derivative with an expression-valued order. */
     EXPR_KIND_PARTITION,                    /**< Native partition expression operation. */
     EXPR_KIND_POLYGAMMA,                    /**< Native polygamma expression operation. */
     EXPR_KIND_POLYLOG,                      /**< Native polylog expression operation. */
     EXPR_KIND_POLYLOG1,                     /**< Native polylog1 expression operation. */
+    EXPR_KIND_POLYLOG1INV,                 /**< Native polylog1inv expression operation. */
     EXPR_KIND_POW,                          /**< Native pow expression operation. */
     EXPR_KIND_POWMOD,                       /**< Exact integer powmod operation. */
     EXPR_KIND_POW_D,                        /**< Native pow d expression operation. */
@@ -239,13 +253,18 @@ typedef enum {
     EXPR_KIND_TEST_BIT,                     /**< Exact integer test bit operation. */
     EXPR_KIND_TRI,                          /**< Native tri expression operation. */
     EXPR_KIND_TRIGAMMA,                     /**< Native trigamma expression operation. */
+    EXPR_KIND_TRIGAMMAINV,                 /**< Native trigammainv expression operation. */
+    EXPR_KIND_TETRAGAMMA,                   /**< Native tetragamma expression operation. */
+    EXPR_KIND_TETRAGAMMAINV,               /**< Native tetragammainv expression operation. */
     EXPR_KIND_VAR,                          /**< Variable leaf. */
     EXPR_KIND_VERCOS,                       /**< Native vercos expression operation. */
     EXPR_KIND_VERSIN,                       /**< Native versin expression operation. */
     EXPR_KIND_ZATAHP,                       /**< Native zatahp expression operation. */
     EXPR_KIND_ZETA,                         /**< Native zeta expression operation. */
+    EXPR_KIND_ZETAINV,                     /**< Native zetainv expression operation. */
     EXPR_KIND_ZETAH,                        /**< Native zetah expression operation. */
     EXPR_KIND_ZETAP,                        /**< Native zetap expression operation. */
+    EXPR_KIND_ZETAPINV,                    /**< Native zetapinv expression operation. */
     EXPR_KIND_COUNT                         /**< Number of operation identifiers; the final sentinel. */
 } expr_op_kind_t;
 
@@ -301,7 +320,12 @@ struct _expr_ops_t {
     const char *expression_name;                       /**< Borrowed mathematical spelling for Expression output. */
     const char *function_name;                         /**< Borrowed callable spelling for Function output. */
     const expr_ops_t *direct_inverse;                  /**< Borrowed inverse operator definition, or NULL. */
+    bool direct_inverse_requires_finite_value;         /**< Cancel only after proving the inner inverse is finite. */
     expr_inverse_unary_fn inverse_unary;               /**< Construct the inverse when direct inversion is insufficient. */
+    const expr_ops_t *inverse_of;                      /**< Forward operation whose selected inverse this node represents. */
+    long inverse_integral_anchor;                     /**< Safe lower anchor for a forward integral in an inverse primitive. */
+    unsigned inverse_argument;                        /**< Forward coordinate recovered by this inverse, zero based. */
+    expr_apply_binary_fn inverse_binary[2];            /**< Recover either binary operand from the result and other operand. */
     expr_apply_unary_fn apply_unary;                   /**< Construct a unary node while retaining its argument. */
     expr_apply_binary_fn apply_binary;                 /**< Construct a binary node while retaining its arguments. */
     expr_number_unary_fn finite_progression_term_eval; /**< Evaluate an individual finite-progression term. */
@@ -458,6 +482,10 @@ extern const expr_ops_t ops_rect;
 extern const expr_ops_t ops_tri;
 extern const expr_ops_t ops_circ;
 extern const expr_ops_t ops_sinc;
+
+/** @brief Selected invsinc inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_invsinc;
+
 extern const expr_ops_t ops_delta;
 extern const expr_ops_t ops_analytic_delta;
 
@@ -612,6 +640,14 @@ bool expr_is_finite_inverse_progression(const expr_t *expr);
 
 expr_t *expr_new_formal_derivative(const expr_t *dependent, size_t wrt_count, expr_t *const *wrts);
 bool expr_is_formal_derivative(const expr_t *expr);
+
+/**
+ * @brief Check whether a formal derivative is a native partial in the dependent function's arguments.
+ * @param[in] expr Borrowed candidate, which may be NULL; unchanged.
+ * @return True for supported native argument partials; false for ordinary formal coordinate derivatives.
+ * No allocation, evaluation or ownership transfer occurs; safe with immutable shared expressions.
+ */
+bool expr_formal_derivative_is_argument_partial(const expr_t *expr);
 const expr_t *expr_formal_derivative_dependent(const expr_t *expr);
 size_t expr_formal_derivative_order(const expr_t *expr);
 const expr_t *expr_formal_derivative_wrt_at(const expr_t *expr, size_t index);
@@ -680,10 +716,18 @@ extern const expr_ops_t ops_hypot;
 extern const expr_ops_t ops_erf;
 extern const expr_ops_t ops_erfc;
 extern const expr_ops_t ops_lgamma;
+
+/** @brief Selected lgammainv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_lgammainv;
+
 extern const expr_ops_t ops_erfinv;
 extern const expr_ops_t ops_erfcinv;
 extern const expr_ops_t ops_gamma;
 extern const expr_ops_t ops_digamma;
+
+/** @brief Selected digammainv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_digammainv;
+
 extern const expr_ops_t ops_qdigamma;
 
 /** @brief MARS-defined Lambert-sum operator, with ordinary argument-list storage. */
@@ -737,12 +781,48 @@ expr_t *expr_lambert_progression_derivative(const expr_t *upper, const expr_t *s
 expr_t *expr_integrate_lambert(const expr_t *expression, const expr_t *wrt);
 
 extern const expr_ops_t ops_trigamma;
+
+/** @brief Selected trigammainv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_trigammainv;
+
+
+/** @brief Borrow the tetragamma operator with its inverse, derivative and integral metadata. */
+extern const expr_ops_t ops_tetragamma;
+
+/** @brief Selected tetragammainv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_tetragammainv;
+
 extern const expr_ops_t ops_zeta;
+
+/** @brief Selected zetainv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_zetainv;
+
 extern const expr_ops_t ops_zetap;
+
+/** @brief Selected zetapinv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_zetapinv;
+
 extern const expr_ops_t ops_zetah;
+
+/** @brief Selected invzetah_a inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_invzetah_a;
+
+
+/** @brief Selected invzetah_s inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_invzetah_s;
+
+
 extern const expr_ops_t ops_zatahp;
 extern const expr_ops_t ops_dilog;
+
+/** @brief Selected diloginv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_diloginv;
+
 extern const expr_ops_t ops_polylog1;
+
+/** @brief Selected polylog1inv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_polylog1inv;
+
 extern const expr_ops_t ops_polylog;
 extern const expr_ops_t ops_harmonic_poly;
 extern const expr_ops_t ops_chebyshev_Tn, ops_chebyshev_Un, ops_hermite_Hn;
@@ -752,6 +832,10 @@ expr_t *expr_convolution_from_args(size_t count, expr_t *const *args);
 expr_t *expr_causal_convolution_from_args(size_t count, expr_t *const *args);
 expr_t *expr_convolution_integral(const expr_t *expr);
 extern const expr_ops_t ops_clausen2;
+
+/** @brief Selected clausen2inv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_clausen2inv;
+
 extern const expr_ops_t ops_clausen;
 expr_t *expr_clausen_xp(const expr_t *order, const expr_t *argument);
 expr_t *expr_clausen_sum_closed_form(const expr_t *expr);
@@ -784,14 +868,34 @@ extern const expr_ops_t ops_lambert_Wn;
 extern const expr_ops_t ops_lambert_W0;
 extern const expr_ops_t ops_lambert_Wm1;
 extern const expr_ops_t ops_normal_pdf;
+
+/** @brief Selected normal_pdfinv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_normal_pdfinv;
+
 extern const expr_ops_t ops_normal_cdf;
 extern const expr_ops_t ops_normal_logpdf;
+
+/** @brief Selected normal_logpdfinv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_normal_logpdfinv;
+
 extern const expr_ops_t ops_pdf;
 extern const expr_ops_t ops_cdf;
 extern const expr_ops_t ops_logpdf;
 extern const expr_ops_t ops_Ei;
+
+/** @brief Selected invEi inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_invEi;
+
 extern const expr_ops_t ops_Li;
+
+/** @brief Selected invLi inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_invLi;
+
 extern const expr_ops_t ops_E1;
+
+/** @brief Selected invE1 inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_invE1;
+
 extern const expr_ops_t ops_beta;
 extern const expr_ops_t ops_logbeta;
 extern const expr_ops_t ops_gammainc_lower;
@@ -800,6 +904,10 @@ extern const expr_ops_t ops_gammainc_P;
 extern const expr_ops_t ops_gammainc_Q;
 extern const expr_ops_t ops_polygamma;
 extern const expr_ops_t ops_factorial;
+
+/** @brief Selected factorialinv inverse operation with native calculus callbacks. */
+extern const expr_ops_t ops_factorialinv;
+
 extern const expr_ops_t ops_fibonacci;
 extern const expr_ops_t ops_partition;
 extern const expr_ops_t ops_isqrt;
@@ -862,13 +970,6 @@ expr_t *expr_alias_mul_pow10(const expr_t *argument, const expr_t *exponent);
  * @return Owned expression released with expr_free(), or NULL for invalid operands or component selection.
  */
 expr_t *expr_alias_ldexp(const expr_t *argument, const expr_t *exponent);
-
-/**
- * @brief Lower the tetragamma parser alias into native scalar operations.
- * @param[in] argument Borrowed argument expression, not consumed; retained where needed by the result.
- * @return Owned expression released with expr_free(), or NULL for invalid operands or component selection.
- */
-expr_t *expr_alias_tetragamma(const expr_t *argument);
 
 /**
  * @brief Lower the arg parser alias into native scalar operations.
@@ -1496,6 +1597,16 @@ void expr_reverse_lgamma(const expr_t *expr, const number_t *out_bar, number_t *
 void expr_reverse_digamma(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar);
 void expr_reverse_qdigamma(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar);
 void expr_reverse_trigamma(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar);
+
+/**
+ * @brief Propagate a tetragamma adjoint through its analytic Hurwitz-zeta slope.
+ * @param[in] expr Borrowed unary node; unchanged.
+ * @param[in] out_bar Borrowed output adjoint; unchanged.
+ * @param[out] a_bar Required owned argument contribution, released with num_destroy().
+ * @param[out] b_bar Required owned zero contribution, released with num_destroy().
+ * Scalar failures yield NaN in the argument contribution; no scratch storage escapes the callback.
+ */
+void expr_reverse_tetragamma(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar);
 void expr_reverse_zeta(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar);
 void expr_reverse_polygamma(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar);
 void expr_reverse_dilog(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar);

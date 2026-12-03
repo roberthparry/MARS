@@ -2744,6 +2744,18 @@ expr_binding_expr_t *binding_expr_try_simplify_direct_inverse(expr_binding_expr_
         !expr_ops_are_direct_inverse_pair(expr->u.unary_op.ops, inner->u.unary_op.ops))
         return expr;
 
+    if (expr->u.unary_op.ops->direct_inverse_requires_finite_value) {
+        number_t value = expr_binding_expr_eval(inner);
+        bool valid = num_is_finite(value);
+        num_destroy(&value);
+        if (valid) {
+            value = expr_binding_expr_eval(expr);
+            valid = num_is_finite(value);
+            num_destroy(&value);
+        }
+        if (!valid) return expr;
+    }
+
     out = inner->u.unary_op.child;
     inner->u.unary_op.child = NULL;
     expr->u.unary_op.child = NULL;

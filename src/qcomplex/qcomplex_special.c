@@ -3,11 +3,14 @@
  * @brief Orthogonal polynomial recurrences and scalar signal functions.
  *
  * Groups the small algebraic function families implemented directly with qcomplex arithmetic: Chebyshev and
- * Hermite recurrences, sign and step conventions, pulse profiles and normalised sinc. These operations retain
+ * Hermite recurrences, sign and step conventions, pulse profiles, normalised sinc and its selected inverse. They retain
  * their existing domain and endpoint behaviour and remain separate from the guarded cylindrical-function adapters.
  */
 
+#include "number-t.h"
 #include "qcomplex-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_QCOMPLEX_INTERNAL_ACCESS
 #include "qcomplex_internal.h"
 
@@ -77,4 +80,12 @@ qcomplex_t qc_sinc(qcomplex_t z)
         return qc_make(QF_ONE, QF_ZERO);
     qcomplex_t angle = qci_mul_real(z, QF_PI);
     return qc_div(qc_sin(angle), angle);
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qcomplex_t qc_invsinc(qcomplex_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invsinc(num_as_complex_prec(num_create_from_qcomplex(y), 106));
+    return qc_make(num_to_qfloat(num_real_part(value)), num_to_qfloat(num_imag_part(value)));
 }

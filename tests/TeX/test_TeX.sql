@@ -6,6 +6,28 @@ CREATE TABLE IF NOT EXISTS TeX_cases (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS TeX_cases_operation ON TeX_cases(operation, name);
 
+INSERT INTO TeX_cases(name,operation,input,expected) VALUES
+    ('zetainv_notation','test_TeX_expression_style_cases','zetainv(x)','\zeta^{-1}(x)'),
+    ('digammainv_notation','test_TeX_expression_style_cases','digammainv(x)','\psi^{-1}(x)'),
+    ('trigammainv_notation','test_TeX_expression_style_cases','trigammainv(x)','\left(\psi^{(1)}\right)^{-1}(x)'),
+    ('tetragammainv_notation','test_TeX_expression_style_cases','tetragammainv(x)','\left(\psi^{(2)}\right)^{-1}(x)'),
+    ('invE1_notation','test_TeX_expression_style_cases','invE1(x)','E_{1}^{-1}(x)'),
+    ('invEi_notation','test_TeX_expression_style_cases','invEi(x)','\operatorname{Ei}^{-1}(x)'),
+    ('invLi_notation','test_TeX_expression_style_cases','invLi(x)','\operatorname{Li}^{-1}(x)'),
+    ('diloginv_notation','test_TeX_expression_style_cases','diloginv(x)','\operatorname{Li}_{2}^{-1}(x)'),
+    ('polylog1inv_notation','test_TeX_expression_style_cases','polylog1inv(x)','\operatorname{Li}_{1}^{-1}(x)'),
+    ('lgammainv_notation','test_TeX_expression_style_cases','lgammainv(x)','\left(\ln\Gamma\right)^{-1}(x)'),
+    ('factorialinv_notation','test_TeX_expression_style_cases','factorialinv(x)','\operatorname{factorial}^{-1}(x)'),
+    ('normal_pdfinv_notation','test_TeX_expression_style_cases','normal_pdfinv(x)','\operatorname{normal\_pdf}^{-1}(x)'),
+    ('normal_logpdfinv_notation','test_TeX_expression_style_cases','normal_logpdfinv(x)','\operatorname{normal\_logpdf}^{-1}(x)'),
+    ('invsinc_notation','test_TeX_expression_style_cases','invsinc(x)','\operatorname{sinc}^{-1}(x)'),
+    ('clausen2inv_notation','test_TeX_expression_style_cases','clausen2inv(x)','\operatorname{Cl}_{2}^{-1}(x)'),
+    ('zetapinv_notation','test_TeX_expression_style_cases','zetapinv(x)','\left(\zeta''\right)^{-1}(x)'),
+    ('invzetah_s_notation','test_TeX_expression_style_cases','invzetah_s(x,a)','\zeta^{-1}_{s}(x, a)'),
+    ('invzetah_a_notation','test_TeX_expression_style_cases','invzetah_a(x,s)','\zeta^{-1}_{a}(x, s)'),
+    ('tetragamma_notation','test_TeX_expression_style_cases','tetragamma(x)','\psi^{(2)}(x)')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
 INSERT INTO TeX_cases(name, operation, input, expected) VALUES
     ('function_power_sine_half', 'test_TeX_expression_style_cases', 'sin(x/2)^2', '\sin^{2}\left(\frac{x}{2}\right)'),
     ('function_power_cosine_cube', 'test_TeX_expression_style_cases', 'cos(x)^3', '\cos^{3}\left(x\right)'),

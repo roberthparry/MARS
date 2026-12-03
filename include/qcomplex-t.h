@@ -6,6 +6,9 @@
  * The API provides construction, arithmetic, comparisons where defined, conversion
  * and complex mathematical functions, using the fixed precision of its components. Uniform random sampling
  * supplies independent full-width real and imaginary coordinates in the half-open unit square.
+ * Selected special-function inverses continue documented real inverse branches into complex targets.
+ * Continuation follows a checked straight target path; an obstructed path produces NaN, and real targets
+ * outside the documented real branch remain invalid.
  *
  * Use this module for complex numerical calculations that need more precision than
  * ordinary double components without a configurable multiprecision representation.
@@ -452,6 +455,13 @@ qcomplex_t qc_erfcinv(qcomplex_t z);
 qcomplex_t qc_gamma(qcomplex_t z);                         /**< gamma function */
 
 /**
+ * @brief Evaluate the selected inverse of factorial: y >= Gamma(x_min); returns x >= x_min - 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_factorialinv(qcomplex_t y);
+
+/**
  * @brief Evaluate principal Bessel J for complex order and argument with guarded precision.
  * @param[in] order Order copied by value.
  * @param[in] argument Argument copied by value.
@@ -515,7 +525,21 @@ qcomplex_t qc_struve_L(qcomplex_t order, qcomplex_t argument);
  */
 qcomplex_t qc_struve_H(qcomplex_t order, qcomplex_t argument);
 qcomplex_t qc_lgamma(qcomplex_t z);                        /**< log gamma */
+
+/**
+ * @brief Evaluate the selected inverse of lgamma: y >= log Gamma(x_min); returns x >= x_min, where digamma(x_min) = 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_lgammainv(qcomplex_t y);
 qcomplex_t qc_digamma(qcomplex_t z);                       /**< digamma */
+
+/**
+ * @brief Evaluate the selected inverse of digamma: all finite real y; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_digammainv(qcomplex_t y);
 
 /**
  * @brief Compute the complex q-digamma function.
@@ -544,7 +568,21 @@ qcomplex_t qc_lambert_S(qcomplex_t a, qcomplex_t q, qcomplex_t z, qcomplex_t wei
                        qcomplex_t order, qcomplex_t count);
 
 qcomplex_t qc_trigamma(qcomplex_t z);                      /**< trigamma */
+
+/**
+ * @brief Evaluate the selected inverse of trigamma: y > 0; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_trigammainv(qcomplex_t y);
 qcomplex_t qc_tetragamma(qcomplex_t z);                    /**< tetragamma */
+
+/**
+ * @brief Evaluate the selected inverse of tetragamma: y < 0; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_tetragammainv(qcomplex_t y);
 qcomplex_t qc_polygamma(unsigned int order, qcomplex_t z); /**< polygamma ψ⁽ⁿ⁾ */
 
 /**
@@ -556,6 +594,13 @@ qcomplex_t qc_polygamma(unsigned int order, qcomplex_t z); /**< polygamma ψ⁽�
 qcomplex_t qc_zeta(qcomplex_t z);
 
 /**
+ * @brief Evaluate the selected inverse of zeta: y > 1; returns x > 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_zetainv(qcomplex_t y);
+
+/**
  * @brief Compute the analytically continued Hurwitz zeta function.
  *
  * @param s Complex exponent argument; s = 1 is the simple pole.
@@ -563,6 +608,22 @@ qcomplex_t qc_zeta(qcomplex_t z);
  * @return ζ(s, a) at double-double complex precision, or NaN where undefined.
  */
 qcomplex_t qc_zetah(qcomplex_t s, qcomplex_t a);
+
+/**
+ * @brief Recover the positive shift a in Hurwitz zeta on its positive real monotone branch.
+ * @param[in] y Positive target value, borrowed and unchanged.
+ * @param s Fixed real exponent greater than 1; borrowed and unchanged.
+ * @return By-value double-double result, or NaN on invalid arguments, stopped work or failed convergence.
+ */
+qcomplex_t qc_invzetah_a(qcomplex_t y, qcomplex_t s);
+
+/**
+ * @brief Recover the exponent s > 1 in Hurwitz zeta on its positive real monotone branch.
+ * @param[in] y Target value; positive, and greater than 1 when the fixed shift is 1.
+ * @param a Fixed real shift at least 1; borrowed and unchanged.
+ * @return By-value double-double result, or NaN on invalid arguments, stopped work or failed convergence.
+ */
+qcomplex_t qc_invzetah_s(qcomplex_t y, qcomplex_t a);
 
 /**
  * @brief Compute the first Hurwitz zeta derivative with respect to its exponent.
@@ -580,7 +641,21 @@ qcomplex_t qc_zatahp(qcomplex_t s, qcomplex_t a);
  * @return ζ′(z) at double-double complex precision.
  */
 qcomplex_t qc_zetap(qcomplex_t z);
+
+/**
+ * @brief Evaluate the selected inverse of zetap: y < 0; returns x > 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_zetapinv(qcomplex_t y);
 qcomplex_t qc_dilog(qcomplex_t z);                         /**< dilogarithm Li₂(z) */
+
+/**
+ * @brief Evaluate the selected inverse of dilog: y <= pi^2/6; returns x <= 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_diloginv(qcomplex_t y);
 
 /**
  * @brief Evaluate the holomorphic continuation of the integer-order Clausen function.
@@ -611,12 +686,26 @@ qcomplex_t qc_clausen(unsigned long order, qcomplex_t z);
 qcomplex_t qc_clausen2(qcomplex_t z);
 
 /**
+ * @brief Evaluate the selected inverse of clausen2: 0 <= y <= Cl2(pi/3); returns x in [0, pi/3].
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_clausen2inv(qcomplex_t y);
+
+/**
  * @brief Compute the order-one polylogarithm Li₁(z).
  *
  * @param z Complex argument.
  * @return Li₁(z) = -log(1-z) on the principal branch.
  */
 qcomplex_t qc_polylog1(qcomplex_t z);
+
+/**
+ * @brief Evaluate the selected inverse of polylog1: all finite real y; returns x < 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_polylog1inv(qcomplex_t y);
 qcomplex_t qc_polylog(qcomplex_t s, qcomplex_t z);         /**< polylogarithm Li_s(z), integer s */
 
 /** Compute the principal Lerch transcendent Phi(z,s,a) where implemented. */
@@ -739,6 +828,13 @@ qcomplex_t qc_binomial(qcomplex_t a, qcomplex_t b);                        /**< 
 qcomplex_t qc_beta_pdf(qcomplex_t x, qcomplex_t a, qcomplex_t b);          /**< beta PDF */
 qcomplex_t qc_logbeta_pdf(qcomplex_t x, qcomplex_t a, qcomplex_t b);       /**< log beta PDF */
 qcomplex_t qc_normal_pdf(qcomplex_t z);                                    /**< normal PDF */
+
+/**
+ * @brief Evaluate the selected inverse of normal_pdf: 0 < y <= 1/sqrt(2*pi); returns the non-negative x.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_normal_pdfinv(qcomplex_t y);
 /**
  * @brief Evaluate the Gaussian cumulative distribution without cancelling the negative tail.
  * @param z Complex argument copied by value; real values use the qfloat implementation.
@@ -747,6 +843,13 @@ qcomplex_t qc_normal_pdf(qcomplex_t z);                                    /**< 
  */
 qcomplex_t qc_normal_cdf(qcomplex_t z);
 qcomplex_t qc_normal_logpdf(qcomplex_t z);                                 /**< normal log PDF */
+
+/**
+ * @brief Evaluate the selected inverse of normal_logpdf: y <= -log(2*pi)/2; returns the non-negative x.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_normal_logpdfinv(qcomplex_t y);
 /**
  * @brief Evaluate an integer branch of complex Lambert W.
  * @param[in] branch Integer branch selector.
@@ -767,8 +870,29 @@ qcomplex_t qc_gammainc_upper(qcomplex_t s, qcomplex_t x); /**< upper incomplete 
 qcomplex_t qc_gammainc_P(qcomplex_t s, qcomplex_t x);     /**< regularised lower gamma */
 qcomplex_t qc_gammainc_Q(qcomplex_t s, qcomplex_t x);     /**< regularised upper gamma */
 qcomplex_t qc_Ei(qcomplex_t z);                           /**< exponential integral Ei */
+
+/**
+ * @brief Evaluate the selected inverse of Ei: all finite real y; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_invEi(qcomplex_t y);
 qcomplex_t qc_Li(qcomplex_t z);                           /**< logarithmic integral Li */
+
+/**
+ * @brief Evaluate the selected inverse of Li: all finite real y; returns x > 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_invLi(qcomplex_t y);
 qcomplex_t qc_E1(qcomplex_t z);                           /**< exponential integral E1 */
+
+/**
+ * @brief Evaluate the selected inverse of E1: y > 0; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_invE1(qcomplex_t y);
 /** @} */
 
 /**
@@ -810,6 +934,13 @@ qcomplex_t qc_circ(qcomplex_t argument);
 
 /** @brief Normalised sinc sin(pi*x)/(pi*x), continued by one at zero. */
 qcomplex_t qc_sinc(qcomplex_t argument);
+
+/**
+ * @brief Evaluate the selected inverse of sinc: 0 <= y <= 1; returns x in [0, 1] for sin(pi*x)/(pi*x).
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qcomplex_t qc_invsinc(qcomplex_t y);
 qcomplex_t qc_hypot(qcomplex_t x, qcomplex_t y); /**< sqrt(|x|^2 + |y|^2) */
 /** @} */
 

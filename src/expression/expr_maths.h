@@ -23,6 +23,33 @@
 
 int expr_number_to_polygamma_order(number_t value, unsigned int *order);
 
+/**
+ * @brief Differentiate an inverse using the implicit function theorem and the active coordinate.
+ * @param[in] expr Borrowed inverse node with valid operands; unchanged.
+ * @return Owned derivative, released with expr_free(), or NULL on allocation or stopped-work failure.
+ * Retains the inverse's branch and accounts for variable Hurwitz parameters without consuming operands.
+ */
+expr_t *deriv_selected_inverse(expr_t *expr);
+
+/**
+ * @brief Propagate an inverse node's output adjoint to its ordinary operands.
+ * @param[in] expr Borrowed inverse node; unchanged.
+ * @param[in] out_bar Borrowed output adjoint; unchanged.
+ * @param[out] a_bar Required destination for an owned target adjoint, released with num_destroy().
+ * @param[out] b_bar Required destination for an owned parameter adjoint, or zero for unary nodes.
+ * Invalid derivatives produce NaN contributions; the caller owns outputs and no scratch state escapes.
+ */
+void reverse_selected_inverse(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar);
+
+/**
+ * @brief Integrate a selected inverse with affine target and a fixed parameter.
+ * @param[in] expr Borrowed inverse node; unchanged.
+ * @param[in] wrt Borrowed differentiation coordinate; unchanged.
+ * @return Owned primitive, released with expr_free(), or NULL when unsupported or allocation fails.
+ * Retains a forward integral when needed and preserves symbol identities and inverse branch restrictions.
+ */
+expr_t *integrate_selected_inverse(const expr_t *expr, const expr_t *wrt);
+
 /* Evaluation: trigonometric. */
 number_t eval_sin(expr_t *expr);
 number_t eval_cos(expr_t *expr);
@@ -125,6 +152,13 @@ int lambert_reverse(const expr_t *expression, const number_t *out_bar,
                     expr_reverse_accumulate_fn accumulate, void *context);
 
 number_t eval_trigamma(expr_t *expr);
+
+/**
+ * @brief Evaluate the native tetragamma argument without changing its ownership.
+ * @param[in] expr Borrowed unary tetragamma node, with a valid child; unchanged.
+ * @return Owned number, released with num_destroy(), or NaN on a scalar domain or evaluation failure.
+ */
+number_t eval_tetragamma(expr_t *expr);
 number_t eval_polygamma(expr_t *expr);
 number_t eval_zeta(expr_t *expr);
 number_t eval_zetap(expr_t *expr);
@@ -266,6 +300,21 @@ expr_t *deriv_gamma(expr_t *expr);
 expr_t *deriv_digamma(expr_t *expr);
 expr_t *deriv_qdigamma(expr_t *expr);
 expr_t *deriv_trigamma(expr_t *expr);
+
+/**
+ * @brief Differentiate tetragamma using its analytic Hurwitz-zeta derivative.
+ * @param[in] expr Borrowed unary node; its active-coordinate derivative caches may be updated.
+ * @return Owned derivative, released with expr_free(), or NULL on allocation or stopped-work failure.
+ */
+expr_t *deriv_tetragamma(expr_t *expr);
+
+/**
+ * @brief Integrate tetragamma with an affine argument and non-zero scalar slope.
+ * @param[in] expr Borrowed tetragamma node; unchanged.
+ * @param[in] wrt Borrowed integration coordinate; unchanged.
+ * @return Owned trigamma primitive, released with expr_free(), or NULL when unsupported or allocation fails.
+ */
+expr_t *integrate_tetragamma(const expr_t *expr, const expr_t *wrt);
 expr_t *deriv_polygamma(expr_t *expr);
 expr_t *deriv_zeta(expr_t *expr);
 expr_t *deriv_zetap(expr_t *expr);

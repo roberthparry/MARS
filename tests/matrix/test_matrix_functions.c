@@ -11,6 +11,7 @@
 
 #include "format-t.h"
 #include "string-t.h"
+#include "test_database.h"
 #include "test_matrix.h"
 
 #define GAMMAINV_HP_INPUT_TEXT                                                                                         \
@@ -43,6 +44,130 @@ static void check_cylindrical_entry(const char *label, const matrix_t *A, size_t
     check_num_close_local(label, got, want, 1e-11);
     num_destroy(&got);
 }
+
+static number_t matrix_factorial_continuation(number_t x)
+{
+    NUM_SCOPE(scope);
+    return num_scope_detach(num_gamma(num_add(x, NUM_ONE)));
+}
+
+typedef struct {
+    number_t (*forward)(number_t);
+    matrix_t *(*inverse)(const matrix_t *);
+    matrix_t *(*matrix_forward)(const matrix_t *);
+} matrix_function_pair_t;
+
+static const matrix_function_pair_t matrix_function_pairs[] = {
+    [ 0] = {num_zeta, mat_zetainv, mat_zeta},
+    [ 1] = {num_digamma, mat_digammainv, mat_digamma},
+    [ 2] = {num_trigamma, mat_trigammainv, mat_trigamma},
+    [ 3] = {num_tetragamma, mat_tetragammainv, mat_tetragamma},
+    [ 4] = {num_E1, mat_invE1, mat_E1},
+    [ 5] = {num_Ei, mat_invEi, mat_Ei},
+    [ 6] = {num_Li, mat_invLi, mat_Li},
+    [ 7] = {num_dilog, mat_diloginv, mat_dilog},
+    [ 8] = {num_polylog1, mat_polylog1inv, mat_polylog1},
+    [ 9] = {num_lgamma, mat_lgammainv, mat_lgamma},
+    [10] = {matrix_factorial_continuation, mat_factorialinv, NULL},
+    [11] = {num_normal_pdf, mat_normal_pdfinv, mat_normal_pdf},
+    [12] = {num_normal_logpdf, mat_normal_logpdfinv, mat_normal_logpdf},
+    [13] = {num_sinc, mat_invsinc, mat_sinc},
+    [14] = {num_clausen2, mat_clausen2inv, mat_clausen2},
+    [15] = {num_zetap, mat_zetapinv, mat_zetap},
+};
+
+static number_t matrix_pair_forward(unsigned index, number_t x, number_t parameter)
+{
+    return index == 16 ? num_zetah(x, parameter) : index == 17 ? num_zetah(parameter, x) :
+           matrix_function_pairs[index].forward(x);
+}
+
+static matrix_t *matrix_pair_inverse(unsigned index, const matrix_t *y, number_t parameter)
+{
+    return index == 16 ? mat_invzetah_s(y, parameter) : index == 17 ? mat_invzetah_a(y, parameter) :
+           matrix_function_pairs[index].inverse(y);
+}
+
+static void matrix_function_pair_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_digits(row->precision);
+    unsigned index = 0, mode = 0;
+    size_t count = 0;
+    string_t **parts = string_split(row->input, ";", &count);
+    bool ok = fmt_scan(row->operation, "{index}:{mode}", SCAN(index), SCAN(mode)) &&
+              index < 18 && mode < 4 && parts && count >= 1 && count <= 2;
+    number_t x = ok ? num_create_from_text(parts[0]) : NUM_NAN;
+    number_t parameter = ok && count == 2 ? num_create_from_text(parts[1]) : NUM_ZERO;
+    number_t second = num_add(x, num_create_from_frac(1, 8));
+    number_t y = ok ? matrix_pair_forward(index, x, parameter) : NUM_NAN;
+    number_t y2 = ok ? matrix_pair_forward(index, second, parameter) : NUM_NAN;
+    number_t entries[] = {y, mode == 1 ? num_sub(y2, y) : NUM_ZERO, NUM_ZERO, mode == 1 ? y2 : y};
+    if (mode == 2) entries[1] = num_trigamma(x);
+    matrix_t *input = ok ? mat_create(mode == 3 ? 1 : 2, 2, entries) : NULL;
+    matrix_t *result = input ? matrix_pair_inverse(index, input, parameter) : NULL;
+    if (mode == 3) ok = input && !result && ok;
+    else {
+        number_t expected[] = {x, mode == 1 ? num_create_from_frac(1, 8) : mode == 2 ? NUM_ONE : NUM_ZERO,
+                               NUM_ZERO, mode == 1 ? second : x};
+        ok = input && result && ok;
+        for (size_t i = 0; ok && i < 4; ++i) {
+            number_t actual = mat_get_num(result, i / 2, i % 2);
+            number_t scale = num_abs(expected[i]);
+            if (num_lt(scale, NUM_ONE)) scale = NUM_ONE;
+            number_t tolerance = num_mul(scale, num_ldexp(NUM_ONE, 24 - (int)num_get_default_prec_bits()));
+            ok = num_is_finite(actual) && num_le(num_abs(num_sub(actual, expected[i])), tolerance);
+            if (!ok) {
+                string_t *text = num_to_string(actual);
+                test_detail_output("entry = %zu; actual = %s", i, text ? string_c_str(text) : "missing");
+                string_free(text);
+            }
+        }
+    }
+    mat_free(result); mat_free(input);
+    string_split_free(parts, count);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "selected inverse is a matrix function and respects shapes, spectra and Jordan derivatives");
+}
+
+static void matrix_function_pairs_symbolic(void)
+{
+    NUM_SCOPE(scope);
+    bool ok = true;
+    for (unsigned index = 0; index < sizeof matrix_function_pairs / sizeof *matrix_function_pairs; ++index) {
+        bool bounded = index == 7 || index == 8 || index == 13 || index == 14;
+        number_t centre = num_create_from_frac(bounded ? 1 : 5, 2);
+        const matrix_function_pair_t *fixture = &matrix_function_pairs[index];
+        number_t initial = fixture->matrix_forward ? centre : fixture->forward(centre);
+        expr_t *variable = expr_new_named_var(initial, "x");
+        expr_t *zero = expr_new_const(NUM_ZERO);
+        expr_t *entries[] = {variable, zero, zero, variable};
+        matrix_t *input = mat_create_expr(2, 2, entries);
+        matrix_t *forward = input && fixture->matrix_forward ? fixture->matrix_forward(input) : NULL;
+        matrix_t *result = input ? fixture->inverse(fixture->matrix_forward ? forward : input) : NULL;
+        mat_free(forward);
+        mat_free(input);
+        bool pair_ok = variable && result;
+        for (unsigned step = 0; pair_ok && step < 2; ++step) {
+            number_t expected = num_add(centre, num_create_from_frac(step, 8));
+            expr_set_val(variable, fixture->matrix_forward ? expected : fixture->forward(expected));
+            expr_t *entry = NULL;
+            mat_get(result, 0, 0, &entry);
+            number_t actual = entry ? expr_eval(entry) : NUM_NAN;
+            pair_ok = entry && num_is_finite(actual) &&
+                      num_lt(num_abs(num_sub(actual, expected)), num_create_from_string("1e-24"));
+        }
+        if (!pair_ok) test_detail_output("symbolic forward/inverse family %u failed", index);
+        ok = pair_ok && ok;
+        mat_free(result);
+        expr_free(zero);
+        expr_free(variable);
+    }
+    TEST_ASSERT_TRUE(ok, "every inverse uses ordinary symbolic element dispatch and retains live forward-family bindings");
+}
+
 
 static void test_mat_round(void)
 {
@@ -728,10 +853,38 @@ static void test_number_function_matrix_parity(void)
         {"acosech", mat_acosech, num_acosech, 2.0},
         {"acoth", mat_acoth, num_acoth, 2.0},
         {"zeta", mat_zeta, num_zeta, 2.5},
+        {"zetainv", mat_zetainv, num_zetainv, 2},
         {"zetap", mat_zetap, num_zetap, 2.5},
+        {"zetapinv", mat_zetapinv, num_zetapinv, -1},
         {"dilog", mat_dilog, num_dilog, 0.25},
+        {"diloginv", mat_diloginv, num_diloginv, 0.25},
         {"clausen2", mat_clausen2, num_clausen2, 0.7},
+        {"clausen2inv", mat_clausen2inv, num_clausen2inv, 0.25},
         {"polylog1", mat_polylog1, num_polylog1, 0.25},
+        {"polylog1inv", mat_polylog1inv, num_polylog1inv, 0.25},
+        {"gamma", mat_gamma, num_gamma, 2.5},
+        {"gammainv", mat_gammainv, num_gammainv, 2},
+        {"factorialinv", mat_factorialinv, num_factorialinv, 2},
+        {"lgamma", mat_lgamma, num_lgamma, 2.5},
+        {"lgammainv", mat_lgammainv, num_lgammainv, 1},
+        {"digamma", mat_digamma, num_digamma, 2.5},
+        {"digammainv", mat_digammainv, num_digammainv, 1},
+        {"trigamma", mat_trigamma, num_trigamma, 2.5},
+        {"trigammainv", mat_trigammainv, num_trigammainv, 1},
+        {"tetragamma", mat_tetragamma, num_tetragamma, 2.5},
+        {"tetragammainv", mat_tetragammainv, num_tetragammainv, -1},
+        {"Ei", mat_Ei, num_Ei, 2.5},
+        {"invEi", mat_invEi, num_invEi, 1},
+        {"E1", mat_E1, num_E1, 2.5},
+        {"invE1", mat_invE1, num_invE1, 0.25},
+        {"Li", mat_Li, num_Li, 2.5},
+        {"invLi", mat_invLi, num_invLi, 1},
+        {"normal_pdf", mat_normal_pdf, num_normal_pdf, 2.5},
+        {"normal_pdfinv", mat_normal_pdfinv, num_normal_pdfinv, 0.125},
+        {"normal_logpdf", mat_normal_logpdf, num_normal_logpdf, 2.5},
+        {"normal_logpdfinv", mat_normal_logpdfinv, num_normal_logpdfinv, -2},
+        {"sinc", mat_sinc, num_sinc, 0.5},
+        {"invsinc", mat_invsinc, num_invsinc, 0.5},
     };
 
     printf(C_CYAN "TEST: Number analytic functions are available as matrix functions\n" C_RESET);
@@ -4313,6 +4466,10 @@ static void test_mat_special_unary_extensions(void)
         check_unary_diagonal_2x2_complex("complex Li(diag(z1,z2)) = diag(Li(z1),Li(z2))", mat_Li, z1, z2, qc_Li(z1),
                                          qc_Li(z2), 1e-24);
     }
+
+    test_run_database_cases(__FILE__, __LINE__, "matrix.inverse", "test_mat_special_unary_extensions",
+                            matrix_function_pair_row);
+    matrix_function_pairs_symbolic();
 }
 
 static void check_unary_jordan_2x2_d(const char *label, matrix_t *(*fun)(const matrix_t *), double a, double fa,

@@ -1,6 +1,6 @@
 /**
  * @file qfloat_clausen.c
- * @brief Clausen function evaluation.
+ * @brief Clausen function evaluation and its selected order-two inverse.
  *
  * Computes supported Clausen values and the order-two convenience form. Argument reduction and the layer's numeric
  * representation determine the evaluation path.
@@ -13,7 +13,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "number-t.h"
 #include "qfloat-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_SHARED_QFLOAT_INTERNAL_ACCESS
 #include "internal/qfloat_internal.h"
 
@@ -177,4 +180,12 @@ qfloat_t qf_clausen(unsigned long order, qfloat_t theta)
 qfloat_t qf_clausen2(qfloat_t theta)
 {
     return qf_clausen(2ul, theta);
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_clausen2inv(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_clausen2inv(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
 }

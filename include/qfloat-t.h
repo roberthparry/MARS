@@ -5,6 +5,7 @@
  * Use qfloat_t for real numerical calculations needing more precision than a single
  * double while retaining a fixed-size, by-value representation. The module provides
  * arithmetic, comparisons, conversions, full-width uniform random sampling and mathematical functions over this type.
+ * Special-function inverses retain double-double inputs and use guarded work on documented real branches.
  *
  * This is fixed double-double arithmetic, not arbitrary-precision or exact rational
  * arithmetic. Use number_t when a calculation needs those facilities, or qcomplex_t
@@ -449,6 +450,13 @@ qfloat_t qf_circ(qfloat_t argument);
 
 /** @brief Normalised sinc sin(pi*x)/(pi*x), continued by one at zero. */
 qfloat_t qf_sinc(qfloat_t argument);
+
+/**
+ * @brief Evaluate the selected inverse of sinc: 0 <= y <= 1; returns x in [0, 1] for sin(pi*x)/(pi*x).
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_invsinc(qfloat_t y);
 
 /**
  * @brief Multiply a qfloat_t by a power of 10.
@@ -1118,6 +1126,13 @@ qfloat_t qf_acoth(qfloat_t x);
 qfloat_t qf_gamma(qfloat_t x);
 
 /**
+ * @brief Evaluate the selected inverse of factorial: y >= Gamma(x_min); returns x >= x_min - 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_factorialinv(qfloat_t y);
+
+/**
  * @brief Evaluate the real error function with native double-double arithmetic.
  * @param[in] x Normalised by-value argument; signed zero is preserved.
  * @return By-value erf(x). Infinities yield signed one and NaN yields NaN. Small arguments use an odd
@@ -1167,12 +1182,26 @@ qfloat_t qf_erfcinv(qfloat_t x);
 qfloat_t qf_lgamma(qfloat_t x);
 
 /**
+ * @brief Evaluate the selected inverse of lgamma: y >= log Gamma(x_min); returns x >= x_min, where digamma(x_min) = 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_lgammainv(qfloat_t y);
+
+/**
  * @brief Compute the digamma function for a qfloat_t argument.
  *
  * @param x Input value.
  * @return digamma(x) (double-double precision).
  */
 qfloat_t qf_digamma(qfloat_t x);
+
+/**
+ * @brief Evaluate the selected inverse of digamma: all finite real y; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_digammainv(qfloat_t y);
 
 /**
  * @brief Compute the q-digamma function.
@@ -1211,6 +1240,13 @@ qfloat_t qf_lambert_S(qfloat_t a, qfloat_t q, qfloat_t z, qfloat_t weight, qfloa
 qfloat_t qf_trigamma(qfloat_t x);
 
 /**
+ * @brief Evaluate the selected inverse of trigamma: y > 0; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_trigammainv(qfloat_t y);
+
+/**
  * @brief Compute the tetragamma function ψ''(x) (second derivative of digamma).
  *
  * Uses the asymptotic Bernoulli series for x > 20, with recurrence and
@@ -1220,6 +1256,13 @@ qfloat_t qf_trigamma(qfloat_t x);
  * @return tetragamma(x) (double-double precision).
  */
 qfloat_t qf_tetragamma(qfloat_t x);
+
+/**
+ * @brief Evaluate the selected inverse of tetragamma: y < 0; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_tetragammainv(qfloat_t y);
 
 /**
  * @brief Compute the polygamma function ψ⁽ⁿ⁾(x).
@@ -1243,6 +1286,13 @@ qfloat_t qf_polygamma(unsigned int order, qfloat_t x);
 qfloat_t qf_zeta(qfloat_t x);
 
 /**
+ * @brief Evaluate the selected inverse of zeta: y > 1; returns x > 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_zetainv(qfloat_t y);
+
+/**
  * @brief Compute the Hurwitz zeta function by analytic continuation.
  *
  * The real backend accepts a strictly positive second argument. Use qcomplex
@@ -1253,6 +1303,22 @@ qfloat_t qf_zeta(qfloat_t x);
  * @return ζ(s, a) at double-double precision, infinity at the pole, or NaN when undefined.
  */
 qfloat_t qf_zetah(qfloat_t s, qfloat_t a);
+
+/**
+ * @brief Recover the positive shift a in Hurwitz zeta on its positive real monotone branch.
+ * @param[in] y Positive target value, borrowed and unchanged.
+ * @param s Fixed real exponent greater than 1; borrowed and unchanged.
+ * @return By-value double-double result, or NaN on invalid arguments, stopped work or failed convergence.
+ */
+qfloat_t qf_invzetah_a(qfloat_t y, qfloat_t s);
+
+/**
+ * @brief Recover the exponent s > 1 in Hurwitz zeta on its positive real monotone branch.
+ * @param[in] y Target value; positive, and greater than 1 when the fixed shift is 1.
+ * @param a Fixed real shift at least 1; borrowed and unchanged.
+ * @return By-value double-double result, or NaN on invalid arguments, stopped work or failed convergence.
+ */
+qfloat_t qf_invzetah_s(qfloat_t y, qfloat_t a);
 
 /**
  * @brief Compute the first derivative of the Hurwitz zeta function with respect to its exponent.
@@ -1272,6 +1338,13 @@ qfloat_t qf_zatahp(qfloat_t s, qfloat_t a);
 qfloat_t qf_zetap(qfloat_t x);
 
 /**
+ * @brief Evaluate the selected inverse of zetap: y < 0; returns x > 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_zetapinv(qfloat_t y);
+
+/**
  * @brief Compute the principal dilogarithm Li₂(x).
  *
  * Real-valued for x <= 1 on the principal branch. Arguments beyond the real
@@ -1281,6 +1354,13 @@ qfloat_t qf_zetap(qfloat_t x);
  * @return Li₂(x) (double-double precision where covered).
  */
 qfloat_t qf_dilog(qfloat_t x);
+
+/**
+ * @brief Evaluate the selected inverse of dilog: y <= pi^2/6; returns x <= 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_diloginv(qfloat_t y);
 
 /**
  * @brief Evaluate the real, 2π-periodic Clausen function of positive integer order.
@@ -1308,12 +1388,26 @@ qfloat_t qf_clausen(unsigned long order, qfloat_t theta);
 qfloat_t qf_clausen2(qfloat_t theta);
 
 /**
+ * @brief Evaluate the selected inverse of clausen2: 0 <= y <= Cl2(pi/3); returns x in [0, pi/3].
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_clausen2inv(qfloat_t y);
+
+/**
  * @brief Compute the order-one polylogarithm Li₁(x).
  *
  * @param x Input value.
  * @return Li₁(x) = -log(1-x), or NaN outside the real principal branch.
  */
 qfloat_t qf_polylog1(qfloat_t x);
+
+/**
+ * @brief Evaluate the selected inverse of polylog1: all finite real y; returns x < 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_polylog1inv(qfloat_t y);
 
 /**
  * @brief Compute the polylogarithm Li_s(x) for integer real orders.
@@ -1602,6 +1696,13 @@ qfloat_t qf_logbeta_pdf(qfloat_t x, qfloat_t a, qfloat_t b);
 qfloat_t qf_normal_pdf(qfloat_t x);
 
 /**
+ * @brief Evaluate the selected inverse of normal_pdf: 0 < y <= 1/sqrt(2*pi); returns the non-negative x.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_normal_pdfinv(qfloat_t y);
+
+/**
  * @brief Cumulative distribution function of the standard normal distribution.
  * @param x Input value.
  * @return Φ(x) (double-double precision).
@@ -1615,6 +1716,13 @@ qfloat_t qf_normal_cdf(qfloat_t x);
  * @return log(φ(x)) (double-double precision).
  */
 qfloat_t qf_normal_logpdf(qfloat_t x);
+
+/**
+ * @brief Evaluate the selected inverse of normal_logpdf: y <= -log(2*pi)/2; returns the non-negative x.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_normal_logpdfinv(qfloat_t y);
 
 /**
  * @brief Compute the product log of a qfloat_t argument.
@@ -1652,14 +1760,35 @@ qfloat_t qf_gammainc_Q(qfloat_t s, qfloat_t x);
 qfloat_t qf_Ei(qfloat_t x);
 
 /**
+ * @brief Evaluate the selected inverse of Ei: all finite real y; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_invEi(qfloat_t y);
+
+/**
  * @brief Logarithmic integral Li(x) = Ei(ln(x)).
  */
 qfloat_t qf_Li(qfloat_t x);
 
 /**
+ * @brief Evaluate the selected inverse of Li: all finite real y; returns x > 1.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_invLi(qfloat_t y);
+
+/**
  * @brief Exponential integral E1(x) = ∫_{x}^{∞} (e^{-t} / t) dt,  x > 0
  */
 qfloat_t qf_E1(qfloat_t x);
+
+/**
+ * @brief Evaluate the selected inverse of E1: y > 0; returns x > 0.
+ * @param y Borrowed scalar argument; the documented real branch defines the initial inverse germ.
+ * @return By-value double-double result, or NaN on domain, convergence, work-limit or cancellation failure.
+ */
+qfloat_t qf_invE1(qfloat_t y);
 
 /**
  * @brief Copy native real components into a typed formatting binding.

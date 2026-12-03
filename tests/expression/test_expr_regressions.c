@@ -1590,14 +1590,14 @@ static void test_to_string_unbound_omits_binding_wrapper(void)
 
 typedef expr_t *(*test_unary_expr_fn)(const expr_t *expr);
 
-static void check_direct_inverse_simplifies(const char *label, test_unary_expr_fn outer, test_unary_expr_fn inner)
+static void check_direct_inverse_expression(const char *label, test_unary_expr_fn outer, test_unary_expr_fn inner,
+                                            const char *want)
 {
     expr_t *x = test_expr_new_named_var_d(0.25, "x");
     expr_t *inner_x = inner(x);
     expr_t *outer_inner_x = outer(inner_x);
     expr_t *simp = expr_simplify(outer_inner_x);
     char *text = expr_to_string(simp, style_EXPRESSION);
-    const char *want = "{ x | x = 0.25 }";
 
     if (str_eq(text, want))
         to_string_pass(label, text, want);
@@ -1609,6 +1609,11 @@ static void check_direct_inverse_simplifies(const char *label, test_unary_expr_f
     expr_free(outer_inner_x);
     expr_free(inner_x);
     expr_free(x);
+}
+
+static void check_direct_inverse_simplifies(const char *label, test_unary_expr_fn outer, test_unary_expr_fn inner)
+{
+    check_direct_inverse_expression(label, outer, inner, "{ x | x = 0.25 }");
 }
 
 static void check_simplified_expression_string(const char *label, const char *input, const char *want)
@@ -1762,7 +1767,8 @@ static void test_simplify_inverse_unary_pairs(void)
     check_direct_inverse_simplifies("tanh(atanh(x)) simplification (EXPR)", expr_tanh, expr_atanh);
     check_direct_inverse_simplifies("erf(erfinv(x)) simplification (EXPR)", expr_erf, expr_erfinv);
     check_direct_inverse_simplifies("erfc(erfcinv(x)) simplification (EXPR)", expr_erfc, expr_erfcinv);
-    check_direct_inverse_simplifies("gamma(gammainv(x)) simplification (EXPR)", expr_gamma, expr_gammainv);
+    check_direct_inverse_expression("gamma(gammainv(x)) retains its restricted domain", expr_gamma, expr_gammainv,
+                                    "{ Γ(gammainv(x)) | x = 0.25 }");
 
     free(log10_ten_pow_s);
     free(ten_pow_log10_s);

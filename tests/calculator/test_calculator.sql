@@ -30,7 +30,8 @@ INSERT INTO calculator_annotation_cases(name,operation,input,expected) VALUES
     ('empty','','','valid'),
     ('pi','0 7 pi'||char(10),'3.14159','valid'),
     ('two','0 7 pi'||char(10)||'8 15 e'||char(10),'3.14159+2.71828','valid'),
-    ('combining_codepoints','2 9 pi'||char(10),'é3.14159','valid'),
+    ('combining_codepoints','2 9 pi'||char(10),'e'||char(769)||'3.14159','valid'),
+    ('precomposed_codepoints','1 8 pi'||char(10),char(233)||'3.14159','valid'),
     ('unicode_codepoints','1 8 pi'||char(10),'π3.14159','valid'),
     ('unknown','0 1 unknown'||char(10),'3','invalid'),
     ('negative','-1 1 pi'||char(10),'3','invalid'),
@@ -404,6 +405,49 @@ CREATE TABLE IF NOT EXISTS calculator_cases (
     enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS calculator_cases_operation ON calculator_cases(operation,name);
+
+INSERT INTO calculator_cases(name,operation,input,expected) VALUES
+    ('zetainv_infix','infix','zetainv(zeta(2))','2'),
+    ('zetainv_rpn','rpn','=zeta(2) zetainv','2'),
+    ('digammainv_infix','infix','digammainv(digamma(2))','2'),
+    ('digammainv_rpn','rpn','=digamma(2) digammainv','2'),
+    ('trigammainv_infix','infix','trigammainv(trigamma(2))','2'),
+    ('trigammainv_rpn','rpn','=trigamma(2) trigammainv','2'),
+    ('tetragammainv_infix','infix','tetragammainv(polygamma(2,2))','2'),
+    ('tetragammainv_rpn','rpn','=polygamma(2,2) tetragammainv','2'),
+    ('E1inv_infix','infix','invE1(E1(2))','2'),
+    ('E1inv_rpn','rpn','=E1(2) invE1','2'),
+    ('Eiinv_infix','infix','invEi(Ei(2))','2'),
+    ('Eiinv_rpn','rpn','=Ei(2) invEi','2'),
+    ('Liinv_infix','infix','invLi(Li(2))','2'),
+    ('Liinv_rpn','rpn','=Li(2) invLi','2'),
+    ('diloginv_infix','infix','diloginv(dilog(-0.5))','-0.5'),
+    ('diloginv_rpn','rpn','=dilog(-0.5) diloginv','-0.5'),
+    ('polylog1inv_infix','infix','polylog1inv(polylog1(0.5))','0.5'),
+    ('polylog1inv_rpn','rpn','=polylog1(0.5) polylog1inv','0.5'),
+    ('lgammainv_infix','infix','lgammainv(lgamma(2))','2'),
+    ('lgammainv_rpn','rpn','=lgamma(2) lgammainv','2'),
+    ('factorialinv_infix','infix','factorialinv(gamma(1+2))','2'),
+    ('factorialinv_rpn','rpn','=gamma(1+2) factorialinv','2'),
+    ('normal_pdfinv_infix','infix','normal_pdfinv(normal_pdf(2))','2'),
+    ('normal_pdfinv_rpn','rpn','=normal_pdf(2) normal_pdfinv','2'),
+    ('normal_logpdfinv_infix','infix','normal_logpdfinv(normal_logpdf(2))','2'),
+    ('normal_logpdfinv_rpn','rpn','=normal_logpdf(2) normal_logpdfinv','2'),
+    ('sincinv_infix','infix','invsinc(sinc(0.5))','0.5'),
+    ('sincinv_rpn','rpn','=sinc(0.5) invsinc','0.5'),
+    ('clausen2inv_infix','infix','clausen2inv(clausen2(0.5))','0.5'),
+    ('clausen2inv_rpn','rpn','=clausen2(0.5) clausen2inv','0.5'),
+    ('zetapinv_infix','infix','zetapinv(zetap(2))','2'),
+    ('zetapinv_rpn','rpn','=zetap(2) zetapinv','2'),
+    ('hurwitz_exponent_infix','infix','invzetah_s(zetah(2,1.5),1.5)','2'),
+    ('hurwitz_shift_infix','infix','invzetah_a(zetah(2,1.5),2)','1.5'),
+    ('hurwitz_exponent_rpn','rpn','=zetah(2,1.5) =1.5 invzetah_s','2'),
+    ('hurwitz_shift_rpn','rpn','=zetah(2,1.5) =2 invzetah_a','1.5')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
+INSERT INTO calculator_cases(name,operation,input,expected) VALUES
+    ('clausen_inverse_degrees','degrees','clausen2inv(clausen2(45))','45')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
 INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
     ('calculator','tools/mars_calc/tests/test_calculator.c','tests.test_calculator_cases','calculator_cases',NULL)
 ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;

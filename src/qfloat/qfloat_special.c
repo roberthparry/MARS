@@ -3,11 +3,14 @@
  * @brief Orthogonal polynomial recurrences and scalar signal functions.
  *
  * Groups the small algebraic function families implemented directly with qfloat arithmetic: Chebyshev and Hermite
- * recurrences, sign and step conventions, pulse profiles and normalised sinc. These operations retain their
+ * recurrences, sign and step conventions, pulse profiles, normalised sinc and its selected inverse. They retain their
  * existing domain and endpoint behaviour and remain separate from the guarded cylindrical-function adapters.
  */
 
+#include "number-t.h"
 #include "qfloat-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 
 static qfloat_t polynomial(unsigned long degree, qfloat_t x, unsigned family)
 {
@@ -70,4 +73,12 @@ qfloat_t qf_sinc(qfloat_t x)
 {
     qfloat_t angle = qf_mul(QF_PI, x);
     return qf_eq(x, QF_ZERO) ? QF_ONE : qf_div(qf_sin(angle), angle);
+}
+
+/* Evaluate the documented inverse branch and round once to double-double. */
+qfloat_t qf_invsinc(qfloat_t y)
+{
+    NUM_SCOPE(scope);
+    number_t value = num_invsinc(num_as_inexact_real_prec(num_create_from_qfloat(y), 106));
+    return num_to_qfloat(value);
 }
