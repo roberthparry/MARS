@@ -31,8 +31,10 @@ typedef struct _number_root_problem_t number_root_problem_t;
 struct _number_root_problem_t {
     number_t (*forward)(number_t);
     number_t (*slope)(number_t);
+    number_t (*value_slope)(number_t, number_t *);
     number_t (*binary_forward)(number_t, number_t);
     number_t (*binary_slope)(number_t, number_t);
+    number_t (*binary_value_slope)(number_t, number_t, number_t *);
     bool second_argument;
     bool increasing;
     bool grow_lower;
@@ -63,6 +65,11 @@ static bool inverse_real_copy(mpfr_ptr out, number_t x)
 {
     if (!num_is_real(x)) return false;
     number_kind_t kind = number_kind_value(&x);
+    if (kind == NUMBER_MPFR && !num_is_immortal(x)) {
+        mpfr_srcptr value = number_mpfr_value(number_impl_const(&x)->value.mpfr);
+        mpfr_set(out, value, MPFR_RNDN);
+        return !mpfr_nan_p(out);
+    }
     bool complex_storage = kind == NUMBER_COMPLEX || kind == NUMBER_QCOMPLEX || kind == NUMBER_CDOUBLE;
     number_t component = complex_storage ? num_real_part(x) : NUM_NAN;
     if (complex_storage) x = component;
@@ -95,6 +102,22 @@ static bool inverse_forward_real(mpfr_ptr out, const number_root_problem_t *prob
     return inverse_real_copy(out, value);
 }
 
+static number_t inverse_value_slope(const number_root_problem_t *problem, number_t x, number_t parameter,
+                                     number_t *derivative)
+{
+    return problem->binary_value_slope ? problem->binary_value_slope(x, parameter, derivative) :
+                                        problem->value_slope(x, derivative);
+}
+
+static bool inverse_value_slope_real(mpfr_ptr out, mpfr_ptr slope, const number_root_problem_t *problem,
+                                     mpfr_srcptr x, number_t parameter)
+{
+    NUM_SCOPE(scope);
+    number_t argument = inverse_real_number(x), derivative = NUM_NAN;
+    number_t value = inverse_value_slope(problem, argument, parameter, &derivative);
+    return inverse_real_copy(out, value) && inverse_real_copy(slope, derivative);
+}
+
 static bool inverse_real(mpfr_ptr out, const number_root_problem_t *problem, mpfr_srcptr target,
                           number_t parameter, size_t accuracy);
 
@@ -117,6 +140,7 @@ static bool inverse_real(mpfr_ptr out, const number_root_problem_t *problem, mpf
     mpfr_t lo, hi, x, value, derivative, residual, next, bound, temporary;
     mpfr_inits2(work, lo, hi, x, value, derivative, residual, next, bound, temporary, (mpfr_ptr)0);
     bool ok = false, endpoint = false, increasing = problem->increasing;
+    bool paired = problem->value_slope || problem->binary_value_slope;
     if (!mpfr_number_p(target) ||
         !inverse_real_start(problem, target, parameter, lo, hi, x, temporary, accuracy, &endpoint)) goto done;
     if (endpoint) { mpfr_set(out, x, MPFR_RNDN); ok = true; goto done; }
@@ -142,11 +166,15 @@ static bool inverse_real(mpfr_ptr out, const number_root_problem_t *problem, mpf
         mpfr_div_ui(x, x, 2, MPFR_RNDN);
     }
     for (size_t i = 0; i < accuracy * 2 + 256; ++i) {
-        if (!inverse_checkpoint() || !inverse_forward_real(value, problem, x, parameter, false) || !mpfr_number_p(value))
+        if (!inverse_checkpoint()) goto done;
+        bool evaluated = paired ? inverse_value_slope_real(value, derivative, problem, x, parameter) :
+                                  inverse_forward_real(value, problem, x, parameter, false);
+        if (!evaluated || !mpfr_number_p(value))
             goto done;
         mpfr_sub(residual, value, target, MPFR_RNDN);
         if (mpfr_zero_p(residual)) { mpfr_set(out, x, MPFR_RNDN); ok = true; goto done; }
-        if (!inverse_forward_real(derivative, problem, x, parameter, true) || !mpfr_number_p(derivative) ||
+        if ((!paired && !inverse_forward_real(derivative, problem, x, parameter, true)) ||
+            !mpfr_number_p(derivative) ||
             mpfr_zero_p(derivative)) goto done;
         mpfr_div(next, residual, derivative, MPFR_RNDN);
         mpfr_abs(bound, x, MPFR_RNDN);
@@ -204,12 +232,29 @@ static bool inverse_complex_forward(mpc_ptr out, const number_root_problem_t *pr
     return inverse_complex_copy(out, value) && inverse_complex_finite(out);
 }
 
+static bool inverse_value_slope_complex(mpc_ptr out, mpc_ptr slope, const number_root_problem_t *problem,
+                                         mpc_srcptr x, number_t parameter)
+{
+    NUM_SCOPE(scope);
+    number_t argument = number_take(number_wrap_complex_mpc(x, (size_t)mpc_get_prec(x))), derivative = NUM_NAN;
+    if (!problem->value_slope && !problem->binary_value_slope) {
+        number_t value = inverse_forward(problem, argument, parameter);
+        if (!inverse_complex_copy(out, value) || !inverse_complex_finite(out)) return false;
+        derivative = inverse_slope(problem, argument, parameter);
+        return inverse_complex_copy(slope, derivative) && inverse_complex_finite(slope);
+    }
+    number_t value = inverse_value_slope(problem, argument, parameter, &derivative);
+    return inverse_complex_copy(out, value) && inverse_complex_finite(out) &&
+           inverse_complex_copy(slope, derivative) && inverse_complex_finite(slope);
+}
+
 static bool inverse_complex(mpc_ptr out, const number_root_problem_t *problem, mpc_srcptr y, number_t parameter, size_t accuracy)
 {
     if (problem->complex_inverse) return problem->complex_inverse(out, y, accuracy);
     mpfr_prec_t work = mpc_get_prec(out);
-    mpc_t x, guess, forward, slope, correction, residual, delta, stage_y, anchor, trial;
+    mpc_t x, guess, forward, slope, accepted_slope, correction, residual, delta, stage_y, anchor, trial;
     mpc_init2(x, work); mpc_init2(guess, work); mpc_init2(forward, work); mpc_init2(slope, work);
+    mpc_init2(accepted_slope, work);
     mpc_init2(correction, work); mpc_init2(residual, work); mpc_init2(delta, work); mpc_init2(stage_y, work);
     mpc_init2(anchor, work); mpc_init2(trial, work);
     mpfr_t t, next_t, step, distance, limit, scale;
@@ -226,8 +271,9 @@ static bool inverse_complex(mpc_ptr out, const number_root_problem_t *problem, m
     }
     if (!seeded) {
         mpfr_set_d(mpc_realref(x), problem->anchor, MPFR_RNDN);
-        if (!inverse_complex_forward(anchor, problem, x, parameter, false)) goto done;
+        if (!inverse_value_slope_complex(anchor, slope, problem, x, parameter)) goto done;
     }
+    mpc_set(accepted_slope, slope, MPC_RNDNN);
     mpc_sub(delta, y, anchor, MPC_RNDNN);
     mpfr_set_zero(t, 1);
     mpfr_set_d(step, 0.125, MPFR_RNDN);
@@ -237,20 +283,19 @@ static bool inverse_complex(mpc_ptr out, const number_root_problem_t *problem, m
         if (mpfr_cmp_ui(next_t, 1) > 0) mpfr_set_ui(next_t, 1, MPFR_RNDN);
         if (mpfr_cmp_ui(next_t, 1) == 0) mpc_set(stage_y, y, MPC_RNDNN);
         else { mpc_mul_fr(stage_y, delta, next_t, MPC_RNDNN); mpc_add(stage_y, stage_y, anchor, MPC_RNDNN); }
-        if (!inverse_complex_forward(slope, problem, x, parameter, true)) goto done;
-        mpc_abs(distance, slope, MPFR_RNDN);
+        mpc_abs(distance, accepted_slope, MPFR_RNDN);
         if (mpfr_zero_p(distance)) goto done;
         mpfr_sub(scale, next_t, t, MPFR_RNDN);
         mpc_mul_fr(correction, delta, scale, MPC_RNDNN);
-        mpc_div(correction, correction, slope, MPC_RNDNN);
+        mpc_div(correction, correction, accepted_slope, MPC_RNDNN);
         mpc_add(guess, x, correction, MPC_RNDNN);
         mpc_abs(limit, correction, MPFR_RNDN);
         mpfr_mul_ui(limit, limit, 8, MPFR_RNDN);
         mpfr_add_ui(limit, limit, 1, MPFR_RNDN);
         bool converged = false;
         for (unsigned iteration = 0; iteration < 32; ++iteration) {
-            if (!inverse_checkpoint() || !inverse_complex_forward(forward, problem, guess, parameter, false) ||
-                !inverse_complex_forward(slope, problem, guess, parameter, true)) break;
+            if (!inverse_checkpoint() ||
+                !inverse_value_slope_complex(forward, slope, problem, guess, parameter)) break;
             mpc_abs(distance, slope, MPFR_RNDN);
             if (mpfr_zero_p(distance)) break;
             mpc_sub(residual, forward, stage_y, MPC_RNDNN);
@@ -277,6 +322,8 @@ static bool inverse_complex(mpc_ptr out, const number_root_problem_t *problem, m
             continue;
         }
         mpc_set(x, guess, MPC_RNDNN);
+        /* Retain the checked endpoint slope; failed trial steps must not replace it. */
+        mpc_set(accepted_slope, slope, MPC_RNDNN);
         mpfr_set(t, next_t, MPFR_RNDN);
         if (mpfr_cmp_ui(t, 1) == 0) { mpc_set(out, x, MPC_RNDNN); ok = true; break; }
         mpfr_mul_ui(step, step, 2, MPFR_RNDN);
@@ -284,7 +331,8 @@ static bool inverse_complex(mpc_ptr out, const number_root_problem_t *problem, m
     }
 done:
     mpfr_clears(t, next_t, step, distance, limit, scale, (mpfr_ptr)0);
-    mpc_clear(x); mpc_clear(guess); mpc_clear(forward); mpc_clear(slope); mpc_clear(correction);
+    mpc_clear(x); mpc_clear(guess); mpc_clear(forward); mpc_clear(slope); mpc_clear(accepted_slope);
+    mpc_clear(correction);
     mpc_clear(residual); mpc_clear(delta); mpc_clear(stage_y); mpc_clear(anchor); mpc_clear(trial);
     return ok;
 }
@@ -2261,9 +2309,9 @@ static int number_mpc_zetap_mut(mpc_ptr out, mpc_srcptr in, mpc_rnd_t rnd)
     return number_mpc_zeta_euler_maclaurin(out, in, true, rnd);
 }
 
-static int number_mpc_zetah_euler_maclaurin(mpc_ptr out, mpc_srcptr s, mpc_srcptr a,
-                                            bool want_derivative, mpc_rnd_t rnd)
+static int number_mpc_zetah_pair(mpc_ptr out, mpc_ptr slope, mpc_srcptr s, mpc_srcptr a, mpc_rnd_t rnd)
 {
+    bool want_derivative = slope != NULL;
     mpfr_prec_t target = mpc_get_prec(out), work = target + 128;
     unsigned long count = number_zeta_sum_terms(target, s);
     mpc_t sum, derivative, logarithm, term, temporary, endpoint;
@@ -2295,14 +2343,48 @@ static int number_mpc_zetah_euler_maclaurin(mpc_ptr out, mpc_srcptr s, mpc_srcpt
     mpc_add_ui(endpoint, a, count, MPC_RNDNN);
     int status = number_zeta_tail(sum, want_derivative ? derivative : NULL, s, endpoint, target,
                                   number_bernoulli_term_budget(target), NUMBER_POLYGAMMA_TERM_GUARD_BITS);
-    if (!status) mpc_set(out, want_derivative ? derivative : sum, rnd);
+    if (!status) {
+        mpc_set(out, sum, rnd);
+        if (slope) mpc_set(slope, derivative, rnd);
+    }
     mpc_clear(endpoint); mpc_clear(temporary); mpc_clear(term); mpc_clear(logarithm);
     mpc_clear(derivative); mpc_clear(sum);
     return status;
 }
 
+static int number_mpc_zetah_euler_maclaurin(mpc_ptr out, mpc_srcptr s, mpc_srcptr a,
+                                            bool want_derivative, mpc_rnd_t rnd)
+{
+    if (!want_derivative) return number_mpc_zetah_pair(out, NULL, s, a, rnd);
+    mpc_t slope;
+    mpc_init2(slope, mpc_get_prec(out));
+    int status = number_mpc_zetah_pair(out, slope, s, a, rnd);
+    if (!status) mpc_set(out, slope, rnd);
+    mpc_clear(slope);
+    return status;
+}
+
+/* Positive integral orders share the ordinary polygamma kernel in the right half-plane. */
+static unsigned number_zetah_polygamma_order(mpfr_srcptr s, mpfr_srcptr real_a)
+{
+    if (!mpfr_number_p(s) || !mpfr_integer_p(s) || mpfr_cmp_ui(s, 2) < 0 || mpfr_cmp_ui(s, 32) > 0 ||
+        !mpfr_number_p(real_a) || mpfr_sgn(real_a) <= 0) return 0;
+    return (unsigned)mpfr_get_ui(s, MPFR_RNDN);
+}
+
 static int number_mpc_zetah_mut(mpc_ptr out, mpc_srcptr s, mpc_srcptr a, mpc_rnd_t rnd)
 {
+    unsigned order = mpfr_zero_p(mpc_imagref(s)) && mpfr_number_p(mpc_imagref(a)) ?
+                     number_zetah_polygamma_order(mpc_realref(s), mpc_realref(a)) : 0;
+    if (order && !number_mpc_polygamma_order(out, a, order - 1, rnd)) {
+        mpfr_t factorial;
+        mpfr_init2(factorial, mpc_get_prec(out));
+        mpfr_fac_ui(factorial, order - 1, MPFR_RNDN);
+        mpc_div_fr(out, out, factorial, rnd);
+        if (order & 1u) mpc_neg(out, out, rnd);
+        mpfr_clear(factorial);
+        return 0;
+    }
     return number_mpc_zetah_euler_maclaurin(out, s, a, false, rnd);
 }
 
@@ -2373,6 +2455,20 @@ static int number_mpfr_zetah_common_mut(mpfr_t s, const mpfr_t a, bool want_deri
 
 static int number_mpfr_zetah_mut(mpfr_t s, const mpfr_t a)
 {
+    unsigned order = number_zetah_polygamma_order(s, a);
+    if (order) {
+        mpfr_t value, factorial;
+        mpfr_inits2(mpfr_get_prec(s), value, factorial, (mpfr_ptr)0);
+        mpfr_set(value, a, MPFR_RNDN);
+        int status = number_mpfr_polygamma_order_mut(value, order - 1);
+        if (!status) {
+            mpfr_fac_ui(factorial, order - 1, MPFR_RNDN);
+            mpfr_div(s, value, factorial, MPFR_RNDN);
+            if (order & 1u) mpfr_neg(s, s, MPFR_RNDN);
+        }
+        mpfr_clears(value, factorial, (mpfr_ptr)0);
+        if (!status) return 0;
+    }
     return number_mpfr_zetah_common_mut(s, a, false);
 }
 
@@ -3959,6 +4055,16 @@ static number_t number_factorial_slope(number_t x)
     return number_scope_result(&scope, num_mul(num_gamma(next), num_digamma(next)));
 }
 
+static number_t number_factorial_pair(number_t x, number_t *derivative)
+{
+    number_t next = num_add(x, NUM_ONE);
+    number_t value = num_gamma(next), logarithmic_slope = num_digamma(next);
+    *derivative = num_mul(value, logarithmic_slope);
+    num_destroy(&logarithmic_slope);
+    num_destroy(&next);
+    return value;
+}
+
 static bool number_factorialinv_real(mpfr_ptr out, mpfr_srcptr y, number_t parameter, size_t accuracy)
 {
 
@@ -3972,6 +4078,7 @@ static bool number_factorialinv_real(mpfr_ptr out, mpfr_srcptr y, number_t param
 static const number_root_problem_t factorial_root = {
     .forward = number_factorial_forward,
     .slope = number_factorial_slope,
+    .value_slope = number_factorial_pair,
     .increasing = true,
     .grow_upper = true,
     .anchor = 2.0,
@@ -4828,13 +4935,28 @@ number_t num_sinc(number_t x)
     return number_scope_result(&scope, num_div(num_sin(angle), angle));
 }
 
+static number_t number_sinc_pair(number_t x, number_t *derivative)
+{
+    if (num_is_zero(x)) {
+        *derivative = num_clone(NUM_ZERO);
+        return num_clone(NUM_ONE);
+    }
+    size_t precision = num_get_effective_prec_bits(x), defaults = num_get_default_prec_bits();
+    if (precision < defaults) precision = defaults;
+    number_t pi = num_const_prec(NUM_PI, precision), angle = num_mul(pi, x);
+    number_t sine = num_sin(angle), cosine = num_cos(angle), value = num_div(sine, angle);
+    number_t numerator = num_sub(cosine, value);
+    *derivative = num_div(numerator, x);
+    num_destroy(&numerator); num_destroy(&cosine); num_destroy(&sine);
+    num_destroy(&angle); num_destroy(&pi);
+    return value;
+}
+
 static number_t number_sinc_slope(number_t x)
 {
-    if (num_is_zero(x)) return num_clone(NUM_ZERO);
-    NUM_SCOPE(scope);
-    number_t pi = num_const(NUM_PI), angle = num_mul(pi, x);
-    return number_scope_result(&scope, num_div(num_sub(num_mul(angle, num_cos(angle)), num_sin(angle)),
-                                               num_mul(pi, num_sqr(x))));
+    number_t derivative, value = number_sinc_pair(x, &derivative);
+    num_destroy(&value);
+    return derivative;
 }
 
 static bool number_invsinc_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr lo, mpfr_ptr hi,
@@ -4854,6 +4976,7 @@ static bool number_invsinc_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr l
 static const number_root_problem_t sinc_root = {
     .forward = num_sinc,
     .slope = number_sinc_slope,
+    .value_slope = number_sinc_pair,
     .anchor = 0.5,
     .prepare = number_invsinc_prepare,
 };
@@ -5499,10 +5622,15 @@ static bool number_lgammainv_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr
 {
     (void)parameter;
     (void)complete;
-    mpfr_set_zero(temporary, 1);
-    if (!inverse_real(lo, &digamma_root, temporary, NUM_ZERO, accuracy + 32)) return false;
-    mpfr_lngamma(temporary, lo, MPFR_RNDN);
-    if (mpfr_less_p(y, temporary)) return false;
+    if (mpfr_sgn(y) >= 0) {
+        /* The selected root is at least two, so the gamma minimum need not be recomputed. */
+        mpfr_set_ui(lo, 1, MPFR_RNDN);
+    } else {
+        mpfr_set_zero(temporary, 1);
+        if (!inverse_real(lo, &digamma_root, temporary, NUM_ZERO, accuracy + 32)) return false;
+        mpfr_lngamma(temporary, lo, MPFR_RNDN);
+        if (mpfr_less_p(y, temporary)) return false;
+    }
     mpfr_set_ui(hi, 2, MPFR_RNDN);
     mpfr_set_ui(x, 2, MPFR_RNDN);
     if (mpfr_cmp_ui(y, 2) > 0) {
@@ -5681,6 +5809,8 @@ number_t num_tetragamma(const number_t number)
 static number_t number_polygamma_three(number_t x)
 {
     NUM_SCOPE(scope);
+    if (num_gt(num_real_part(x), NUM_ZERO))
+        return number_scope_result(&scope, num_polygamma(3, x));
     return number_scope_result(&scope, num_mul(num_create_from_long(6), num_zetah(num_create_from_long(4), x)));
 }
 
@@ -5735,6 +5865,7 @@ number_t num_tetragammainv(number_t y)
                                      number_mpfr_tetragammainv_mut, number_mpc_tetragammainv_mut);
 }
 
+/* Evaluate polygamma orders through the ordinary real or complex scalar kernels. */
 number_t num_polygamma(unsigned int order, const number_t number)
 {
     number_kind_t kind;
@@ -5751,7 +5882,13 @@ number_t num_polygamma(unsigned int order, const number_t number)
     if (order == 2u)
         return num_tetragamma(number);
     kind = number_kind_value(&number);
-    if (kind == NUMBER_COMPLEX && !num_is_real(number)) {
+    if ((kind == NUMBER_COMPLEX || kind == NUMBER_CDOUBLE) && num_is_real(number)) {
+        number_t real = num_real_part(number);
+        number_t result = num_polygamma(order, real);
+        num_destroy(&real);
+        return result;
+    }
+    if (kind == NUMBER_COMPLEX) {
         const complex_t *value = number_impl_const(&number)->value.cx;
         size_t precision_bits = num_get_prec_bits(number);
         mpc_t in;
@@ -5831,6 +5968,7 @@ static bool number_zetainv_prepare(mpfr_srcptr y, number_t parameter, mpfr_ptr l
 static const number_root_problem_t zeta_root = {
     .forward = num_zeta,
     .slope = num_zetap,
+    .value_slope = num_zeta_pair,
     .grow_upper = true,
     .anchor = 2.0,
     .prepare = number_zetainv_prepare,
@@ -5915,6 +6053,38 @@ number_t num_zetah(const number_t s, const number_t a)
                                                 number_mpfr_zetah_mut, number_mpc_zetah_mut);
 }
 
+/* Share the ordinary Hurwitz series and order derivative at the wider operand precision. */
+static number_t number_zetah_pair(number_t s, number_t a, number_t *derivative)
+{
+    *derivative = NUM_NAN;
+    size_t bits = num_get_prec_bits(s), other = num_get_prec_bits(a);
+    if (bits < other) bits = other;
+    if (!bits) bits = num_get_default_prec_bits();
+    number_t value = NUM_NAN;
+    if (num_is_real(s) && num_is_real(a)) {
+        mpfr_t order, shift, sum, slope;
+        mpfr_inits2((mpfr_prec_t)bits, order, shift, sum, slope, (mpfr_ptr)0);
+        if (inverse_real_copy(order, s) && inverse_real_copy(shift, a) &&
+            !number_zeta_real(sum, slope, order, shift, number_bernoulli_term_budget(bits),
+                              NUMBER_POLYGAMMA_TERM_GUARD_BITS)) {
+            value = inverse_real_number(sum);
+            *derivative = inverse_real_number(slope);
+        }
+        mpfr_clears(order, shift, sum, slope, (mpfr_ptr)0);
+    } else {
+        mpc_t order, shift, sum, slope;
+        mpc_init2(order, (mpfr_prec_t)bits); mpc_init2(shift, (mpfr_prec_t)bits);
+        mpc_init2(sum, (mpfr_prec_t)bits); mpc_init2(slope, (mpfr_prec_t)bits);
+        if (inverse_complex_copy(order, s) && inverse_complex_copy(shift, a) &&
+            !number_mpc_zetah_pair(sum, slope, order, shift, MPC_RNDNN)) {
+            value = number_take_mpc_complex_result(sum, bits);
+            *derivative = number_take_mpc_complex_result(slope, bits);
+        }
+        mpc_clear(order); mpc_clear(shift); mpc_clear(sum); mpc_clear(slope);
+    }
+    return value;
+}
+
 static bool root_hurwitz_s_parameter(number_t a)
 {
     return num_is_real(a) && num_ge(a, NUM_ONE);
@@ -5947,6 +6117,7 @@ static bool number_invzetah_s_prepare(mpfr_srcptr y, number_t parameter, mpfr_pt
 static const number_root_problem_t zetah_s_root = {
     .binary_forward = num_zetah,
     .binary_slope = num_zatahp,
+    .binary_value_slope = number_zetah_pair,
     .grow_upper = true,
     .anchor = 2.0,
     .prepare = number_invzetah_s_prepare,
@@ -7353,6 +7524,30 @@ static bool number_normal_pdfinv_real(mpfr_ptr out, mpfr_srcptr y, number_t para
     return number_normal_inverse_real(out, y, accuracy, false);
 }
 
+/* The principal logarithm and square root continue the positive real germ along the same straight target path. */
+static bool number_normal_inverse_complex(mpc_ptr out, mpc_srcptr y, bool logarithmic)
+{
+    mpfr_t constant;
+    mpfr_init2(constant, mpc_get_prec(out));
+    mpfr_const_pi(constant, MPFR_RNDN);
+    mpfr_mul_ui(constant, constant, 2, MPFR_RNDN);
+    mpfr_log(constant, constant, MPFR_RNDN);
+    if (logarithmic) mpc_set(out, y, MPC_RNDNN);
+    else mpc_log(out, y, MPC_RNDNN);
+    mpc_mul_ui(out, out, 2, MPC_RNDNN);
+    mpfr_add(mpc_realref(out), mpc_realref(out), constant, MPFR_RNDN);
+    mpc_neg(out, out, MPC_RNDNN);
+    mpc_sqrt(out, out, MPC_RNDNN);
+    mpfr_clear(constant);
+    return inverse_complex_finite(out);
+}
+
+static bool number_normal_pdfinv_complex(mpc_ptr out, mpc_srcptr y, size_t accuracy)
+{
+    (void)accuracy;
+    return number_normal_inverse_complex(out, y, false);
+}
+
 static const number_root_problem_t normal_pdf_root = {
     .forward = num_normal_pdf,
     .slope = number_normal_pdf_slope,
@@ -7360,6 +7555,7 @@ static const number_root_problem_t normal_pdf_root = {
     .stationary_zero = true,
     .anchor = 2.0,
     .real_inverse = number_normal_pdfinv_real,
+    .complex_inverse = number_normal_pdfinv_complex,
 };
 
 static int number_mpfr_normal_pdfinv_mut(mpfr_t y)
@@ -7404,6 +7600,12 @@ static bool number_normal_logpdfinv_real(mpfr_ptr out, mpfr_srcptr y, number_t p
     return number_normal_inverse_real(out, y, accuracy, true);
 }
 
+static bool number_normal_logpdfinv_complex(mpc_ptr out, mpc_srcptr y, size_t accuracy)
+{
+    (void)accuracy;
+    return number_normal_inverse_complex(out, y, true);
+}
+
 static const number_root_problem_t normal_logpdf_root = {
     .forward = num_normal_logpdf,
     .slope = num_neg,
@@ -7411,6 +7613,7 @@ static const number_root_problem_t normal_logpdf_root = {
     .stationary_zero = true,
     .anchor = 2.0,
     .real_inverse = number_normal_logpdfinv_real,
+    .complex_inverse = number_normal_logpdfinv_complex,
 };
 
 static int number_mpfr_normal_logpdfinv_mut(mpfr_t y)

@@ -406,6 +406,48 @@ static void test_number_real_special_parity(void)
     assert_number_string_prefix("Li(2)", li_two, "1.045163780117492784844588889194613");
     assert_number_string_prefix("e1(1)", e1_one, "0.219383934395520273677163775460121");
 
+    /* A real value in complex storage must retain its working precision for every polygamma order. */
+    const unsigned orders[] = {3, 4, 7};
+    const double values[] = {2.0, -1024.5};
+    for (size_t j = 0; j < sizeof values / sizeof *values; ++j) {
+        number_t real = num_const_prec(num_create_from_double(values[j]), NUMBER_PARITY_PRECISION);
+        number_t fixed_complex = num_create_from_cdouble(CMPLX(values[j], 0.0));
+        number_t complex_value = num_const_prec(num_create_from_qcomplex(qc_make(qf_from_double(values[j]), QF_ZERO)),
+                                                NUMBER_PARITY_PRECISION);
+        for (size_t i = 0; i < sizeof orders / sizeof *orders; ++i) {
+            number_t actual = num_polygamma(orders[i], complex_value);
+            number_t expected = num_polygamma(orders[i], real);
+            number_t error = num_abs(num_sub(actual, expected));
+            if (!num_is_finite(actual))
+                test_detail_output("polygamma order = %u; real argument = %.17g; real reference finite = %s",
+                                   orders[i], values[j], num_is_finite(expected) ? "yes" : "no");
+            ASSERT_TRUE(num_is_finite(actual) && num_is_real(actual));
+            ASSERT_TRUE(num_get_prec_bits(actual) == NUMBER_PARITY_PRECISION);
+            ASSERT_TRUE(num_lt(error, number_text(NUMBER_PARITY_TIGHT_TOL)));
+            ASSERT_TRUE(num_get_prec_bits(complex_value) == NUMBER_PARITY_PRECISION);
+            number_t fixed_result = num_polygamma(orders[i], fixed_complex);
+            ASSERT_TRUE(num_is_finite(fixed_result) &&
+                        num_lt(num_abs(num_sub(fixed_result, expected)), number_text(NUMBER_PARITY_TIGHT_TOL)));
+        }
+    }
+
+    /* Real angles in MPC storage use the ordinary real Clausen kernel at their component precision. */
+    const unsigned long clausen_orders[] = {1, 2, 3, 4, 7};
+    const double angles[] = {0.5, 2.0, -0.5};
+    for (size_t j = 0; j < sizeof angles / sizeof *angles; ++j) {
+        number_t real = num_const_prec(num_create_from_double(angles[j]), NUMBER_PARITY_PRECISION);
+        number_t stored = num_const_prec(num_create_from_qcomplex(qc_make(qf_from_double(angles[j]), QF_ZERO)),
+                                         NUMBER_PARITY_PRECISION);
+        for (size_t i = 0; i < sizeof clausen_orders / sizeof *clausen_orders; ++i) {
+            number_t expected = num_clausen(clausen_orders[i], real);
+            number_t actual = num_clausen(clausen_orders[i], stored);
+            ASSERT_TRUE(num_is_finite(actual) && num_is_real(actual) && num_eq(actual, expected));
+            ASSERT_TRUE(num_get_prec_bits(actual) == NUMBER_PARITY_PRECISION);
+            ASSERT_TRUE(num_get_prec_bits(stored) == NUMBER_PARITY_PRECISION);
+            ASSERT_TRUE(num_eq(stored, real));
+        }
+    }
+
     num_destroy(&e1_one);
     num_destroy(&li_two);
     num_destroy(&ei_one);

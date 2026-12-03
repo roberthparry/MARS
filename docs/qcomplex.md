@@ -451,6 +451,12 @@ straight path to a non-real target. An obstructed path returns NaN; these APIs
 do not enumerate all roots or promise a globally single-valued inverse.
 Real targets retain the documented real-domain restrictions. Results have
 fixed double-double components and the caller's precision remains unchanged.
+The density inverses use the closed forms
+`sqrt(-2*Log(y)-log(2*pi))` and `sqrt(-2*y-log(2*pi))`, with the principal
+logarithm and square root selecting the documented continuation branch.
+Iterative inverses reuse checked endpoint derivatives between continuation steps;
+see the [measured inverse timings](benchmarks.md#special-function-inverse-timings),
+including the 106-bit qcomplex profile.
 For example, `qc_polylog1inv(QC_ZERO)` returns zero and
 `qc_factorialinv(qc_make(qf_from_double(120), QF_ZERO))` returns 5.
 

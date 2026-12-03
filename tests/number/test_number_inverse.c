@@ -87,6 +87,21 @@ static number_t inverse_fixture_apply(unsigned index, unsigned backend, number_t
     return inverse_fixtures[index].inverse(y);
 }
 
+/* The real log-density component subtracts terms of size |z|^2; its tiny imaginary component has no cancellation. */
+static bool inverse_fixture_logdensity_close(number_t root, number_t actual, number_t expected, unsigned bits)
+{
+    NUM_SCOPE(scope);
+    number_t real_scale = num_add(num_sqr(num_real_part(root)), num_sqr(num_imag_part(root)));
+    number_t expected_real = num_abs(num_real_part(expected));
+    if (num_gt(expected_real, real_scale)) real_scale = expected_real;
+    number_t real_error = num_abs(num_sub(num_real_part(actual), num_real_part(expected)));
+    number_t imaginary_error = num_abs(num_sub(num_imag_part(actual), num_imag_part(expected)));
+    number_t imaginary_scale = num_abs(num_imag_part(expected));
+    number_t rounding = num_ldexp(NUM_ONE, 12 - (int)bits);
+    return num_le(real_error, num_mul(real_scale, rounding)) &&
+           num_le(imaginary_error, num_mul(imaginary_scale, rounding));
+}
+
 static void number_inverse_row(const void *data)
 {
     const test_database_case_t *row = data;
@@ -111,6 +126,7 @@ static void number_inverse_row(const void *data)
             inverse_fixtures[index].forward(forward_argument);
     }
     number_t result = ok ? inverse_fixture_apply(index, backend, y, parameter) : NUM_NAN;
+    number_t inverse_result = result;
     if (ok && mode == 3) {
         /* Check inverse accuracy against the multiprecision forward function, independently of fixed-backend error. */
         if (backend == 4) result = num_create_from_qcomplex(inverse_fixture_complex(result));
@@ -125,7 +141,9 @@ static void number_inverse_row(const void *data)
     if (num_is_zero(scale)) scale = NUM_ONE;
     unsigned bits = backend == 1 || backend == 4 ? 53 : backend ? 100 : (unsigned)precision;
     number_t tolerance = num_mul(scale, num_ldexp(NUM_ONE, 12 - (int)bits));
-    ok = ok && (reject ? num_is_nan(result) : num_is_finite(result) && num_le(error, tolerance)) &&
+    bool accurate = mode == 3 && index == 12 ? inverse_fixture_logdensity_close(inverse_result, result, expected, bits) :
+                                             num_le(error, tolerance);
+    ok = ok && (reject ? num_is_nan(result) : num_is_finite(result) && accurate) &&
          num_get_default_prec_bits() == precision &&
          (num_is_nan(original) ? num_is_nan(argument) : num_cmp(original, argument) == 0);
     string_t *actual = num_to_string(result);

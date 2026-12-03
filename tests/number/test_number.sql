@@ -137,6 +137,92 @@ INSERT INTO number_inverse_cases(name,operation,input,expected,precision) VALUES
     ('zetap_two_independent','15:0:1','-0.9375482543158437537025740945678649778978602886148299258854334803604438113127075227936894151411515174931138211624163853505940417159617332471971851749124026882144437001639310150451071603735748731352956057133552593318050514872534799984717397570317550303','2',150)
 ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
 
+-- Non-real Gaussian targets exercise both sides of the logarithm cut and the density peak.
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH functions(i,label) AS (VALUES (11,'pdf'),(12,'logpdf')),
+targets(label,value) AS (VALUES
+    ('upper','0.125+0.125i'),
+    ('lower','0.125-0.125i'),
+    ('negative_upper','-0.125+0.125i'),
+    ('negative_lower','-0.125-0.125i'),
+    ('above_peak_upper','0.5+0.125i'),
+    ('above_peak_lower','0.5-0.125i'),
+    ('tiny','1e-100+1e-100i'),
+    ('large','1e100-1e100i')),
+precisions(digits) AS (VALUES (34),(80),(300)),
+backends(backend) AS (VALUES (0),(3),(4))
+SELECT 'gaussian_'||functions.label||'_'||targets.label||'_'||digits||'_'||backend,
+       i||':'||backend||':3',value,value,digits
+FROM functions CROSS JOIN targets CROSS JOIN precisions CROSS JOIN backends
+WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision) VALUES
+    ('zeta_paired_high_real','0:0:0','2.5','2.5',300),
+    ('zeta_paired_high_upper','0:0:0','2.5+0.125i','2.5+0.125i',300),
+    ('zeta_paired_high_lower','0:0:0','2.5-0.125i','2.5-0.125i',300),
+    ('zeta_paired_near_one','0:0:3','1.000000000000000000000000000001',
+        '1.000000000000000000000000000001',300),
+    ('zeta_paired_near_one_complex','0:0:3','1.000000000000000000000000000001+1e-30i',
+        '1.000000000000000000000000000001+1e-30i',300),
+    ('tetragamma_high_real','3:0:0','2.5','2.5',300),
+    ('tetragamma_high_complex','3:0:0','2.5+0.125i','2.5+0.125i',300),
+    ('hurwitz_a_high_integral','17:0:0','1.5+0.125i;2','1.5+0.125i',300),
+    ('hurwitz_a_high_fractional','17:0:0','1.5+0.125i;2.5','1.5+0.125i',300)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+-- Paired evaluations retain the selected branches around the gamma minimum and sinc endpoints.
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH functions(i,label,x) AS (VALUES
+    (9,'lgamma_near_minimum','1.5'),(9,'lgamma_negative_target','1.75'),(9,'lgamma_zero','2'),
+    (9,'lgamma_positive','3'),(9,'lgamma_large','10'),
+    (10,'factorial_near_minimum','0.5'),(10,'factorial_below_one','0.75'),(10,'factorial_one','1'),
+    (10,'factorial_positive','2'),(10,'factorial_large','9'),
+    (13,'sinc_lower','0.125'),(13,'sinc_centre','0.5'),(13,'sinc_upper','0.875')),
+precisions(digits) AS (VALUES (34),(150),(300)),
+offsets(label,suffix) AS (VALUES ('real',''),('complex','+0.125i'))
+SELECT 'paired_'||functions.label||'_'||offsets.label||'_'||digits,
+       i||':0:0',x||suffix,x||suffix,digits
+FROM functions CROSS JOIN precisions CROSS JOIN offsets WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH exponents(label,x) AS (VALUES ('near_pole','1.125'),('ordinary','2.5')),
+shifts(label,a) AS (VALUES ('one','1'),('fractional','1.5'),('large','8')),
+precisions(digits) AS (VALUES (34),(150),(300)),
+offsets(label,suffix) AS (VALUES ('real',''),('complex','+0.125i'))
+SELECT 'paired_hurwitz_s_'||exponents.label||'_'||shifts.label||'_'||offsets.label||'_'||digits,
+       '16:0:0',x||suffix||';'||a,x||suffix,digits
+FROM exponents CROSS JOIN shifts CROSS JOIN precisions CROSS JOIN offsets WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+-- Larger conjugate offsets exercise continuation predictors and the nearby sinc stationary point.
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH functions(i,label,x,parameter) AS (VALUES
+    (0,'zeta','2.5',NULL),(1,'digamma','0.25',NULL),(2,'trigamma','1.5',NULL),
+    (3,'tetragamma','2',NULL),(9,'lgamma','2.5',NULL),(10,'factorial','1.5',NULL),
+    (14,'clausen','0.5',NULL),(16,'hurwitz_s','2.5','1.5'),(17,'hurwitz_a','1.5','2.5')),
+precisions(digits) AS (VALUES (34),(150),(300)),
+offsets(label,suffix) AS (VALUES ('upper','+0.5i'),('lower','-0.5i'))
+SELECT 'continuation_'||functions.label||'_'||offsets.label||'_'||digits,
+       i||':0:0',x||suffix||coalesce(';'||parameter,''),x||suffix,digits
+FROM functions CROSS JOIN precisions CROSS JOIN offsets WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH precisions(digits) AS (VALUES (34),(150),(300)),
+offsets(label,suffix) AS (VALUES ('upper','+0.015625i'),('lower','-0.015625i'))
+SELECT 'continuation_sinc_near_peak_'||label||'_'||digits,
+       '13:0:0','0.015625'||suffix,'0.015625'||suffix,digits
+FROM precisions CROSS JOIN offsets WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
 -- Benchmark operands are checked by forward composition outside every timed interval.
 INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
 WITH functions(i,label,target,parameter) AS (VALUES
@@ -267,6 +353,19 @@ CREATE TABLE IF NOT EXISTS number_cases (
     enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS number_cases_operation ON number_cases(operation, name);
+
+-- Independent finite powers and a full-width Euler--Maclaurin tail check integral-order polygamma dispatch.
+WITH precisions(digits) AS (VALUES (34),(80),(300)),
+orders(label,value) AS (VALUES ('two','2'),('three','3'),('four','4'),('eight','8'),
+    ('limit','32'),('beyond','33'),('fractional','1.5')),
+offsets(label,value) AS (VALUES ('real','0.5'),('upper','0.75+0.125i'),('lower','0.75-0.125i'),
+    ('left','-0.75+0.125i'),('near_pole','0.0001+0.0002i'),('imaginary','0.125+16i'))
+INSERT INTO number_cases(name,operation,input,expected,precision)
+SELECT 'hurwitz_integer_'||orders.label||'_'||offsets.label||'_'||digits,
+       'zetah_integer_reference',orders.value||';'||offsets.value,'0',digits
+FROM orders CROSS JOIN offsets CROSS JOIN precisions WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
 
 INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
     ('number.sgn','tests/number/test_number_special_functions.c',

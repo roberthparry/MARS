@@ -807,6 +807,30 @@ them with `num_destroy()`.
 Forward and inverse functions use the ordinary scalar backend dispatch, including
 fixed double, double-double and multiprecision real and complex values. Their
 shared numerical refinement preserves the branch restrictions described below.
+Inverse zeta shares its forward value and derivative through `num_zeta_pair()`.
+The Hurwitz exponent inverse likewise shares its forward value and order
+derivative (`num_zatahp()`) in one series and tail evaluation. Inverse factorial
+reuses Γ(x + 1) for its value and Newton slope, and inverse sinc reuses πx and
+sin(πx), with the same precision rules as the forward sinc function.
+For non-negative log-gamma targets, the selected root is at least two, so
+`num_lgammainv()` avoids locating the gamma minimum again. Negative targets
+retain the minimum calculation and its domain check; `num_factorialinv()`
+shares this real log-gamma refinement.
+Complex continuation retains the checked derivative at an accepted endpoint for
+the next predictor. Rejected trial steps cannot replace that endpoint derivative.
+Forward and slope evaluations share their wrapped argument, and ordinary MPFR
+intermediates are copied without allocating another number. Symbolic constants
+retain their precision-dependent materialisation.
+The tetragamma inverse uses the ordinary third-order polygamma kernel for its
+Newton slope in the right half-plane, retaining Hurwitz continuation elsewhere.
+Positive integral Hurwitz orders from 2 through 32 use the same
+polygamma family when the shift has positive real part; other orders and shifts
+retain Euler–Maclaurin evaluation. These paths preserve the selected precision
+and use no cache of inverse arguments or results.
+Higher polygamma orders also accept real values held in complex storage;
+multiprecision arguments retain their component precision.
+See the [matched inverse timings](benchmarks.md#special-function-inverse-timings)
+for measured real and complex comparisons.
 
 | API | Real target | Returned branch |
 | --- | --- | --- |
@@ -855,6 +879,10 @@ Re(y) when available and regular; otherwise it is the forward value at x = 2,
 or x = 1/2 for dilogarithm, sinc and Clausen inverses. `polylog1inv` instead
 uses the analytic identity 1 − exp(−y), with cancellation-safe evaluation near
 zero, restricted to −π < Im(y) < π for the forward function's principal logarithm.
+The normal-density inverse uses √(−2 Log(y) − log(2π)); its log-density counterpart
+uses √(−2y − log(2π)). Their principal logarithm and square root continue the
+non-negative real root along the same straight target path, without iterative
+refinement. The real-domain and rounded-peak rules above still apply.
 This selects a continuation branch; it does not enumerate every complex
 root or assert that all the forward functions are globally one-to-one.
 Hurwitz parameters remain real in the domains above. Purely real targets outside
@@ -1169,6 +1197,10 @@ bound determining the required terms. Appell F₁ also recognises the exact redu
 
 `num_clausen(order, theta)` takes a positive integer order and an angle in
 radians; `num_clausen2(theta)` is exactly `num_clausen(2, theta)`.
+Real-valued angles held in multiprecision complex storage use the ordinary real
+kernel at their component precision. This also permits inverse continuation to
+start from a real anchor when the target's real part is outside the real inverse
+range.
 Moderate complex order-two arguments use native dilogarithm identities and
 the known logarithm of `exp(i*theta)` in the
 reduced strip, avoiding an unnecessarily expensive correctly rounded logarithm

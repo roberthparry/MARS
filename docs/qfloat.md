@@ -679,6 +679,9 @@ the target followed by the fixed shift or exponent. They preserve both input
 components, use guarded native arithmetic and round the result to double-double.
 There is no decimal-string conversion and no change to the caller's precision.
 Invalid real domains, non-finite inputs or unresolved iterations return NaN.
+The shared evaluator reuses forward values and slopes for zeta, Hurwitz zeta,
+factorial and sinc refinement. See the [measured inverse timings](benchmarks.md#special-function-inverse-timings)
+for matched comparisons, including the 106-bit qfloat profile.
 For example, `qf_factorialinv(qf_from_double(120))` returns 5, while
 `qf_invsinc(QF_ZERO)` returns 1 for the normalised sinc branch.
 

@@ -458,6 +458,12 @@ number_t num_clausen(unsigned long order, const number_t theta)
         return num_create_from_qcomplex(qc_clausen(order, number_value_to_qcomplex(&theta)));
     if (family == NUMBER_MATH_INVALID)
         return number_invalid();
+    if (family == NUMBER_MATH_COMPLEX && num_is_real(theta)) {
+        number_t real = num_real_part(theta);
+        number_t result = num_clausen(order, real);
+        num_destroy(&real);
+        return result;
+    }
     if (num_is_real(theta)) {
         promoted = number_coerce(&theta, NUMBER_MPFR);
         if (!promoted || number_mpfr_ensure(number_impl(promoted)->value.mpfr, num_get_prec_bits(*promoted)) != 0) {

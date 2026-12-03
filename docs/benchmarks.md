@@ -310,7 +310,96 @@ retain every outcome for runs within the retention policy.
 The default documentation refresh selects a complete catalogue-wide run, so a
 later single-function experiment cannot accidentally replace the full tables.
 An explicit run number permits publishing a selected partial run.
-The timing tables below are generated from stored observations.
+
+### Special-function inverse timings
+
+Measured on 3 December 2026 on the Intel N95, using five cold samples per case.
+Runs **338** and **343** compare the same operands and 256-bit backends before
+and after sharing the zeta value/derivative calculation, reusing polygamma kernels
+and evaluating the complex Gaussian density inverses in closed form.
+
+| Operation | Backend | Before | After | Speed-up |
+| --- | --- | ---: | ---: | ---: |
+| `zetainv` | Real, 256 bits | 91.113 ms | 18.323 ms | 4.97× |
+| `zetainv` | Complex, 256 bits | 244.730 ms | 111.665 ms | 2.19× |
+| `invzetah_a` | Real, 256 bits | 12.396 ms | 6.075 ms | 2.04× |
+| `invzetah_a` | Complex, 256 bits | 1,634.126 ms | 60.570 ms | 26.98× |
+| `tetragammainv` | Complex, 256 bits | 848.103 ms | 68.549 ms | 12.37× |
+| `normal_pdfinv` | Complex, 256 bits | 4.901 ms | 0.316 ms | 15.52× |
+| `normal_logpdfinv` | Complex, 256 bits | 1.190 ms | 0.349 ms | 3.41× |
+
+The Hurwitz workload recovers the shift at fixed exponent 2; arbitrary exponents
+retain the general evaluation path. The Gaussian real kernels are unchanged.
+All 36 cases in the final 256-bit run passed without timing-outlier flags.
+Matched 106-bit runs **339** and **344** measured `qfloat` inverse zeta at
+27.551 → 5.464 ms (**5.04×**), and its Hurwitz shift inverse at
+9.129 → 2.237 ms (**4.08×**). For `qcomplex`, the corresponding Hurwitz and
+tetragamma inverses measured 787.817 → 39.090 ms (**20.15×**) and
+424.773 → 38.779 ms (**10.95×**). These four observations have no timing flags.
+Run 344 retained five slowdown flags for other inverse paths. An isolated
+15-sample repeat in run **345** measured all five without flags; the earlier
+observations remain stored and excluded from baseline statistics.
+
+A subsequent comparison, runs **346** and **348**, measures sharing Hurwitz,
+factorial and sinc values with their Newton slopes, and avoiding the gamma-minimum
+search for non-negative log-gamma targets. Both runs use five cold samples per
+case at 256 bits, with the same inputs and precision guards:
+
+| Operation | Backend | Before | After | Speed-up |
+| --- | --- | ---: | ---: | ---: |
+| `lgammainv` | Real | 20.089 ms | 7.925 ms | 2.53× |
+| `factorialinv` | Real | 16.525 ms | 8.877 ms | 1.86× |
+| `invzetah_s` | Complex | 513.753 ms | 312.020 ms | 1.65× |
+| `factorialinv` | Complex | 68.509 ms | 46.198 ms | 1.48× |
+| `invsinc` | Complex | 5.408 ms | 4.382 ms | 1.23× |
+
+All 36 cases passed in each run. None of the observations in this table has a
+timing-outlier flag. Other retained flags are checked separately; they are not
+included as evidence of an improvement. An additional 114 inverse cases cover
+the gamma minimum, sinc endpoints and different Hurwitz shifts.
+Separate before/after repeats with 15 cold samples measured real `lgammainv`
+at 17.154 → 8.264 ms (**2.08×**), real `factorialinv` at
+16.474 → 7.818 ms (**2.11×**), complex `invzetah_s` at
+481.477 → 266.108 ms (**1.81×**) and complex `invsinc` at
+5.779 → 3.605 ms (**1.60×**). The flagged real-sinc observation was not
+reproducible as a large gain and is omitted from the table.
+Run **349** retained two flags on unchanged real inverse E₁ and Gaussian-density
+paths. Isolated 15-sample comparisons measured 1.519 → 1.683 ms and
+0.349 → 0.427 ms respectively, below the slowdown threshold. The flags remain
+stored and excluded from baselines. Hurwitz order-derivative controls at
+4096 bits likewise showed no slowdown: approximately 165 → 159 ms cold and
+4 ms per warmed call in both builds.
+
+The next refinement reuses the accepted continuation endpoint's derivative,
+shares ordinary complex arguments between forward and slope evaluations, and
+copies native MPFR iterates without another allocation. Runs **351** and **353**
+compare the 256-bit profiles with seven cold samples; run **354** checks all
+36 fixed-profile cases at 106 bits. All cases passed. Separate 15-sample
+before/after repeats at 256 bits measured:
+
+| Operation | Backend | Before | After | Speed-up |
+| --- | --- | ---: | ---: | ---: |
+| `zetainv` | Complex | 93.594 ms | 74.661 ms | 1.25× |
+| `factorialinv` | Complex | 38.161 ms | 32.483 ms | 1.17× |
+| `invzetah_s` | Complex | 238.874 ms | 211.480 ms | 1.13× |
+| `trigammainv` | Complex | 45.600 ms | 41.753 ms | 1.09× |
+
+Three timing flags in run 353 and five in run 354 remain recorded. Isolated
+before/after repeats did not reproduce a slowdown above the threshold on those
+paths. Earlier larger apparent gains are not substituted for these longer
+comparisons. An additional 60 continuation cases include conjugate offsets and
+the sinc stationary point. They also exposed a pre-existing Clausen failure:
+a real anchor in complex storage could be rejected. The ordinary Clausen
+dispatcher now handles that storage consistently across orders, with parity
+checks at 512 bits.
+
+Independent reference tests check integral Hurwitz orders, boundary cases and
+higher precision; inverse tests also cover every fixed and multiprecision backend.
+No inverse argument/result cache is introduced, and caller precision and branch
+restrictions are preserved. Earlier diagnostic runs, including their failed
+attempt and slowdown flags, remain stored within the configured history limits.
+
+The full-catalogue tables below are generated from their recorded observations.
 
 <!-- MARS-BENCHMARKS:BEGIN -->
 Benchmark run **278**, 2026-11-23T16:28:52.642Z (UTC).

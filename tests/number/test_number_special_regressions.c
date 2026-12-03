@@ -941,9 +941,9 @@ static number_t regression_zatahp(const number_t *a)
     return num_add(delta, num_mul(num_ln(a[1]), num_pow(a[1], num_neg(a[0]))));
 }
 
-/* Check public integer-order derivatives against individually evaluated finite powers and logarithms.
- * The reference tail keeps extra precision and uses the original full-state recurrence. */
-static number_t regression_zatahp_reference(const number_t *a)
+/* Check Hurwitz values and order derivatives against individually evaluated finite powers and logarithms.
+ * The reference tail keeps extra precision and uses the original full-state recurrence, independently of polygamma. */
+static number_t regression_hurwitz_reference(const number_t *a, bool derivative)
 {
     mpfr_prec_t bits = (mpfr_prec_t)num_get_default_prec_bits(), work = bits + 384;
     unsigned long count = 128ul + (bits > 512 ? (unsigned long)(bits - 512) / 8ul : 0ul);
@@ -956,17 +956,29 @@ static number_t regression_zatahp_reference(const number_t *a)
     for (unsigned long n = 0; ok && n < count; ++n) {
         mpc_add_ui(base, offset, n, MPC_RNDNN); mpc_pow(power, base, negative, MPC_RNDNN);
         mpc_add(sum, sum, power, MPC_RNDNN);
-        mpc_log(logarithm, base, MPC_RNDNN); mpc_mul(term, power, logarithm, MPC_RNDNN);
-        mpc_sub(slope, slope, term, MPC_RNDNN);
+        if (derivative) {
+            mpc_log(logarithm, base, MPC_RNDNN); mpc_mul(term, power, logarithm, MPC_RNDNN);
+            mpc_sub(slope, slope, term, MPC_RNDNN);
+        }
     }
     mpc_add_ui(endpoint, offset, count, MPC_RNDNN);
-    ok = ok && !number_zeta_tail(sum, slope, s, endpoint, bits + 256, 8193, 32);
-    number_t result = regression_resolved(num_zatahp(a[0], a[1]));
+    ok = ok && !number_zeta_tail(sum, derivative ? slope : NULL, s, endpoint, bits + 256, 8193, 32);
+    number_t result = regression_resolved(derivative ? num_zatahp(a[0], a[1]) : num_zetah(a[0], a[1]));
     ok = regression_mpc_input(value, result) && ok;
-    ok = regression_mpc_close(value, slope, bits) && ok;
+    ok = regression_mpc_close(value, derivative ? slope : sum, bits) && ok;
     mpc_clear(s); mpc_clear(offset); mpc_clear(negative); mpc_clear(base); mpc_clear(logarithm);
     mpc_clear(power); mpc_clear(term); mpc_clear(sum); mpc_clear(slope); mpc_clear(endpoint); mpc_clear(value);
     return ok ? NUM_ZERO : NUM_ONE;
+}
+
+static number_t regression_zatahp_reference(const number_t *a)
+{
+    return regression_hurwitz_reference(a, true);
+}
+
+static number_t regression_zetah_integer_reference(const number_t *a)
+{
+    return regression_hurwitz_reference(a, false);
 }
 
 static number_t regression_zatahp_zero(const number_t *a)
@@ -1333,6 +1345,7 @@ static const regression_operation_t regression_operations[] = {
     {"zeta_tail_reference", 2, regression_zeta_tail_reference},
     {"zeta_tail_reject", 2, regression_zeta_tail_reject},
     {"zetah", 2, regression_zetah},
+    {"zetah_integer_reference", 2, regression_zetah_integer_reference},
     {"zetah_negative_one", 1, regression_zetah_negative_one},
     {"zetah_reference", 2, regression_zetah_reference},
     {"zetah_value", 2, regression_zetah_value},
