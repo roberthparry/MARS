@@ -24405,7 +24405,8 @@
           "reject_unknown_tag": true,
           "reject_zero_denominator": true,
           "reject_zero_precision": true
-        }
+        },
+        "test_session_legacy_versions": true
       }
     }
   },
@@ -27505,6 +27506,16 @@
         "expression_zero_precise": true,
         "expression_zeta_zero_argument": true
       }
+    }
+  },
+  "tools/mars_calc/tests/test_calc_history.c": {
+    "tests": {
+      "enabled": true,
+      "test_history_bounds_and_branch": true,
+      "test_history_memory_and_random": true,
+      "test_history_modes": true,
+      "test_history_precision_and_cancel": true,
+      "test_history_session": true
     }
   }
 }

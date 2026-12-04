@@ -485,7 +485,7 @@ The optional native GTK 4 calculator, **marscalc**, lives in `tools/mars_calc/`.
 Use `make marscalc` to build it and `make calculator-run` to launch
 **Mars Desktop Calculator**. See the
 [Marscalc guide](docs/marscalc.md) for setup, Infix/RPN entry, precision controls,
-skins and screenshots. The [design notes](docs/design-notes/desktop-calculator.md)
+skins, persistent Undo/Redo and screenshots. The [design notes](docs/design-notes/desktop-calculator.md)
 describe the native implementation.
 
 ## Install

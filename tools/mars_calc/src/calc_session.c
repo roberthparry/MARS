@@ -2,7 +2,7 @@
  * @file calc_session.c
  * @brief Lossless controller and desktop-view snapshots with bounded, checksummed atomic storage.
  *
- * Retains current registers, the complete RPN stack, sixteen undo snapshots and unfinished drafts. Numeric
+ * Retains current registers, the complete RPN stack, sixteen Undo/Redo snapshots and unfinished drafts. Numeric
  * records are provided by the controlled number facade; no display string or saved expression is evaluated.
  * Loading validates a separate owning controller before replacing live state. Only explicit saving creates
  * storage, and every save replaces one file rather than growing a history database.
@@ -25,7 +25,7 @@
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_storage_internal.h"
 
-enum { CALC_SESSION_LIMIT = 256 * 1024 * 1024, CALC_NUMBER_RECORD_LIMIT = 1048576 };
+enum { CALC_SESSION_VERSION = 3, CALC_SESSION_LIMIT = 256 * 1024 * 1024, CALC_NUMBER_RECORD_LIMIT = 1048576 };
 
 /* Release only owned view data; presentation flags contain no resources. */
 void calc_session_view_clear(calc_session_view_t *view)
@@ -97,6 +97,13 @@ static bool session_view_valid(const calc_session_view_t *view)
            calc_annotations_valid(view->drafts[1], view->draft_annotations[1]);
 }
 
+static bool session_history(string_t *out, calc_values_t *const *snapshots, unsigned count)
+{
+    for (unsigned i = 0; i < count; ++i)
+        if (!snapshots[i] || !session_values(out, snapshots[i])) return false;
+    return true;
+}
+
 /* Publish a complete current session; arithmetic, original precisions and saved drafts are never replayed. */
 bool calc_session_save(const string_t *path, const calc_t *calculator, const calc_session_view_t *view)
 {
@@ -104,13 +111,14 @@ bool calc_session_save(const string_t *path, const calc_t *calculator, const cal
         calculator->precision < 53 || calculator->precision > 262144 ||
         (unsigned)calculator->mode > CALC_RPN || (unsigned)calculator->angles > CALC_DEGREES ||
         (calculator->mode == CALC_RPN && calculator->values.infix_pending) ||
-        calculator->undo_count > CALC_UNDO_LIMIT)
+        calculator->undo_count > CALC_UNDO_LIMIT ||
+        calculator->redo_count > CALC_UNDO_LIMIT - calculator->undo_count)
         return false;
-    string_t *payload = string_sprintf("%u %u %u %u\n", calculator->precision, calculator->mode,
-                                        calculator->angles, calculator->undo_count);
-    bool ok = payload && session_values(payload, &calculator->values);
-    for (unsigned i = 0; ok && i < calculator->undo_count; ++i)
-        ok = calculator->undo[i] && session_values(payload, calculator->undo[i]);
+    string_t *payload = string_sprintf("%u %u %u %u %u\n", calculator->precision, calculator->mode,
+                                        calculator->angles, calculator->undo_count, calculator->redo_count);
+    bool ok = payload && session_values(payload, &calculator->values) &&
+              session_history(payload, calculator->undo, calculator->undo_count) &&
+              session_history(payload, calculator->redo, calculator->redo_count);
     /* Preserve the reserved fourth flag so existing session records retain their field positions. */
     ok = ok && string_append_format(payload, "%u %u %u 0 %u %u %u %u\n", view->presentation,
                                     view->editing, view->stack, view->inverse,
@@ -137,7 +145,7 @@ bool calc_session_save(const string_t *path, const calc_t *calculator, const cal
         crypto_hash_sha256(digest, (const unsigned char *)string_c_str(payload), string_byte_length(payload));
         sodium_bin2hex(hex, sizeof hex, digest, sizeof digest);
     }
-    string_t *record = ok ? string_sprintf("MARS-CALC-SESSION 2 %s\n", hex) : NULL;
+    string_t *record = ok ? string_sprintf("MARS-CALC-SESSION %u %s\n", CALC_SESSION_VERSION, hex) : NULL;
     ok = record && string_append_bytes(record, string_c_str(payload), string_byte_length(payload)) == 0 &&
          string_byte_length(record) <= CALC_SESSION_LIMIT && calc_storage_write(path, record);
     string_free(record);
@@ -263,15 +271,27 @@ static bool session_read_replay(session_reader_t *reader, calc_t *calculator)
     return ok;
 }
 
+static bool session_read_history(session_reader_t *reader, calc_values_t **snapshots, unsigned *count,
+                                  unsigned length, unsigned version)
+{
+    while (*count < length) {
+        calc_values_t *snapshot = calloc(1, sizeof *snapshot);
+        if (!snapshot) return false;
+        snapshots[(*count)++] = snapshot;
+        if (!session_read_values(reader, snapshot, version)) return false;
+    }
+    return true;
+}
+
 static calc_t *session_read_payload(session_reader_t *reader, calc_session_view_t *view, unsigned version)
 {
     char line[128];
-    unsigned fields[8];
-    if (!session_line(reader, line, sizeof line) || !session_unsigned_fields(line, fields, 4) ||
+    unsigned fields[8] = {0};
+    if (!session_line(reader, line, sizeof line) || !session_unsigned_fields(line, fields, version >= 3 ? 5 : 4) ||
         fields[0] < 53 || fields[0] > 262144 || fields[1] > CALC_RPN || fields[2] > CALC_DEGREES ||
-        fields[3] > CALC_UNDO_LIMIT)
+        fields[3] > CALC_UNDO_LIMIT || fields[4] > CALC_UNDO_LIMIT - fields[3])
         return NULL;
-    unsigned precision = fields[0], mode = fields[1], angles = fields[2], undo = fields[3];
+    unsigned precision = fields[0], mode = fields[1], angles = fields[2], undo = fields[3], redo = fields[4];
     calc_t *calculator = calc_new();
     if (!calculator)
         return NULL;
@@ -286,12 +306,8 @@ static calc_t *session_read_payload(session_reader_t *reader, calc_session_view_
         calculator->values.infix_pending = calculator->values.has_infix;
         ok = calculator->values.has_infix;
     }
-    while (ok && calculator->undo_count < undo) {
-        calc_values_t *snapshot = calloc(1, sizeof *snapshot);
-        if (snapshot)
-            calculator->undo[calculator->undo_count++] = snapshot;
-        ok = snapshot && session_read_values(reader, snapshot, version);
-    }
+    ok = ok && session_read_history(reader, calculator->undo, &calculator->undo_count, undo, version) &&
+         session_read_history(reader, calculator->redo, &calculator->redo_count, redo, version);
     ok = ok && session_line(reader, line, sizeof line) &&
          session_unsigned_fields(line, fields, 8) && fields[0] < CALC_PRESENTATION_COUNT &&
          fields[1] <= 1 && fields[2] <= 1 && fields[3] <= 1 && fields[4] <= 1 && fields[5] <= 1;
@@ -306,7 +322,7 @@ static calc_t *session_read_payload(session_reader_t *reader, calc_session_view_
         view->input = session_field(reader, CALC_INPUT_LIMIT);
         view->drafts[0] = session_field(reader, CALC_INPUT_LIMIT);
         view->drafts[1] = session_field(reader, CALC_INPUT_LIMIT);
-        if (version == 2) {
+        if (version >= 2) {
             view->annotations = session_field(reader, CALC_INPUT_LIMIT);
             view->draft_annotations[0] = session_field(reader, CALC_INPUT_LIMIT);
             view->draft_annotations[1] = session_field(reader, CALC_INPUT_LIMIT);
@@ -314,7 +330,7 @@ static calc_t *session_read_payload(session_reader_t *reader, calc_session_view_
         }
         ok = ok && view->input && view->drafts[0] && view->drafts[1] && session_view_valid(view);
     }
-    if (ok && version == 2)
+    if (ok && version >= 2)
         ok = session_read_replay(reader, calculator);
     ok = ok && reader->at == reader->end;
     if (!ok) {
@@ -340,8 +356,8 @@ bool calc_session_load(const string_t *path, calc_t **calculator, calc_session_v
     static const char prefix[] = "MARS-CALC-SESSION ";
     char line[128];
     bool ok = session_line(&reader, line, sizeof line) && strlen(line) == sizeof prefix - 1 + 2 + 64 &&
-              !memcmp(line, prefix, sizeof prefix - 1) && (line[sizeof prefix - 1] == '1' ||
-              line[sizeof prefix - 1] == '2') && line[sizeof prefix] == ' ';
+              !memcmp(line, prefix, sizeof prefix - 1) && line[sizeof prefix - 1] >= '1' &&
+              line[sizeof prefix - 1] <= '0' + CALC_SESSION_VERSION && line[sizeof prefix] == ' ';
     unsigned version = ok ? (unsigned)(line[sizeof prefix - 1] - '0') : 0;
     const char *hex = line + sizeof prefix + 1;
     unsigned char expected[crypto_hash_sha256_BYTES], actual[crypto_hash_sha256_BYTES];

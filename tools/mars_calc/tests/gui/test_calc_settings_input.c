@@ -473,6 +473,24 @@ static bool session_window(Display *display, const char *executable, unsigned ac
         fake_key(display, XKeysymToKeycode(display, XK_Control_L), False, 0);
         XFlush(display);
     }
+    if (window && action == 5) {
+        fake_key(display, XKeysymToKeycode(display, XK_Control_L), True, 0);
+        key(display, XK_y);
+        fake_key(display, XKeysymToKeycode(display, XK_Control_L), False, 0);
+        XFlush(display);
+    }
+    if (window && action == 4) {
+        /* Each shortcut completes a worker transaction; its clone must carry the opposite history. */
+        for (unsigned i = 0; i < 4; ++i) {
+            fake_key(display, XKeysymToKeycode(display, XK_Control_L), True, 0);
+            if (i == 1) fake_key(display, XKeysymToKeycode(display, XK_Shift_L), True, 0);
+            key(display, i == 3 ? XK_y : XK_z);
+            if (i == 1) fake_key(display, XKeysymToKeycode(display, XK_Shift_L), False, 0);
+            fake_key(display, XKeysymToKeycode(display, XK_Control_L), False, 0);
+            XFlush(display);
+            usleep(250000);
+        }
+    }
     bool protected = true;
     if (window && action == 3) {
         string_t *backup_path = fmt_string("{path}.guard", FMT(path));
@@ -531,9 +549,16 @@ static bool session_reopen(Display *display, const char *executable)
     ok = ok && session_window(display, executable, 1, path, &restored, &loaded) && calc_enter(source, "12") &&
          session_same(source, restored) && !loaded.editing && loaded.stack;
     printf("Enter after reopening: %s (pending operand committed once; stack stays enabled)\n", ok ? "passed" : "failed");
+    ok = ok && session_window(display, executable, 4, path, &restored, &loaded) && session_same(source, restored);
+    printf("Undo and Redo shortcuts: %s (Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y survive worker cloning)\n",
+           ok ? "passed" : "failed");
     ok = ok && session_window(display, executable, 2, path, &restored, &loaded) && calc_action(source, "undo") &&
          session_same(source, restored) && loaded.stack;
     printf("Undo after reopening: %s\n", ok ? "passed" : "failed");
+    ok = ok && session_window(display, executable, 5, path, &restored, &loaded) && calc_action(source, "redo") &&
+         session_same(source, restored) && loaded.stack;
+    printf("Redo after reopening: %s (an Undo saved by the preceding process remains redoable)\n",
+           ok ? "passed" : "failed");
     calc_session_view_clear(&view);
     view.input = string_new();
     view.stack = true;
@@ -613,7 +638,8 @@ int main(int argc, char **argv)
     bool single = argc == 3 && !strcmp(argv[2], "--single-instance");
     bool precision_only = argc == 3 && !strcmp(argv[2], "--precision-track");
     bool overflow_only = argc == 3 && !strcmp(argv[2], "--precision-overflow");
-    if (argc != 2 && !single && !precision_only && !overflow_only)
+    bool session_only = argc == 3 && !strcmp(argv[2], "--session-reopen");
+    if (argc != 2 && !single && !precision_only && !overflow_only && !session_only)
         return 2;
     void *xtest = dlopen("libXtst.so.6", RTLD_NOW | RTLD_LOCAL);
     if (!xtest) {
@@ -634,6 +660,12 @@ int main(int argc, char **argv)
     }
     if (single) {
         bool ok = single_instance(display, argv[1]);
+        XCloseDisplay(display);
+        dlclose(xtest);
+        return !ok;
+    }
+    if (session_only) {
+        bool ok = session_reopen(display, argv[1]);
         XCloseDisplay(display);
         dlclose(xtest);
         return !ok;

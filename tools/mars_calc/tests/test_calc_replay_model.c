@@ -2,7 +2,7 @@
  * @file test_calc_replay_model.c
  * @brief Independent integer reference model for long mixed calculator state and precision sequences.
  *
- * Four fixed seeds cover pushes, arithmetic, stack permutations, MS/MR, precision changes, Undo eviction and
+ * Four fixed seeds cover pushes, arithmetic, stack permutations, MS/MR, precision changes, Undo/Redo eviction and
  * AC. The model uses plain integer arrays and sixteen independent snapshots, checking every live register
  * after each action. It does not use the controller's replay code to obtain expected stack or memory values.
  */
@@ -24,8 +24,8 @@ typedef struct {
 } replay_model_values_t;
 
 typedef struct {
-    replay_model_values_t values, undo[16];
-    unsigned undo_count, bits;
+    replay_model_values_t values, undo[16], redo[16];
+    unsigned undo_count, redo_count, bits;
 } replay_model_t;
 
 static void model_save(replay_model_t *model)
@@ -35,6 +35,7 @@ static void model_save(replay_model_t *model)
         --model->undo_count;
     }
     model->undo[model->undo_count++] = model->values;
+    model->redo_count = 0;
 }
 
 static uint32_t model_random(uint32_t *state)
@@ -59,6 +60,7 @@ static bool model_check(const replay_model_t *model, const calc_t *calculator)
     const replay_model_values_t *values = &model->values;
     calc_test_state_t actual = calc_test_state(calculator);
     bool ok = calc_depth(calculator) == values->count && actual.undo_count == model->undo_count &&
+              actual.redo_count == model->redo_count &&
               calc_precision(calculator) == model->bits && actual.has_memory == values->has_memory &&
               actual.has_result == (values->count != 0);
     for (unsigned i = 0; ok && i < values->count; ++i)
@@ -85,7 +87,7 @@ static bool model_reload(calc_t *calculator)
 static bool model_step(replay_model_t *model, calc_t *calculator, unsigned action, long literal)
 {
     static const char *const actions[] = {"", "+", "-", "swap", "dup", "drop", "ms", "mr", "undo", "clear",
-                                          "", "roll_up", "roll_down"};
+                                          "", "roll_up", "roll_down", "redo"};
     replay_model_values_t *values = &model->values;
     unsigned count = values->count;
     bool expected = true, changed = true, actual = false;
@@ -108,12 +110,22 @@ static bool model_step(replay_model_t *model, calc_t *calculator, unsigned actio
     } else if (action == 8) {
         expected = model->undo_count != 0;
         actual = calc_action(calculator, "undo");
-        if (expected)
+        if (expected) {
+            model->redo[model->redo_count++] = model->values;
             model->values = model->undo[--model->undo_count];
+        }
+    } else if (action == 13) {
+        expected = model->redo_count != 0;
+        actual = calc_action(calculator, "redo");
+        if (expected) {
+            model->undo[model->undo_count++] = model->values;
+            model->values = model->redo[--model->redo_count];
+        }
     } else if (action == 9) {
         actual = calc_action(calculator, "clear");
         model->values = (replay_model_values_t){0};
         model->undo_count = 0;
+        model->redo_count = 0;
     } else {
         if (action <= 3)
             expected = count >= 2;
@@ -174,7 +186,7 @@ static void test_replay_model_sequence(const void *data)
         ok = model_step(&model, calculator, 0, (long)step);
     for (; ok && step < 2066; ++step) {
         uint32_t random = model_random(&state);
-        unsigned action = random % 13;
+        unsigned action = random % 14;
         long literal = (long)((random >> 8) % 201) - 100;
         ok = model_step(&model, calculator, action, literal);
         if (ok && !(step % 64)) {

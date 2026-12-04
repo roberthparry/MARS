@@ -4,7 +4,7 @@ This directory contains the longer module documentation for MARS.
 
 ## Getting Started
 
-- [Marscalc](./marscalc.md) — native desktop scientific calculator, Infix/RPN entry, precision, skins and screenshots
+- [Marscalc](./marscalc.md) — native desktop scientific calculator, Infix/RPN entry, precision, skins, persistent Undo/Redo and screenshots
 - [MARS Lab](./mars-lab.md) — browser workspace with Cartesian complex
   expression and calculus results, native series recognition and value cards
 - [Building](./building.md)

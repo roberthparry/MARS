@@ -453,14 +453,14 @@ static bool shortcut_mode_text(GtkWidget *page, bool rpn)
     if (!GTK_IS_GRID(grid)) return false;
     GtkWidget *heading = gtk_grid_get_child_at(GTK_GRID(grid), 1, 0);
     GtkWidget *enter = gtk_grid_get_child_at(GTK_GRID(grid), 1, 2);
-    GtkWidget *plus = gtk_grid_get_child_at(GTK_GRID(grid), 1, 7);
-    GtkWidget *factorial = gtk_grid_get_child_at(GTK_GRID(grid), 1, 12);
+    GtkWidget *plus = gtk_grid_get_child_at(GTK_GRID(grid), 1, 8);
+    GtkWidget *factorial = gtk_grid_get_child_at(GTK_GRID(grid), 1, 13);
     bool common = has_text(grid, "Select all text") && has_text(grid, "Paste into the entry") &&
                   has_text(grid, "Delete the previous character") && has_text(grid, "Delete the next character");
     if (rpn)
         return common && has_text(heading, "Action in RPN mode") && has_text(enter, "duplicate X") &&
                has_text(plus, "Add Y and X") && has_text(factorial, "Apply factorial") &&
-               !gtk_grid_get_child_at(GTK_GRID(grid), 0, 18) && !has_text(grid, "evaluated on Enter");
+               !has_text(grid, "Insert (") && !has_text(grid, "Insert )") && !has_text(grid, "evaluated on Enter");
     return common && has_text(heading, "Action in Infix mode") && has_text(enter, "Evaluate the expression") &&
            has_text(plus, "Insert +") && has_text(factorial, "5! is evaluated on Enter") &&
            has_text(grid, "Insert (") && has_text(grid, "Insert )") &&
@@ -778,7 +778,7 @@ int main(int argc, char **argv)
         GtkWidget *grid = find_name(GTK_WIDGET(guide), "marscalc-help-shortcuts");
         bool keyboard_styles = GTK_IS_GRID(grid);
         int key_height = -1;
-        for (int row = 1; keyboard_styles && row <= 19; ++row) {
+        for (int row = 1; keyboard_styles && row <= 20; ++row) {
             GtkWidget *keys = gtk_grid_get_child_at(GTK_GRID(grid), 0, row);
             keyboard_styles = keys != NULL;
             unsigned key_count = 0;
@@ -793,8 +793,8 @@ int main(int argc, char **argv)
             }
             keyboard_styles = key_count > 0 && keyboard_styles;
         }
-        GtkWidget *multiply = grid ? gtk_grid_get_child_at(GTK_GRID(grid), 0, 9) : NULL;
-        GtkWidget *percent = grid ? gtk_grid_get_child_at(GTK_GRID(grid), 0, 13) : NULL;
+        GtkWidget *multiply = grid ? gtk_grid_get_child_at(GTK_GRID(grid), 0, 10) : NULL;
+        GtkWidget *percent = grid ? gtk_grid_get_child_at(GTK_GRID(grid), 0, 14) : NULL;
         GtkWidget *undo = grid ? gtk_grid_get_child_at(GTK_GRID(grid), 0, 3) : NULL;
         ok = check(keyboard_styles && multiply && percent && undo && has_text(multiply, "Shift") &&
                    has_text(multiply, "8") && has_text(multiply, "*") &&
@@ -814,7 +814,9 @@ int main(int argc, char **argv)
                    "Centred key legends show shifted above unshifted characters and distinguish other layouts") && ok;
         ok = check(!has_text(grid, "Keypad Enter") && has_text(GTK_WIDGET(guide), "numeric keypad is not required"),
                    "The keyboard guide uses the main Enter key and explains compact keyboards") && ok;
-        GtkWidget *description = grid ? gtk_grid_get_child_at(GTK_GRID(grid), 1, 4) : NULL;
+        ok = check(has_text(grid, "Redo the last undone transaction; Ctrl+Y also works."),
+                   "Both entry modes document Ctrl+Shift+Z and Ctrl+Y for transaction Redo") && ok;
+        GtkWidget *description = grid ? gtk_grid_get_child_at(GTK_GRID(grid), 1, 5) : NULL;
         int wide_height = description ? gtk_widget_get_height(description) : 0;
         ok = check(shortcut_columns(grid), "Shortcut keycaps and descriptions occupy aligned columns") && ok;
         gtk_window_set_default_size(guide, 640, 600);

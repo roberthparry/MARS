@@ -129,7 +129,7 @@ static bool session_equal(calc_t *first, calc_t *second)
     if (calc_mode(first) != calc_mode(second) || calc_precision(first) != calc_precision(second) ||
         calc_angle_mode(first) != calc_angle_mode(second) || a.has_result != b.has_result ||
         a.has_memory != b.has_memory || a.has_infix != b.has_infix || a.infix_pending != b.infix_pending ||
-        calc_depth(first) != calc_depth(second))
+        calc_depth(first) != calc_depth(second) || a.undo_count != b.undo_count || a.redo_count != b.redo_count)
         return false;
     if (a.has_result && !session_same_number(a.result, b.result))
         return false;
@@ -203,20 +203,72 @@ static void test_session_continuation(void)
     TEST_ASSERT_TRUE(ok, "reopening preserves precision, random sample, memory, drafts, all 64 operands and 16 Undo snapshots");
 }
 
-static string_t *session_bad_header(const string_t *record, const char *metadata)
+static string_t *session_record(const string_t *payload, unsigned version)
 {
-    const char *body = record ? strchr(string_c_str(record), '\n') : NULL;
-    const char *rest = body ? strchr(body + 1, '\n') : NULL;
-    string_t *payload = rest ? string_sprintf("%s\n%s", metadata, rest + 1) : NULL;
     unsigned char digest[crypto_hash_sha256_BYTES];
     char hex[65];
     if (payload) {
         crypto_hash_sha256(digest, (const unsigned char *)string_c_str(payload), string_byte_length(payload));
         sodium_bin2hex(hex, sizeof hex, digest, sizeof digest);
     }
-    string_t *out = payload ? string_sprintf("MARS-CALC-SESSION 1 %s\n%s", hex, string_c_str(payload)) : NULL;
+    string_t *out = payload ? string_sprintf("MARS-CALC-SESSION %u %s\n%s", version, hex, string_c_str(payload)) : NULL;
+    return out;
+}
+
+static string_t *session_bad_header(const string_t *record, const char *metadata, unsigned version)
+{
+    const char *body = record ? strchr(string_c_str(record), '\n') : NULL;
+    const char *rest = body ? strchr(body + 1, '\n') : NULL;
+    string_t *payload = rest ? string_sprintf("%s\n%s", metadata, rest + 1) : NULL;
+    string_t *out = session_record(payload, version);
     string_free(payload);
     return out;
+}
+
+static void test_session_legacy_versions(void)
+{
+    file_t *root = session_test_root();
+    string_t *path = root ? fmt_string("{root}/session", FMT(root, file_path(root))) : NULL;
+    file_t *file = path ? file_new(path) : NULL;
+    string_t *number = number_storage_encode(NUM_TWO);
+    calc_t *empty = calc_new(), *loaded = NULL;
+    string_t *code = empty ? calc_replay_encode(calc_test_replay(empty)) : NULL;
+    calc_session_view_t view = {0};
+    bool ok = file && number && code, found = false;
+    /* Construct each historical format explicitly; the current writer cannot silently change these fixtures. */
+    for (unsigned version = 1; ok && version <= 2; ++version) {
+        string_t *payload = fmt_string("256 1 0 1\n{current}\n{length}\n{number}{length}\n{number}"
+                                       "{previous}\n0 0 0 0 0 0 0 0\n0\n0\n0\n",
+            FMT(current, version == 1 ? "1 1 0" : "1 1 0 0 0"),
+            FMT(previous, version == 1 ? "0 0 0" : "0 0 0 0 0"),
+            FMT(length, string_byte_length(number)), FMT(number));
+        if (payload && version == 2)
+            ok = string_append_format(payload, "0\n0\n0\n%zu\n%s2\n0\n0\n",
+                                      string_byte_length(code), string_c_str(code)) >= 0;
+        string_t *record = session_record(payload, version);
+        ok = ok && record && file_write_all_text(file, record) &&
+             calc_session_load(path, &loaded, &view, &found) && found && calc_depth(loaded) == 1 &&
+             calc_test_state(loaded).undo_count == 1 && !calc_test_state(loaded).redo_count &&
+             calc_action(loaded, "undo") && !calc_depth(loaded) && !calc_test_state(loaded).has_result &&
+             calc_session_save(path, loaded, &view) && calc_session_load(path, &loaded, &view, &found) && found &&
+             calc_action(loaded, "redo") && calc_depth(loaded) == 1;
+        number_t result = calc_result(loaded);
+        ok = num_eq(result, NUM_TWO) && ok;
+        num_destroy(&result);
+        string_free(record);
+        string_free(payload);
+    }
+    calc_session_view_clear(&view);
+    calc_free(loaded);
+    calc_free(empty);
+    string_free(code);
+    string_free(number);
+    if (file && file_exists(file)) ok = file_delete(file) && ok;
+    file_free(file);
+    if (root) ok = file_remove_directory(root) && ok;
+    file_free(root);
+    string_free(path);
+    TEST_ASSERT_TRUE(ok, "version 1 and 2 sessions retain Undo and upgrade to version 3 with persistent Redo");
 }
 
 static void test_session_failure_atomicity(void)
@@ -228,7 +280,8 @@ static void test_session_failure_atomicity(void)
     calc_session_view_t view = {.input = string_new_with("2+")};
     bool found = true;
     bool ok = file && calc_enter(calculator, "42") && calc_session_load(path, &calculator, &view, &found) &&
-              !found && calculator == identity && !file_exists(file) && calc_session_save(path, calculator, &view);
+              !found && calculator == identity && !file_exists(file) && calc_enter(calculator, "43") &&
+              calc_action(calculator, "undo") && calc_session_save(path, calculator, &view);
     string_t *record = NULL;
     ok = calc_storage_read(path, 256 * 1024 * 1024, &record) && record && ok;
     const char *bad[] = {"", "MARS-CALC-SESSION 999\n", "MARS-CALC-SESSION 1 deadbeef\n"};
@@ -238,12 +291,19 @@ static void test_session_failure_atomicity(void)
              !found && calculator == identity && !strcmp(string_c_str(view.input), "2+") && ok;
         string_free(text);
     }
-    const char *metadata[] = {"52 0 0 1", "262145 0 0 1", "256 2 0 1", "256 1 0 1", "256 0 2 1",
-                               "256 0 0 17", "4294967552 0 0 1", "256 0 0 4294967297"};
+    const char *metadata[] = {"52 0 0 1 1", "262145 0 0 1 1", "256 2 0 1 1", "256 1 0 1 1", "256 0 2 1 1",
+                               "256 0 0 17 0", "4294967552 0 0 1 1", "256 0 0 4294967297 0"};
     for (unsigned i = 0; i < sizeof metadata / sizeof *metadata; ++i) {
-        string_t *text = session_bad_header(record, metadata[i]);
+        string_t *text = session_bad_header(record, metadata[i], 3);
         ok = text && file_write_all_text(file, text) && !calc_session_load(path, &calculator, &view, &found) &&
              calculator == identity && !strcmp(string_c_str(view.input), "2+") && ok;
+        string_free(text);
+    }
+    const char *bad_redo[] = {"256 0 0 17 0", "256 0 0 0 17", "256 0 0 16 1", "256 0 0 1 4294967295"};
+    for (unsigned i = 0; i < sizeof bad_redo / sizeof *bad_redo; ++i) {
+        string_t *text = session_bad_header(record, bad_redo[i], 3);
+        ok = text && file_write_all_text(file, text) && !calc_session_load(path, &calculator, &view, &found) &&
+             !found && calculator == identity && calc_test_state(calculator).redo_count == 1 && ok;
         string_free(text);
     }
     string_t *truncated = record ? string_substr(record, 0, string_byte_length(record) - 1) : NULL;
@@ -255,7 +315,8 @@ static void test_session_failure_atomicity(void)
     string_t *contents = string_new_with("preserve");
     string_t *unwritable = block_path ? fmt_string("{block_path}/session", FMT(block_path)) : NULL;
     ok = block && file_write_all_text(block, contents) && !calc_session_save(unwritable, calculator, &view) &&
-         file_write_all_text(file, record) && calc_session_load(path, &calculator, &view, &found) && found && ok;
+         file_write_all_text(file, record) && calc_session_load(path, &calculator, &view, &found) && found &&
+         calc_action(calculator, "redo") && calc_action(calculator, "undo") && ok;
     string_t *directory_path = root ? string_new_with(file_path(root)) : NULL;
     file_t *directory = directory_path ? file_new(directory_path) : NULL;
     ok = directory && !calc_session_save(directory_path, calculator, &view) && ok;
@@ -282,6 +343,7 @@ static void test_session_failure_atomicity(void)
 /* Keep all persistence fixtures ahead of the calculator's README group. */
 void run_calc_session_tests(void)
 {
+    TEST_RUN_SUBTEST(test_session_legacy_versions, "calculator,session,legacy,undo,redo");
     TEST_RUN_SUBTEST(test_session_numeric_records, "calculator,session,precision,storage");
     TEST_RUN_SUBTEST(test_session_continuation, "calculator,session,stack,undo");
     TEST_RUN_SUBTEST(test_session_failure_atomicity, "calculator,session,storage,failure");

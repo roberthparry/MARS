@@ -67,9 +67,10 @@ bool calc_constant_value(const char *name, unsigned bits, number_t *value)
         return false;
     number_t constant = NUM_NAN;
     if (num_constant_value(name, &constant)) {
-        *value = num_const_prec(constant, bits);
+        bool materialise = num_is_finite(constant) && !num_is_exact(constant);
+        *value = materialise ? num_const_prec(constant, bits) : num_clone(constant);
         num_destroy(&constant);
-        return !num_is_nan(*value);
+        return true;
     }
     static const struct { const char *name; number_t (*make)(void); } extra[] = {
         [0] = {"apery",   calc_apery},

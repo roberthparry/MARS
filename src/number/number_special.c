@@ -66,11 +66,11 @@ number_t num_sgn(number_t x)
     NUM_SCOPE(scope);
     number_t real = num_real_part(x), imaginary = num_imag_part(x);
     if (num_is_zero(real))
-        return num_scope_detach(num_mul(NUM_I, num_sgn(imaginary)));
+        return number_scope_result(&scope, num_mul(NUM_I, num_sgn(imaginary)));
     number_t real_size = num_abs(real), imaginary_size = num_abs(imaginary);
     number_t scale = num_gt(real_size, imaginary_size) ? real_size : imaginary_size;
     number_t scaled = num_add(num_div(real, scale), num_mul(NUM_I, num_div(imaginary, scale)));
-    return num_scope_detach(num_div(scaled, num_abs(scaled)));
+    return number_scope_result(&scope, num_div(scaled, num_abs(scaled)));
 }
 
 /* Preserve exact half-height endpoints without reducing numeric precision. */

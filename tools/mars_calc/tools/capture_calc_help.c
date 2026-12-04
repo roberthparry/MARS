@@ -98,7 +98,7 @@ int main(int argc, char **argv)
     const char *title = about ? "About Marscalc" : "Marscalc Help";
     for (GList *item = gtk_application_get_windows(application); item; item = item->next)
         if (!g_strcmp0(gtk_window_get_title(GTK_WINDOW(item->data)), title)) guide = item->data;
-    if (shortcuts && guide) gtk_window_set_default_size(GTK_WINDOW(guide), 900, 1250);
+    if (shortcuts && guide) gtk_window_set_default_size(GTK_WINDOW(guide), 900, 1680);
     if (entry && guide) {
         gtk_window_set_default_size(GTK_WINDOW(guide), 900, 1200);
         GtkWidget *pages = find_name(guide, "marscalc-help-pages");
@@ -110,16 +110,15 @@ int main(int argc, char **argv)
             gtk_stack_set_visible_child_name(GTK_STACK(pages), "entry");
             render_frames();
             GtkWidget *page = gtk_stack_get_visible_child(GTK_STACK(pages));
-            GtkWidget *part = page;
-            if (square) {
-                GtkWidget *lessons = find_name(page, "marscalc-help-sequences");
-                unsigned index = 0;
-                part = NULL;
-                /* Two fixed worked lessons; select the complex one without running calculator mathematics. */
-                for (GtkWidget *child = lessons ? gtk_widget_get_first_child(lessons) : NULL; child;
-                     child = gtk_widget_get_next_sibling(child))
-                    if (g_object_get_data(G_OBJECT(child), "calc-infix-tutorial") && index++ == 1) { part = child; break; }
-            }
+            GtkWidget *lessons = find_name(page, "marscalc-help-sequences"), *part = NULL;
+            unsigned index = 0;
+            /* Select one of two fixed lessons and frame its native heading, formula and interactive card together. */
+            for (GtkWidget *child = lessons ? gtk_widget_get_first_child(lessons) : NULL; child;
+                 child = gtk_widget_get_next_sibling(child))
+                if (g_object_get_data(G_OBJECT(child), "calc-infix-tutorial") && index++ == (square ? 1u : 0u)) {
+                    part = child;
+                    break;
+                }
             GtkWidget *next = part ? find_name(part, "marscalc-sequence-next") : NULL;
             if (!next) {
                 g_printerr("Help capture: no sequence controls on topic %s.\n",
@@ -134,12 +133,10 @@ int main(int argc, char **argv)
                     GtkWidget *scroll = gtk_overlay_get_child(GTK_OVERLAY(page));
                     GtkWidget *viewport = gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroll));
                     GtkWidget *content = GTK_IS_VIEWPORT(viewport) ? gtk_viewport_get_child(GTK_VIEWPORT(viewport)) : viewport;
-                    GtkWidget *states = find_name(part, "marscalc-sequence-states");
-                    GtkWidget *view = states ? gtk_widget_get_parent(states) : NULL;
                     graphene_rect_t bounds;
-                    if (view && gtk_widget_compute_bounds(view, content, &bounds))
+                    if (gtk_widget_compute_bounds(part, content, &bounds))
                         gtk_adjustment_set_value(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll)),
-                                                 bounds.origin.y - 140);
+                                                 bounds.origin.y);
                     else {
                         g_printerr("Help capture: the illustrated key sequence has no allocated bounds.\n");
                         ok = false;

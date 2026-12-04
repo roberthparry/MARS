@@ -24,6 +24,15 @@
 #include "number-t.h"
 
 /**
+ * @brief Return an owned temporary from a nested numerical scope to its caller's scope.
+ * @param scope Required address of the active innermost scope; left and cleared before returning.
+ * @param result Live result owned by that scope; preserved while its other temporaries are released.
+ * @return The live result, registered with the caller's scope when one exists, otherwise explicitly owned.
+ * Release with num_destroy() or allow the caller's scope to reclaim it. The calling thread owns both scopes.
+ */
+number_t number_scope_result(num_scope_t **scope, number_t result);
+
+/**
  * @brief Apply native operator display metadata to a returned numeric handle.
  * @param value Live return value whose ownership is retained by the returned handle.
  * @param display Exact or floating category; inherit and dependent leave the existing policy intact.

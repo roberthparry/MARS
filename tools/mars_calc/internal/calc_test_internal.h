@@ -25,6 +25,7 @@ typedef struct {
     number_t infix; /**< Borrowed parked answer, available only when has_infix is true; never destroy it. */
     size_t result_position; /**< Answer's one-based provenance position, or zero when unavailable. */
     unsigned undo_count; /**< Number of retained Undo snapshots. */
+    unsigned redo_count; /**< Number of retained Redo snapshots. */
     bool has_result; /**< Whether the answer is set. */
     bool has_memory; /**< Whether MS is set. */
     bool has_infix; /**< Whether a parked Infix answer exists. */

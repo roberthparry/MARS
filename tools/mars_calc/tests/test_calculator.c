@@ -41,6 +41,7 @@
 #include "test_calc_angles.h"
 #include "test_calc_guide.h"
 #include "test_calc_session.h"
+#include "test_calc_history.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 
@@ -771,6 +772,7 @@ static void test_calculator_precision(void)
 
 static void test_calculator_precision_rpn(void)
 {
+    NUM_SCOPE(scope);
     size_t saved = num_get_default_prec_bits();
     calc_t *calculator = calc_new();
     bool ok = calc_set_mode(calculator, CALC_RPN) && calc_set_precision(calculator, 512) &&
@@ -1135,6 +1137,7 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_calculator_postfix, tests, "calculator,replay,postfix,modes");
     TEST_RUN_IN_GROUP(run_calc_storage_tests, tests, "calculator,session,storage");
     TEST_RUN_IN_GROUP(run_calc_replay_model_tests, tests, "calculator,replay,model");
+    run_calc_history_tests();
     TEST_RUN_IN_GROUP(readme_calculator_first_steps, readme_examples, "calculator,readme,output");
     TEST_RUN_IN_GROUP(readme_calculator_functions, readme_examples, "calculator,readme,functions,output");
     run_calc_angles_readme_examples();

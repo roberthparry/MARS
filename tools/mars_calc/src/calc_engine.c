@@ -1,34 +1,29 @@
 /**
  * @file calc_engine.c
- * @brief Typed calculator values, atomic RPN operations and bounded undo ownership.
+ * @brief Typed calculator values, atomic RPN operations and bounded transaction history.
  *
  * Retains at most 64 operands and sixteen snapshots, with separate owning result and memory values.
  * Parsing and arithmetic complete before state is committed. Snapshots are independent numeric clones;
  * Formatting never reconstructs operands. A paged forward instruction list retains source literals, named
  * constants and resolved operations for precision replay. Approximate work retains thirty-two guard bits;
- * random draws are frozen. AC clears all registers and discards the old list and Undo snapshots.
+ * random draws are frozen. AC clears all registers and discards the old list and Undo/Redo snapshots.
  */
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 
-#include "computation-t.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_values_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_history_internal.h"
 
 static bool calc_fail(calc_t *calculator, const char *error)
 {
     if (calculator)
         calculator->error = error;
     return false;
-}
-
-static bool calc_checkpoint(calc_t *calculator)
-{
-    computation_t *control = computation_current();
-    return !control || computation_checkpoint(control, 0) || calc_fail(calculator, "Calculation stopped");
 }
 
 static bool calc_record_begin(calc_t *calculator)
@@ -59,31 +54,6 @@ static size_t calc_operand_position(calc_t *calculator, number_t value, size_t p
     return position ? position : calc_replay_frozen(calculator->replay, value);
 }
 
-static bool calc_save(calc_t *calculator)
-{
-    calc_values_t *snapshot = calloc(1, sizeof *snapshot);
-    if (!snapshot || !calc_values_copy(snapshot, &calculator->values)) {
-        if (snapshot)
-            calc_values_clear(snapshot);
-        free(snapshot);
-        return calc_fail(calculator, "Cannot allocate an undo snapshot");
-    }
-    if (!calc_checkpoint(calculator)) {
-        calc_values_clear(snapshot);
-        free(snapshot);
-        return false;
-    }
-    if (calculator->undo_count == CALC_UNDO_LIMIT) {
-        calc_values_clear(calculator->undo[0]);
-        free(calculator->undo[0]);
-        memmove(calculator->undo, calculator->undo + 1, (CALC_UNDO_LIMIT - 1) * sizeof *calculator->undo);
-        --calculator->undo_count;
-    }
-    calculator->undo[calculator->undo_count++] = snapshot;
-    calculator->error = "";
-    return true;
-}
-
 static number_t calc_parse_entry(calc_t *calculator, const char *input, size_t *position)
 {
     size_t saved = num_get_default_prec_bits();
@@ -102,7 +72,7 @@ static bool calc_set_result(calc_t *calculator, number_t value, bool stack, size
     number_t result = stack ? calc_value_clone(value) : value;
     bool infix = calculator->mode == CALC_INFIX;
     number_t parked = infix ? calc_value_clone(value) : NUM_NAN;
-    bool ok = num_is_finite(result) && (!infix || num_is_finite(parked)) && calc_save(calculator);
+    bool ok = num_is_finite(result) && (!infix || num_is_finite(parked)) && calc_history_save(calculator);
     if (!ok) {
         if (!num_is_finite(result))
             calc_fail(calculator, "Cannot allocate a numeric result");
@@ -167,12 +137,7 @@ calc_t *calc_clone(const calc_t *calculator)
     copy->replay = calc_replay_clone(calculator->replay);
     copy->compact_after = calculator->compact_after;
     bool ok = copy->replay && calc_values_copy(&copy->values, &calculator->values);
-    for (unsigned i = 0; ok && i < calculator->undo_count; ++i) {
-        copy->undo[i] = calloc(1, sizeof *copy->undo[i]);
-        if (copy->undo[i])
-            ++copy->undo_count;
-        ok = copy->undo[i] && calc_values_copy(copy->undo[i], calculator->undo[i]);
-    }
+    ok = ok && calc_history_copy(copy, calculator);
     if (!ok) {
         calc_free(copy);
         return NULL;
@@ -186,10 +151,7 @@ void calc_free(calc_t *calculator)
     if (!calculator)
         return;
     calc_values_clear(&calculator->values);
-    for (unsigned i = 0; i < calculator->undo_count; ++i) {
-        calc_values_clear(calculator->undo[i]);
-        free(calculator->undo[i]);
-    }
+    calc_history_clear(calculator);
     calc_replay_free(calculator->replay);
     free(calculator);
 }
@@ -252,7 +214,7 @@ bool calc_set_precision(calc_t *calculator, unsigned bits)
               calc_values_refresh(&refreshed, calculator->replay, working);
     bool populated = refreshed.count || refreshed.has_result || refreshed.has_memory || refreshed.has_infix;
     if (ok && populated)
-        ok = calc_save(calculator);
+        ok = calc_history_save(calculator);
     if (!ok) {
         calc_values_clear(&refreshed);
         calc_replay_truncate(calculator->replay, start);
@@ -297,7 +259,7 @@ static bool calc_push_values(calc_t *calculator, number_t value, number_t entry,
     if (!entered)
         return calc_set_result(calculator, value, true, 0, position);
     number_t result = calc_value_clone(value);
-    if (!num_is_finite(result) || !calc_save(calculator)) {
+    if (!num_is_finite(result) || !calc_history_save(calculator)) {
         if (!num_is_finite(result))
             calc_fail(calculator, "Cannot allocate a numeric result");
         num_destroy(&result);
@@ -442,7 +404,7 @@ static bool calc_swap(calc_t *calculator)
     number_t result = calc_value_clone(calculator->values.stack[calculator->values.count - 2]);
     if (!num_is_finite(result))
         return calc_fail(calculator, "Cannot allocate a numeric result");
-    if (!calc_save(calculator)) {
+    if (!calc_history_save(calculator)) {
         num_destroy(&result);
         return false;
     }
@@ -485,7 +447,7 @@ static bool calc_roll(calc_t *calculator, bool up)
     number_t result = calc_value_clone(calculator->values.stack[up ? 0 : count - 2]);
     if (!num_is_finite(result))
         return calc_fail(calculator, "Cannot allocate a numeric result");
-    if (!calc_save(calculator)) {
+    if (!calc_history_save(calculator)) {
         num_destroy(&result);
         return false;
     }
@@ -530,7 +492,7 @@ static bool calc_drop(calc_t *calculator)
     number_t result = retained ? calc_value_clone(calculator->values.stack[calculator->values.count - 2]) : NUM_NAN;
     if (retained && !num_is_finite(result))
         return calc_fail(calculator, "Cannot allocate a numeric result");
-    if (!calc_save(calculator)) {
+    if (!calc_history_save(calculator)) {
         num_destroy(&result);
         return false;
     }
@@ -550,12 +512,7 @@ static bool calc_clear(calc_t *calculator)
     if (!fresh)
         return calc_fail(calculator, "Cannot start a new calculation");
     calc_values_clear(&calculator->values);
-    for (unsigned i = 0; i < calculator->undo_count; ++i) {
-        calc_values_clear(calculator->undo[i]);
-        free(calculator->undo[i]);
-        calculator->undo[i] = NULL;
-    }
-    calculator->undo_count = 0;
+    calc_history_clear(calculator);
     calc_replay_free(calculator->replay);
     calculator->replay = fresh;
     calculator->compact_after = 2048;
@@ -568,7 +525,7 @@ static bool calc_memory_store(calc_t *calculator)
     if (!calculator->values.has_result)
         return calc_fail(calculator, "There is no result to store");
     number_t memory = calc_value_clone(calculator->values.result);
-    if (!num_is_finite(memory) || !calc_save(calculator)) {
+    if (!num_is_finite(memory) || !calc_history_save(calculator)) {
         num_destroy(&memory);
         return false;
     }
@@ -592,32 +549,15 @@ static bool calc_memory_recall(calc_t *calculator)
 
 static bool calc_undo(calc_t *calculator)
 {
-    if (!calculator->undo_count)
-        return calc_fail(calculator, "Nothing to undo");
-    calc_values_t *snapshot = calculator->undo[calculator->undo_count - 1], restored = {0};
-    size_t start = calc_replay_count(calculator->replay);
-    if (!calc_values_copy(&restored, snapshot) ||
-        !calc_values_refresh(&restored, calculator->replay, calc_guarded_precision(calculator->precision))) {
-        calc_values_clear(&restored);
-        calc_replay_truncate(calculator->replay, start);
-        return calc_fail(calculator, "Cannot replay the preceding calculator state");
-    }
-    /* Undo can cross modes; a restored Infix commit must also become the current RPN X exactly once. */
-    if (!calc_values_select(&restored, calculator->mode)) {
-        calc_values_clear(&restored);
-        calc_replay_truncate(calculator->replay, start);
-        return calc_fail(calculator, "Cannot restore the selected mode's answer");
-    }
-    --calculator->undo_count;
-    calc_values_clear(&calculator->values);
-    calculator->values = restored;
-    calc_values_clear(snapshot);
-    free(snapshot);
-    calculator->error = "";
-    return true;
+    return calc_history_step(calculator, false);
 }
 
-/* Dispatch the nine bounded state actions through a fully occupied perfect hash. */
+static bool calc_redo(calc_t *calculator)
+{
+    return calc_history_step(calculator, true);
+}
+
+/* Dispatch bounded state actions through a fully occupied perfect hash. */
 bool calc_action(calc_t *calculator, const char *action)
 {
     if (!calculator || !action)
@@ -627,19 +567,21 @@ bool calc_action(calc_t *calculator, const char *action)
         bool (*run)(calc_t *);
         bool rpn;
     } actions[] = {
-        [0] = {"roll_down", calc_roll_down,     true },
+        [0] = {"undo",      calc_undo,          false},
         [1] = {"mr",        calc_memory_recall, false},
-        [2] = {"ms",        calc_memory_store,  false},
-        [3] = {"drop",      calc_drop,          true },
-        [4] = {"clear",     calc_clear,         false},
-        [5] = {"roll_up",   calc_roll_up,       true },
-        [6] = {"dup",       calc_duplicate,     true },
+        [2] = {"drop",      calc_drop,          true },
+        [3] = {"ms",        calc_memory_store,  false},
+        [4] = {"dup",       calc_duplicate,     true },
+        [5] = {"roll_down", calc_roll_down,     true },
+        [6] = {"roll_up",   calc_roll_up,       true },
         [7] = {"swap",      calc_swap,          true },
-        [8] = {"undo",      calc_undo,          false}
+        [8] = {"clear",     calc_clear,         false},
+        [9] = {"redo",      calc_redo,          false}
     };
-    uint32_t hash = UINT32_C(2166136261) ^ 369;
+    uint32_t hash = UINT32_C(2166136261) ^ 1527;
     for (const unsigned char *p = (const unsigned char *)action; *p; ++p)
         hash = (hash ^ *p) * UINT32_C(16777619);
+    hash ^= hash >> 1;
     unsigned slot = hash % (sizeof actions / sizeof *actions);
     if (strcmp(action, actions[slot].name))
         return calc_fail(calculator, "Unknown calculator action");

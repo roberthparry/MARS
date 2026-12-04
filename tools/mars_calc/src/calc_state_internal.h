@@ -2,7 +2,7 @@
  * @file calc_state_internal.h
  * @brief Owning calculator values shared only by the controller and session persistence implementation.
  *
- * Operands and undo snapshots own their numeric handles. Application callers use calc_engine.h; session
+ * Operands and Undo/Redo snapshots own their numeric handles. Application callers use calc_engine.h; session
  * decoding constructs a separate controller and publishes it only after the complete record validates.
  */
 #if !defined(MARS_CALC_INTERNAL_ACCESS) && \
@@ -41,6 +41,8 @@ struct _calc_t {
     calc_values_t values; /**< Current owning values. */
     calc_values_t *undo[CALC_UNDO_LIMIT]; /**< Owning snapshots, oldest first. */
     unsigned undo_count; /**< Number of live snapshots. */
+    calc_values_t *redo[CALC_UNDO_LIMIT]; /**< Owning undone states, next Redo last; persisted with Undo. */
+    unsigned redo_count; /**< Number of live Redo snapshots. */
     calc_replay_t *replay; /**< Owning forward instruction list shared by worker snapshots through immutable pages. */
     size_t compact_after; /**< Next instruction count triggering amortised removal of unreachable records. */
     unsigned precision; /**< Selected working precision in bits. */

@@ -18,7 +18,7 @@
 #include "calc_state_internal.h"
 
 /** @brief Maximum live cache/position pairs in one state, including parked Infix and memory. */
-enum { CALC_VALUE_ROOTS = CALC_STACK_LIMIT + 3, CALC_ALL_ROOTS = CALC_VALUE_ROOTS * (CALC_UNDO_LIMIT + 1) };
+enum { CALC_VALUE_ROOTS = CALC_STACK_LIMIT + 3, CALC_ALL_ROOTS = CALC_VALUE_ROOTS * (2 * CALC_UNDO_LIMIT + 1) };
 
 /** @brief Release owned numeric caches and reset positions. @param values Required initialised state. */
 void calc_values_clear(calc_values_t *values);
@@ -54,7 +54,7 @@ size_t calc_values_positions(calc_values_t *values, size_t **positions, number_t
 bool calc_values_refresh(calc_values_t *values, calc_replay_t *replay, unsigned bits);
 
 /**
- * @brief Collect all current and Undo result-position addresses for persistence or compaction.
+ * @brief Collect current, Undo and Redo result-position addresses for compaction and session persistence.
  * @param calculator Borrowed controller. @param positions Required CALC_ALL_ROOTS-element output array.
  * @return Active address count; zero for NULL. Returned addresses follow the controller's lifetime.
  */

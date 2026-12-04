@@ -78,6 +78,10 @@ Its dependencies do not apply to an ordinary library build.
 
 The numerical controller tests are included in `make test` and can be run
 separately with `make -j1 test_calculator`, without GTK or a display.
+They cover Undo/Redo across entry-mode changes and saved sessions, including
+compatibility with older session files and interrupted-save recovery. Real
+keyboard shortcuts and close/reopen behaviour are checked separately by
+`make -j1 test_calculator_gui`; run test targets sequentially.
 The shared test harness links full MARS for its test database and reporting;
 this is separate from the desktop executable, which links only `libmarscalc.a`
 for its MARS facilities. Independent static and shared library clients also run

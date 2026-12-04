@@ -138,6 +138,8 @@ size_t calc_all_positions(const calc_t *calculator, size_t **positions)
     size_t count = calc_values_positions((calc_values_t *)&calculator->values, positions, NULL);
     for (unsigned i = 0; i < calculator->undo_count; ++i)
         count += calc_values_positions(calculator->undo[i], positions + count, NULL);
+    for (unsigned i = 0; i < calculator->redo_count; ++i)
+        count += calc_values_positions(calculator->redo[i], positions + count, NULL);
     return count;
 }
 

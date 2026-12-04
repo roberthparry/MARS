@@ -95,6 +95,8 @@ The physical **=** key types a character; use **Enter** to evaluate, or click
 the calculator's **=** button. **%** immediately toggles percentage presentation
 in either mode. In **RPN**, arithmetic and factorial apply immediately, and
 Enter commits a pending operand or duplicates X when there is no pending entry.
+In either mode, **Ctrl+Z** undoes a transaction and **Ctrl+Shift+Z** or **Ctrl+Y**
+redoes it. Both histories survive reopening; changing entry mode is not a transaction.
 The main Enter key works; a separate
 numeric keypad is optional. F1 may require Fn when it shares a device or media
 key. Keys and descriptions retain separate columns when the window is narrowed.
@@ -346,10 +348,10 @@ The **RPN and the stack** Help page includes an arithmetic lesson for `2+3*4`
 and a longer calculation combining complex values, powers, a square root,
 trigonometry and a logarithm:
 
-\[
+$$
 \frac{(2+3i)^2+\sqrt{5^2+12^2}\,\sin(30^\circ)}{(1-i)(2+i)}+\ln(e^2)
 =\frac54+\frac{15}4i=1.25+3.75i.
-\]
+$$
 
 That version applies when **DEG** is selected. In **RAD**, the guide replaces
 the sine argument with **π/6**, and its input sequence becomes
@@ -506,7 +508,7 @@ The final **−** gives **80**, without calculating `2+3` again.
 
 The final challenge in DEG is:
 
-\[
+$$
 \frac{
     \dfrac{(2+3i)^3+(1-2i)^2}{(2-i)(1+i)}
     +\ln\!\left(e^{\sqrt{9^2+40^2}}\right)
@@ -514,7 +516,7 @@ The final challenge in DEG is:
     \dfrac{\sqrt{5^2+12^2}}{\sin(30^\circ)}+\log_{10}(1000)
 }
 =\frac{134}{145}+\frac{32}{145}i.
-\]
+$$
 
 Keep the first complex quotient, **−14.2+6.4i**, on the stack while building
 the logarithm above it. The logarithm is **41**, so their sum is **26.8+6.4i**.
@@ -1009,7 +1011,11 @@ digit count is rounded upwards. Changing precision with either the slider or
 **Apply** recomputes every stack operand, MS and the answer from the recorded
 original inputs and operations, then redraws the active presentation. The
 Infix answer is also retained while using RPN. **Ctrl+Z** restores the previous
-calculation at the currently selected precision. A typed numeric
+calculation at the currently selected precision. **Ctrl+Shift+Z** or **Ctrl+Y**
+redoes the last undone transaction. Switching entry modes preserves both histories
+and is never undone or redone. A successful new transaction discards Redo; failed
+operations preserve it. Both Undo and Redo are saved between launches.
+A typed numeric
 literal is rounded in the entry without pushing it onto the stack; unfinished
 expressions are left for Enter to evaluate at the selected precision.
 
@@ -1028,7 +1034,7 @@ recorded sources retain only their original accuracy.
 Replay runs in a cancellable worker. A failed or cancelled precision change
 keeps the preceding selection and values. This is an internal numerical record;
 Marscalc remains a non-programmable calculator. **AC** starts a new calculation
-and discards the complete old replay list, stack, MS and Undo.
+and discards the complete old replay list, stack, MS, Undo and Redo.
 Exact integers and rational values retain their native exact representation
 within the limits of `libmarscalc`;
 decimal presentations of exact fractions use the newly selected precision.
@@ -1081,7 +1087,7 @@ Long entries and numerical components scroll horizontally when needed; their pre
 The compact keypad uses six equal-width columns; expanded layouts add
 matching rows or columns. Infix keeps ans at the right of the modifier row;
 RPN groups its stack controls along the top. EE stays on the bottom row.
-**Ctrl+Z** provides Undo.
+**Ctrl+Z** provides Undo; **Ctrl+Shift+Z** or **Ctrl+Y** provides Redo.
 
 The dock and application-menu icon also follow the selected skin, and the saved
 skin restores those colours at the next launch. Skin changes retain the same
@@ -1097,9 +1103,10 @@ the most recently selected skin.
 | RPN / INFIX in the header | Switches entry mode, retaining each mode's unfinished entry. |
 | RAD / DEG in the header | Switches between radians and degrees. |
 | Ctrl+Z | Restores the preceding calculator transaction; up to sixteen snapshots are retained. |
+| Ctrl+Shift+Z / Ctrl+Y | Redoes an undone transaction, including after switching RPN/Infix or reopening Marscalc. |
 | MS | Stores the current answer in memory. |
 | MR | Recalls memory. |
-| AC | Starts a fresh calculation: clears both answers, the RPN stack, MS, Undo and the replay list. |
+| AC | Starts a fresh calculation: clears both answers, the RPN stack, MS, Undo, Redo and the replay list. |
 | Copy | Copies the complete value in parseable calculator syntax, retaining exact fractions and complex components. |
 | Ctrl+C | Copies selected text; with no selection, performs the same complete-entry or exact-value copy as Copy. |
 | Stack | Keeps the RPN stack visible above the entry/result display; highlighted when enabled and saved between launches. |
@@ -1131,14 +1138,14 @@ remain visible. The file is `$XDG_CONFIG_HOME/marscalc/preferences.conf`, or
 
 Changes are autosaved after a short idle interval; normal closing flushes the
 latest complete state. This includes the answer, complete RPN stack, memory register,
-up to sixteen Undo snapshots, unfinished entries in both modes, Inv/Hyp,
+up to sixteen retained Undo/Redo snapshots, unfinished entries in both modes, Inv/Hyp,
 percentage/fraction/DMS presentation and the persistent Stack toggle.
 An unfinished entry is restored with its cursor and selection; it is not
 evaluated merely by reopening the calculator. Saved numeric values retain their
 original precision and exact fractions. Sources and named constant identities
 are saved alongside the cached values, so raising precision after reopening
 can recompute them. A saved random sample stays the same. **AC** also clears MS
-and Undo in the saved calculation; they cannot reappear on the next launch.
+and both Undo and Redo in the saved calculation; they cannot reappear on the next launch.
 
 Switching to Infix parks the entire RPN stack. A newly committed Infix answer
 becomes a new **X** when switching to RPN, with all existing operands shifted
@@ -1163,7 +1170,9 @@ The session occupies one private file beside the preferences file:
 with `.session` appended. Each save atomically replaces the previous snapshot;
 there is no accumulating calculation-history database. Replay instructions are
 stored once and discarded instructions are compacted while preserving live values
-and the sixteen Undo snapshots. The list is capped at 65536 instructions and
+and the sixteen retained Undo/Redo snapshots, including values needed only for
+Redo. Session format version 3 saves both directions; older version 1 and 2 files
+retain their existing Undo history when loaded. The list is capped at 65536 instructions and
 64 MiB; reaching a limit reports failure and keeps the previous calculation.
 Records are checksummed,
 versioned and capped at 256 MiB. Cached numbers use lossless hexadecimal numeric
@@ -1189,9 +1198,11 @@ with `calc_free()`. Missing or invalid records do not change an existing control
 
 The ordinary calculator tests use this replay path across the numerical case
 catalogue: compile, save RPN code, reload it, replay at higher precision and
-compare with fresh execution. Independent stack/MS/Undo sequences also reload
+compare with fresh execution. Independent stack/MS/Undo/Redo sequences also reload
 their RPN code periodically. Persistence tests inject failed writes and process
-exits around save boundaries, covering initial saves, replacement and AC.
+exits around save boundaries, covering initial saves, replacement, saved Redo and AC.
+Compatibility cases load version 1 and 2 sessions and retain their existing Undo
+history through an upgrade to version 3.
 
 Missing settings use Infix, radians, 256 bits, the Earth skin, button sounds off and a 640 × 720 window.
 
@@ -1205,7 +1216,7 @@ installing or launching the calculator.
 
 Run `make -j1 test_calculator` for the native controller tests and README examples.
 Run `make -j1 test_calculator_gui` for real pointer/keyboard checks, including
-settings dismissal, session restoration, Enter and Undo after reopening, failed-save
+settings dismissal, session restoration, Enter, Undo and Redo after reopening, failed-save
 recovery, desktop icon notifications and stable dock icon identity across skin changes.
 The repeat-launch check uses a private D-Bus session and runtime directory so activated
 desktop portals cannot disturb the running desktop's document mount.
@@ -1213,6 +1224,8 @@ GUI checks and screenshot generation require Xvfb and the XTEST runtime library;
 with `sudo apt install xvfb libxtst6`. Run test targets sequentially.
 
 `make -j1 memtest_calculator` runs the controller tests under Valgrind.
+This includes numeric-scope cleanup in complex display, angle conversion and
+normal quantiles, as well as both history directions and saved-session recovery.
 `make -j1 memtest_calculator_gui` builds a separate AddressSanitizer,
 UndefinedBehaviorSanitizer and LeakSanitizer executable, then checks a minimal
 GTK baseline, the full desktop workflow and closing during calculation, in

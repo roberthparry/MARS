@@ -6,7 +6,8 @@
  * precision, exact fractions and signed zeros. Original literals, constant identities and a forward numerical
  * replay list are retained for later precision changes; loading never executes its operations. Loading creates nothing and
  * malformed or unsupported records leave the caller's controller untouched. A session includes at most 64
- * operands, sixteen undo snapshots and bounded UTF-8 drafts. Use exclusively from one thread at a time.
+ * operands, sixteen retained Undo/Redo snapshots and bounded UTF-8 drafts. Existing version 1 and 2 sessions
+ * remain readable, including their Undo history. Use exclusively from one thread at a time.
  */
 #ifndef MARS_CALC_SESSION_H
 #define MARS_CALC_SESSION_H
@@ -44,6 +45,7 @@ string_t *calc_session_path(const string_t *preferences);
 
 /**
  * @brief Atomically replace one checksummed session, including shared replay instructions and native caches.
+ * @note Both Undo and Redo, including their reachable sources, are saved without changing the live controller.
  * @param path Borrowed absolute filename. @param calculator Borrowed exclusively accessed controller.
  * @param view Borrowed display choices and drafts; strings may be NULL to represent empty drafts.
  * @return True after syncing and publishing the complete private record; false on invalid state, excessive

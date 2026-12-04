@@ -8,6 +8,7 @@
  * injected errors, not a physical disk power cut or a storage device that misreports completed flushes.
  */
 #include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,8 +50,11 @@ static bool save_fault(save_event_t event, bool after)
 {
     if (!save_fixture.armed || save_fixture.event != event)
         return false;
-    if ((!after && save_fixture.fault == SAVE_STOP_BEFORE) || (after && save_fixture.fault == SAVE_STOP_AFTER))
-        _exit(77);
+    if ((!after && save_fixture.fault == SAVE_STOP_BEFORE) || (after && save_fixture.fault == SAVE_STOP_AFTER)) {
+        /* A real process interruption cannot unwind a partially written record or run process cleanup. */
+        raise(SIGKILL);
+        _exit(78);
+    }
     if (!after && save_fixture.fault == SAVE_FAIL) {
         save_fixture.hit = true;
         errno = EIO;
@@ -163,7 +167,9 @@ static void test_storage_interruption(const void *data)
     calc_session_view_t next_view = {.input = string_new_with(scenario->clear ? "" : "9+")};
     bool found = false;
     bool ok = root && path && old && next && loaded && next_view.input && calc_enter(old, "sqrt(2)") &&
-              calc_action(old, "ms") && calc_enter(next, "π") && calc_action(next, "ms") &&
+              calc_action(old, "ms") && calc_enter(old, "3") && calc_action(old, "undo") &&
+              calc_enter(next, "π") && calc_action(next, "ms") &&
+              calc_enter(next, "5") && calc_action(next, "undo") &&
               (!scenario->clear || calc_action(next, "clear")) &&
               (scenario->first || calc_session_save(path, old, &view));
     pid_t child = ok ? fork() : -1;
@@ -176,18 +182,27 @@ static void test_storage_interruption(const void *data)
         _exit(expected && save_fixture.order ? 0 : 78);
     }
     int status = 0;
-    bool joined = child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status);
+    bool joined = child > 0 && waitpid(child, &status, 0) == child;
     bool interrupted = scenario->fault != SAVE_FAIL;
+    bool stopped = joined && (interrupted ? WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL :
+                                           WIFEXITED(status) && WEXITSTATUS(status) == 0);
     bool published = scenario->event == SAVE_DIRECTORY_SYNC ||
                      (scenario->event == SAVE_RENAME && scenario->fault == SAVE_STOP_AFTER);
     bool exists = !scenario->first || published, cleared = published && scenario->clear;
-    ok = joined && WEXITSTATUS(status) == (interrupted ? 77 : 0) &&
+    ok = stopped &&
          calc_session_load(path, &loaded, &restored, &found) && found == exists && ok;
     number_t value = calc_result(loaded), before = calc_result(old), after = calc_result(next);
     if (exists && !cleared)
         ok = num_eq(value, published ? after : before) && ok;
     else
         ok = !num_is_finite(value) && !calc_depth(loaded) && ok;
+    bool redo = calc_action(loaded, "redo");
+    number_t redone = calc_result(loaded), expected_redo = num_create_from_long(published ? 5 : 3);
+    ok = redo == (exists && !cleared) && ok;
+    if (redo)
+        ok = num_eq(redone, expected_redo) && calc_action(loaded, "undo") && ok;
+    num_destroy(&expected_redo);
+    num_destroy(&redone);
     ok = (!exists || (restored.input && !strcmp(string_c_str(restored.input), cleared ? "" : "9+"))) &&
          calc_set_precision(loaded, 1024) && ok;
     number_t replayed = calc_result(loaded);

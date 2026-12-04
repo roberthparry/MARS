@@ -22,7 +22,8 @@ calc_test_state_t calc_test_state(const calc_t *calculator)
     const calc_values_t *values = &calculator->values;
     return (calc_test_state_t){.stack = values->stack, .result = values->result, .memory = values->memory,
                               .infix = values->infix, .result_position = values->result_position,
-                              .undo_count = calculator->undo_count, .has_result = values->has_result,
+                              .undo_count = calculator->undo_count, .redo_count = calculator->redo_count,
+                              .has_result = values->has_result,
                               .has_memory = values->has_memory, .has_infix = values->has_infix,
                               .infix_pending = values->infix_pending};
 }

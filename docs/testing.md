@@ -10,6 +10,25 @@ diagnostic and expected category. ANSI colours are preserved, empty output is ma
 NUL bytes appear as `\0`. README comparisons ignore ANSI SGR styling when checking visible documented text;
 format-module assertions separately check the exact colour and reset bytes.
 
+## Calculator transaction history
+
+`make -j1 test_calculator` checks Undo and Redo through all combinations of RPN/Infix
+entry and history traversal. Mode switches preserve both directions without becoming
+history entries. Stateful fixtures cover the sixteen-transaction bound, branch
+replacement, AC, memory, exact complex fractions, frozen random draws, worker clones,
+precision replay and cancellation. An independent integer model also checks long
+mixed sequences of stack, memory and Undo/Redo operations.
+
+Session checks retain both histories across reopening, including an entirely undone
+calculation, and verify that version 1 and 2 files keep their Undo history when upgraded
+to version 3. Failed writes and process interruptions around publication must restore
+one complete old or new state, including Redo. Interruption fixtures use SIGKILL at
+the selected save boundary, so no exit handler can repair an unfinished save.
+`make -j1 test_calculator_gui` additionally
+checks actual Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y input, native Help and a saved Undo followed
+by Redo in a newly launched process. Run these targets sequentially; controller README
+examples remain last in their native suite.
+
 ## Continuing an unchanged build
 
 `make -j1 test` reuses completed, passing suites

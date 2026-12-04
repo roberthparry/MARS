@@ -57,6 +57,8 @@ native floating-point words, signed zeros and MPFR significands with their
 original precision. Restoring a snapshot does not re-evaluate expressions or
 resample a saved random value. Exact rational components remain exact even when
 the caller's current arithmetic precision is smaller than their denominators.
+Marscalc uses the same lossless records for its retained Undo and Redo values,
+including when those histories are restored after reopening the application.
 The storage codec is a controlled internal
 interface; `num_to_string()` remains the ordinary display conversion API.
 
@@ -350,6 +352,12 @@ That means:
 - passing a `number_t` by value performs only a shallow copy
 - use `num_clone(...)` when an independent live copy is required
 
+`num_clone()` shares an immortal `NUM_*` constant without allocating a copy;
+`num_destroy()` does not free that shared constant. `num_const_prec()` instead
+materialises a value at a requested precision. Finite inexact constants such as
+π retain their identities in those owned snapshots, while exact values, NaN and
+infinities can remain shared when no materialisation is needed.
+
 Example:
 
 ```c
@@ -456,9 +464,12 @@ Inside an active scope:
 
 Arithmetic helpers that use an internal scope return their results to the
 caller's scope. This includes rounding, integer addition and multiplication,
-arguments, pulse functions, Bessel K/Y and exact negative-constant shortcuts;
+arguments, complex sign, pulse functions, Bessel K/Y and exact negative-constant shortcuts;
 their internal cleanup must neither free the returned result nor bypass the
 caller's automatic cleanup.
+Calculator angle conversions and the normal quantile follow the same rule through
+the controlled numerical interface, so repeated display and replay operations do
+not leave detached numeric temporaries behind.
 
 The active scope chain indexes backend and payload ownership. A fixed 256-slot
 direct index handles small live sets without per-entry allocation; colliding keys

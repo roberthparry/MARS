@@ -360,13 +360,15 @@ static const calc_help_section_t topic_4[] = {
 static const calc_help_section_t topic_5[] = {
     {
         "Store the current answer, recall it, or start a fresh calculation. All Clear clears answers, the RPN "
-        "stack, memory, Undo and the replay list.",
+        "stack, memory, Undo, Redo and the replay list.",
         3, {HELP_MS, HELP_MR, HELP_AC}
     },
     {
         "Copy the complete entry or exact value in parseable syntax. Ctrl+C copies selected text, or performs the "
         "same complete copy when nothing is selected. Complex numbers and exact fractions are retained. Ctrl+Z "
-        "restores the preceding transaction; up to sixteen snapshots are retained.",
+        "restores the preceding transaction; Ctrl+Shift+Z or Ctrl+Y redoes it. Up to sixteen transactions are "
+        "retained. Switching RPN/Infix preserves both directions without becoming a transaction. A successful "
+        "new transaction discards Redo. Both Undo and Redo are retained after closing and reopening the calculator.",
         1, {HELP_COPY}
     },
     {
@@ -430,7 +432,7 @@ static const calc_help_section_t precision_infix = {
 };
 static const calc_help_section_t memory_infix_clear = {
     "Store the current answer, recall it, or start a fresh calculation. All Clear clears answers, stored "
-    "calculation state, memory, Undo and the replay list.",
+    "calculation state, memory, Undo, Redo and the replay list.",
     3, {HELP_MS, HELP_MR, HELP_AC}
 };
 static const calc_help_section_t memory_infix_escape = {

@@ -23,7 +23,7 @@ CALC_MEMORY_FONTCONFIG_DEBUG ?=
 CALC_BIN := $(CALC_BUILD_DIR)/marscalc
 CALC_CORE_SRCS := tools/mars_calc/src/calc_angles.c tools/mars_calc/src/calc_annotations.c \
     tools/mars_calc/src/calc_catalog.c tools/mars_calc/src/calc_constants.c \
-    tools/mars_calc/src/calc_engine.c \
+    tools/mars_calc/src/calc_engine.c tools/mars_calc/src/calc_history.c \
     tools/mars_calc/src/calc_format.c tools/mars_calc/src/calc_key_families.c \
     tools/mars_calc/src/calc_keypad.c tools/mars_calc/src/calc_layout.c \
     tools/mars_calc/src/calc_math.c tools/mars_calc/src/calc_practice.c tools/mars_calc/src/calc_tutorial.c \
@@ -242,7 +242,7 @@ calculator-shortcuts-image: $(CALC_HELP_CAPTURE)
 	@env -u LOCPATH -u GIO_MODULE_DIR -u GIO_EXTRA_MODULES -u GTK_PATH -u GTK_EXE_PREFIX -u GTK_DATA_PREFIX \
 	    -u GDK_PIXBUF_MODULE_FILE -u GDK_PIXBUF_MODULEDIR \
 	    GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
-	    $(CALC_XVFB_RUN) -a -s '-screen 0 1100x1300x24 -nolisten tcp' \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 1100x1800x24 -nolisten tcp' \
 	    "$(CALC_HELP_CAPTURE)" "$(abspath $(CALC_ASSETS))" "$(abspath $(CALC_SCREENSHOT_DIR))/shortcuts.png" shortcuts
 
 .PHONY: calculator-about-image
@@ -336,7 +336,7 @@ memtest_calculator_gui:
 	            LSAN_OPTIONS="$$calc_lsan" \
 	            MARS_CALCULATOR_CONFIG="$$calc_memory_dir/preferences-$$calc_memory_mode-$$calc_memory_view.conf" \
 	            MARS_CALCULATOR_TEST_CLOSE_BUSY="$$calc_memory_mode" \
-	            $(CALC_XVFB_RUN) -a -s '-screen 0 1024x1200x24 -nolisten tcp' "$$@" >"$$calc_memory_log" 2>&1; then \
+	            $(CALC_XVFB_RUN) -a -s '-screen 0 1400x1400x24 -nolisten tcp' "$$@" >"$$calc_memory_log" 2>&1; then \
 	            if [ "$$calc_memory_view" = raw ]; then \
 	                printf 'Raw memory report %s: saved (%s)\n' "$$calc_memory_mode" "$$calc_memory_log"; \
 	            else \

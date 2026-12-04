@@ -7,6 +7,8 @@
  * use bounded scalar sequences so both entry modes share native functions without a symbolic or matrix engine.
  * The forward Lambert map and normal quantile compose native numerical operations at the selected precision.
  */
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_math_internal.h"
 
@@ -35,7 +37,7 @@ number_t calc_normal_inv(number_t p)
     size_t bits = num_get_effective_prec_bits(p), selected = num_get_default_prec_bits();
     number_t root = num_const_prec(NUM_SQRT2, bits > selected ? bits : selected);
     number_t magnitude = num_mul(root, inverse);
-    return num_scope_detach(upper ? num_clone(magnitude) : num_neg(magnitude));
+    return number_scope_result(&scope, upper ? num_clone(magnitude) : num_neg(magnitude));
 }
 
 /* Every caller supplies limits within the exactly representable integer range of double. */

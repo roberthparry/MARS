@@ -41,18 +41,18 @@ record of the desired experience, not a comparative review of current products.
 ### RPN
 
 Use one display for the pending entry or current result. The **Stack** toggle
-temporarily shows all operands in that same display and restores the pending
-entry when closed. Store
+adds labelled operand rows above the answer within that display, retaining the
+separate pending-entry/result row. Store
 typed MARS values in the stack, not formatted display strings. For subtraction,
 division and powers, use the next-to-top value as the left operand and the top
 value as the right operand. Label the power button **yˣ** in RPN, matching the
 stack register names; Infix retains **xʸ**. Entering 2, Enter, 3, yˣ gives 8.
 
-Provide Enter, swap, duplicate, drop, stack inspection and undo. Agree the exact
+Provide Enter, swap, duplicate, drop, stack inspection, Undo and Redo. Agree the exact
 Enter, stack-lift, last-operand and entry-editing behaviour before implementation;
 switching to RPN should feel deliberate and consistent to an experienced user.
-The normal presentation shows the top operand; stack inspection retains every
-stored operand without adding a second display. Put X at the bottom, followed
+The normal presentation shows the answer; stack inspection retains every
+stored operand while keeping the entry/result visible. Put X at the bottom, followed
 upwards by Y, Z and T, then R5, R6 and subsequent deeper levels. Display the
 deepest operand first without changing the stored order or pending entry.
 
@@ -117,7 +117,7 @@ operations must be cancellable without freezing the desktop window.
 
 ## Calculation provenance and precision replay
 
-The controller retains native values, bounded Undo snapshots and a linear
+The controller retains native values, bounded Undo/Redo snapshots and a linear
 instruction list for recomputing values at a higher precision.
 
 Give every answer, stack operand and memory value an immutable numerical recipe
@@ -145,7 +145,7 @@ for shared results. Infix **=** publishes a finish position and an Undo snapshot
 unfinished drafts contribute no arithmetic instructions. RPN Enter and each
 successful operation publish their corresponding value boundaries.
 Presentation toggles do not become numerical operations. This remains a compact
-numerical facility in the calculator support library, without importing the
+numerical facility in the calculator controller, without importing the
 symbolic expression engine.
 
 Changing entry mode never discards an existing RPN stack or its recipes. Infix
@@ -157,6 +157,14 @@ A stack restored from a previous session remains intact even if this launch
 began in Infix. A full stack rejects the transfer without changing either mode
 or values. Repeated mode changes without a new calculation do not create
 duplicates. Unfinished drafts remain drafts and are never evaluated by switching.
+
+**Ctrl+Z** undoes the preceding transaction; **Ctrl+Shift+Z** or **Ctrl+Y** redoes
+it. Keep at most sixteen snapshots across the two directions. History traversal
+keeps the currently selected mode and precision, refreshing recorded sources as
+needed. Switching RPN/Infix preserves both histories and adds no history entry.
+A successful new transaction discards the undone branch; failed operations and
+no-ops preserve it. Worker clones retain both directions so asynchronous desktop
+operations follow the same rules as direct controller calls.
 
 On a precision change, mark the instructions required by every live stack
 operand, the current answer and memory, using the selected precision plus guard
@@ -174,11 +182,13 @@ operation requests another sample.
 Extend the existing versioned, checksummed atomic session file to save the
 forward list, its live finish positions, cached values and their actual precisions. Restore
 the entire stack independently of the launch mode, together with the current
-answer, memory, bounded Undo roots, entry drafts and presentation state. Loading
+answer, memory, bounded Undo/Redo roots, entry drafts and presentation state. Loading
 cached results allows immediate continuation; retained recipes allow a later
 precision increase without reconstructing the user's actions. Validate operation
 identifiers, arities, strictly earlier references and resource bounds before replacing
-the current state. Older value-only sessions load as frozen values.
+the current state. Session format version 3 retains both history directions;
+version 1 and 2 files remain readable with their existing Undo snapshots intact.
+Older value-only sessions load as frozen values.
 
 Reuse the current default locations: `~/.config/marscalc/preferences.conf` for
 preferences and `~/.config/marscalc/preferences.conf.session` for the calculation.
@@ -186,7 +196,7 @@ Honour `XDG_CONFIG_HOME` and the existing absolute `MARS_CALCULATOR_CONFIG`
 override. Extend the existing length-prefixed session format with a new version:
 a forward instruction table stores literal sources, constant identities, stable operation
 identifiers, earlier operand positions and captured context; finish records identify stack
-slots, answers, memory and Undo states. Native numeric records retain exact
+slots, answers, memory, Undo and Redo states. Native numeric records retain exact
 integer/fraction data, binary significands, exponents, signs and actual precision
 without converting results to display decimals. Serialise each shared instruction once.
 
@@ -218,14 +228,14 @@ validate cached values before displaying the session, deferring numerical replay
 until precision changes require it.
 
 Keep this as a replacement snapshot rather than an appended operation log.
-Compact instructions no longer required by live values, memory or retained Undo
+Compact instructions no longer required by live values, memory or retained Undo/Redo
 states, and share repeated results when saving. Apply explicit instruction, byte
 and replay-work limits. Never silently remove a live ancestor to meet a limit
 or claim that a truncated recipe can still recover higher precision. The list
 has a 65536-instruction and 64 MiB limit; numerical work also uses the existing
 cooperative work budget and deadline. Worker copies share immutable 64-entry
 pages, copying only a modified final page. AC clears MS, both answers, the
-whole stack and Undo, releases the old list and starts a new empty list.
+whole stack, Undo and Redo, releases the old list and starts a new empty list.
 
 ## Skins and buttons
 
@@ -327,7 +337,7 @@ The likely starting subset is:
 | Calculator input controller | Numeric infix parsing and RPN operations using the same native number APIs |
 | `string_t` and formatting facilities | Lossless input handling, display notation and copyable results |
 | Computation control | Cancellation, bounded work and responsive evaluation |
-| A calculator-owned controller | RPN stack, entry state, mode selection, memory and undo |
+| A calculator-owned controller | RPN stack, entry state, mode selection, memory and Undo/Redo |
 
 Basic and scientific layouts are the natural starting point. Complex numbers,
 exact fractions and additional numerical families are candidates supported by
@@ -351,7 +361,7 @@ on private implementation headers to achieve a smaller application.
 Saved preferences cover entry mode, angular convention, skin, exact working precision
 and window width and height. Capture GTK's remembered size on normal close and
 restore it at startup; retain the natural minimum that keeps every keypad row visible.
-The current session snapshot restores the calculation and complete stack on
+The current session snapshot restores the calculation, both history directions and complete stack on
 reopening. The replay list extends that same bounded storage, with
 explicit clearing controls. Ordinary use must not create an indefinitely
 growing history store.
@@ -454,8 +464,8 @@ entry is empty. Binary RPN operations use the next-to-top operand on the left.
 A pending entry and the requested RPN operation commit together, so an error
 does not leave an unwanted operand on the stack. MS stores the current result;
 MR recalls it. AC discards the complete calculation, including MS, both answers,
-the stack, Undo and the replay list. Other actions can be undone; Undo restores
-the preceding calculation at the current selected precision.
+the stack, Undo, Redo and the replay list. Other actions can be undone and redone;
+history traversal restores the calculation at the current selected precision.
 
 In RPN mode, **π**, **e** and **i** immediately push their numerical values
 and display the resulting stack value. π and e use the selected working precision.
@@ -504,7 +514,7 @@ The `1/x` key remains the reciprocal operation.
 The neighbouring **Hyp** toggle switches the trig keys to `sinh`, `cosh` and `tanh`.
 Select both Inv and Hyp for `sinh⁻¹`, `cosh⁻¹` and `tanh⁻¹`, invoking `asinh`, `acosh`
 and `atanh`. Hyperbolic functions are independent of RAD/DEG. Both toggles remain
-selected across mode and skin changes until pressed again; they reset on launch.
+selected across mode and skin changes until pressed again, and restore with the saved session.
 For example, Hyp with `ln(2)` on the sine key gives 0.75; Inv and Hyp with `sinh(1)`
 on that key gives 1, in either entry mode.
 
@@ -527,7 +537,8 @@ separate keys. Every row has six equal-width keys: Copy occupies the last top-ro
 position, ans (Dup in RPN) sits beside Stack, and EE shares the bottom row with i, e, a/b, !
 and Enter. RPN replaces the parentheses with Roll ↓ and Roll ↑, which rotate
 the whole stored stack in opposite directions. Stack controls retain pending
-entry text and each non-trivial roll has one undo step. Undo uses **Ctrl+Z** instead of a dedicated button.
+entry text and each non-trivial roll has one undo step. Undo uses **Ctrl+Z** instead of a dedicated button;
+Redo uses **Ctrl+Shift+Z** or **Ctrl+Y**, and both histories survive reopening.
 Choose radians or degrees in Settings for circular functions in both entry modes;
 the header shows **RAD** or **DEG**. Forward
 trigonometric functions accept that unit; inverse functions, `atan2` and `arg`
@@ -890,14 +901,14 @@ by a PNG pathname to exercise native widgets on a real or virtual display.
 This captures the main window and an additional `.settings.png` image of its
 opened settings popover, after verifying every setting and the compact indicators.
 
-Undo retains sixteen snapshots and the stack retains at most 64 operands.
+Undo and Redo retain sixteen snapshots in total; the stack retains at most 64 operands.
 Input is limited to 262144 bytes, allowing full numerical constants at maximum
 precision, and nesting to 128 levels. Excessive powers
 are rejected; worker calculations have cooperative cancellation, a work budget
 and a ten-second deadline. These are execution guards rather than a guarantee
 that every numerical backend operation can be interrupted immediately.
 The current atomic session file retains the calculation, stack, memory, bounded
-Undo snapshots and unfinished entries between launches. Preferences are saved
+Undo/Redo snapshots and unfinished entries between launches. Preferences are saved
 separately. There is no calculator database or appended history file. The
 replay list provides higher-precision recomputation of those restored values.
 

@@ -518,10 +518,16 @@ static gboolean calc_keyboard_escape(calc_window_t *window, gunichar key)
     return true;
 }
 
-static gboolean calc_keyboard_undo(calc_window_t *window, gunichar key)
+static gboolean calc_keyboard_history(calc_window_t *window, gunichar shifted)
+{
+    calc_start(window, CALC_JOB_CONTROL, shifted ? "redo" : "undo");
+    return true;
+}
+
+static gboolean calc_keyboard_redo(calc_window_t *window, gunichar key)
 {
     (void)key;
-    calc_start(window, CALC_JOB_CONTROL, "undo");
+    calc_start(window, CALC_JOB_CONTROL, "redo");
     return true;
 }
 
@@ -606,12 +612,13 @@ typedef struct {
 } calc_shortcut_t;
 
 static const calc_shortcut_t calc_shortcuts[] = {
-    [0] = {GDK_KEY_c,        GDK_CONTROL_MASK, CALC_UNDO_FORBIDDEN,      CALC_SHORTCUT_BUSY,   calc_keyboard_copy},
-    [1] = {GDK_KEY_z,        GDK_CONTROL_MASK, CALC_UNDO_FORBIDDEN,      0,                    calc_keyboard_undo},
-    [2] = {GDK_KEY_Return,   0,                CALC_COMMAND_MODIFIERS,   CALC_SHORTCUT_EDITOR, calc_keyboard_enter},
+    [0] = {GDK_KEY_KP_Enter, 0,                CALC_COMMAND_MODIFIERS,   CALC_SHORTCUT_EDITOR, calc_keyboard_enter},
+    [1] = {GDK_KEY_y,        GDK_CONTROL_MASK, CALC_UNDO_FORBIDDEN,      0,                    calc_keyboard_redo},
+    [2] = {GDK_KEY_z,        GDK_CONTROL_MASK, CALC_ALTERNATE_MODIFIERS, 0,                    calc_keyboard_history},
     [3] = {GDK_KEY_slash,    GDK_CONTROL_MASK, CALC_ALTERNATE_MODIFIERS, CALC_SHORTCUT_EDITOR, calc_keyboard_fraction},
-    [4] = {GDK_KEY_KP_Enter, 0,                CALC_COMMAND_MODIFIERS,   CALC_SHORTCUT_EDITOR, calc_keyboard_enter},
-    [5] = {GDK_KEY_Escape,   0,                0,                        CALC_SHORTCUT_BUSY,   calc_keyboard_escape},
+    [4] = {GDK_KEY_c,        GDK_CONTROL_MASK, CALC_UNDO_FORBIDDEN,      CALC_SHORTCUT_BUSY,   calc_keyboard_copy},
+    [5] = {GDK_KEY_Return,   0,                CALC_COMMAND_MODIFIERS,   CALC_SHORTCUT_EDITOR, calc_keyboard_enter},
+    [6] = {GDK_KEY_Escape,   0,                0,                        CALC_SHORTCUT_BUSY,   calc_keyboard_escape},
 };
 
 typedef struct {
@@ -641,13 +648,14 @@ static gboolean calc_key_pressed(GtkEventControllerKey *controller, guint keyval
         return false;
     GtkWidget *editor = calc_display_editor(window->display);
     bool entry_focus = focus && (focus == editor || gtk_widget_is_ancestor(focus, editor));
-    /* Six fixed keyvals occupy all six slots; compare the complete key before accepting a collision. */
-    unsigned slot = ((keyval * 35u) >> 5) % (sizeof calc_shortcuts / sizeof *calc_shortcuts);
+    /* Seven fixed keyvals occupy all slots; normalise shifted letters before checking the complete key. */
+    guint shortcut_key = gdk_keyval_to_lower(keyval);
+    unsigned slot = ((shortcut_key * 71u) >> 6) % (sizeof calc_shortcuts / sizeof *calc_shortcuts);
     const calc_shortcut_t *shortcut = &calc_shortcuts[slot];
-    if (shortcut->keyval == keyval && (modifiers & shortcut->required) == shortcut->required &&
+    if (shortcut->keyval == shortcut_key && (modifiers & shortcut->required) == shortcut->required &&
         !(modifiers & shortcut->forbidden) && (entry_focus || !(shortcut->flags & CALC_SHORTCUT_EDITOR)) &&
         (!window->busy || (shortcut->flags & CALC_SHORTCUT_BUSY)))
-        return shortcut->run(window, 0);
+        return shortcut->run(window, modifiers & GDK_SHIFT_MASK);
     if (window->busy || !entry_focus || (modifiers & CALC_COMMAND_MODIFIERS))
         return false;
     gunichar key = gdk_keyval_to_unicode(keyval);
@@ -2383,7 +2391,7 @@ static bool calc_smoke_keyboard_guards(calc_window_t *window)
         [1] = {GDK_KEY_7,        0},
         [2] = {GDK_KEY_Greek_pi, 0},
         [3] = {GDK_KEY_Return,   GDK_CONTROL_MASK},
-        [4] = {GDK_KEY_z,        GDK_CONTROL_MASK | GDK_SHIFT_MASK},
+        [4] = {GDK_KEY_y,        GDK_CONTROL_MASK | GDK_SHIFT_MASK},
         [5] = {GDK_KEY_slash,    GDK_CONTROL_MASK | GDK_ALT_MASK},
         [6] = {GDK_KEY_percent,  GDK_CONTROL_MASK},
         [7] = {GDK_KEY_c,        GDK_CONTROL_MASK | GDK_ALT_MASK},

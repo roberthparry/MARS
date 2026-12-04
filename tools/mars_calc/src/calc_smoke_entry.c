@@ -188,7 +188,7 @@ bool calc_smoke_entry_sources(void)
          calc_enter(reference, string_c_str(angle_source)) && ok;
     string_t *answer = calc_result_text(reference);
     calc_display_show_result(display, answer ? string_c_str(answer) : NULL);
-    ok = answer && !strcmp(string_c_str(answer), "1") && calc_display_presentation(display) == CALC_DECIMAL &&
+    ok = answer && !strcmp(string_c_str(answer), "1.0") && calc_display_presentation(display) == CALC_DECIMAL &&
          !strstr(calc_display_text(display), "π") && ok;
     string_free(answer);
     string_free(angle_source);

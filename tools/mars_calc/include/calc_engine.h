@@ -53,13 +53,13 @@ typedef enum {
 calc_t *calc_new(void);
 
 /**
- * @brief Clone values, settings and bounded undo history for an independent calculation transaction.
+ * @brief Clone values, settings and bounded Undo/Redo histories for an independent calculation transaction.
  * @param calculator Borrowed exclusively accessed state.
  * @return Owned independent state released with calc_free(), or NULL on allocation failure.
  */
 calc_t *calc_clone(const calc_t *calculator);
 
-/** @brief Release all values and undo snapshots; accepts NULL. @param calculator Owned calculator. */
+/** @brief Release all values and Undo/Redo snapshots; accepts NULL. @param calculator Owned calculator. */
 void calc_free(calc_t *calculator);
 
 /**
@@ -69,6 +69,7 @@ void calc_free(calc_t *calculator);
  * @note A newly committed Infix answer becomes a new X above every existing RPN operand. It transfers only once;
  * switching modes without a new Infix calculation does not duplicate it. Each mode retains its numerical sources
  * for precision replay, and an available legacy answer also seeds an empty RPN stack.
+ * Mode switches preserve Undo and Redo and never become history entries. History traversal keeps the selected mode.
  */
 bool calc_set_mode(calc_t *calculator, calc_mode_t mode);
 
@@ -153,12 +154,14 @@ bool calc_apply(calc_t *calculator, const char *operation, const char *pending);
 bool calc_apply_n(calc_t *calculator, const char *operation, unsigned argument_count, const char *pending);
 
 /**
- * @brief Perform swap, dup, drop, roll_up, roll_down, ms, mr, undo or a complete clear.
+ * @brief Perform swap, dup, drop, roll_up, roll_down, ms, mr, undo, redo or a complete clear.
  * @param calculator Borrowed state. @param action Borrowed case-sensitive control name.
  * @return True on success; false on unavailable operands, empty memory/history, unknown action or allocation failure.
  * @note At most sixteen snapshots are retained. Actions never consume a pending UI entry.
- * Clear starts a fresh calculation: answer, both mode caches, stack, MS, Undo and the old replay list are discarded.
- * Clear itself cannot be undone. Other state-changing actions retain an Undo snapshot.
+ * Clear starts a fresh calculation: answer, both mode caches, stack, MS, Undo, Redo and the old replay list are discarded.
+ * Clear itself cannot be undone. Successful new transactions retain an Undo snapshot and discard Redo; failed
+ * operations and no-ops preserve both histories. Undo/Redo restore the selected mode's values at current precision,
+ * never the mode selection itself. Both directions survive calc_clone() and saved-session restoration.
  * RPN rolls rotate the whole stored stack: roll_down moves the top operand to the bottom; roll_up reverses it.
  * Rolling one operand is a successful no-op without adding undo history; an empty stack or Infix mode fails.
  */

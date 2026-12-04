@@ -8,6 +8,8 @@
 #include <math.h>
 
 #include "format-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
@@ -29,7 +31,7 @@ number_t calc_degrees(number_t radians)
 {
     NUM_SCOPE(scope);
     number_t pi = calc_angle_pi(radians);
-    return num_scope_detach(num_mul(num_div(radians, pi), num_create_from_long(180)));
+    return number_scope_result(&scope, num_mul(num_div(radians, pi), num_create_from_long(180)));
 }
 
 /* Divide by the exact half-turn before multiplying by the native pi constant. */
@@ -37,7 +39,7 @@ number_t calc_radians(number_t degrees)
 {
     NUM_SCOPE(scope);
     number_t pi = calc_angle_pi(degrees);
-    return num_scope_detach(num_mul(num_div(degrees, num_create_from_long(180)), pi));
+    return number_scope_result(&scope, num_mul(num_div(degrees, num_create_from_long(180)), pi));
 }
 
 /* Only the degree component carries a sign; minute and second components are magnitudes. */
@@ -50,7 +52,7 @@ number_t calc_from_dms(number_t degrees, number_t minutes, number_t seconds)
         !num_is_finite(seconds) || !num_is_real(seconds) || !num_ge(seconds, NUM_ZERO) || !num_lt(seconds, sixty))
         return NUM_NAN;
     number_t value = num_add(num_abs(degrees), num_add(num_div(minutes, sixty), num_div(seconds, hour)));
-    return num_scope_detach(calc_angle_negative(degrees) ? num_neg(value) : num_clone(value));
+    return number_scope_result(&scope, calc_angle_negative(degrees) ? num_neg(value) : num_clone(value));
 }
 
 /* Interpret the stored angular unit, converting radians before formatting without changing the retained value. */
