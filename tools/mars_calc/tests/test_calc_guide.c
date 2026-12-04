@@ -13,6 +13,10 @@
 #include "format-t.h"
 #include "calc_engine.h"
 #include "calc_session.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_tutorial_internal.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_core_internal.h"
 #include "test_harness.h"
 #include "test_calc_guide.h"
 
@@ -85,6 +89,14 @@ static void readme_calculator_user_guide(void)
     calc_t *calculator = calc_new();
     bool ok = calculator && calc_enter(calculator, "2+3*4");
     ok = guide_result("Infix", calc_result_text(calculator), "14") && ok;
+    ok = calc_enter(calculator, ".5") && calc_enter(calculator, "sqrt(ans)") && ok;
+    number_t root = calc_result(calculator);
+    ok = guide_result("Infix .5 = √x ans ) =", fmt_string("≈{root:0.0(12)}", FMT(root)), "≈0.707106781187") && ok;
+    num_destroy(&root);
+    ok = calc_enter(calculator, "2+3^2") && ok;
+    ok = guide_result("Infix 2 + 3 x² =", calc_result_text(calculator), "11") && ok;
+    ok = calc_enter(calculator, "(2+3)^2") && ok;
+    ok = guide_result("Infix ( 2 + 3 ) x² =", calc_result_text(calculator), "25") && ok;
     ok = calc_enter(calculator, "5!") && ok;
     ok = guide_result("Factorial", calc_result_text(calculator), "120") && ok;
     ok = calc_enter(calculator, "0.5!") && ok;
@@ -143,7 +155,7 @@ static void readme_calculator_user_guide(void)
     ok = calc_enter(calculator, "1/2+1/3") && ok;
     ok = guide_result("Fraction", calc_result_present(calculator, CALC_FRACTION), "⅚") && ok;
     ok = calc_set_angle_mode(calculator, CALC_DEGREES) && calc_enter(calculator, "0.5") &&
-         calc_apply_answer(calculator, "asin", 1) && ok;
+         calc_enter(calculator, "asin(ans)") && ok;
     number_t angle = calc_result(calculator), thirty = num_create_from_long(30);
     number_t difference = num_sub(angle, thirty), error = num_abs(difference), tolerance = num_create_from_double(1e-70);
     ok = num_lt(error, tolerance) && ok;
@@ -157,8 +169,21 @@ static void readme_calculator_user_guide(void)
     ok = guide_result("DMS in DEG", calc_result_dms_text(calculator, 6), "12°30′00″") && ok;
     ok = calc_set_angle_mode(calculator, CALC_RADIANS) && calc_enter(calculator, "pi/2") && ok;
     ok = guide_result("DMS in RAD", calc_result_dms_text(calculator, 6), "90°00′00″") && ok;
-    ok = calc_apply_answer(calculator, "sin", 1) && ok;
+    ok = calc_enter(calculator, "sin(ans)") && ok;
     ok = guide_result("Sine after DMS", calc_result_text(calculator), "1") && ok;
+    ok = calc_action(calculator, "clear") && calc_set_mode(calculator, CALC_RPN) &&
+         calc_push(calculator, "pi", "") && calc_apply(calculator, "/", "6") && ok;
+    number_t radians_before = calc_result(calculator);
+    ok = guide_result("RPN π/6 in DMS", calc_result_dms_text(calculator, 6), "30°00′00″") && ok;
+    number_t radians_after = calc_result(calculator);
+    ok = num_eq(radians_before, radians_after) && ok;
+    num_destroy(&radians_after);
+    num_destroy(&radians_before);
+    ok = calc_action(calculator, "clear") && calc_set_mode(calculator, CALC_INFIX) &&
+         calc_set_angle_mode(calculator, CALC_DEGREES) && calc_enter(calculator, "36.45345524") && ok;
+    ok = guide_result("Infix decimal in DMS", calc_result_dms_text(calculator, 6), "36°27′12.438864″") && ok;
+    ok = guide_result("DMS restored decimal", calc_result_text(calculator), "36.45345524") && ok;
+    ok = calc_set_angle_mode(calculator, CALC_RADIANS) && ok;
     static const struct { const char *input, *expected; } probability[] = {
         {"normal_pdf(0)", "≈0.398942280401"},
         {"normal_cdf(1)", "≈0.841344746069"},
@@ -172,7 +197,7 @@ static void readme_calculator_user_guide(void)
     ok = calc_enter(calculator, "normal_cdf(0)") && ok;
     ok = guide_result("normal_cdf(0)", calc_result_text(calculator), "0.5") && ok;
     ok = calc_enter(calculator, "normal_inv(0.5)") && ok;
-    ok = guide_result("normal_inv(0.5)", calc_result_text(calculator), "0") && ok;
+    ok = guide_result("normal_inv(0.5)", calc_result_text(calculator), "0.0") && ok;
     for (unsigned i = 0; i < sizeof probability / sizeof *probability; ++i) {
         ok = calc_enter(calculator, probability[i].input) && ok;
         number_t result = calc_result(calculator);
@@ -186,8 +211,277 @@ static void readme_calculator_user_guide(void)
     TEST_ASSERT_TRUE(ok, "Marscalc user guide inputs and display conversions produce the documented results");
 }
 
+static bool tutorial_digit(calc_t *calculator, const calc_tutorial_step_t *step, string_t *entry)
+{
+    (void)calculator;
+    return string_append_cstr(entry, step->operation) >= 0;
+}
+
+static bool tutorial_enter(calc_t *calculator, const calc_tutorial_step_t *step, string_t *entry)
+{
+    (void)step;
+    bool ok = calc_enter(calculator, string_c_str(entry));
+    if (ok) string_clear(entry);
+    return ok;
+}
+
+static bool tutorial_constant(calc_t *calculator, const calc_tutorial_step_t *step, string_t *entry)
+{
+    bool ok = calc_push(calculator, step->operation, string_c_str(entry));
+    if (ok) string_clear(entry);
+    return ok;
+}
+
+static bool tutorial_operation(calc_t *calculator, const calc_tutorial_step_t *step, string_t *entry)
+{
+    bool ok = calc_apply(calculator, step->operation, string_c_str(entry));
+    if (ok) string_clear(entry);
+    return ok;
+}
+
+static bool tutorial_clear(calc_t *calculator, const calc_tutorial_step_t *step, string_t *entry)
+{
+    (void)step;
+    bool ok = calc_action(calculator, "clear");
+    if (ok) string_clear(entry);
+    return ok;
+}
+
+static bool tutorial_control(calc_t *calculator, const calc_tutorial_step_t *step, string_t *entry)
+{
+    (void)entry;
+    return calc_action(calculator, step->operation);
+}
+
+static bool tutorial_press(calc_t *calculator, const calc_tutorial_step_t *step, string_t *entry)
+{
+    static bool (*const actions[])(calc_t *, const calc_tutorial_step_t *, string_t *) = {
+        [CALC_TUTORIAL_DIGIT]     = tutorial_digit,
+        [CALC_TUTORIAL_ENTER]     = tutorial_enter,
+        [CALC_TUTORIAL_CONSTANT]  = tutorial_constant,
+        [CALC_TUTORIAL_OPERATION] = tutorial_operation,
+        [CALC_TUTORIAL_CLEAR]     = tutorial_clear,
+        [CALC_TUTORIAL_CONTROL]   = tutorial_control,
+    };
+    return step && step->action < sizeof actions / sizeof *actions && actions[step->action](calculator, step, entry);
+}
+
+/* Consume an owning stack copy and compare it with independently parsed mathematical working. */
+static bool tutorial_value(calc_t *reference, number_t actual, const char *expected)
+{
+    bool ok = calc_enter(reference, expected);
+    number_t wanted = calc_result(reference), delta = num_sub(actual, wanted), error = num_abs(delta);
+    number_t magnitude = num_abs(wanted), scale = num_add(magnitude, NUM_ONE);
+    number_t tolerance = num_create_from_string("1e-60"), limit = num_mul(scale, tolerance);
+    ok = ok && num_is_finite(actual) && num_is_finite(wanted) && num_lt(error, limit);
+    num_destroy(&limit); num_destroy(&tolerance); num_destroy(&scale); num_destroy(&magnitude);
+    num_destroy(&error); num_destroy(&delta); num_destroy(&wanted); num_destroy(&actual);
+    return ok;
+}
+
+static bool tutorial_run(size_t index, bool degrees)
+{
+    const calc_tutorial_t *lesson = calc_tutorial_at(index, degrees);
+    calc_t *calculator = calc_new(), *reference = calc_new();
+    string_t *entry = string_new();
+    calc_angle_mode_t angles = degrees ? CALC_DEGREES : CALC_RADIANS;
+    bool ok = lesson && calculator && reference && entry && calc_set_mode(calculator, CALC_RPN) &&
+              calc_set_precision(calculator, 256) && calc_set_precision(reference, 256) &&
+              calc_set_angle_mode(calculator, angles) && calc_set_angle_mode(reference, angles);
+    for (size_t i = 0; ok && i < lesson->count; ++i) {
+        const calc_tutorial_step_t *step = calc_tutorial_step_at(lesson, i);
+        ok = tutorial_press(calculator, step, entry);
+        ok = ok && !strcmp(string_c_str(entry), step->entry) && calc_depth(calculator) == step->depth;
+        for (size_t j = 0; ok && j < step->depth; ++j)
+            ok = tutorial_value(reference, calc_stack_value(calculator, j), step->values[j]);
+        if (!ok)
+            fmt_print("Walkthrough mismatch: {mode}, {title}, step {step_number}, key {key}\n",
+                      FMT(mode, degrees ? "DEG" : "RAD"), FMT(title, lesson->title), FMT(step_number, i + 1),
+                      FMT(key, step ? step->key : "missing"));
+    }
+    if (ok) {
+        string_t *label = fmt_string("RPN {mode} {kind}", FMT(mode, degrees ? "DEG" : "RAD"),
+                                     FMT(kind, index ? "complex" : "arithmetic"));
+        ok = tutorial_value(reference, calc_result(calculator), lesson->answer) &&
+             guide_result(string_c_str(label), calc_result_text(calculator), index ? "1.25 + 3.75i" : "14");
+        string_free(label);
+        bool infix_ok = calc_enter(reference, lesson->infix);
+        string_t *infix_text = calc_result_text(reference);
+        ok = infix_ok && infix_text && !strcmp(string_c_str(infix_text), index ? "1.25 + 3.75i" : "14") &&
+             tutorial_value(reference, calc_result(reference), lesson->answer) && ok;
+        string_free(infix_text);
+    }
+    string_free(entry);
+    calc_free(reference); calc_free(calculator);
+    return ok;
+}
+
+static void readme_calculator_rpn_walkthroughs(void)
+{
+    bool ok = calc_tutorial_count() == 2 && !calc_tutorial_at(2, false) && !calc_tutorial_step_at(NULL, 0);
+    for (unsigned mode = 0; mode < 2; ++mode)
+        for (size_t i = 0; i < calc_tutorial_count(); ++i)
+            ok = tutorial_run(i, mode == 0) && ok;
+    TEST_ASSERT_TRUE(ok, "Every illustrated key, pending entry, stack value and Infix equivalent agrees in DEG and RAD");
+}
+
+static bool practice_run(size_t index, bool degrees)
+{
+    const calc_practice_t *practice = calc_practice_at(index, degrees);
+    calc_t *calculator = calc_new(), *reference = calc_new();
+    string_t *entry = string_new();
+    calc_angle_mode_t angles = degrees ? CALC_DEGREES : CALC_RADIANS;
+    bool ok = practice && calculator && reference && entry && calc_set_mode(calculator, CALC_RPN) &&
+              calc_set_mode(reference, CALC_INFIX) && calc_set_precision(calculator, 256) &&
+              calc_set_precision(reference, 256) && calc_set_angle_mode(calculator, angles) &&
+              calc_set_angle_mode(reference, angles);
+    for (size_t i = 0; ok && i < practice->count; ++i) {
+        const calc_practice_key_t *key = calc_practice_key_at(practice, i);
+        if (!key) { ok = false; break; }
+        calc_tutorial_step_t step = {.action = key->action, .operation = key->operation};
+        ok = tutorial_press(calculator, &step, entry);
+        if (!ok)
+            fmt_print("Practice mismatch: {title}, key {position}: {key}\n", FMT(title, practice->title),
+                      FMT(position, i + 1), FMT(key, key->caption));
+    }
+    if (ok)
+        ok = !string_length(entry) && calc_depth(calculator) == 1 &&
+             tutorial_value(reference, calc_result(calculator), practice->answer) &&
+             calc_enter(reference, practice->infix) && tutorial_value(reference, calc_result(reference), practice->answer);
+    size_t presses = calc_practice_infix_key_count(index, degrees);
+    const calc_practice_key_t *first = calc_practice_infix_key_at(index, degrees, 0);
+    const calc_practice_key_t *last = presses ? calc_practice_infix_key_at(index, degrees, presses - 1) : NULL;
+    ok = first && last && presses > 2 && !strcmp(first->caption, "AC") && !strcmp(last->caption, "=") &&
+         !calc_practice_infix_key_at(index, degrees, presses) && ok;
+    if (entry)
+        string_clear(entry);
+    for (size_t i = 1; ok && i + 1 < presses; ++i) {
+        const calc_practice_key_t *key = calc_practice_infix_key_at(index, degrees, i);
+        ok = key && key->infix_input && *key->infix_input &&
+             string_append_cstr(entry, key->infix_input) >= 0;
+    }
+    if (ok)
+        ok = calc_action(calculator, "clear") && calc_set_mode(calculator, CALC_INFIX) &&
+             calc_enter(calculator, string_c_str(entry)) &&
+             tutorial_value(reference, calc_result(calculator), practice->answer);
+    if (ok)
+        fmt_print("Practice {mode} {exercise}: {answer}\n", FMT(mode, degrees ? "DEG" : "RAD"),
+                  FMT(exercise, index + 1), FMT(answer, practice->answer));
+    string_free(entry);
+    calc_free(reference); calc_free(calculator);
+    return ok;
+}
+
+static void readme_calculator_practice(void)
+{
+    bool ok = calc_practice_count() == 12 && !calc_practice_at(12, false) && !calc_practice_key_at(NULL, 0) &&
+              !calc_practice_infix_key_count(12, true) && !calc_practice_infix_key_at(12, false, 0);
+    for (unsigned mode = 0; mode < 2; ++mode)
+        for (size_t i = 0; i < calc_practice_count(); ++i) {
+            const calc_practice_t *practice = calc_practice_at(i, mode == 0);
+            ok = !calc_practice_key_at(practice, practice->count) && practice_run(i, mode == 0) && ok;
+        }
+    TEST_ASSERT_TRUE(ok, "Every practice answer agrees with actual RPN and Infix keypad sequences in DEG and RAD");
+}
+
+static bool infix_tutorial_source_run(size_t index, bool degrees, bool keypad)
+{
+    const calc_tutorial_t *lesson = calc_tutorial_at(index, degrees);
+    calc_infix_trace_t *trace = keypad ? calc_infix_keypad_trace_new(index, degrees) :
+                                       calc_infix_trace_new(lesson->infix, lesson->answer);
+    calc_t *calculator = calc_new();
+    string_t *entry = string_new();
+    size_t count = calc_infix_trace_count(trace), first = keypad ? 1 : 2;
+    bool ok = trace && calculator && entry && calc_set_mode(calculator, CALC_INFIX) &&
+              calc_set_precision(calculator, 256) &&
+              calc_set_angle_mode(calculator, degrees ? CALC_DEGREES : CALC_RADIANS) &&
+              count > first + 1 && !calc_infix_trace_step(trace, count);
+    const calc_infix_step_t *clear = calc_infix_trace_step(trace, first - 1);
+    if (ok)
+        ok = clear && clear->action == CALC_INFIX_CLEAR && !strcmp(clear->key, keypad ? "AC" : "Backspace") &&
+             !*clear->display && calc_action(calculator, "clear");
+    for (size_t i = first; ok && i + 1 < count; ++i) {
+        const calc_infix_step_t *step = calc_infix_trace_step(trace, i);
+        ok = step && step->action == (keypad ? CALC_INFIX_KEYPAD : CALC_INFIX_TYPE) && step->input &&
+                 string_append_cstr(entry, step->input) >= 0 && !strcmp(string_c_str(entry), step->display);
+        number_t premature = calc_result(calculator);
+        ok = !num_is_finite(premature) && ok;
+        num_destroy(&premature);
+    }
+    const calc_infix_step_t *evaluate = calc_infix_trace_step(trace, count - 1);
+    if (ok) {
+        string_t *label = fmt_string("Infix {mode} {kind} {source}", FMT(mode, degrees ? "DEG" : "RAD"),
+                                     FMT(kind, index ? "complex" : "arithmetic"), FMT(source, keypad ? "keypad" : "keyboard"));
+        ok = evaluate && evaluate->action == CALC_INFIX_EVALUATE && !strcmp(evaluate->key, keypad ? "=" : "Enter") &&
+             (keypad || !strcmp(string_c_str(entry), lesson->infix)) && calc_enter(calculator, string_c_str(entry)) &&
+             guide_result(string_c_str(label), calc_result_text(calculator), evaluate->display);
+        string_free(label);
+    }
+    string_free(entry);
+    calc_free(calculator);
+    calc_infix_trace_free(trace);
+    return ok;
+}
+
+static bool infix_tutorial_run(size_t index, bool degrees)
+{
+    bool keyboard = infix_tutorial_source_run(index, degrees, false);
+    return infix_tutorial_source_run(index, degrees, true) && keyboard;
+}
+
+static void readme_calculator_infix_sequences(void)
+{
+    bool ok = !calc_infix_trace_step(NULL, 0) && !calc_infix_trace_count(NULL);
+    for (unsigned mode = 0; mode < 2; ++mode)
+        for (size_t i = 0; i < calc_tutorial_count(); ++i)
+            ok = infix_tutorial_run(i, mode == 0) && ok;
+    TEST_ASSERT_TRUE(ok, "Infix keyboard characters and actual keypad fragments produce the documented answer on Enter or =");
+}
+
+static void readme_calculator_direct_rpn_functions(void)
+{
+    calc_t *calculator = calc_new(), *reference = calc_new();
+    bool ok = calculator && reference && calc_set_mode(calculator, CALC_RPN) &&
+              calc_set_angle_mode(calculator, CALC_DEGREES) && calc_set_precision(calculator, 256) &&
+              calc_set_precision(reference, 256);
+    if (ok) {
+        ok = calc_apply(calculator, "square", "2") && calc_depth(calculator) == 1 &&
+             tutorial_value(reference, calc_result(calculator), "4") &&
+             guide_result("RPN 2 x²", calc_result_text(calculator), "4");
+        ok = calc_action(calculator, "clear") && calc_apply(calculator, "sin", "30") &&
+             calc_depth(calculator) == 1 && tutorial_value(reference, calc_result(calculator), "0.5") &&
+             guide_result("RPN DEG 30 sin", calc_result_text(calculator), "0.5") && ok;
+    }
+    calc_free(reference); calc_free(calculator);
+    TEST_ASSERT_TRUE(ok, "RPN functions commit a pending operand directly without an intervening Enter");
+}
+
+static void readme_calculator_radian_cardinals(void)
+{
+    NUM_SCOPE(scope);
+    calc_t *calculator = calc_new();
+    bool ok = calculator && calc_set_precision(calculator, 512) && calc_set_angle_mode(calculator, CALC_RADIANS) &&
+              calc_enter(calculator, "sin(pi)");
+    ok = guide_result("RAD sin(π)", calc_result_text(calculator), "0.0") && ok;
+    ok = calc_enter(calculator, "cos(pi/2)") && ok;
+    ok = guide_result("RAD cos(π/2)", calc_result_text(calculator), "0.0") && ok;
+    ok = calc_enter(calculator, "sin(pi+1e-100)") && ok;
+    number_t small = calc_result(calculator), expected = num_create_from_string("-1e-100");
+    ok = !num_is_zero(small) && num_lt(num_abs(num_div(num_sub(small, expected), expected)),
+                                    num_create_from_string("1e-50")) && ok;
+    ok = guide_result("RAD near π", fmt_string("≈{small:0.0(11)E+00}", FMT(small)),
+                      "≈-1.00000000000E-100") && ok;
+    calc_free(calculator);
+    TEST_ASSERT_TRUE(ok, "known radian zeros are exact while a resolved native offset remains visible and nonzero");
+}
+
 /* Keep the guide's worked examples in the README group, after every ordinary test. */
 void run_calc_guide_readme_examples(void)
 {
     TEST_RUN_IN_GROUP(readme_calculator_user_guide, readme_examples, "calculator,readme,user-guide,output");
+    TEST_RUN_IN_GROUP(readme_calculator_rpn_walkthroughs, readme_examples, "calculator,readme,rpn,walkthrough,output");
+    TEST_RUN_IN_GROUP(readme_calculator_practice, readme_examples, "calculator,readme,rpn,practice,output");
+    TEST_RUN_IN_GROUP(readme_calculator_direct_rpn_functions, readme_examples, "calculator,readme,rpn,pending,output");
+    TEST_RUN_IN_GROUP(readme_calculator_infix_sequences, readme_examples, "calculator,readme,infix,walkthrough,output");
+    TEST_RUN_IN_GROUP(readme_calculator_radian_cardinals, readme_examples, "calculator,readme,replay,radians,output");
 }

@@ -36,12 +36,12 @@
 #include <string.h>
 
 #include "string-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_bindings.h"
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_internal.h"
-#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
 
 /* forward declaration — helpers below call expr_simplify recursively */
 expr_t *expr_simplify(const expr_t *expr);
@@ -1463,6 +1463,32 @@ static expr_t *expr_try_simplify_exp_quarter_turn(const expr_t *arg)
     num_destroy(&exp_value);
     num_destroy(&arg_value);
     return NULL;
+}
+
+/* Fold only native proven angle identities; numerical near-matches remain symbolic. */
+int expr_fold_sin_const(const number_t *in, number_t *out)
+{
+    return in && out && number_sincos_identity(*in, out, NULL);
+}
+
+/* Keep cosine simplification on the same native identity path as evaluation. */
+int expr_fold_cos_const(const number_t *in, number_t *out)
+{
+    return in && out && number_sincos_identity(*in, NULL, out);
+}
+
+/* Poles remain unevaluated; recognised finite quotients share native tangent rules. */
+int expr_fold_tan_const(const number_t *in, number_t *out)
+{
+    number_t sine, cosine;
+    if (!in || !out || !number_sincos_identity(*in, &sine, &cosine))
+        return 0;
+    bool finite = !num_is_zero(cosine);
+    num_destroy(&cosine);
+    num_destroy(&sine);
+    if (finite)
+        *out = num_tan(*in);
+    return finite;
 }
 
 int expr_fold_zero_to_zero(const number_t *in, number_t *out)

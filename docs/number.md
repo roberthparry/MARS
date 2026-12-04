@@ -662,6 +662,50 @@ existing library implementation, so callers must link the MARS library.
 
 ### Elementary, Trigonometric, and Hyperbolic Functions
 
+Named π constants retain their identity when materialised at a chosen precision.
+Addition or subtraction of rational π multiples, multiplication or division by a
+rational scalar, negation, copies and precision changes preserve the exact π
+coefficient. Dividing two π multiples cancels π and returns an exact rational.
+Lossless session storage retains this identity too; no operation history is required.
+Arithmetic on an explicitly materialised π value keeps the result's selected
+precision when it remains a π multiple, even if the caller later changes the default precision.
+
+Circular functions use direct special-angle lookup before numerical evaluation.
+They return existing constants where available: `num_sin(NUM_PI)` is `NUM_ZERO`,
+`num_cos(NUM_PI_2)` is `NUM_ZERO`, `num_tan(NUM_PI_4)` is `NUM_ONE`, and
+`num_atan(NUM_ONE)` is `NUM_PI_4`. Supported angles include integer multiples
+of π/2, π/3, π/4 and π/6, in every quadrant. Pure imaginary hyperbolic arguments
+share these identities through their real angle components.
+
+Ordinary decimal approximations are never promoted to named π identities.
+Adding a non-zero scalar offset leaves ordinary finite-precision arithmetic in
+charge; use enough precision to resolve that offset. There is no general
+small-number threshold that turns numerical results into zero.
+
+```c
+#include "format-t.h"
+#include "number-t.h"
+
+int main(void)
+{
+    NUM_SCOPE(scope);
+    number_t sine = num_sin(NUM_PI);
+    number_t cosine = num_cos(num_div(NUM_PI, NUM_TWO));
+    number_t tangent = num_tan(num_div(NUM_PI, num_create_from_long(4)));
+    return fmt_print("sin(π) = {sine}\ncos(π/2) = {cosine}\ntan(π/4) = {tangent}\n",
+                     FMT(sine), FMT(cosine), FMT(tangent)) < 0;
+}
+```
+
+Output:
+
+```text
+sin(π) = 0
+cos(π/2) = 0
+tan(π/4) = 1
+```
+
+
 | Function | Meaning |
 | --- | --- |
 | `num_exp(x)` | Returns the natural exponential `e^x`. |

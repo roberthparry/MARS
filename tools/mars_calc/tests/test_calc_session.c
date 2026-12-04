@@ -39,6 +39,10 @@ static bool session_same_number(number_t first, number_t second)
     string_t *a = number_storage_encode(first), *b = number_storage_encode(second);
     bool same = a && b && !string_compare(a, b) && num_eq(first, second) &&
                 num_get_prec_bits(first) == num_get_prec_bits(second);
+    if (!same)
+        test_detail_output("numeric records: %s / %s; precision=%zu/%zu; equal=%d",
+                            a ? string_c_str(a) : "unavailable", b ? string_c_str(b) : "unavailable",
+                            num_get_prec_bits(first), num_get_prec_bits(second), num_eq(first, second));
     string_free(b);
     string_free(a);
     return same;
@@ -151,14 +155,14 @@ static void test_session_continuation(void)
               calc_set_precision(first, 256);
     calc_session_view_t view = {.input = string_new_with("1e-"),
         .drafts = {string_new_with("sgn(3+4i)+π"), string_new_with("7")}, .editing = true,
-        .presentation = CALC_DECIMAL, .stack = true, .expanded = true, .inverse = true,
+        .presentation = CALC_DECIMAL, .stack = true, .inverse = true,
         .hyperbolic = true, .cursor = 3, .anchor = 1};
     ok = calc_session_save(path, first, &view) && ok;
     calc_session_view_t restored = {0};
     bool found = false;
     ok = calc_session_load(path, &second, &restored, &found) && found && session_equal(first, second) &&
          calc_test_state(first).undo_count == calc_test_state(second).undo_count &&
-         restored.editing && restored.stack && restored.expanded &&
+         restored.editing && restored.stack &&
          restored.inverse && restored.hyperbolic && restored.cursor == 3 && restored.anchor == 1 &&
          !string_compare(view.input, restored.input) && !string_compare(view.drafts[0], restored.drafts[0]) &&
          !string_compare(view.drafts[1], restored.drafts[1]) && ok;

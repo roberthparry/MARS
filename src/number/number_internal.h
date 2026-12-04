@@ -689,7 +689,47 @@ typedef struct _number_mpfr_t {
     bool immortal;
     bool initialised;
     mpfr_t value;
+    /** Optional exact coefficient of π, owned by this value; NULL for ordinary floating-point values. */
+    mpq_ptr pi_multiple;
+    /** Whether the rounded π-multiple cache is current at value's stored precision. */
+    bool pi_cache_valid;
 } number_mpfr_t;
+
+/**
+ * @brief Read the intrinsic exact π coefficient of a real value, without numerical inference.
+ * @param number Borrowed number, which may be an immortal or materialised constant.
+ * @param[out] coefficient Initialised caller-owned GMP rational destination.
+ * @return True for a recognised π multiple; false leaves coefficient unspecified. No ownership transfers.
+ */
+bool number_pi_coefficient(const number_t *number, mpq_ptr coefficient);
+
+/**
+ * @brief Construct a real value retaining an exact rational multiple of π.
+ * @param coefficient Borrowed canonical rational coefficient.
+ * @param bits Requested numerical precision for an owned result.
+ * @return Existing immortal constant where available, otherwise an owned MPFR value; NaN on allocation failure.
+ * Release owned results with num_destroy(). The coefficient is copied and no calculation history is retained.
+ */
+number_t number_from_pi_coefficient(mpq_srcptr coefficient, size_t bits);
+
+/**
+ * @brief Preserve π identity through eligible real arithmetic.
+ * @param a Borrowed left operand.
+ * @param b Borrowed right operand.
+ * @param op Arithmetic operation.
+ * @param[out] out Result, written only when the exact identity applies; release with num_destroy().
+ * @return True when handled, including allocation failure as NaN; false selects ordinary numeric dispatch.
+ */
+bool number_pi_binary(const number_t *a, const number_t *b, number_binary_op_t op, number_t *out);
+
+/**
+ * @brief Return exact special-angle sine and/or cosine from intrinsic number identity.
+ * @param number Borrowed real angle in radians.
+ * @param[out] sine Optional result destination; release with num_destroy().
+ * @param[out] cosine Optional result destination, distinct from sine; release with num_destroy().
+ * @return True for a recognised angle; false leaves destinations unchanged. No approximate matching occurs.
+ */
+bool number_pi_sincos(const number_t *number, number_t *sine, number_t *cosine);
 
 typedef struct _number_mpz_t {
     number_const_id_t constant_id;

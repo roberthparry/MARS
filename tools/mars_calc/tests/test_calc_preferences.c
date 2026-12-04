@@ -36,18 +36,21 @@ static void test_preferences_case(const void *data)
     calc_preferences_t preferences;
     ok = calc_preferences_load(path, &preferences) && ok;
     unsigned mode = 0, precision = 0, skin = 0;
-    unsigned angles = 0, width = 640, height = 720;
-    bool parsed = fmt_scan(row->expected, "{mode} {precision} {skin} {angles} {width} {height}",
+    unsigned angles = 0, width = 640, height = 720, sound = 0;
+    bool parsed = fmt_scan(row->expected, "{mode} {precision} {skin} {angles} {width} {height} {sound}",
+                              SCAN(mode), SCAN(precision), SCAN(skin), SCAN(angles), SCAN(width), SCAN(height), SCAN(sound)) ||
+                  fmt_scan(row->expected, "{mode} {precision} {skin} {angles} {width} {height}",
                               SCAN(mode), SCAN(precision), SCAN(skin), SCAN(angles), SCAN(width), SCAN(height)) ||
                   fmt_scan(row->expected, "{mode} {precision} {skin} {angles}",
                               SCAN(mode), SCAN(precision), SCAN(skin), SCAN(angles)) ||
                   fmt_scan(row->expected, "{mode} {precision} {skin}", SCAN(mode), SCAN(precision), SCAN(skin));
     ok = parsed && ok;
-    test_detail_output("mode=%u; precision=%u; skin=%u; angles=%u; width=%u; height=%u", (unsigned)preferences.mode,
+    test_detail_output("mode=%u; precision=%u; skin=%u; angles=%u; width=%u; height=%u; sound=%u", (unsigned)preferences.mode,
                         preferences.precision, preferences.skin, (unsigned)preferences.angles,
-                        preferences.width, preferences.height);
+                        preferences.width, preferences.height, preferences.sound);
     ok = (unsigned)preferences.mode == mode && preferences.precision == precision && preferences.skin == skin &&
-         (unsigned)preferences.angles == angles && preferences.width == width && preferences.height == height && ok;
+         (unsigned)preferences.angles == angles && preferences.width == width && preferences.height == height &&
+         preferences.sound == (bool)sound && ok;
     if (file)
         ok = file_delete(file) && ok;
     if (root)
@@ -72,14 +75,15 @@ static void test_calculator_preference_persistence(void)
     file_t *directory = directory_path ? file_new(directory_path) : NULL, *file = path ? file_new(path) : NULL;
     calc_preferences_t loaded, expected = {.mode = CALC_RPN, .precision = 1000, .skin = 5};
     bool ok = path && calc_preferences_load(path, &loaded) && loaded.mode == CALC_INFIX && loaded.precision == 256 &&
-              loaded.skin == 0 && !file_exists(directory);
+              loaded.skin == 0 && !loaded.sound && !file_exists(directory);
     for (unsigned i = 0; i < 8 && ok; ++i) {
         expected = (calc_preferences_t){.mode = i % 2 ? CALC_RPN : CALC_INFIX, .precision = 1000 + i, .skin = i,
                                         .angles = i % 2 ? CALC_DEGREES : CALC_RADIANS,
-                                        .width = 700 + i * 13, .height = 800 + i * 17};
+                                        .width = 700 + i * 13, .height = 800 + i * 17, .sound = i % 2};
         ok = calc_preferences_save(path, &expected) && calc_preferences_load(path, &loaded) &&
              loaded.mode == expected.mode && loaded.precision == expected.precision && loaded.skin == expected.skin &&
-             loaded.angles == expected.angles && loaded.width == expected.width && loaded.height == expected.height;
+             loaded.angles == expected.angles && loaded.width == expected.width && loaded.height == expected.height &&
+             loaded.sound == expected.sound;
     }
     calc_preferences_t invalid = expected;
     invalid.precision = 52;

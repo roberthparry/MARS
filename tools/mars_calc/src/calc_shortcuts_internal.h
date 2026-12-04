@@ -27,7 +27,7 @@
  * @param context Borrowed callback context, valid for the keypad's lifetime.
  * @return Floating GTK widget for parenting. It owns the keypad and additional widgets; GTK releases all state
  * with the widget. GTK allocation failures follow GTK's normal fatal policy.
- * @note Uses actual allocated keypad space, including display expansion. No frame polling or window-size signal is used.
+ * @note Uses actual allocated keypad space. No frame polling or window-size signal is used.
  */
 GtkWidget *calc_shortcuts_wrap(GtkGrid *keypad, GtkWidget *stack_inspect, GtkWidget *chooser,
                                calc_function_selected_fn selected, calc_constant_selected_fn constant_selected, void *context);

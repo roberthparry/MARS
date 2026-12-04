@@ -3,7 +3,7 @@ ifeq ($(abspath $(firstword $(MAKEFILE_LIST))),$(abspath $(lastword $(MAKEFILE_L
 .DEFAULT_GOAL := all
 MARS_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 DEBUG ?= 0
-.PHONY: all test run clean install-marscalc uninstall-marscalc
+.PHONY: all test run clean install-marscalc uninstall-marscalc package-marscalc
 all:
 	+$(MAKE) --no-print-directory -C "$(MARS_ROOT)" DEBUG=$(DEBUG) calculator
 test:
@@ -12,7 +12,7 @@ run:
 	+$(MAKE) --no-print-directory -C "$(MARS_ROOT)" DEBUG=$(DEBUG) calculator-run
 clean:
 	+$(MAKE) --no-print-directory -C "$(MARS_ROOT)" clean-calculator
-install-marscalc uninstall-marscalc:
+install-marscalc uninstall-marscalc package-marscalc:
 	+$(MAKE) --no-print-directory -C "$(MARS_ROOT)" DEBUG=$(DEBUG) $@
 else
 CALC_BUILD_DIR := tools/mars_calc/build/$(notdir $(BUILD_DIR))
@@ -26,18 +26,25 @@ CALC_CORE_SRCS := tools/mars_calc/src/calc_angles.c tools/mars_calc/src/calc_ann
     tools/mars_calc/src/calc_engine.c \
     tools/mars_calc/src/calc_format.c tools/mars_calc/src/calc_key_families.c \
     tools/mars_calc/src/calc_keypad.c tools/mars_calc/src/calc_layout.c \
-    tools/mars_calc/src/calc_math.c \
+    tools/mars_calc/src/calc_math.c tools/mars_calc/src/calc_practice.c tools/mars_calc/src/calc_tutorial.c \
+    tools/mars_calc/src/calc_infix_tutorial.c \
     tools/mars_calc/src/calc_operations.c \
     tools/mars_calc/src/calc_parse.c tools/mars_calc/src/calc_preferences.c \
     tools/mars_calc/src/calc_session.c tools/mars_calc/src/calc_storage.c \
-    tools/mars_calc/src/calc_replay.c tools/mars_calc/src/calc_replay_storage.c tools/mars_calc/src/calc_values.c
+    tools/mars_calc/src/calc_replay.c \
+    tools/mars_calc/src/calc_replay_storage.c tools/mars_calc/src/calc_values.c
 CALC_GUI_SRCS := tools/mars_calc/src/calc_chooser.c tools/mars_calc/src/calc_desktop.c tools/mars_calc/src/calc_entry.c \
-    tools/mars_calc/src/calc_display.c tools/mars_calc/src/calc_icon.c \
+    tools/mars_calc/src/calc_header.c \
+    tools/mars_calc/src/calc_stack_grid.c tools/mars_calc/src/calc_display_scroll.c \
+    tools/mars_calc/src/calc_display.c tools/mars_calc/src/calc_help.c tools/mars_calc/src/calc_help_reference.c \
+    tools/mars_calc/src/calc_help_topics.c tools/mars_calc/src/calc_help_sequence.c tools/mars_calc/src/calc_help_usage.c \
+    tools/mars_calc/src/calc_icon.c \
     tools/mars_calc/src/calc_key_groups.c \
     tools/mars_calc/src/calc_main.c \
     tools/mars_calc/src/calc_smoke_entry.c \
     tools/mars_calc/src/calc_runtime.c tools/mars_calc/src/calc_settings.c tools/mars_calc/src/calc_shortcuts.c \
-    tools/mars_calc/src/calc_skin.c tools/mars_calc/src/calc_window.c
+    tools/mars_calc/src/calc_skin.c tools/mars_calc/src/calc_sound.c tools/mars_calc/src/calc_sound_output.c \
+    tools/mars_calc/src/calc_window.c
 CALC_CORE_OBJS := $(patsubst tools/mars_calc/src/%.c,$(CALC_BUILD_DIR)/%.o,$(CALC_CORE_SRCS))
 CALC_GUI_OBJS := $(patsubst tools/mars_calc/src/%.c,$(CALC_BUILD_DIR)/%.o,$(CALC_GUI_SRCS))
 CALC_PRECISION_OBJ := $(BUILD_DIR)/tools/mars_precision.o
@@ -45,6 +52,7 @@ CALC_GTK_PKG_CONFIG ?= pkg-config
 CALC_GTK_CFLAGS ?= $(shell $(CALC_GTK_PKG_CONFIG) --cflags gtk4 gio-unix-2.0 2>/dev/null)
 CALC_GTK_LIBS ?= $(shell $(CALC_GTK_PKG_CONFIG) --libs gtk4 2>/dev/null)
 CALC_ASSETS := $(CALC_BUILD_DIR)/assets
+CALC_BUILD_ASSETS ?= $(abspath $(CALC_ASSETS))
 CALC_INSTALLED_ASSETS := $(DATADIR)/mars/calculator
 CALC_SHARED_ART := $(wildcard tools/mars_lab/assets/skins/*.svg)
 CALC_PALETTES := tools/mars_lab/assets/css/theme.css tools/mars_lab/assets/css/skins.css
@@ -58,7 +66,16 @@ CALC_TEST_SUPPORT_OBJ := $(CALC_BUILD_DIR)/calc_test_support.o
 CALC_INCLUDES := -Itools/mars_calc/include -Itools/mars_calc/internal
 CALC_TEST_HEADERS := $(wildcard tools/mars_calc/tests/*.h)
 CALC_GUI_INPUT_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_settings_input
+CALC_GUI_HELP_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_help
+CALC_GUI_SOUND_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_sound
+CALC_GUI_SOUND_OUTPUT_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_sound_output
+CALC_GUI_DISPLAY_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_display
 CALC_GUIDE_CAPTURE := $(CALC_BUILD_DIR)/tests/gui/capture_calc_guide
+CALC_HELP_CAPTURE := $(CALC_BUILD_DIR)/tools/capture_calc_help
+CALC_HELP_IMAGE := tools/mars_calc/assets/help-usage.png
+CALC_CLICK_SOUND := tools/mars_calc/assets/button-tap.wav
+CALC_HELP_OBJS := $(addprefix $(CALC_BUILD_DIR)/,calc_help.o calc_help_reference.o calc_help_topics.o \
+    calc_help_sequence.o calc_help_usage.o calc_header.o calc_icon.o calc_skin.o calc_settings.o)
 CALC_SCREENSHOT_DIR ?= docs/images/marscalc
 CALC_XVFB_RUN ?= xvfb-run
 # Exercise the native desktop libraries rather than inherited editor Snap module and locale paths.
@@ -82,12 +99,16 @@ calculator-readme-inputs: $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) $(MARSCALC_STA
 
 $(CALC_CORE_OBJS) $(CALC_GUI_OBJS) $(CALC_PRECISION_OBJ) $(CALC_TEST_OBJS) $(CALC_TEST_SUPPORT_OBJ): | build-temporary
 
-.PHONY: marscalc calculator calculator-run check-calculator-deps test_calculator clean-calculator \
+.PHONY: marscalc calculator calculator-run check-calculator-deps check-calculator-native-deps test_calculator clean-calculator \
     install-calculator uninstall-calculator install-marscalc uninstall-marscalc test_calculator_gui calculator-screenshots
 marscalc: calculator
 calculator: $(CALC_BIN)
 calculator-run: calculator
 	"$(CALC_BIN)"
+
+.PHONY: package-marscalc
+package-marscalc:
+	+$(MAKE) --no-print-directory -f packaging/marscalc/Makefile package
 
 # Check development files only when compiling or linking the GUI, never when installing an up-to-date build.
 check-calculator-deps:
@@ -104,23 +125,51 @@ $(CALC_GUI_OBJS): $(CALC_BUILD_DIR)/%.o: tools/mars_calc/src/%.c $(CALC_HEADERS)
 	+@$(MAKE) --no-print-directory check-calculator-deps
 	@mkdir -p $(@D) $(@D)/.deps
 	$(CC) $(CFLAGS) $(CALC_SANITIZER_FLAGS) $(DEPFLAGS) $(INCLUDES) $(CALC_GTK_CFLAGS) $(CALC_INCLUDES) \
-	    -DCALC_BUILD_ASSETS='"$(abspath $(CALC_ASSETS))"' \
-	    -DCALC_INSTALLED_ASSETS='"$(CALC_INSTALLED_ASSETS)"' -c $< -o $@
+	    -DCALC_BUILD_ASSETS='"$(CALC_BUILD_ASSETS)"' \
+    -DCALC_INSTALLED_ASSETS='"$(CALC_INSTALLED_ASSETS)"' -I$(CALC_BUILD_DIR) -c $< -o $@
+
+.PHONY: calculator-build-id
+calculator-build-id:
+
+# Keep the compiled identity current without rebuilding unchanged objects on every Make invocation.
+$(CALC_BUILD_DIR)/calc_build.h: calculator-build-id
+	@mkdir -p $(@D)
+	@set -eu; calc_revision=$$(git rev-parse --short=12 HEAD 2>/dev/null || printf development); \
+	    case "$$calc_revision" in ''|*[!0-9a-f]*) calc_revision=development ;; esac; \
+	    if ! git diff --quiet HEAD -- 2>/dev/null; then calc_revision="$$calc_revision-modified"; fi; \
+	    { printf '%s\n' '/** @file calc_build.h @brief Generated calculator build identity. */' \
+	        '#ifndef MARS_CALC_INTERNAL_ACCESS' '#error "Calculator implementation access required"' '#endif' \
+	        '#ifndef MARS_CALC_BUILD_H' '#define MARS_CALC_BUILD_H'; \
+	      printf '%s\n' '/** @brief Source revision, suffixed when tracked files are modified. */'; \
+	      printf '#define CALC_BUILD_ID "%s"\n' "$$calc_revision"; printf '%s\n' '#endif'; } > "$@.tmp"; \
+	    if cmp -s "$@.tmp" "$@"; then rm "$@.tmp"; else mv "$@.tmp" "$@"; fi
+
+$(CALC_BUILD_DIR)/calc_help.o: $(CALC_BUILD_DIR)/calc_build.h
 
 $(CALC_PRECISION_OBJ): tools/common/mars_precision.h
 
-$(CALC_ASSETS)/.ready: $(CALC_SHARED_ART) $(CALC_PALETTES) $(CALC_ICON) $(CALC_DESKTOP) tools/mars_calc/assets/calculator.css tools/mars_calc/Makefile
+$(CALC_BUILD_DIR)/tools/generate_calc_click: tools/mars_calc/tools/generate_calc_click.c $(MARSCALC_STATIC_LIB)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(INCLUDES) $< $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) -o $@
+
+.PHONY: calculator-click-sound
+calculator-click-sound: $(CALC_BUILD_DIR)/tools/generate_calc_click
+	"$<" "$(CALC_CLICK_SOUND)"
+
+$(CALC_ASSETS)/.ready: $(CALC_SHARED_ART) $(CALC_PALETTES) $(CALC_ICON) $(CALC_DESKTOP) $(CALC_HELP_IMAGE) $(CALC_CLICK_SOUND) tools/mars_calc/assets/calculator.css tools/mars_calc/Makefile
 	@mkdir -p $(CALC_ASSETS)/css $(CALC_ASSETS)/skins
 	$(INSTALL) -m 644 $(CALC_PALETTES) $(CALC_ASSETS)/css/
 	$(INSTALL) -m 644 $(CALC_SHARED_ART) $(CALC_ASSETS)/skins/
 	$(INSTALL) -m 644 tools/mars_calc/assets/calculator.css $(CALC_ASSETS)/
+	$(INSTALL) -m 644 $(CALC_HELP_IMAGE) $(CALC_ASSETS)/
+	$(INSTALL) -m 644 $(CALC_CLICK_SOUND) $(CALC_ASSETS)/
 	$(INSTALL) -m 644 $(CALC_ICON) $(CALC_ASSETS)/
 	$(INSTALL) -m 644 $(CALC_DESKTOP) $(CALC_ASSETS)/
 	@touch $@
 
 $(CALC_BIN): $(CALC_CORE_OBJS) $(CALC_GUI_OBJS) $(CALC_PRECISION_OBJ) $(MARSCALC_STATIC_LIB) $(CALC_ASSETS)/.ready
 	+@$(MAKE) --no-print-directory check-calculator-deps
-	$(CC) $(LDFLAGS) $(CALC_SANITIZER_FLAGS) -o $@ $(CALC_CORE_OBJS) $(CALC_GUI_OBJS) $(CALC_PRECISION_OBJ) $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) $(CALC_GTK_LIBS)
+	$(CC) $(LDFLAGS) $(CALC_SANITIZER_FLAGS) -o $@ $(CALC_CORE_OBJS) $(CALC_GUI_OBJS) $(CALC_PRECISION_OBJ) $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) $(CALC_GTK_LIBS) -ldl
 
 $(CALC_BUILD_DIR)/tests/%.o: tools/mars_calc/tests/%.c $(CALC_HEADERS) $(CALC_TEST_HEADERS) $(TEST_SHARED_HEADERS) tools/mars_calc/Makefile
 	@mkdir -p $(@D) $(@D)/.deps
@@ -139,11 +188,93 @@ $(CALC_GUI_INPUT_TEST): tools/mars_calc/tests/gui/test_calc_settings_input.c $(C
 	    $(shell pkg-config --libs x11 gio-unix-2.0) -ldl
 
 # This optional real-input fixture owns one virtual display and never changes the user's preferences.
-test_calculator_gui: calculator $(CALC_GUI_INPUT_TEST)
+$(CALC_GUI_HELP_TEST): tools/mars_calc/tests/gui/test_calc_help.c $(CALC_CORE_OBJS) $(CALC_HELP_OBJS) \
+    $(CALC_HEADERS) $(MARSCALC_STATIC_LIB) $(CALC_PRECISION_OBJ) $(CALC_ASSETS)/.ready
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(INCLUDES) $(CALC_INCLUDES) $(CALC_GTK_CFLAGS) $< \
+	    $(CALC_CORE_OBJS) $(CALC_HELP_OBJS) \
+	    $(CALC_PRECISION_OBJ) \
+	    $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) $(CALC_GTK_LIBS) -o $@
+
+$(CALC_HELP_CAPTURE): tools/mars_calc/tools/capture_calc_help.c $(CALC_CORE_OBJS) $(CALC_HELP_OBJS) \
+    $(CALC_HEADERS) $(MARSCALC_STATIC_LIB) $(CALC_PRECISION_OBJ) $(CALC_ASSETS)/.ready
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(INCLUDES) $(CALC_INCLUDES) $(CALC_GTK_CFLAGS) $< \
+	    $(CALC_CORE_OBJS) $(CALC_HELP_OBJS) $(CALC_PRECISION_OBJ) \
+	    $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) $(CALC_GTK_LIBS) -o $@
+
+$(CALC_GUI_SOUND_TEST): tools/mars_calc/tests/gui/test_calc_sound.c $(CALC_BUILD_DIR)/calc_sound.o \
+    $(CALC_HEADERS) $(MARSCALC_STATIC_LIB)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(INCLUDES) $(CALC_INCLUDES) -Itools/mars_calc/src $(CALC_GTK_CFLAGS) $< $(CALC_BUILD_DIR)/calc_sound.o \
+	    $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) $(CALC_GTK_LIBS) -o $@
+
+$(CALC_GUI_SOUND_OUTPUT_TEST): tools/mars_calc/tests/gui/test_calc_sound_output.c \
+    $(CALC_BUILD_DIR)/calc_sound_output.o $(CALC_HEADERS)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(CALC_INCLUDES) -Itools/mars_calc/src $(CALC_GTK_CFLAGS) $< \
+	    $(CALC_BUILD_DIR)/calc_sound_output.o -Wl,--wrap=dlopen,--wrap=dlsym,--wrap=dlclose \
+	    -Wl,--wrap=g_timeout_add,--wrap=g_timeout_add_seconds,--wrap=g_source_remove $(CALC_GTK_LIBS) -o $@
+
+$(CALC_GUI_DISPLAY_TEST): tools/mars_calc/tests/gui/test_calc_display.c $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) \
+    $(addprefix $(CALC_BUILD_DIR)/,calc_display.o calc_display_scroll.o calc_stack_grid.o calc_entry.o calc_skin.o) \
+    $(CALC_HEADERS) $(MARSCALC_STATIC_LIB) $(CALC_ASSETS)/.ready
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(INCLUDES) $(CALC_INCLUDES) -Itools/mars_calc/src $(CALC_GTK_CFLAGS) $< \
+	    $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) \
+	    $(addprefix $(CALC_BUILD_DIR)/,calc_display.o calc_display_scroll.o calc_stack_grid.o calc_entry.o calc_skin.o) \
+	    -Wl,--wrap=gtk_event_controller_get_current_event_state \
+	    $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) $(CALC_GTK_LIBS) -o $@
+
+.PHONY: calculator-help-image
+calculator-help-image: $(CALC_HELP_CAPTURE)
+	@env -u LOCPATH -u GIO_MODULE_DIR -u GIO_EXTRA_MODULES -u GTK_PATH -u GTK_EXE_PREFIX -u GTK_DATA_PREFIX \
+	    -u GDK_PIXBUF_MODULE_FILE -u GDK_PIXBUF_MODULEDIR \
+	    GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 1100x800x24 -nolisten tcp' \
+	    "$(CALC_HELP_CAPTURE)" "$(abspath $(CALC_ASSETS))" "$(abspath $(CALC_HELP_IMAGE))"
+	$(INSTALL) -m 644 $(CALC_HELP_IMAGE) $(CALC_ASSETS)/
+	$(INSTALL) -m 644 $(CALC_HELP_IMAGE) docs/images/marscalc/help.png
+
+.PHONY: calculator-shortcuts-image
+calculator-shortcuts-image: $(CALC_HELP_CAPTURE)
+	@env -u LOCPATH -u GIO_MODULE_DIR -u GIO_EXTRA_MODULES -u GTK_PATH -u GTK_EXE_PREFIX -u GTK_DATA_PREFIX \
+	    -u GDK_PIXBUF_MODULE_FILE -u GDK_PIXBUF_MODULEDIR \
+	    GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 1100x1300x24 -nolisten tcp' \
+	    "$(CALC_HELP_CAPTURE)" "$(abspath $(CALC_ASSETS))" "$(abspath $(CALC_SCREENSHOT_DIR))/shortcuts.png" shortcuts
+
+.PHONY: calculator-about-image
+calculator-about-image: $(CALC_HELP_CAPTURE)
+	@env -u LOCPATH -u GIO_MODULE_DIR -u GIO_EXTRA_MODULES -u GTK_PATH -u GTK_EXE_PREFIX -u GTK_DATA_PREFIX \
+	    -u GDK_PIXBUF_MODULE_FILE -u GDK_PIXBUF_MODULEDIR \
+	    GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 1100x800x24 -nolisten tcp' \
+	    "$(CALC_HELP_CAPTURE)" "$(abspath $(CALC_ASSETS))" "$(abspath $(CALC_SCREENSHOT_DIR))/about.png" about
+
+.PHONY: calculator-infix-image calculator-infix-square-image
+calculator-infix-image calculator-infix-square-image: $(CALC_HELP_CAPTURE)
+	@env -u LOCPATH -u GIO_MODULE_DIR -u GIO_EXTRA_MODULES -u GTK_PATH -u GTK_EXE_PREFIX -u GTK_DATA_PREFIX \
+	    -u GDK_PIXBUF_MODULE_FILE -u GDK_PIXBUF_MODULEDIR \
+	    GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 1100x1300x24 -nolisten tcp' \
+	    "$(CALC_HELP_CAPTURE)" "$(abspath $(CALC_ASSETS))" \
+	    "$(abspath $(CALC_SCREENSHOT_DIR))/$(if $(filter calculator-infix-square-image,$@),infix_square,infix-entry).png" \
+	    $(if $(filter calculator-infix-square-image,$@),entry-square,entry)
+
+test_calculator_gui: calculator $(CALC_GUI_INPUT_TEST) $(CALC_GUI_HELP_TEST) $(CALC_GUI_SOUND_TEST) \
+    $(CALC_GUI_SOUND_OUTPUT_TEST) $(CALC_GUI_DISPLAY_TEST)
 	@set -eu; calc_gui_dir=$$(mktemp -d); \
 	    trap 'rm -rf "$$calc_gui_dir"' EXIT; \
 	    $(INSTALL) -d "$$calc_gui_dir/share/applications"; \
 	    $(INSTALL) -m 644 $(CALC_DESKTOP) "$$calc_gui_dir/share/applications/"; \
+	    "$(CALC_GUI_SOUND_OUTPUT_TEST)"; \
+	    $(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 400x300x24 -nolisten tcp' "$(CALC_GUI_SOUND_TEST)" "$(abspath $(CALC_ASSETS))"; \
+	    $(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 1100x800x24 -nolisten tcp' "$(CALC_GUI_DISPLAY_TEST)" "$(abspath $(CALC_ASSETS))"; \
+	    $(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 1100x800x24 -nolisten tcp' "$(CALC_GUI_HELP_TEST)" "$(abspath $(CALC_ASSETS))"; \
 	    $(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GDK_SCALE=1 GDK_DPI_SCALE=1 \
 	    XDG_DATA_HOME="$$calc_gui_dir/share" \
 	    PATH="$(abspath $(CALC_BUILD_DIR)):$$PATH" \
@@ -219,7 +350,19 @@ $(CALC_GUIDE_CAPTURE): tools/mars_calc/tests/gui/capture_calc_guide.c $(MARSCALC
 	    $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) $(CALC_GTK_LIBS) \
 	    $(shell pkg-config --libs x11) -ldl -o $@
 
-calculator-screenshots: calculator $(CALC_GUIDE_CAPTURE)
+.PHONY: calculator-stack-image calculator-stack-space-image
+calculator-stack-image calculator-stack-space-image: calculator $(CALC_GUIDE_CAPTURE)
+	@set -eu; calc_stack_dir=$$(mktemp -d); \
+	    trap 'rm -rf "$$calc_stack_dir"' EXIT; \
+	    $(INSTALL) -d "$$calc_stack_dir/share/applications" "$(CALC_SCREENSHOT_DIR)"; \
+	    $(INSTALL) -m 644 $(CALC_DESKTOP) "$$calc_stack_dir/share/applications/"; \
+	    $(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GDK_SCALE=1 GDK_DPI_SCALE=1 \
+	    XDG_DATA_HOME="$$calc_stack_dir/share" PATH="$(abspath $(CALC_BUILD_DIR)):$$PATH" \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 1400x1400x24 -nolisten tcp' \
+	    "$(CALC_GUIDE_CAPTURE)" "$(abspath $(CALC_BIN))" "$(abspath $(CALC_SCREENSHOT_DIR))" "$$calc_stack_dir" \
+	    $(if $(filter calculator-stack-space-image,$@),stack-space-saturn,stack-saturn)
+
+calculator-screenshots: calculator $(CALC_GUIDE_CAPTURE) $(CALC_GUI_HELP_TEST)
 	@set -eu; calc_guide_dir=$$(mktemp -d); \
 	    trap 'rm -rf "$$calc_guide_dir"' EXIT; \
 	    $(INSTALL) -d "$$calc_guide_dir/share/applications" "$(CALC_SCREENSHOT_DIR)"; \
@@ -227,7 +370,10 @@ calculator-screenshots: calculator $(CALC_GUIDE_CAPTURE)
 	    $(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GDK_SCALE=1 GDK_DPI_SCALE=1 \
 	    XDG_DATA_HOME="$$calc_guide_dir/share" PATH="$(abspath $(CALC_BUILD_DIR)):$$PATH" \
 	    $(CALC_XVFB_RUN) -a -s '-screen 0 1400x1400x24 -nolisten tcp' \
-	    "$(CALC_GUIDE_CAPTURE)" "$(abspath $(CALC_BIN))" "$(abspath $(CALC_SCREENSHOT_DIR))" "$$calc_guide_dir"
+	    "$(CALC_GUIDE_CAPTURE)" "$(abspath $(CALC_BIN))" "$(abspath $(CALC_SCREENSHOT_DIR))" "$$calc_guide_dir"; \
+	    $(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 1100x800x24 -nolisten tcp' \
+	    "$(CALC_GUI_HELP_TEST)" "$(abspath $(CALC_ASSETS))" "$(abspath $(CALC_SCREENSHOT_DIR))"
 
 install-marscalc: install-calculator
 uninstall-marscalc: uninstall-calculator
@@ -243,6 +389,8 @@ install-calculator: calculator
 	$(INSTALL) -m 644 $(CALC_PALETTES) "$(DESTDIR)$(CALC_INSTALLED_ASSETS)/css/"
 	$(INSTALL) -m 644 $(CALC_SHARED_ART) "$(DESTDIR)$(CALC_INSTALLED_ASSETS)/skins/"
 	$(INSTALL) -m 644 tools/mars_calc/assets/calculator.css "$(DESTDIR)$(CALC_INSTALLED_ASSETS)/"
+	$(INSTALL) -m 644 $(CALC_HELP_IMAGE) "$(DESTDIR)$(CALC_INSTALLED_ASSETS)/"
+	$(INSTALL) -m 644 $(CALC_CLICK_SOUND) "$(DESTDIR)$(CALC_INSTALLED_ASSETS)/"
 	$(INSTALL) -m 644 $(CALC_ICON) "$(DESTDIR)$(CALC_INSTALLED_ASSETS)/"
 	$(INSTALL) -m 644 $(CALC_DESKTOP) "$(DESTDIR)$(CALC_INSTALLED_ASSETS)/"
 

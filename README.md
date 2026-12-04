@@ -581,7 +581,7 @@ tests, and are not intended as stable external API.
 
 ## Author
 
-MARS was created and is maintained solely by Robert H Parry (Rob). His early
+MARS was created and is maintained solely by Rob Parry. His early
 interests in mathematics, celestial navigation and programmable calculators
 developed into a career spanning applied mathematics, scientific computing,
 software engineering, reporting and data analysis.

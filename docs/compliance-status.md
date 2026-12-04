@@ -24,7 +24,7 @@ that the distributor bundles.
 ## Human decision still required
 
 The public *Applied Differential Equations* notes are a modern typesetting of
-Robert H. Parry's contemporaneous transcription of Professor P. G. L. Leach's
+Rob Parry's contemporaneous transcription of Professor P. G. L. Leach's
 1986 blackboard lectures. Their preface records that history and attribution,
 but it is not evidence of permission from the lecturer, the University of the
 Witwatersrand or another possible rights holder. Continued public distribution

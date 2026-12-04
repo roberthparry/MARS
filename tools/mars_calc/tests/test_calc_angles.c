@@ -98,7 +98,18 @@ static void test_calculator_radian_presentation(void)
         string_free(dms);
     }
     ok = calc_action(calculator, "undo") && calc_depth(calculator) == 0 && ok;
-    TEST_ASSERT_TRUE(ok, "repeated RAD/DMS presentation preserves the exact stored radians, clipboard, precision and undo");
+    for (unsigned mode = CALC_INFIX; mode <= CALC_RPN; ++mode) {
+        bool entered = calc_action(calculator, "clear") && calc_set_mode(calculator, mode);
+        entered = mode == CALC_INFIX ? calc_enter(calculator, "atan(1)") && entered :
+                  calc_enter(calculator, "1") && calc_apply(calculator, "atan", "") && entered;
+        number_t inverse = calc_result(calculator), phase = num_mul_long(inverse, 4), zero = num_sin(phase);
+        test_detail_output("atan(1); mode=%u; stored precision=%zu bits", mode, num_get_prec_bits(inverse));
+        ok = entered && num_get_prec_bits(inverse) == 512 + CALC_GUARD_BITS && num_is_zero(zero) && ok;
+        num_destroy(&zero);
+        num_destroy(&phase);
+        num_destroy(&inverse);
+    }
+    TEST_ASSERT_TRUE(ok, "RAD/DMS and inverse special values retain native identity, precision, clipboard and undo");
     string_free(clipboard);
     num_destroy(&before);
     calc_free(calculator);

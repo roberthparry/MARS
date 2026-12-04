@@ -129,6 +129,14 @@ static string_t *storage_mpfr(const number_private_t *value)
                            storage_rational_keys[id] : num_constant_name(*(const number_t *)value);
     string_t *out = digits && name ? string_sprintf("5|%lu %ld %u %s|%s", (unsigned long)mpfr_get_prec(real),
                                                     (long)exponent, !!mpfr_signbit(real), digits, name) : NULL;
+    if (out && value->value.mpfr->pi_multiple) {
+        char *multiple = mpq_get_str(NULL, 16, value->value.mpfr->pi_multiple);
+        if (!multiple || string_append_format(out, "#pi:%s", multiple) < 0) {
+            string_free(out);
+            out = NULL;
+        }
+        free(multiple);
+    }
     free(digits);
     mpz_clear(coefficient);
     return out;
@@ -269,6 +277,35 @@ static number_t storage_read_mpfr(const char *text)
         return NUM_NAN;
     }
     number_t result = number_take(number_wrap_mpfr(value));
+    if (name && !strncmp(name + 1, "#pi:", 4)) {
+        mpq_t multiple;
+        mpq_init(multiple);
+        ok = !mpq_set_str(multiple, name + 5, 16) && mpz_sgn(mpq_denref(multiple)) > 0;
+        if (ok)
+            mpq_canonicalize(multiple);
+        number_t reference = ok ? number_from_pi_coefficient(multiple, bits) : NUM_NAN;
+        ok = num_is_finite(reference) && num_is_real(reference) &&
+             number_kind_value(&reference) == NUMBER_MPFR;
+        const number_mpfr_t *native = ok ? number_impl_const(&reference)->value.mpfr : NULL;
+        mpfr_srcptr real = native ? number_mpfr_value(native) : NULL;
+        ok = real && !mpfr_cmp(value->value, real) && !!mpfr_signbit(value->value) == !!mpfr_signbit(real);
+        if (ok) {
+            value->pi_multiple = malloc(sizeof *value->pi_multiple);
+            ok = value->pi_multiple != NULL;
+            if (ok) {
+                mpq_init(value->pi_multiple);
+                mpq_set(value->pi_multiple, multiple);
+                value->pi_cache_valid = true;
+            }
+        }
+        num_destroy(&reference);
+        mpq_clear(multiple);
+        if (!ok) {
+            num_destroy(&result);
+            return NUM_NAN;
+        }
+        return result;
+    }
     if (name && name[1]) {
         number_const_id_t id = NUMBER_CONST_COUNT;
         ok = storage_constant_id(name + 1, &id);

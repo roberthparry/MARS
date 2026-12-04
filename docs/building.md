@@ -98,6 +98,18 @@ override `CALC_GTK_PKG_CONFIG` for a separate native SDK and
 GTK development files are required when compiling or relinking the calculator;
 installing an up-to-date build only requires the runtime libraries.
 
+`make -j1 package-marscalc` builds a native Debian binary package in
+`build/packages/marscalc/`, using a fresh calculator-only build with `/usr` as
+its installation prefix. It requires `dpkg-dev`, `binutils` and
+`desktop-file-utils` in addition to the calculator development packages;
+`lintian` enables the optional package audit. `PACKAGE_VERSION` defaults to
+`0.1.0-1`; the output on amd64 is `marscalc_0.1.0-1_amd64.deb`.
+The package declares its runtime dependencies and includes desktop resources and licence
+metadata, with `libmarscalc.a` embedded in the executable. The build and package
+contain no requirement for full MARS, SQLCipher or HTTP support. See the
+[Marscalc packaging instructions](marscalc.md#debian-and-ubuntu-packages) for
+installation, version overrides and switching from a manual installation.
+
 ## Requirements
 
 ### SQLCipher version and database features

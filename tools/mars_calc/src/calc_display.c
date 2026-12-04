@@ -1,37 +1,122 @@
 /**
  * @file calc_display.c
- * @brief One GTK text surface for calculator entry, full results, diagnostics and optional stack inspection.
+ * @brief Editable calculator display with an independently scrolling, optional RPN stack pane.
  *
  * Stores presentation state rather than mathematical operands. Result text never becomes a calculation
  * input implicitly: new typing starts an entry, while Infix operator continuation inserts ans. Native text
  * buffer signals enforce the input bound and keep mouse, keyboard, paste and keypad edits consistent.
  * Diagnostics retain the preceding view for Escape recovery and never enter the numerical parser.
- * A rounded toggle sits flush with the scrolling frame's bottom-right corner. It expands the same surface;
- * stack inspection uses compact type and a visible scrollbar that leaves the corner control clear.
+ * The optional stack is a compact register grid above a pinned entry/result pane. Complex values occupy two
+ * component lines, with Ans slightly bolder. An italic i follows the imaginary component, with a fixed right
+ * marker only when that inline unit is clipped. One bottom scrollbar moves stack and answer values together.
+ * The standalone answer uses the same compact two-line rendering without register headers. Both layouts
+ * keep their height fixed across entry, results and diagnostics.
  */
 #include <string.h>
 
 #include "format-t.h"
 #include "calc_engine.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_core_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_display_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_entry_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_stack_grid_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
+#include "calc_display_scroll_internal.h"
 
-typedef enum { CALC_DISPLAY_RESULT, CALC_DISPLAY_INPUT, CALC_DISPLAY_STACK, CALC_DISPLAY_ERROR } calc_display_mode_t;
+typedef enum { CALC_DISPLAY_RESULT, CALC_DISPLAY_INPUT, CALC_DISPLAY_ERROR } calc_display_mode_t;
 
 struct _calc_display_t {
-    GtkWidget *root, *scroll, *view, *expander;
+    GtkWidget *root, *scroll, *view, *stack_scroll, *stack_rows, *panes, *entry_header, *horizontal;
+    GtkWidget *horizontal_strip, *entry_unit, *answer_separator;
+    GtkEventController *wheel;
+    GtkSizeGroup *header_width, *unit_width;
+    calc_display_scroll_t *scrolling;
+    GtkTextTag *imaginary_tag;
+    string_t *canonical, *grid_answer;
+    bool grid_rendered, answer_complex;
     GtkTextBuffer *buffer;
-    GtkTextMark *end_mark;
     string_t *cache, *saved, *saved_annotations;
     calc_display_mode_t mode, saved_mode;
     calc_presentation_t presentation, saved_presentation;
     guint scroll_tick;
     unsigned scroll_frames;
+    bool scroll_to_bottom;
     unsigned saved_cursor, saved_anchor;
-    bool updating, infix, has_answer, editing_signal;
+    size_t stack_depth;
+    bool updating, infix, has_answer, editing_signal, stack_enabled;
 };
+
+enum { CALC_STACK_HEIGHT = 256, CALC_SINGLE_HEIGHT = 120, CALC_ANSWER_HEIGHT = 52 };
+
+static void calc_display_render_answer(calc_display_t *display);
+static void calc_display_queue_scroll(calc_display_t *display);
+static void calc_display_schedule_scroll(calc_display_t *display, bool bottom);
+
+static void calc_display_horizontal(GtkAdjustment *adjustment, gpointer data)
+{
+    calc_display_t *display = data;
+    bool needed = gtk_adjustment_get_upper(adjustment) > gtk_adjustment_get_page_size(adjustment) + 0.5;
+    gtk_widget_set_visible(display->horizontal, needed);
+    calc_display_schedule_scroll(display, false);
+}
+
+static gboolean calc_display_wheel(GtkEventControllerScroll *controller, double dx, double dy, gpointer data)
+{
+    GdkModifierType state = gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(controller));
+    if (!(state & GDK_SHIFT_MASK)) return false;
+    calc_display_t *display = data;
+    GtkAdjustment *horizontal = gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(display->horizontal));
+    double delta = dx ? dx : dy;
+    if (gtk_event_controller_scroll_get_unit(controller) == GDK_SCROLL_UNIT_WHEEL)
+        delta *= 3 * gtk_adjustment_get_step_increment(horizontal);
+    double low = gtk_adjustment_get_lower(horizontal);
+    double high = MAX(low, gtk_adjustment_get_upper(horizontal) - gtk_adjustment_get_page_size(horizontal));
+    gtk_adjustment_set_value(horizontal, CLAMP(gtk_adjustment_get_value(horizontal) + delta, low, high));
+    return true;
+}
+
+static void calc_display_layout(calc_display_t *display)
+{
+    bool grid = calc_display_showing_stack(display);
+    gtk_widget_set_visible(display->stack_rows, grid);
+    gtk_widget_set_visible(display->entry_header, grid);
+    gtk_label_set_text(GTK_LABEL(display->entry_header), display->mode == CALC_DISPLAY_ERROR ? "!" :
+                       display->mode == CALC_DISPLAY_RESULT ? "Ans" : "E");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(display->entry_header), GTK_ACCESSIBLE_PROPERTY_LABEL,
+        display->mode == CALC_DISPLAY_ERROR ? "Calculation error" :
+        display->mode == CALC_DISPLAY_RESULT ? "Answer" : "Pending entry", -1);
+    gtk_widget_set_size_request(display->scroll, -1, CALC_ANSWER_HEIGHT);
+    gtk_widget_set_size_request(display->stack_scroll, -1, grid ? 156 : -1);
+    gtk_widget_set_size_request(display->root, -1, -1);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(display->root), -1);
+    int height = (grid ? CALC_STACK_HEIGHT : CALC_SINGLE_HEIGHT) - 2;
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(display->root), height);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(display->root), height);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(display->scroll), false);
+    gtk_widget_set_vexpand(display->scroll, !grid);
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(display->view), GTK_WRAP_NONE);
+    gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(display->view), display->mode == CALC_DISPLAY_INPUT);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(display->scroll),
+                                  GTK_POLICY_EXTERNAL, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(display->stack_scroll),
+                                  GTK_POLICY_NEVER, grid && display->stack_depth > 4 ? GTK_POLICY_AUTOMATIC : GTK_POLICY_NEVER);
+    gtk_widget_set_visible(display->stack_scroll, grid);
+    gtk_widget_set_visible(display->answer_separator, grid);
+    gtk_widget_set_visible(display->entry_unit, true);
+    gtk_widget_set_visible(display->horizontal_strip, true);
+    calc_display_scroll_stack(display->scrolling, grid ? calc_stack_grid_horizontal(display->stack_rows) : NULL);
+    calc_display_horizontal(gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(display->horizontal)), display);
+    if (grid) gtk_widget_add_css_class(display->root, "stack-mode");
+    else gtk_widget_remove_css_class(display->root, "stack-mode");
+    if (display->infix) gtk_widget_add_css_class(display->root, "infix-mode");
+    else gtk_widget_remove_css_class(display->root, "infix-mode");
+    calc_display_render_answer(display);
+    calc_display_queue_scroll(display);
+}
 
 static void calc_display_selection(calc_display_t *display, unsigned *cursor, unsigned *anchor)
 {
@@ -55,7 +140,7 @@ bool calc_display_capture_session(calc_display_t *display, calc_session_view_t *
 {
     if (!display || !view || view->input)
         return false;
-    bool retained = display->mode == CALC_DISPLAY_STACK || display->mode == CALC_DISPLAY_ERROR;
+    bool retained = display->mode == CALC_DISPLAY_ERROR;
     calc_display_mode_t mode = retained ? display->saved_mode : display->mode;
     const char *input = calc_display_input(display);
     string_t *text = string_new();
@@ -69,8 +154,7 @@ bool calc_display_capture_session(calc_display_t *display, calc_session_view_t *
         return false;
     view->editing = mode == CALC_DISPLAY_INPUT;
     view->presentation = retained ? display->saved_presentation : display->presentation;
-    view->stack = display->mode == CALC_DISPLAY_STACK;
-    view->expanded = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(display->expander));
+    view->stack = display->stack_enabled;
     if (retained) {
         view->cursor = display->saved_cursor;
         view->anchor = display->saved_anchor;
@@ -93,10 +177,10 @@ bool calc_display_restore_session(calc_display_t *display, const calc_t *calcula
         string_t *text = calc_result_present(calculator, view->presentation);
         if (!text && view->presentation != CALC_DECIMAL)
             return false;
-        calc_display_show_presentation(display, text ? string_c_str(text) : NULL, view->presentation);
+        bool ok = calc_display_show_value(display, calculator, text ? string_c_str(text) : NULL, view->presentation);
         string_free(text);
+        if (!ok) return false;
     }
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(display->expander), view->expanded);
     return true;
 }
 
@@ -106,6 +190,8 @@ static void calc_display_changed(GtkTextBuffer *buffer, gpointer data)
     calc_display_t *display = data;
     string_free(display->cache);
     display->cache = NULL;
+    if (!display->updating)
+        calc_display_queue_scroll(display);
 }
 
 static gboolean calc_display_scroll_bottom(GtkWidget *widget, GdkFrameClock *clock, gpointer data)
@@ -113,39 +199,79 @@ static gboolean calc_display_scroll_bottom(GtkWidget *widget, GdkFrameClock *clo
     (void)widget;
     (void)clock;
     calc_display_t *display = data;
+    {
+        GtkTextIter start, end;
+        gtk_text_buffer_get_bounds(display->buffer, &start, &end);
+        char *text = gtk_text_buffer_get_text(display->buffer, &start, &end, false);
+        PangoLayout *layout = gtk_widget_create_pango_layout(display->view, text);
+        int width, height;
+        pango_layout_get_pixel_size(layout, &width, &height);
+        int common_width = width + 20;
+        GtkGrid *values = calc_display_showing_stack(display) ?
+                          calc_stack_grid_column(display->stack_rows, CALC_STACK_VALUES) : NULL;
+        /* Every visible snapshot has at most CALC_STACK_LIMIT (64) register rows. */
+        for (GtkWidget *cell = values ? gtk_widget_get_first_child(GTK_WIDGET(values)) : NULL; cell;
+             cell = gtk_widget_get_next_sibling(cell)) {
+            int cell_width, cell_height;
+            pango_layout_get_pixel_size(gtk_label_get_layout(GTK_LABEL(cell)), &cell_width, &cell_height);
+            common_width = MAX(common_width, cell_width + 20);
+        }
+        if (values) {
+            int requested_width, requested_height;
+            gtk_widget_get_size_request(GTK_WIDGET(values), &requested_width, &requested_height);
+            if (requested_width != common_width)
+                gtk_widget_set_size_request(GTK_WIDGET(values), common_width, -1);
+        }
+        int right = MAX(0, common_width - width - 20);
+        if (gtk_text_view_get_right_margin(GTK_TEXT_VIEW(display->view)) != right)
+            gtk_text_view_set_right_margin(GTK_TEXT_VIEW(display->view), right);
+        int top = MAX(0, (gtk_widget_get_height(display->view) - 8 - height) / 2);
+        if (gtk_text_view_get_top_margin(GTK_TEXT_VIEW(display->view)) != top)
+            gtk_text_view_set_top_margin(GTK_TEXT_VIEW(display->view), top);
+        bool imaginary = display->grid_rendered && display->answer_complex;
+        GdkRectangle bounds = {0}, visible = {0};
+        if (imaginary) {
+            GtkTextIter unit;
+            gtk_text_buffer_get_end_iter(display->buffer, &unit);
+            gtk_text_iter_backward_char(&unit);
+            gtk_text_view_get_iter_location(GTK_TEXT_VIEW(display->view), &unit, &bounds);
+            gtk_text_view_get_visible_rect(GTK_TEXT_VIEW(display->view), &visible);
+        }
+        gtk_widget_set_opacity(display->entry_unit,
+            imaginary && bounds.x + bounds.width > visible.x + visible.width ? 1 : 0);
+        g_object_unref(layout);
+        g_free(text);
+    }
     /* Font reflow and focus scrolling must settle before the final stack position is selected. */
-    if (display->mode == CALC_DISPLAY_STACK && display->scroll_frames++ < 2)
+    if (display->scroll_frames++ < 2)
         return G_SOURCE_CONTINUE;
-    if (display->mode == CALC_DISPLAY_STACK) {
-        GtkAdjustment *adjustment = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(display->scroll));
+    if (calc_display_showing_stack(display) && display->scroll_to_bottom) {
+        GtkAdjustment *adjustment = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(display->stack_scroll));
         gtk_adjustment_set_value(adjustment, gtk_adjustment_get_upper(adjustment) -
                                              gtk_adjustment_get_page_size(adjustment));
     }
+    display->scroll_to_bottom = false;
     display->scroll_tick = 0;
     return G_SOURCE_REMOVE;
 }
 
-static void calc_display_queue_scroll(calc_display_t *display)
+static void calc_display_schedule_scroll(calc_display_t *display, bool bottom)
 {
-    /* GTK validates the final line before following this mark, including lazy font and wrapping changes. */
-    gtk_text_view_scroll_to_mark(GTK_TEXT_VIEW(display->view), display->end_mark, 0, true, 0, 1);
-    if (display->scroll_tick)
-        gtk_widget_remove_tick_callback(display->view, display->scroll_tick);
-    display->scroll_frames = 0;
-    display->scroll_tick = gtk_widget_add_tick_callback(display->view, calc_display_scroll_bottom, display, NULL);
+    display->scroll_to_bottom |= bottom;
+    if (bottom) display->scroll_frames = 0;
+    if (!display->scroll_tick)
+        display->scroll_tick = gtk_widget_add_tick_callback(display->root, calc_display_scroll_bottom, display, NULL);
 }
 
-static void calc_display_replace(calc_display_t *display, const char *text)
+static void calc_display_queue_scroll(calc_display_t *display)
+{
+    calc_display_schedule_scroll(display, true);
+}
+
+static void calc_display_buffer_replace(calc_display_t *display, const char *text)
 {
     char *copy = g_strdup(text);
     calc_entry_clear(display->buffer);
-    bool stack = display->mode == CALC_DISPLAY_STACK;
-    if (stack)
-        gtk_widget_add_css_class(display->view, "stack");
-    else
-        gtk_widget_remove_css_class(display->view, "stack");
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(display->scroll), GTK_POLICY_NEVER,
-                                   stack ? GTK_POLICY_ALWAYS : GTK_POLICY_AUTOMATIC);
     if (display->mode == CALC_DISPLAY_ERROR)
         gtk_widget_add_css_class(display->view, "error");
     else
@@ -162,39 +288,57 @@ static void calc_display_replace(calc_display_t *display, const char *text)
     g_free(copy);
     GtkTextIter end;
     gtk_text_buffer_get_end_iter(display->buffer, &end);
+    if (display->mode != CALC_DISPLAY_INPUT)
+        gtk_text_buffer_get_start_iter(display->buffer, &end);
     gtk_text_buffer_place_cursor(display->buffer, &end);
-    gtk_text_view_set_editable(GTK_TEXT_VIEW(display->view), display->mode != CALC_DISPLAY_STACK);
-    gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(display->view), display->mode != CALC_DISPLAY_STACK);
-    if (stack)
-        calc_display_queue_scroll(display);
     display->updating = false;
 }
 
-static void calc_display_grip(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data)
+/* Native component text controls the answer layout; the canonical value remains available to copy/session callers. */
+static void calc_display_render_answer(calc_display_t *display)
 {
-    (void)data;
-    GdkRGBA colour;
-    gtk_widget_get_color(GTK_WIDGET(area), &colour);
-    gdk_cairo_set_source_rgba(cr, &colour);
-    cairo_set_line_width(cr, 1.25);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    for (int offset = 3; offset <= 11; offset += 4) {
-        cairo_move_to(cr, width - 4 - offset, height - 4);
-        cairo_line_to(cr, width - 4, height - 4 - offset);
+    bool structured = display->mode == CALC_DISPLAY_RESULT && display->grid_answer;
+    if (structured && !display->grid_rendered) {
+        calc_display_buffer_replace(display, string_c_str(display->grid_answer));
+        display->grid_rendered = true;
+        if (display->answer_complex) {
+            GtkTextIter start, end;
+            gtk_text_buffer_get_end_iter(display->buffer, &end);
+            start = end;
+            gtk_text_iter_backward_char(&start);
+            gtk_text_buffer_apply_tag(display->buffer, display->imaginary_tag, &start, &end);
+        }
+    } else if (!structured && display->grid_rendered) {
+        if (display->mode == CALC_DISPLAY_RESULT && display->canonical)
+            calc_display_buffer_replace(display, string_c_str(display->canonical));
+        display->grid_rendered = false;
     }
-    cairo_stroke(cr);
+    gtk_label_set_text(GTK_LABEL(display->entry_unit), structured && display->answer_complex ? "\ni" : "");
+    gtk_widget_set_opacity(display->entry_unit, 0);
+    GtkWidget *widgets[] = {display->view, display->entry_header, display->entry_unit};
+    for (unsigned i = 0; i < G_N_ELEMENTS(widgets); ++i) {
+        if (display->mode == CALC_DISPLAY_RESULT)
+            gtk_widget_add_css_class(widgets[i], "stack-answer");
+        else
+            gtk_widget_remove_css_class(widgets[i], "stack-answer");
+    }
 }
 
-static void calc_display_expansion_changed(GtkToggleButton *button, gpointer data)
+static void calc_display_replace(calc_display_t *display, const char *text)
 {
-    calc_display_t *display = data;
-    bool expanded = gtk_toggle_button_get_active(button);
-    gtk_widget_set_vexpand(display->root, expanded);
-    const char *label = expanded ? "Restore compact display" : "Expand display";
-    gtk_widget_set_tooltip_text(GTK_WIDGET(button), label);
-    gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, label, -1);
-    if (display->mode == CALC_DISPLAY_STACK)
-        calc_display_queue_scroll(display);
+    string_t *canonical = display->mode == CALC_DISPLAY_RESULT ? string_new_with(text) : NULL;
+    string_t *previous = display->canonical;
+    display->canonical = canonical;
+    display->grid_rendered = false;
+    calc_display_buffer_replace(display, text);
+    string_free(previous);
+    gtk_adjustment_set_value(gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(display->horizontal)), 0);
+    calc_display_layout(display);
+}
+
+static bool calc_display_continuation(const char *text, size_t length)
+{
+    return (length == 1 && strchr("+-*/^!%", *text)) || (length == 2 && !memcmp(text, "^2", 2));
 }
 
 static void calc_display_inserted(GtkTextBuffer *buffer, GtkTextIter *location, char *text, int length, gpointer data)
@@ -205,9 +349,8 @@ static void calc_display_inserted(GtkTextBuffer *buffer, GtkTextIter *location, 
     if (display->mode != CALC_DISPLAY_INPUT) {
         g_signal_stop_emission_by_name(buffer, "insert-text");
         display->editing_signal = true;
-        calc_display_hide_stack(display);
         string_t *input = string_new();
-        if (display->infix && length == 1 && strchr("+-*/^%", *text))
+        if (display->infix && calc_display_continuation(text, (size_t)length))
             string_append_cstr(input, display->has_answer ? "ans" : "0");
         if (input && string_append_bytes(input, text, (size_t)length) >= 0)
             calc_display_set_input(display, string_c_str(input));
@@ -236,45 +379,82 @@ static void calc_display_deleted(GtkTextBuffer *buffer, GtkTextIter *start, GtkT
     *end = *start;
 }
 
-/* Own one reference so delayed window jobs cannot leave display callbacks pointing at freed state. */
+/* Own the shared frame so delayed window jobs cannot outlive either display pane. */
 calc_display_t *calc_display_new(void)
 {
     calc_display_t *display = g_new0(calc_display_t, 1);
-    display->root = gtk_overlay_new();
+    display->root = gtk_scrolled_window_new();
     g_object_ref_sink(display->root);
+    gtk_widget_add_css_class(display->root, "display-frame");
+    gtk_widget_set_overflow(display->root, GTK_OVERFLOW_HIDDEN);
+    gtk_widget_set_vexpand(display->root, false);
+    display->panes = gtk_grid_new();
+    gtk_widget_set_hexpand(display->panes, true);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(display->root), GTK_POLICY_NEVER, GTK_POLICY_EXTERNAL);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(display->root), true);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(display->root), display->panes);
+    display->stack_scroll = gtk_scrolled_window_new();
+    gtk_widget_add_css_class(display->stack_scroll, "stack-pane");
+    gtk_scrolled_window_set_overlay_scrolling(GTK_SCROLLED_WINDOW(display->stack_scroll), false);
+    gtk_widget_set_vexpand(display->stack_scroll, true);
+    display->stack_rows = gtk_grid_new();
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(display->stack_scroll), display->stack_rows);
+    gtk_grid_attach(GTK_GRID(display->panes), display->stack_scroll, 0, 0, 3, 1);
+    display->answer_separator = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_widget_add_css_class(display->answer_separator, "stack-answer-separator");
+    gtk_grid_attach(GTK_GRID(display->panes), display->answer_separator, 0, 1, 3, 1);
+    display->horizontal = gtk_scrollbar_new(GTK_ORIENTATION_HORIZONTAL, NULL);
+    gtk_widget_set_name(display->horizontal, "marscalc-stack-horizontal");
+    gtk_widget_add_css_class(display->horizontal, "stack-horizontal");
+    gtk_widget_set_tooltip_text(display->horizontal,
+        "Scroll stack values and the entry or answer together to reveal remaining digits.");
+    display->horizontal_strip = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_add_css_class(display->horizontal_strip, "stack-horizontal-strip");
+    gtk_widget_set_size_request(display->horizontal_strip, -1, 12);
+    gtk_widget_set_hexpand(display->horizontal, true);
+    gtk_box_append(GTK_BOX(display->horizontal_strip), display->horizontal);
+    gtk_grid_attach(GTK_GRID(display->panes), display->horizontal_strip, 0, 3, 3, 1);
+    display->entry_header = gtk_label_new("E");
+    gtk_label_set_width_chars(GTK_LABEL(display->entry_header), 3);
+    gtk_widget_set_tooltip_text(display->entry_header, "Pending entry; committed register labels remain unchanged");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(display->entry_header), GTK_ACCESSIBLE_PROPERTY_LABEL,
+                                   "Pending entry", -1);
+    gtk_widget_add_css_class(display->entry_header, "stack-register");
+    display->header_width = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
+    gtk_size_group_add_widget(display->header_width, display->entry_header);
+    display->unit_width = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
+    display->entry_unit = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(display->entry_unit), 0);
+    gtk_label_set_width_chars(GTK_LABEL(display->entry_unit), 1);
+    gtk_widget_add_css_class(display->entry_unit, "stack-unit");
+    gtk_size_group_add_widget(display->unit_width, display->entry_unit);
+    gtk_grid_attach(GTK_GRID(display->panes), display->entry_unit, 2, 2, 1, 1);
+    gtk_grid_attach(GTK_GRID(display->panes), display->entry_header, 0, 2, 1, 1);
     display->scroll = gtk_scrolled_window_new();
-    gtk_widget_add_css_class(display->scroll, "display-frame");
-    gtk_widget_set_overflow(display->scroll, GTK_OVERFLOW_HIDDEN);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(display->scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_overlay_scrolling(GTK_SCROLLED_WINDOW(display->scroll), false);
+    gtk_widget_set_hexpand(display->scroll, true);
     display->view = gtk_text_view_new();
     display->buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(display->view));
-    GtkTextIter end;
-    gtk_text_buffer_get_end_iter(display->buffer, &end);
-    display->end_mark = gtk_text_buffer_create_mark(display->buffer, NULL, &end, false);
+    display->imaginary_tag = gtk_text_buffer_create_tag(display->buffer, "calc-answer-unit", "style", PANGO_STYLE_ITALIC, NULL);
     display->infix = true;
-    gtk_widget_set_size_request(display->scroll, -1, 140);
     gtk_widget_add_css_class(display->view, "display");
-    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(display->view), GTK_WRAP_WORD_CHAR);
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(display->view), GTK_WRAP_NONE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(display->scroll), display->view);
-    gtk_overlay_set_child(GTK_OVERLAY(display->root), display->scroll);
-    display->expander = gtk_toggle_button_new();
-    gtk_widget_add_css_class(display->expander, "display-expander");
-    GtkWidget *grip = gtk_drawing_area_new();
-    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(grip), 22);
-    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(grip), 22);
-    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(grip), calc_display_grip, NULL, NULL);
-    gtk_button_set_child(GTK_BUTTON(display->expander), grip);
-    gtk_widget_set_halign(display->expander, GTK_ALIGN_END);
-    gtk_widget_set_valign(display->expander, GTK_ALIGN_END);
-    gtk_widget_set_cursor_from_name(display->expander, "pointer");
-    gtk_overlay_add_overlay(GTK_OVERLAY(display->root), display->expander);
-    gtk_overlay_set_measure_overlay(GTK_OVERLAY(display->root), display->expander, false);
-    g_signal_connect(display->expander, "toggled", G_CALLBACK(calc_display_expansion_changed), display);
-    calc_display_expansion_changed(GTK_TOGGLE_BUTTON(display->expander), display);
+    gtk_grid_attach(GTK_GRID(display->panes), display->scroll, 1, 2, 1, 1);
+    display->scrolling = calc_display_scroll_new(GTK_SCROLLED_WINDOW(display->scroll), GTK_SCROLLBAR(display->horizontal));
+    g_signal_connect(gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(display->horizontal)), "changed",
+                     G_CALLBACK(calc_display_horizontal), display);
+    g_signal_connect(gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(display->horizontal)), "value-changed",
+                     G_CALLBACK(calc_display_horizontal), display);
     g_signal_connect(display->buffer, "changed", G_CALLBACK(calc_display_changed), display);
     g_signal_connect(display->buffer, "insert-text", G_CALLBACK(calc_display_inserted), display);
     g_signal_connect(display->buffer, "delete-range", G_CALLBACK(calc_display_deleted), display);
     g_signal_connect_after(display->buffer, "insert-text", G_CALLBACK(calc_entry_inserted), display);
+    display->wheel = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
+    gtk_event_controller_set_propagation_phase(display->wheel, GTK_PHASE_CAPTURE);
+    g_signal_connect(display->wheel, "scroll", G_CALLBACK(calc_display_wheel), display);
+    gtk_widget_add_controller(display->root, g_object_ref(display->wheel));
     calc_display_show_result(display, NULL);
     return display;
 }
@@ -285,32 +465,39 @@ void calc_display_free(calc_display_t *display)
     if (!display)
         return;
     g_signal_handlers_disconnect_by_data(display->buffer, display);
-    g_signal_handlers_disconnect_by_data(display->expander, display);
+    g_signal_handlers_disconnect_by_data(display->wheel, display);
+    g_object_unref(display->wheel);
+    g_signal_handlers_disconnect_by_data(gtk_scrollbar_get_adjustment(GTK_SCROLLBAR(display->horizontal)), display);
     if (display->scroll_tick)
-        gtk_widget_remove_tick_callback(display->view, display->scroll_tick);
+        gtk_widget_remove_tick_callback(display->root, display->scroll_tick);
+    calc_display_scroll_free(display->scrolling);
+    g_object_unref(display->header_width);
+    g_object_unref(display->unit_width);
     g_object_unref(display->root);
+    string_free(display->canonical);
+    string_free(display->grid_answer);
     string_free(display->cache);
     string_free(display->saved);
     string_free(display->saved_annotations);
     g_free(display);
 }
 
-/* Borrow the single scrollable calculator surface with its expansion control. */
+/* Borrow the fixed-height calculator surface. */
 GtkWidget *calc_display_widget(const calc_display_t *display)
 {
     return display ? display->root : NULL;
 }
 
-/* Borrow the toggle used by the window to divide spare height between the display and keypad. */
-GtkWidget *calc_display_expander(const calc_display_t *display)
-{
-    return display ? display->expander : NULL;
-}
-
-/* Borrow its sole text view. */
+/* Borrow the editable entry, result and diagnostic view. */
 GtkWidget *calc_display_editor(const calc_display_t *display)
 {
     return display ? display->view : NULL;
+}
+
+/* Borrow the independently scrollable, read-only stack view. */
+GtkWidget *calc_display_stack_grid(const calc_display_t *display)
+{
+    return display ? display->stack_rows : NULL;
 }
 
 /* Cache a native buffer copy until the next edit, without reparsing mathematical output. */
@@ -318,6 +505,8 @@ const char *calc_display_text(calc_display_t *display)
 {
     if (!display)
         return "";
+    if (display->mode == CALC_DISPLAY_RESULT && display->canonical)
+        return string_c_str(display->canonical);
     if (!display->cache) {
         GtkTextIter start, end;
         gtk_text_buffer_get_bounds(display->buffer, &start, &end);
@@ -333,7 +522,7 @@ const char *calc_display_input(calc_display_t *display)
 {
     if (!display)
         return "";
-    if (display->mode == CALC_DISPLAY_STACK || display->mode == CALC_DISPLAY_ERROR)
+    if (display->mode == CALC_DISPLAY_ERROR)
         return display->saved_mode == CALC_DISPLAY_INPUT && display->saved ? string_c_str(display->saved) : "";
     return display->mode == CALC_DISPLAY_INPUT ? calc_display_text(display) : "";
 }
@@ -360,6 +549,8 @@ void calc_display_show_presentation(calc_display_t *display, const char *text, c
         return;
     display->mode = CALC_DISPLAY_RESULT;
     display->presentation = text ? presentation : CALC_DECIMAL;
+    string_free(display->grid_answer);
+    display->grid_answer = NULL;
     display->has_answer = text != NULL;
     calc_display_replace(display, text ? text : "0");
     string_free(display->saved);
@@ -386,7 +577,6 @@ bool calc_display_insert(calc_display_t *display, const char *text)
 {
     if (!display || !text)
         return false;
-    calc_display_hide_stack(display);
     size_t length = strnlen(text, CALC_INPUT_LIMIT + 1);
     if (length > CALC_INPUT_LIMIT)
         return false;
@@ -398,7 +588,7 @@ bool calc_display_insert(calc_display_t *display, const char *text)
         char *selected = gtk_text_buffer_get_text(display->buffer, &start, &end, false);
         existing -= strlen(selected);
         g_free(selected);
-    } else if (calc_display_showing_result(display) && display->infix && length == 1 && strchr("+-*/^%", *text)) {
+    } else if (calc_display_showing_result(display) && display->infix && calc_display_continuation(text, length)) {
         existing = display->has_answer ? 3 : 1;
     }
     if (existing > CALC_INPUT_LIMIT - length)
@@ -410,6 +600,31 @@ bool calc_display_insert(calc_display_t *display, const char *text)
     gtk_text_buffer_insert(display->buffer, &start, text, (int)length);
     gtk_text_buffer_place_cursor(display->buffer, &start);
     return true;
+}
+
+/* Named functions always open a call for following input; operator keys insert literal syntax. */
+bool calc_display_insert_operation(calc_display_t *display, const char *operation, unsigned argument_count)
+{
+    if (!display || !operation || !*operation)
+        return false;
+    static const struct { const char *name, *text; } operators[] = {
+        [0] = {"factorial", "!"},
+        [1] = {"square", "^2"},
+        [2] = {"neg", "-"},
+    };
+    /* All three initial-letter residues are distinct; complete names reject unrelated functions. */
+    unsigned slot = (unsigned char)*operation % (sizeof operators / sizeof *operators);
+    if (!strcmp(operators[slot].name, operation)) {
+        if (!strcmp(operation, "neg") && calc_display_toggle_exponent_sign(display))
+            return true;
+        return calc_display_insert(display, operators[slot].text);
+    }
+    if (!operation[1] && strchr("+-*/^!", *operation))
+        return calc_display_insert(display, operation);
+    string_t *text = fmt_string("{operation}({closing}", FMT(operation), FMT(closing, argument_count ? "" : ")"));
+    bool ok = text && calc_display_insert(display, string_c_str(text));
+    string_free(text);
+    return ok;
 }
 
 static bool calc_display_operand_edge(GtkTextIter at, bool before)
@@ -433,7 +648,6 @@ static bool calc_display_insert_numeric(calc_display_t *display, const char *tex
 {
     if (!display || !text || !*text)
         return false;
-    calc_display_hide_stack(display);
     bool left = false, right = false;
     if (display->mode == CALC_DISPLAY_INPUT) {
         GtkTextIter start, end;
@@ -471,7 +685,7 @@ bool calc_display_insert_constant(calc_display_t *display, const char *text, con
 
 string_t *calc_display_annotations(calc_display_t *display)
 {
-    bool retained = display->mode == CALC_DISPLAY_STACK || display->mode == CALC_DISPLAY_ERROR;
+    bool retained = display->mode == CALC_DISPLAY_ERROR;
     return retained ? (display->saved_annotations ? string_clone(display->saved_annotations) : string_new()) :
                      calc_display_editing(display) ? calc_entry_export(display->buffer) : string_new();
 }
@@ -507,7 +721,6 @@ bool calc_display_insert_exponent(calc_display_t *display)
 {
     if (!display)
         return false;
-    calc_display_hide_stack(display);
     if (!calc_display_editing(display) || !*calc_display_input(display))
         return calc_display_insert(display, "1e");
     GtkTextIter start, end;
@@ -523,7 +736,6 @@ bool calc_display_toggle_exponent_sign(calc_display_t *display)
 {
     if (!display || !calc_display_editing(display))
         return false;
-    calc_display_hide_stack(display);
     GtkTextIter at, end;
     if (gtk_text_buffer_get_selection_bounds(display->buffer, &at, &end))
         return false;
@@ -558,8 +770,12 @@ bool calc_display_toggle_exponent_sign(calc_display_t *display)
 /* Store the entry convention without evaluating or modifying display text. */
 void calc_display_set_infix(calc_display_t *display, bool infix)
 {
-    if (display)
-        display->infix = infix;
+    if (!display) return;
+    bool was_visible = gtk_widget_get_visible(display->stack_rows);
+    display->infix = infix;
+    bool visible = calc_display_showing_stack(display);
+    calc_display_layout(display);
+    if (visible && !was_visible) calc_display_queue_scroll(display);
 }
 
 /* Distinguish rendered answers from a pending editable input. */
@@ -568,43 +784,82 @@ bool calc_display_showing_result(const calc_display_t *display)
     return display && display->mode == CALC_DISPLAY_RESULT;
 }
 
-/* Inspection retains its previous presentation; input always uses ordinary decimal entry semantics. */
+/* The stack pane never changes the main display's presentation. */
 calc_presentation_t calc_display_presentation(const calc_display_t *display)
 {
-    return !display || display->mode == CALC_DISPLAY_ERROR ? CALC_DECIMAL :
-           display->mode == CALC_DISPLAY_STACK ? display->saved_presentation :
-                                                                       display->presentation;
+    return !display || display->mode == CALC_DISPLAY_ERROR ? CALC_DECIMAL : display->presentation;
 }
 
 /* Distinguish entry from answer without treating stack text as a new mathematical input. */
 bool calc_display_editing(const calc_display_t *display)
 {
-    return display && (display->mode == CALC_DISPLAY_INPUT ||
-                       (display->mode == CALC_DISPLAY_STACK && display->saved_mode == CALC_DISPLAY_INPUT));
+    return display && display->mode == CALC_DISPLAY_INPUT;
 }
 
-/* Stack inspection temporarily retains the DMS view, including its decimal-return action. */
+/* Inspect the main display's DMS presentation independently of stack visibility. */
 bool calc_display_showing_dms(const calc_display_t *display)
 {
     return display && calc_display_presentation(display) == CALC_DMS;
 }
 
-/* Inspect the stack in the existing surface, retaining the previous contents independently. */
-void calc_display_show_stack(calc_display_t *display, const char *text)
+/* Format the native answer once for both standalone and stack layouts, retaining canonical copy text separately. */
+bool calc_display_show_value(calc_display_t *display, const calc_t *calculator, const char *canonical,
+                              calc_presentation_t presentation)
 {
-    if (!display || !text)
-        return;
-    if (display->mode != CALC_DISPLAY_STACK && display->mode != CALC_DISPLAY_ERROR) {
-        string_free(display->saved);
-        display->saved = string_new_with(calc_display_text(display));
-        string_free(display->saved_annotations);
-        display->saved_annotations = calc_display_annotations(display);
-        display->saved_mode = display->mode;
-        display->saved_presentation = display->presentation;
-        calc_display_selection(display, &display->saved_cursor, &display->saved_anchor);
+    if (!display || !calculator || (unsigned)presentation >= CALC_PRESENTATION_COUNT) return false;
+    number_t answer = calc_result(calculator);
+    bool finite = num_is_finite(answer), complex = finite && !num_is_real(answer);
+    string_t *text = !finite ? string_new_with("0") :
+        presentation == CALC_PERCENT || presentation == CALC_DMS ?
+            (canonical ? string_new_with(canonical) : NULL) :
+            calc_value_grid_text(answer, calc_precision(calculator), presentation == CALC_FRACTION);
+    num_destroy(&answer);
+    if (!text || (complex && string_append_cstr(text, "i") < 0)) {
+        string_free(text);
+        return false;
     }
-    display->mode = CALC_DISPLAY_STACK;
-    calc_display_replace(display, text);
+    calc_display_show_presentation(display, canonical, presentation);
+    display->grid_answer = text;
+    display->answer_complex = complex;
+    display->grid_rendered = false;
+    calc_display_layout(display);
+    return true;
+}
+
+/* Replace the committed register grid without changing the separate pending entry or numerical controller. */
+bool calc_display_show_stack(calc_display_t *display, const calc_t *calculator)
+{
+    if (!display || !calculator) return false;
+    GtkWidget *rows = calc_stack_grid_new(calculator, display->presentation);
+    if (!rows) return false;
+    if (!display->grid_answer && display->mode == CALC_DISPLAY_RESULT &&
+        !calc_display_show_value(display, calculator,
+                                 display->has_answer && display->canonical ? string_c_str(display->canonical) : NULL,
+                                 display->presentation)) {
+        g_object_ref_sink(rows);
+        g_object_unref(rows);
+        return false;
+    }
+    bool was_visible = gtk_widget_get_visible(display->stack_rows);
+    gtk_widget_set_visible(rows, was_visible);
+    GtkGrid *old_headers = calc_stack_grid_column(display->stack_rows, CALC_STACK_HEADERS);
+    GtkGrid *old_units = calc_stack_grid_column(display->stack_rows, CALC_STACK_UNITS);
+    if (old_headers) gtk_size_group_remove_widget(display->header_width, GTK_WIDGET(old_headers));
+    if (old_units) gtk_size_group_remove_widget(display->unit_width, GTK_WIDGET(old_units));
+    gtk_size_group_add_widget(display->header_width, GTK_WIDGET(calc_stack_grid_column(rows, CALC_STACK_HEADERS)));
+    gtk_size_group_add_widget(display->unit_width, GTK_WIDGET(calc_stack_grid_column(rows, CALC_STACK_UNITS)));
+    GtkRoot *root = gtk_widget_get_root(display->stack_rows);
+    GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
+    if (focus && gtk_widget_is_ancestor(focus, display->stack_rows))
+        gtk_widget_grab_focus(display->view);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(display->stack_scroll), NULL);
+    display->stack_rows = rows;
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(display->stack_scroll), rows);
+    display->stack_depth = calc_depth(calculator);
+    display->stack_enabled = true;
+    calc_display_set_infix(display, display->infix);
+    if (calc_display_showing_stack(display)) calc_display_queue_scroll(display);
+    return true;
 }
 
 static void calc_display_restore(calc_display_t *display)
@@ -621,11 +876,13 @@ static void calc_display_restore(calc_display_t *display)
     display->saved = NULL;
 }
 
-/* Restore the exact pending entry or answer presentation after inspection. */
+/* Disable the stack pane without altering the independent editable display. */
 void calc_display_hide_stack(calc_display_t *display)
 {
-    if (display && display->mode == CALC_DISPLAY_STACK)
-        calc_display_restore(display);
+    if (display) {
+        display->stack_enabled = false;
+        calc_display_set_infix(display, display->infix);
+    }
 }
 
 /* Reuse the single temporary-view snapshot so diagnostics never become arithmetic input. */
@@ -633,7 +890,7 @@ void calc_display_show_error(calc_display_t *display, const char *message)
 {
     if (!display || !message || !*message)
         return;
-    if (display->mode != CALC_DISPLAY_ERROR && display->mode != CALC_DISPLAY_STACK) {
+    if (display->mode != CALC_DISPLAY_ERROR) {
         display->saved = string_new_with(calc_display_text(display));
         string_free(display->saved_annotations);
         display->saved_annotations = calc_display_annotations(display);
@@ -660,8 +917,8 @@ bool calc_display_showing_error(const calc_display_t *display)
     return display && display->mode == CALC_DISPLAY_ERROR;
 }
 
-/* Expose inspection state for the window's Stack toggle. */
+/* Report actual visibility; an enabled stack is temporarily hidden in Infix mode. */
 bool calc_display_showing_stack(const calc_display_t *display)
 {
-    return display && display->mode == CALC_DISPLAY_STACK;
+    return display && display->stack_enabled && !display->infix;
 }

@@ -3,7 +3,7 @@
  * @brief Small native preference records with validated fields and atomic replacement.
  *
  * Calculator startup reads an existing bounded file and creates nothing. User preference changes explicitly
- * save mode, angle settings, precision, skin and window dimensions through the file module. Private staging
+ * save mode, angle settings, precision, skin, button sounds and window dimensions through the file module. Private staging
  * directories keep overlapping calculator instances from sharing temporary files, and normal success/failure
  * always cleans staging resources.
  */
@@ -97,18 +97,27 @@ static void calc_preference_height(calc_preferences_t *preferences, const char *
         preferences->height = height;
 }
 
+static void calc_preference_sound(calc_preferences_t *preferences, const char *value)
+{
+    if (!strcmp(value, "on"))
+        preferences->sound = true;
+    else if (!strcmp(value, "off"))
+        preferences->sound = false;
+}
+
 static bool calc_preferences_parse(const string_t *text, calc_preferences_t *preferences)
 {
     static const struct {
         const char *name;
         void (*read)(calc_preferences_t *, const char *);
     } fields[] = {
-        [0] = {"angle",     calc_preference_angle},
+        [0] = {"precision", calc_preference_precision},
         [1] = {"height",    calc_preference_height},
-        [2] = {"skin",      calc_preference_skin},
+        [2] = {"angle",     calc_preference_angle},
         [3] = {"mode",      calc_preference_mode},
-        [4] = {"width",     calc_preference_width},
-        [5] = {"precision", calc_preference_precision},
+        [4] = {"skin",      calc_preference_skin},
+        [5] = {"width",     calc_preference_width},
+        [6] = {"sound",     calc_preference_sound},
     };
     const char *bytes = string_c_str(text), *cursor = bytes;
     while (*cursor) {
@@ -124,11 +133,11 @@ static bool calc_preferences_parse(const string_t *text, calc_preferences_t *pre
             if (name && value) {
                 string_trim(name);
                 string_trim(value);
-                /* Six names occupy six slots; compare the final candidate to reject unknown fields. */
-                uint32_t hash = UINT32_C(2166136261) ^ UINT32_C(87);
+                /* Seven names occupy seven slots; verify the candidate to reject unknown fields. */
+                uint32_t hash = UINT32_C(2166136261) ^ UINT32_C(49);
                 for (const unsigned char *p = (const unsigned char *)string_c_str(name); *p; ++p)
                     hash = (hash ^ *p) * UINT32_C(16777619);
-                unsigned slot = (hash ^ (hash >> 16)) % 6;
+                unsigned slot = (hash ^ (hash >> 16)) % 7;
                 if (slot < sizeof fields / sizeof *fields && !strcmp(string_c_str(name), fields[slot].name))
                     fields[slot].read(preferences, string_c_str(value));
             }
@@ -170,12 +179,13 @@ bool calc_preferences_save(const string_t *path, const calc_preferences_t *prefe
         preferences->width > CALC_WINDOW_SIZE_LIMIT || preferences->height > CALC_WINDOW_SIZE_LIMIT)
         return false;
     string_t *text = fmt_string("mode={mode}\nprecision={precision}\nskin={skin}\nangle={angle}\n"
-                               "width={width}\nheight={height}\n",
+                               "width={width}\nheight={height}\nsound={sound}\n",
                                FMT(mode, preferences->mode == CALC_RPN ? "rpn" : "infix"),
                                FMT(precision, preferences->precision), FMT(skin, preferences->skin),
                                FMT(angle, preferences->angles == CALC_DEGREES ? "degrees" : "radians"),
                                FMT(width, preferences->width ? preferences->width : CALC_WINDOW_DEFAULT_WIDTH),
-                               FMT(height, preferences->height ? preferences->height : CALC_WINDOW_DEFAULT_HEIGHT));
+                               FMT(height, preferences->height ? preferences->height : CALC_WINDOW_DEFAULT_HEIGHT),
+                               FMT(sound, preferences->sound ? "on" : "off"));
     bool ok = text && calc_storage_write(path, text);
     string_free(text);
     return ok;

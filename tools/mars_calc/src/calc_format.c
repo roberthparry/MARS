@@ -2,7 +2,8 @@
  * @file calc_format.c
  * @brief Selected-precision display and lossless clipboard presentation for guarded calculator values.
  *
- * Ordinary display uses decimals while preserving native exact values. Explicit fraction and percentage views
+ * Ordinary display uses decimals while preserving native exact values, including 0.0 for a zero result.
+ * Explicit fraction and percentage views
  * change presentation only; DMS conversion belongs to calc_angles.c. Approximate complex components below
  * the selected relative precision are omitted using their normalised direction; exact components remain visible.
  * Fraction view can reconstruct convincing bounded ratios without changing the stored number. Clipboard output extracts
@@ -10,6 +11,7 @@
  * ordinary numeric input syntax so copying and pasting does not lose exactness. Formatting borrows controller
  * values, uses temporary rounded copies where needed, restores the caller's numeric context and never reconstructs operands.
  */
+#include <math.h>
 #include <string.h>
 
 #include "format-t.h"
@@ -23,6 +25,8 @@
 
 static string_t *calc_decimal_real(number_t value, unsigned precision)
 {
+    if (num_is_zero(value))
+        return string_new_with(signbit(num_to_double(value)) ? "-0.0" : "0.0");
     int digits = (int)mars_precision_digits(precision);
     if (!num_is_exact(value)) {
         size_t stored = num_get_prec_digits(value);
@@ -72,13 +76,15 @@ static void calc_complex_visibility(unsigned precision, number_t real, number_t 
 
 static string_t *calc_fraction_real(number_t value, unsigned precision)
 {
+    if (num_is_zero(value) && signbit(num_to_double(value)))
+        return calc_decimal_real(value, precision);
     if (num_is_exact(value))
         return num_to_string(value);
     string_t *text = numi_format_fraction_approximation(value, precision, mars_precision_digits(precision));
     return text ? text : calc_decimal_real(value, precision);
 }
 
-static string_t *calc_value_presentation(number_t value, unsigned precision, bool fraction)
+static string_t *calc_value_presentation(number_t value, unsigned precision, bool fraction, bool grid)
 {
     if (!num_is_finite(value) || precision < 53 || precision > 262144)
         return NULL;
@@ -91,19 +97,23 @@ static string_t *calc_value_presentation(number_t value, unsigned precision, boo
     }
     bool show_real, show_imaginary;
     calc_complex_visibility(precision, real, imaginary, &show_real, &show_imaginary);
+    bool two_lines = grid && !num_is_real(value);
     string_t *(*component_text)(number_t, unsigned) = fraction ? calc_fraction_real : calc_decimal_real;
-    string_t *text = show_real || !show_imaginary ? component_text(real, precision) : string_new();
-    if (text && show_imaginary) {
-        bool negative = num_lt(imaginary, NUM_ZERO);
-        string_t *imaginary_text = component_text(imaginary, precision);
+    string_t *text = two_lines && !show_real ? component_text(NUM_ZERO, precision) :
+                     show_real || !show_imaginary ? component_text(real, precision) : string_new();
+    if (text && (show_imaginary || two_lines)) {
+        number_t visible_imaginary = show_imaginary ? imaginary : NUM_ZERO;
+        bool negative = num_lt(visible_imaginary, NUM_ZERO);
+        string_t *imaginary_text = component_text(visible_imaginary, precision);
         const char *magnitude = imaginary_text ? string_c_str(imaginary_text) : "";
         if (negative && *magnitude == '-')
             ++magnitude;
-        bool unit = num_eq(imaginary, negative ? NUM_NEG_ONE : NUM_ONE) || !strcmp(magnitude, "1");
+        bool unit = num_eq(visible_imaginary, negative ? NUM_NEG_ONE : NUM_ONE) || !strcmp(magnitude, "1");
         string_t *complex = imaginary_text ?
-            fmt_string("{real}{sign}{imaginary}i", FMT(real, string_c_str(text)),
-                        FMT(sign, !show_real ? (negative ? "-" : "") : (negative ? " - " : " + ")),
-                        FMT(imaginary, unit ? "" : magnitude)) : NULL;
+            fmt_string("{real}{sign}{imaginary}{unit}", FMT(real, string_c_str(text)),
+                        FMT(sign, two_lines ? (negative ? "\n- " : "\n+ ") :
+                                  !show_real ? (negative ? "-" : "") : (negative ? " - " : " + ")),
+                        FMT(imaginary, unit ? "" : magnitude), FMT(unit, grid ? "" : "i")) : NULL;
         string_free(imaginary_text);
         string_free(text);
         text = complex;
@@ -115,7 +125,13 @@ static string_t *calc_value_presentation(number_t value, unsigned precision, boo
 /* Decimal rendering is independent of the owning exact value and never becomes a calculation operand. */
 string_t *calc_value_text(number_t value, unsigned precision)
 {
-    return calc_value_presentation(value, precision, false);
+    return calc_value_presentation(value, precision, false, false);
+}
+
+/* Render complex grid values on exactly two component lines without parsing a formatted decimal. */
+string_t *calc_value_grid_text(number_t value, unsigned precision, bool fraction)
+{
+    return calc_value_presentation(value, precision, fraction, true);
 }
 
 /* Keep the result's exact representation while presenting rational parts in decimal by default. */
@@ -130,7 +146,7 @@ static string_t *calc_fraction_text(const calc_t *calculator)
     number_t value = calc_borrow_result(calculator), real, imaginary;
     if (numi_format_borrow_parts(value, &real, &imaginary) && num_is_exact(real) && num_is_exact(imaginary))
         return num_to_string(value);
-    return calc_value_presentation(value, calc_precision(calculator), true);
+    return calc_value_presentation(value, calc_precision(calculator), true, false);
 }
 
 static string_t *calc_percent_text(const calc_t *calculator)
@@ -144,7 +160,7 @@ static string_t *calc_percent_text(const calc_t *calculator)
         bits = working;
     num_set_default_prec_bits(bits);
     number_t hundred = num_create_from_long(100), scaled = num_mul(value, hundred);
-    string_t *decimal = calc_value_text(scaled, selected);
+    string_t *decimal = num_is_zero(scaled) ? num_to_string(scaled) : calc_value_text(scaled, selected);
     string_t *text = decimal ? fmt_string("{decimal}%", FMT(decimal)) : NULL;
     string_free(decimal);
     num_destroy(&scaled);

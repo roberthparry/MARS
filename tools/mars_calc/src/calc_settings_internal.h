@@ -17,6 +17,15 @@
 
 #include "calc_preferences.h"
 
+/**
+ * @brief Build the native precision slider shared by Settings and the isolated Help demonstration.
+ * @param bits Initial selection; values above 6656 remain recorded while the thumb is clamped to its maximum.
+ * @return Floating GtkScale for parenting, with native dragging and shared offered-step track/keyboard behaviour.
+ * Allocation exhaustion is process-fatal. Requires the GTK main thread. No calculator controller or persistent
+ * settings are accessed; callers connect value-changed to their own display or precision application handler.
+ */
+GtkWidget *calc_settings_precision_new(unsigned bits);
+
 /** @brief Borrowed controls owned by button; no individual widget references need releasing after parenting. */
 typedef struct {
     GtkWidget *button; /**< Floating gear menu button, transferred to the window header. */
@@ -25,6 +34,7 @@ typedef struct {
     GtkWidget *mode; /**< Infix/RPN selector. */
     GtkWidget *skin; /**< Shared appearance selector. */
     GtkWidget *angles; /**< Radians/degrees selector. */
+    GtkWidget *sound; /**< Optional keypad-click switch; off by default. */
     GtkWidget *precision; /**< Shared precision-step slider. */
     GtkWidget *custom; /**< Custom precision value editor. */
     GtkWidget *custom_units; /**< Custom precision bits/digits selector. */

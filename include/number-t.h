@@ -12,6 +12,9 @@
  * continuation from their real inverse germ. Invalid real domains and unresolved continuation produce NaN.
  * Sexagesimal angle output preserves multiprecision values and rounds carries before displaying degrees,
  * minutes and seconds; the dms brace presentation interprets bare numerical angles as radians.
+ * Rational multiples of named π constants retain intrinsic identity through eligible arithmetic, cloning,
+ * precision changes and session storage. Trigonometric special cases return existing constants directly;
+ * decimal approximations are never inferred to be π, and non-zero offsets use ordinary finite-precision arithmetic.
  *
  * Choose this layer for general MARS numerical work and configurable multiprecision.
  * Use qfloat_t or qcomplex_t directly only when their fixed double-double precision

@@ -213,7 +213,9 @@ expr_binding_expr_t *expr_binding_simplify_unary_op(expr_binding_expr_t *expr)
         return expr;
     expr->u.unary_op.child = expr_binding_expr_simplify(expr->u.unary_op.child);
     const expr_ops_t *ops = expr->u.unary_op.ops;
-    if (ops && (ops->fold_const_unary == expr_fold_zero_to_zero || ops->fold_const_unary == expr_fold_zero_to_one)) {
+    if (ops && (ops->fold_const_unary == expr_fold_zero_to_zero || ops->fold_const_unary == expr_fold_zero_to_one ||
+                ops->fold_const_unary == expr_fold_sin_const || ops->fold_const_unary == expr_fold_cos_const ||
+                ops->fold_const_unary == expr_fold_tan_const)) {
         number_t value = NUM_NAN, folded = NUM_NAN;
         bool matched = expr_binding_expr_number_value(expr->u.unary_op.child, &value) &&
                        ops->fold_const_unary(&value, &folded);

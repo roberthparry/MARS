@@ -16,8 +16,10 @@ framed to the visible popover. Click an image to inspect its original resolution
 
 On Ubuntu, install the development files with `sudo apt install libgtk-4-dev`.
 GTK 4.12 or newer is required for building; an up-to-date executable can be
-installed using the runtime libraries alone. The other MARS prerequisites are
-described in [Building](building.md).
+installed using the runtime libraries alone. The calculator's other development
+packages are `build-essential`, `pkg-config`, `libgmp-dev`, `libmpfr-dev`,
+`libmpc-dev`, `libunistring-dev` and `libsodium-dev`. Its build does not require
+SQLCipher, libcurl or the Lab tools. See [Building](building.md) for the wider project.
 
 From the project root:
 
@@ -28,6 +30,7 @@ From the project root:
 | `make install-marscalc PREFIX="$HOME/.local"` | Installs the calculator, shared skin assets, application launcher and dock icon for your account. |
 | `sudo make install-marscalc` | Installs system-wide under the default `/usr/local` prefix. |
 | `make uninstall-marscalc PREFIX="$HOME/.local"` | Removes the per-user installation. |
+| `make -j1 package-marscalc` | Builds `build/packages/marscalc/marscalc_0.1.0-1_amd64.deb` on amd64. |
 
 After installation, open **Mars Desktop Calculator** from Applications and pin
 it to the dock if desired. Normal launches bring the existing calculator window
@@ -36,11 +39,157 @@ The installed copy needs updating after a rebuild;
 the project copy launched by `make calculator-run` needs no installation.
 Close and reopen a running calculator to load application or stylesheet changes.
 
+## Help and About
+
+The **?** menu sits beside the settings cog in the title bar. It contains
+**Help…**, **Keyboard shortcuts…** and **About Marscalc…**. **F1** opens Help;
+the settings menu continues to contain calculator settings.
+
+**How to use this Help** is the first topic and opens initially. It contains a
+screenshot of the actual Help window with that topic selected, including a few
+nested copies of the same screenshot. This is one packaged still image; opening
+Help or changing skins does not capture or refresh it. The topic explains navigation, search, practising
+beside the calculator, interactive examples and answer reveals, then describes
+the function reference and its **bold green ✓** indicators. A tick includes
+shortcuts reached through **Inv**, **Hyp** or both; the function entry states
+which modifiers to select. No tick means there is no shortcut on the current
+keypad, while the function remains available through **ƒ(x)** or typed input.
+The still image uses the Saturn skin and fills the available page width while
+preserving its proportions. Surrounding controls follow your selected skin.
+Developers can regenerate the packaged image with `make calculator-help-image`;
+this runs only the native screenshot tool and also updates the guide's Help image.
+`make calculator-shortcuts-image` similarly refreshes the keyboard-page screenshot
+without running a test suite.
+`make calculator-infix-image` captures the Infix walkthrough's single display.
+
+Help is an offline, resizable window with topics for RPN and Infix, the stack,
+functions and constants, fractions, percentages, DMS, precision, replay, memory
+and saved sessions. Search matches topic text and the function reference without
+regard to case. The reference uses the same catalogue as the calculator, including
+aliases and functions currently on the keypad. Selecting **Keyboard shortcuts…**
+opens that topic directly and clears an earlier search. Escape closes the window;
+reopening it retains its size and current topic for this application session.
+Headings retain the skin's accent colour when focused. Help text can be selected
+and copied manually; changing topics does not automatically select a heading.
+Help is non-modal: the calculator stays usable while the guide is open. Place
+the windows side by side and click the calculator before typing practice inputs.
+**Precision and replay** includes a draggable practice slider with a live
+digits/bits readout. It uses the same track-click, drag and keyboard behaviour
+as Settings and affects only the demonstration. To change working precision,
+use the slider or custom entry in the calculator's Settings.
+The shortcuts page names the symbol to type and shows neutral keycaps under
+**UK keyboard example**, with separate modifiers such as **Ctrl + C**. Each
+symbol keycap shows the shifted character above the unshifted character—for
+example, `+` above `=` and `*` above `8`. The used legend is brighter; the other
+is muted. All keycaps have the same height, including modifiers and single-label
+keys. Single labels are centred in both directions; two-character legends are
+centred together as a group. UK examples show **Shift + =** for `+`, **Shift + 8** for `*`,
+**Shift + 6** for `^`, **Shift + 1** for `!` and **Shift + 5** for `%`.
+These are illustrative UK chords, rather than detected or universal key mappings.
+On other layouts, use whichever combination types the indicated symbol.
+The page follows the calculator's current entry mode and updates while Help is
+open. In **Infix**, arithmetic characters and postfix **!** are inserted into
+the expression; **Enter** evaluates it. Parentheses, selection, paste, Backspace
+and Delete are shown, with examples such as `2+3*4`, `5!` and `sin(pi/2)`.
+The physical **=** key types a character; use **Enter** to evaluate, or click
+the calculator's **=** button. **%** immediately toggles percentage presentation
+in either mode. In **RPN**, arithmetic and factorial apply immediately, and
+Enter commits a pending operand or duplicates X when there is no pending entry.
+The main Enter key works; a separate
+numeric keypad is optional. F1 may require Fn when it shares a device or media
+key. Keys and descriptions retain separate columns when the window is narrowed.
+The topic pages illustrate controls with the calculator's existing keypad styles.
+Title-bar indicators and the settings cog reuse the same native controls as the
+calculator, preserving their text size and button outlines. They follow the
+selected skin and wrap to fit the Help
+window; they are explanatory illustrations rather than working calculator keys.
+Getting started follows the selected entry mode, including when it changes while
+Help is open. Infix shows expression entry; RPN shows operand-first sequences and
+explains that constant keys push values onto the stack.
+Both modes state the expression represented by each introductory calculation:
+`2 + (3 × 4) = 14` and `2 + (3 × i) = 2 + 3i`. The grouping makes clear which
+operands each operation combines.
+The worked-example topic also follows the mode: **Key sequence entry** in Infix,
+or **RPN and the stack** in RPN. Switching modes updates its navigation title,
+instructions, snapshots and practice answers, restarting the walkthrough at its first step.
+All Help topics follow the selected mode, including the opening page, memory,
+saved sessions, precision/replay, keyboard shortcuts and function-reference
+introduction. Infix instructions and search entries omit stack terminology;
+RPN retains its operand and stack explanations.
+
+Each reference entry explains the operation and shows its keypad caption alongside
+the typed call, for example **Γ** beside `gamma(x)` or **Φ(z)** beside `normal_cdf(x)`.
+A **bold green ✓** marks functions available from the current keypad, including
+all Inv, Hyp and combined Inv/Hyp functions even before those modifiers are
+selected. Otherwise no indicator is shown. Ticks for optional keys follow window
+resizing. The reference gives the required modifier settings, Infix instructions
+and the RPN operand sequence, including argument order for multi-argument functions.
+Search accepts keypad captions and descriptions as well as function names.
+
+[![Marscalc's searchable offline Help and topic navigation](images/marscalc/help.png)](images/marscalc/help.png)
+
+[![Keyboard shortcuts with aligned keycaps and wrapping descriptions](images/marscalc/shortcuts.png)](images/marscalc/shortcuts.png)
+
+[![Function reference with keypad caption, mathematical guidance and live green tick](images/marscalc/functions.png)](images/marscalc/functions.png)
+
+About shows the selected skin's icon, the source build identifier, credits, licence and
+project link. Its **System** page includes the executable location and GTK version.
+A build identifier ending in `-modified` indicates uncommitted changes to tracked
+files at build time.
+This distinguishes the installed copy from a project build. Help and About follow
+skin changes while open and do not alter the calculation or saved session.
+About uses compact themed tabs with the current page highlighted. Opening it
+focuses the current tab, leaving its text unselected; text remains selectable for copying.
+
+[![About Marscalc with the themed icon and source build identifier](images/marscalc/about.png)](images/marscalc/about.png)
+
+## Debian and Ubuntu packages
+
+`make -j1 package-marscalc` creates an APT-installable `.deb` for the build
+machine's native architecture and installed system-library versions. Packaging
+also needs `dpkg-dev`, `binutils` and `desktop-file-utils`. If `lintian` is
+available, the target audits the result and refuses to publish a package with
+Lintian errors. It reports when that optional audit is unavailable.
+
+The default package version is **0.1.0-1**. Set `PACKAGE_VERSION` to select
+another Debian version, and `PACKAGE_DIR` to change the output directory.
+For example, `make -j1 package-marscalc PACKAGE_VERSION=0.1.1-1` produces
+`build/packages/marscalc/marscalc_0.1.1-1_amd64.deb` on amd64.
+
+The target builds in an isolated temporary directory with Debian hardening
+flags, installs into a staging tree under `/usr`, and generates runtime
+dependencies from the actual executable. Sound-library dependencies are
+explicit because the application loads them dynamically. The package contains
+the executable, skins, icon, launcher, offline Help, keypad sound, manual page
+and licence notices. It embeds `libmarscalc.a`; no separate MARS library package,
+database, test history, preferences or saved calculation is included.
+
+On amd64, `sudo apt install ./build/packages/marscalc/marscalc_0.1.0-1_amd64.deb`
+installs the package and its required runtime libraries. `sudo apt remove marscalc`
+removes its installed files, leaving your own preferences and saved calculation.
+An existing `~/.local/bin/marscalc` or `/usr/local/bin/marscalc` may take precedence
+over `/usr/bin/marscalc`; retire that earlier manual installation when switching
+to package-managed releases. Build on each supported Ubuntu or Debian release
+to obtain dependencies suitable for that release. Creating a package does not
+install it, publish it or configure an APT repository.
+
 ## Entering numbers and expressions
 
 There is one display. It shows your entry while you type and the answer after
 evaluation. Use either the keypad or the keyboard. You can enter parentheses,
 function calls, complex numbers and scientific notation directly.
+
+With Stack hidden, the display is **120px** high, leaving room to read and edit
+expressions without squeezing the answer into a narrow strip. It uses the same compact **16.8px** text and result
+layout as stack-mode Ans, without the register-label column. A complex result
+has one line for its real part and one for its imaginary part; long components
+scroll horizontally rather than wrapping. The italic *i* follows a short
+imaginary component, with a right-edge marker while its inline unit is off-screen.
+Hold **Shift** and turn the mouse wheel anywhere within the display to scroll
+horizontally. With Stack visible, this moves the stack and Ans together; plain
+wheel scrolling retains its normal vertical behaviour.
+
+[![Compact standalone complex answer in the Saturn skin, with one line per component](images/marscalc/answer-saturn.png)](images/marscalc/answer-saturn.png)
 
 **0–9**, the decimal point and **±** form a brighter number-entry block with
 larger, heavier labels. Its background uses the selected skin's secondary accent;
@@ -49,7 +198,8 @@ constants and function buttons keep their own styling.
 [![The Saturn skin with a distinct number-entry block and the expanded scientific shortcuts](images/marscalc/numeric-saturn.png)](images/marscalc/numeric-saturn.png)
 
 To enter **1 × 10⁻¹²²** using the keypad, press **1**, **EE**, **1**, **2**, **2**,
-then **±**. The editable display shows **`1e-122`**. Press **Enter** or **=** to
+then **±**. The editable display shows **`1e-122`**, meaning **1 × 10⁻¹²²**;
+here `e` introduces the power-of-ten exponent. Press **Enter** or **=** to
 use the number. You can also type **`1.0e-122`** using the keyboard.
 In both Infix and RPN, **±** changes the exponent sign while the cursor is in
 that exponent; press it again to restore a positive exponent. Elsewhere, it
@@ -68,14 +218,33 @@ order and press **=** or **Enter**. Multiplication precedes addition, and
 parentheses control grouping. For example, `2+3*4` gives **14**.
 
 After an answer, typing a number starts a new entry. Pressing an arithmetic
-operator continues from the stored answer. Unary functions can operate directly
-on a displayed answer; functions with further arguments start a call using
-`ans` as the first argument.
+operator continues from the stored answer. Every function button inserts a call
+for input that follows it: **sin** inserts `sin(` and **√x** inserts `sqrt(`.
+This rule also applies after **=**: the function starts a new entry and does not
+automatically use the previous answer. Functions with several arguments follow
+the same rule; enter their arguments in the stated order.
 
-The **π** and **e** buttons insert their numerical digits at the selected
-precision. The **i** button enters the imaginary unit; **ans** refers to the
-stored answer. Adjacent numeric operands receive an explicit multiplication
-operator when a constant button is used.
+To take the square root of an answer, press **0.5 → = → √x → ans → ) → =**.
+The new expression is `sqrt(ans)` and the answer is **≈0.707106781187**.
+Explicit `ans` uses the full stored answer rather than its rounded display digits.
+
+The exceptions are mathematical operators: **+ − × ÷ ^ !**. The **x²** key
+simply inserts `^2`, and **xʸ** inserts `^`. Ordinary precedence determines
+their operands; no button inserts grouping around earlier input. For example,
+**2 → + → 3 → x² → =** gives **11**, whereas **( → 2 → + → 3 → ) → x² → =**
+gives **25**. Selecting text replaces it with the inserted characters, as with
+ordinary typing. **AC** clears the entry and memory, leaving a blank display
+with the cursor at the beginning.
+
+Constant buttons insert **π**, **e**, **i**, **φ**, **γ**, **G** or **ζ(3)** into
+the Infix expression. They retain their mathematical identities, including
+after saving and reopening. **=** evaluates the expression and shows a decimal
+answer at the selected precision; **ans** refers to the stored numerical answer.
+Adjacent operands receive an explicit multiplication operator when a constant
+button is used. For example, **sin → π → ÷ → 2 → ) → =** in RAD shows
+`sin(π/2)` while entering, then `1` after evaluation.
+Copying a complete pending expression preserves canonical constant names so
+it can be pasted back without losing identities; selected text copies exactly as shown.
 
 Stack controls, including Swap and Drop, appear only in RPN mode. Infix keeps
 the memory, clear and copy controls available.
@@ -92,15 +261,60 @@ For one divided by two, press **1 → Enter → 2 → ÷**. The answer is **0.5*
 You do not need a second Enter before ÷: the pending entry and operation are
 committed together. Pressing Enter with no pending entry duplicates the top
 operand.
+The same applies to functions: **2 → x²** gives **4** directly, and in DEG mode
+**30 → sin** gives **0.5**. Enter is unnecessary before either function.
 
 [![RPN mode in the Neptune skin, displaying one half as 50 percent](images/marscalc/rpn-neptune.png)](images/marscalc/rpn-neptune.png)
 
-**Stack** temporarily shows the operands in the same display, with **X** at the
-bottom, **Y** above it, then **Z** and **T**. Deeper levels use **R5**, **R6**, and
-so on; the deepest operand appears first. Stack view uses smaller text and a
-permanent vertical scrollbar, initially positioned at **X**. Scroll upwards to
-inspect earlier operands. Press Stack again to return to the entry or answer
-at the normal font size. **Swap** exchanges the top two operands;
+**Stack** switches on a compact register grid above the pinned entry/result pane.
+Its narrow header column shows **X** at the bottom, **Y** above it, then **Z** and
+**T**. Register labels and values use 13.44px text, 20% smaller than Ans.
+Deeper levels use **R5**, **R6**, and so on, in the same smaller type.
+A small gap and a divider in the skin's colours separate the stack from Ans.
+Real values occupy one line;
+complex values occupy two, with the real component above the signed imaginary
+component. An italic *i* follows the imaginary number. When that inline *i* is
+off-screen, a marker at the right remains visible instead. The register label
+spans both lines. Unused T, Z, Y and X values remain blank, including when the
+stack is empty. There is no vertical scrollbar for four or fewer operands;
+larger stacks scroll vertically when they overflow. One shared horizontal
+scrollbar at the bottom moves stack and answer values together when needed,
+leaving register names fixed.
+Stack values retain their full selected precision even when some trailing digits
+are off-screen. **X** and **Ans** use the same rounding and layout: one line for
+the real part and one for the imaginary part, with Ans slightly bolder. Use the
+shared horizontal scrollbar to reveal any remaining digits.
+Decimal zero results display as **0.0** in both the stack and Ans; signed
+negative zero displays as **−0.0**. This is presentation only: an exact zero
+remains exact, and small non-zero values remain non-zero.
+**%** and **° ′ ″** change only Ans. Every stack register, including X, keeps
+its normal numeric display while Ans shows a percentage or degrees, minutes and seconds.
+The Stack key changes background colour while enabled.
+Keep it on while entering numbers and following Help's interactive examples:
+operations refresh the pane without replacing your entry or answer. Press Stack
+again to hide it. This choice survives AC and closing the application; Infix
+temporarily hides the pane, and returning to RPN restores it.
+
+The entry/result pane stays visible below the scrolling grid, even when its
+answer duplicates X. Its header shows **E** while entering a pending operand and
+**Ans** for a result. Typing does not shift the committed register labels: Enter
+or an operation commits the pending operand. The compact display keeps a fixed
+height when entering operands, calculating answers or displaying errors. Its
+smaller type and compact padding leave room for both complex component lines.
+The keypad uses shorter buttons when needed, retaining all its permanent keys.
+
+[![Saturn skin with the persistent stack above a pending entry](images/marscalc/stack-saturn.png)](images/marscalc/stack-saturn.png)
+
+Here **Y = 2** and **X = 3** are committed operands; **4** is still being entered
+in the main display. `make calculator-stack-image` refreshes this screenshot.
+
+[![A complex register split over two lines, with its answer retained below the grid](images/marscalc/stack-space-saturn.png)](images/marscalc/stack-space-saturn.png)
+
+The short imaginary component in X and Ans reads **+2*i***. Y's longer imaginary
+component keeps its right-edge *i* marker while the remaining digits are off-screen.
+`make calculator-stack-space-image` refreshes the complex-value illustration.
+
+**Swap** exchanges the top two operands;
 **Drop** removes the top one. RPN replaces **(** and **)** with **Roll ↓** and
 **Roll ↑**, and replaces **ans** with **Dup**. Roll ↓ moves the top operand to
 the bottom of the whole stack; Roll ↑ reverses that rotation. Dup duplicates
@@ -108,6 +322,219 @@ the top stored operand. These stack controls preserve an unfinished entry;
 press Enter first to put that entry on the stack. In RPN, π, e and i immediately push their
 numerical values. Changing modes preserves the existing answer and stack, and
 each mode retains its unfinished entry.
+
+### Worked RPN calculations
+
+The **RPN and the stack** Help page includes an arithmetic lesson for `2+3*4`
+and a longer calculation combining complex values, powers, a square root,
+trigonometry and a logarithm:
+
+\[
+\frac{(2+3i)^2+\sqrt{5^2+12^2}\,\sin(30^\circ)}{(1-i)(2+i)}+\ln(e^2)
+=\frac54+\frac{15}4i=1.25+3.75i.
+\]
+
+That version applies when **DEG** is selected. In **RAD**, the guide replaces
+the sine argument with **π/6**, and its input sequence becomes
+**π → 6 → ÷ → sin**. The angle setting is preserved. Changing it
+while Help is open refreshes the algebra, input, notes and stack snapshots,
+and starts the revised walkthrough at its first step. Leave Inv and Hyp off
+for the ordinary sine key.
+
+The corresponding Infix inputs are:
+
+| Angle mode | Input, followed by `=` | Output |
+| --- | --- | --- |
+| DEG | `((2+3*i)^2+sqrt(5^2+12^2)*sin(30))/((1-i)*(2+i))+ln(e^2)` | `1.25 + 3.75i` |
+| RAD | `((2+3*i)^2+sqrt(5^2+12^2)*sin(pi/6))/((1-i)*(2+i))+ln(e^2)` | `1.25 + 3.75i` |
+
+The working is:
+
+```text
+(2+3i)² = −5+12i
+√(5²+12²) × sin(30°) = 13/2 = 6.5
+Numerator = 1.5+12i
+Denominator = (1−i)(2+i) = 3−i
+Quotient = −0.75+3.75i
+ln(e²) = 2
+Answer = 1.25+3.75i
+```
+
+In RAD, `sin(π/6)` gives the same one-half. Work through the numerator first;
+it stays on the stack while you form the two denominator factors above it.
+Multiplication combines those factors, division consumes the numerator and
+denominator, and the final logarithm is evaluated above the quotient before
+addition. At the deepest point, four values occupy T, Z, Y and X.
+
+**Previous key** and **Next key** show the effect of one key press at a time.
+In Infix, each interactive card has a **Keyboard / Keypad** switch at its top
+centre. **Keypad** is selected initially and shows the actual calculator buttons
+to click. **Keyboard** shows physical keys to press, starting with **Ctrl+A →
+Backspace** to replace the entry and ending with **Enter**. Switching restarts
+that card; it does not change the calculator's entry mode or your calculation.
+The sequences differ: a keypad function inserts its name and opening parenthesis
+in one click and constants insert symbols. **x²** inserts `^2`, including
+after **=**, when the new expression is `ans^2` and another **=** evaluates it.
+Functions always take following input; press **ans** explicitly to use an answer.
+
+Each interactive example explicitly asks you to click its highlighted **Next key**
+button to advance; **Previous key** goes back. The illustrated calculator key
+below the controls shows what to press when following along in the calculator.
+The controls stay above a stable-height step display, so advancing through the
+lesson keeps the buttons in place. Both buttons share the same width and shape.
+Algebra uses centred fractions; a narrow window scrolls the formula horizontally
+while preserving its layout. Once an example's formula scrolls past the top, it
+stays pinned above the walkthrough, with an opaque background and space for the
+complete fraction, including its denominator. The pinned formula follows the current lesson
+and angle mode, and releases before the following lesson. The interactive walkthrough
+covers every step: 35 keys in DEG, or 36 in RAD,
+including AC and each individual digit. The pending entry is displayed separately
+from committed stack values, and X stays at the bottom of each snapshot. Irrational
+values retain symbolic names such as `e`, `e^2` and `pi/6` in the illustrations;
+the calculator displays their numerical values at the selected precision.
+Viewing the lesson leaves your own calculation, memory and settings untouched.
+
+The native README check replays both lessons in both angle modes and verifies
+every intermediate value and the Infix equivalent. Its result output is:
+
+```text
+RPN DEG arithmetic    : 14
+RPN DEG complex       : 1.25 + 3.75i
+RPN RAD arithmetic    : 14
+RPN RAD complex       : 1.25 + 3.75i
+```
+
+### Infix key sequence entry
+
+In Infix, the same worked-example topic is called **Key sequence entry**. Its
+interactive examples show **one display** after every key, without pending-entry
+or stack panels. The two calculations remain `2+3*4` and the longer complex
+calculation above. The latter uses `sin(30)` in DEG and `sin(pi/6)` in RAD.
+
+Use the centred **Keyboard / Keypad** switch to choose the input sequence.
+**Keypad** is initially selected: click the illustrated calculator buttons.
+For **Keyboard**, type the illustrated characters, including function names
+and their parentheses, and press **Enter** to evaluate. **Ctrl+A → Backspace**
+replaces the preceding entry without clearing memory. Ordinary operator
+precedence applies to both routes. For the keypad arithmetic lesson:
+
+| Key | Single display after the key |
+| --- | --- |
+| AC | blank, cursor at the beginning |
+| 2 | `2` |
+| + | `2+` |
+| 3 | `2+3` |
+| × | `2+3*` |
+| 4 | `2+3*4` |
+| = | `14` |
+
+For squares within the longer expression, type **^ → 2** on the keyboard or
+click **x²** on the keypad. For example, the key changes `2+3` to `2+3^2`;
+enter `(2+3)` before clicking it to obtain `(2+3)^2`. The key does not add
+parentheses or infer a target. The final complex display
+is **1.25 + 3.75i**. Previous/Next controls retain their position, and the formula
+stays pinned while following the lesson. The native README check validates
+every keyboard prefix and keypad insertion fragment, then evaluates both lessons
+in both angle modes on their final Enter or equals step.
+
+[![Infix interactive example with the Keyboard / Keypad switch](images/marscalc/infix-entry.png)](images/marscalc/infix-entry.png)
+
+[![The complex Infix walkthrough uses x² on the completed group](images/marscalc/infix_square.png)](images/marscalc/infix_square.png)
+
+`make calculator-infix-square-image` refreshes the square-key illustration.
+
+### Practice exercises and answers
+
+Both entry modes end with the same twelve exercises in increasing difficulty. Begin
+with arithmetic and functions, then practise retaining and reusing stack values.
+Continue through complex arithmetic to combined calculations; the last question
+is a nested complex fraction with powers, roots, trigonometry and logarithms.
+Try each on the calculator before
+clicking **Show answer** to reveal the result, working and actual keypad sequence
+for the selected entry mode. Infix includes every digit, function, constant,
+parenthesis and operator button, ending with **=**. Function buttons insert their
+opening parenthesis in one click; the illustrated **)** buttons close them.
+An equivalent expression remains available for keyboard entry. Infix working
+does not refer to stack operations. **Hide answer** closes
+that answer again. The illustrated keys are
+instructions; use the corresponding keys on your calculator. Each suggested
+sequence starts with **AC**, which clears the stack and memory. Leave Inv and
+Hyp off. The angle exercises follow the currently selected DEG or RAD mode.
+
+The same questions can be entered in Infix and evaluated with **=**:
+
+| Exercise | Infix input | Answer |
+| --- | --- | --- |
+| 1. Operand order | `18/(7-4)` | `6` |
+| 2. Grouped arithmetic | `(7+5)*(9-4)` | `60` |
+| 3. A right triangle | `sqrt(9^2+40^2)` | `41` |
+| 4. Angles in DEG | `sin(30)+cos(60)` | `1` |
+| 4. Angles in RAD | `sin(pi/6)+cos(pi/3)` | `1` |
+| 5. Two logarithms | `(ln(e^3)+log(1000))/2` | `3` |
+| 6. Reuse a polynomial's argument | `(2+3)^3-2*(2+3)^2+(2+3)` | `80` |
+| 7. Complex conjugates | `(3+2*i)*(3-2*i)` | `13` |
+| 8. A complex quotient | `(1+2*i)/(1-2*i)` | `-0.6 + 0.8i` |
+| 9. Two mixed branches | `(sqrt(9^2+40^2)+ln(e^3)+(3+2*i))/(sqrt(5^2+12^2)-log(100))` | `47/11 + (2/11)*i` |
+| 10. Powers of complex numbers | `((2+3*i)^3+(1-2*i)^2)/((2-i)*(1+i))` | `-14.2 + 6.4i` |
+| 11. Combined functions, DEG | `((2+3*i)^3+sqrt(5^2+12^2)*sin(30))/((1-i)*(2+i))+ln(e^3)` | `-9.75 - 1.25i` |
+| 12. Final challenge, DEG | `(((2+3*i)^3+(1-2*i)^2)/((2-i)*(1+i))+ln(e^sqrt(9^2+40^2)))/(sqrt(5^2+12^2)/sin(30)+log(1000))` | `134/145 + (32/145)*i` |
+
+For exercises 11 and 12 in RAD, use `sin(pi/6)` instead of `sin(30)`. The guide
+updates both the formula and the suggested keys automatically.
+
+For exercise 6, form `x=5` once with **2 → Enter↑ → 3 → +**. Then
+**Dup → Dup → x² → Swap → ×** leaves **Y=5, X=125**. Continue with
+**Swap → Dup → x² → 2 → × → Swap → −**, leaving **Y=125, X=45**.
+The final **−** gives **80**, without calculating `2+3` again.
+
+The final challenge in DEG is:
+
+\[
+\frac{
+    \dfrac{(2+3i)^3+(1-2i)^2}{(2-i)(1+i)}
+    +\ln\!\left(e^{\sqrt{9^2+40^2}}\right)
+}{
+    \dfrac{\sqrt{5^2+12^2}}{\sin(30^\circ)}+\log_{10}(1000)
+}
+=\frac{134}{145}+\frac{32}{145}i.
+\]
+
+Keep the first complex quotient, **−14.2+6.4i**, on the stack while building
+the logarithm above it. The logarithm is **41**, so their sum is **26.8+6.4i**.
+Retain that complete outer numerator while forming the outer denominator,
+**13/(1/2)+3=29**. Dividing gives the stated fractional result. Each answer
+reveal includes this working and a complete suggested key sequence.
+
+The native README check consumes the same exercise records as Help. It replays
+each suggested RPN key sequence and evaluates each Infix expression in both angle
+modes, comparing their results with the documented answers. Its answer output is:
+
+```text
+Practice DEG 1: 6
+Practice DEG 2: 60
+Practice DEG 3: 41
+Practice DEG 4: 1
+Practice DEG 5: 3
+Practice DEG 6: 80
+Practice DEG 7: 13
+Practice DEG 8: -0.6 + 0.8i
+Practice DEG 9: 47/11 + (2/11)*i
+Practice DEG 10: -14.2 + 6.4i
+Practice DEG 11: -9.75 - 1.25i
+Practice DEG 12: 134/145 + (32/145)*i
+Practice RAD 1: 6
+Practice RAD 2: 60
+Practice RAD 3: 41
+Practice RAD 4: 1
+Practice RAD 5: 3
+Practice RAD 6: 80
+Practice RAD 7: 13
+Practice RAD 8: -0.6 + 0.8i
+Practice RAD 9: 47/11 + (2/11)*i
+Practice RAD 10: -14.2 + 6.4i
+Practice RAD 11: -9.75 - 1.25i
+Practice RAD 12: 134/145 + (32/145)*i
+```
 
 ## Functions
 
@@ -129,18 +556,21 @@ keys**. Every button occupies one cell of the same grid, including utility keys
 and constants. **Enter stays at the bottom-right corner**. The layout shows as
 many shortcuts as fit comfortably, then favours balanced button sizes. A small
 tolerance keeps the arrangement steady while dragging a window edge.
-Expanding the display leaves less space for shortcut rows. Functions move back
-into **ƒ(x)** whenever their buttons are hidden; aliases follow the same rule.
+Functions move back into **ƒ(x)** whenever their buttons are hidden; aliases
+follow the same rule.
 The nth-root button reads **ⁿ√x** in Infix and **ˣ√y** in RPN, where Y is the
 radicand and X is the root order. For example, **27 → Enter → 3 → ˣ√y** gives **3**.
 
 The next four shortcuts provide **φ** (golden ratio), **γ**
-(Euler–Mascheroni), **G** (Catalan) and **ζ(3)** (Apéry). Each inserts a numerical
-value at the selected precision. They form one compact group with **π**, **e**
+(Euler–Mascheroni), **G** (Catalan) and **ζ(3)** (Apéry). Infix inserts their
+symbols and evaluates to a decimal on **=**; RPN pushes their numerical values
+at the selected precision. They form one compact group with **π**, **e**
 and **i**, using the same button size as the rest of the keypad.
 The same constants remain available through
 **ƒ(x)** when their buttons are hidden. They are calculated natively; no fixed
 decimal strings limit their precision.
+Stored constants retain both their native identities and their own precision,
+including across session saves and changes to the caller's numerical context.
 
 Larger layouts then add **Γ⁻¹**, **B**, **hypot**, **sgn**, **gcd**, **lcm**,
 **sinc** and **erf**, in that order. Infix provides **⌫** beside **ƒ(x)**;
@@ -247,7 +677,7 @@ direct catalogue indices. Neither route constructs a runtime hash table.
 After changing `tools/mars_calc/data/functions.txt` or `keypad.txt`, run
 `make -j1 regenerate-calculator-functions` to update both maintained C tables.
 
-[![The themed function menu in Neptune, searching for binomial and showing two arguments](images/marscalc/functions-neptune.png)](images/marscalc/functions-neptune.png)
+[![The themed function menu in Neptune, searching for inverse zeta and showing its argument](images/marscalc/functions-neptune.png)](images/marscalc/functions-neptune.png)
 
 The catalogue includes integer and bit operations, gamma and beta functions,
 probability and error functions, Bessel and Struve functions, polynomials,
@@ -284,7 +714,8 @@ complex continuations report an operation failure.
 ## Percentages and fractions
 
 The **%** key changes how a value is displayed. It does not divide or otherwise
-change the stored number. One half displays as **50%**, and **0.355** displays
+change the stored number. With Stack enabled, only Ans changes; stack registers
+retain their numeric display. One half displays as **50%**, and **0.355** displays
 as **35.5%**. While percentage display is active, the key reads **Dec**;
 press it to restore decimal display. The keyboard's percent key performs the
 same display action. A pasted expression containing a percentage literal is
@@ -362,19 +793,38 @@ Choose **Radians** or **Degrees** in Settings; the header shows **RAD** or
 **DEG**. Circular functions accept the selected unit, and inverse circular
 functions return it. Hyperbolic functions are independent of this setting.
 
-To calculate inverse sine in degrees, select DEG, evaluate **0.5**, turn on
-**Inv**, and press **sin⁻¹**. The answer is approximately **30 degrees**;
+In RAD, the native number module retains π's identity through rational-multiple
+arithmetic. It returns cardinal values such as **sin(π) = 0**, **cos(π/2) = 0**
+and **cos(2π) = 1** directly, rather than hiding a rounding residual. Infix, RPN,
+precision replay and reopened sessions all use the same native functions and
+values. The calculator does not inspect the replay list to recognise angles.
+A typed decimal approximation to π remains numerical. Adding a non-zero offset
+uses ordinary finite-precision arithmetic, so choose enough precision to resolve
+it; small non-zero results are not generally replaced with zero.
+
+To calculate inverse sine in degrees in Infix, select DEG, turn on **Inv**,
+press **sin⁻¹**, enter **0.5**, then press **) → =**. In RPN, press
+**0.5 → Inv → sin⁻¹**. The answer is approximately **30 degrees**;
 the display retains the selected precision, including any final-digit rounding.
 
 The **° ′ ″** button converts a real angle to degrees, minutes and seconds for
 display. In DEG, **12.5** displays as **12°30′00″**. In RAD, it first converts
 the angle to degrees: **pi/2** displays as **90°00′00″**.
 
+The Help page gives a keypad example for each entry mode:
+
+- **RPN, RAD:** **AC → π → 6 → ÷ → ° ′ ″** displays **30°00′00″** for π/6 radians.
+  **Dec** restores the decimal value in radians. The division commits the pending 6, so no Enter is needed.
+- **Infix, DEG:** **AC → 3 → 6 → . → 4 → 5 → 3 → 4 → 5 → 5 → 2 → 4 → = → ° ′ ″**
+  displays **36°27′12.438864″**. **Dec** restores **36.45345524** degrees.
+
 [![The Mars skin displaying 12.5 degrees as 12 degrees, 30 minutes and zero seconds](images/marscalc/angles-mars.png)](images/marscalc/angles-mars.png)
 
 The button becomes **Dec** while DMS is shown. Press it again to restore the
-original decimal value in its original unit. Applying a function also restores
-decimal presentation: in RAD, sine of the displayed 90-degree angle above gives
+original decimal value in its original unit. DMS changes only Ans; stack registers
+retain their numeric display in the original angle unit. In RPN, applying a function also
+restores decimal presentation. In Infix, press **sin → ans → ) → =** to use
+the stored angle. In RAD, sine of the displayed 90-degree angle above gives
 **1**, using the original radians. Percentage, fraction and DMS views are
 mutually exclusive and do not change stored precision.
 
@@ -385,12 +835,18 @@ jurisdiction or database dependency to `libmarscalc` or the calculator executabl
 ## Worked examples
 
 These examples are exercised by the calculator's README tests. Results marked
-**≈** are rounded to twelve decimal places; the other strings are the displayed
+**≈** are rounded for readability, usually to twelve decimal places; the other strings are the displayed
 answers or explicitly selected presentations.
 
 | Mode or setting | Input and action | Result |
 | --- | --- | --- |
 | Infix | `2+3*4`, Enter | `14` |
+| Infix, RAD | `sin(pi)`, Enter | `0` |
+| Infix, RAD | `cos(pi/2)`, Enter | `0` |
+| Infix, RAD, 512 bits | `sin(pi+1e-100)`, Enter | `≈-1.00000000000E-100` |
+| Infix | `.5`, =, √x, ans, ), = | `≈0.707106781187` |
+| Infix | 2, +, 3, x², = | `11` |
+| Infix | (, 2, +, 3, ), x², = | `25` |
 | Infix | `5!`, Enter | `120` |
 | RPN | `1`, Enter, `2`, Enter, `3`, Enter, Roll ↓ | `2`; stack `[3, 1, 2]`, bottom to top |
 | RPN | `1`, Enter, `2`, Enter, `3`, Enter, Roll ↑ | `1`; stack `[2, 3, 1]`, bottom to top |
@@ -415,14 +871,19 @@ answers or explicitly selected presentations.
 | Infix, pasted literal | Paste `50%`, Enter | `0.5` |
 | Either | Enter `0.355`, then % | `35.5%` |
 | Infix | `1/2+1/3`, Enter, Frac | `⅚` |
-| Infix, DEG | `0.5`, Enter, Inv, sin⁻¹ | `≈30` |
+| Infix, DEG | `0.5`, Enter, Inv, sin⁻¹, ans, ), = | `≈30` |
 | DEG | `12.5`, Enter, ° ′ ″ | `12°30′00″` |
 | RAD | `pi/2`, Enter, ° ′ ″ | `90°00′00″` |
-| RAD | Continue the preceding example with sin | `1` |
+| RPN, RAD | AC, π, 6, ÷, ° ′ ″ | `30°00′00″` |
+| Infix, DEG | `36.45345524`, =, ° ′ ″ | `36°27′12.438864″` |
+| Infix, DEG | Press the same key, now labelled Dec | `36.45345524` |
+| Infix, RAD | Continue the preceding example with sin, ans, ), = | `1` |
+| Infix, RAD | `sin(pi)`, Enter | `0.0` |
+| Infix, RAD | `cos(pi/2)`, Enter | `0.0` |
 | Infix | `normal_pdf(0)`, Enter | `≈0.398942280401` |
 | Infix | `normal_cdf(1)`, Enter | `≈0.841344746069` |
 | Infix | `normal_cdf(0)`, Enter | `0.5` |
-| Infix | `normal_inv(0.5)`, Enter | `0` |
+| Infix | `normal_inv(0.5)`, Enter | `0.0` |
 | Infix | `normal_inv(0.975)`, Enter | `≈1.959963984540` |
 | Infix | `erfinv(erf(0.375))`, Enter | `≈0.375000000000` |
 | Infix | `xexp(1)`, Enter | `≈2.718281828459` |
@@ -438,9 +899,25 @@ modes retains each mode's unfinished entry and the stored stack and answer.
 Both shortcuts are temporarily disabled while a calculation runs.
 
 The header's **cog** opens Settings. It contains entry mode, angle unit, skin,
-the precision slider and custom precision. Press the cog again, **×**, Escape,
+**Button sounds**, the precision slider and custom precision. Press the cog again, **×**, Escape,
 or click elsewhere in the calculator to close it. Escape dismisses an open
 dropdown before closing Settings itself.
+
+**Button sounds** enables a quiet key click with a rounded body and a soft onset
+for every available calculator keypad
+button, including Inv, Hyp, Stack, ƒ(x), memory controls, and extra function and
+constant keys revealed by enlarging the window. Mouse, touch and focused-button
+keyboard presses share the same feedback. The click starts on press rather than release.
+It starts **off**, takes effect immediately and is remembered between launches.
+Typing into the display stays silent. Enabling prepares a small, persistent
+audio stream and keeps the output awake between presses. The packaged sample
+has no silent lead-in, and button handlers never open a device or wait for audio.
+Successive clicks overlap rather than waiting in a queue. Disabling closes the
+stream. Unavailable audio leaves the calculator usable and silent; a click made
+while disconnected is never played later. No player process is launched per press.
+The optional desktop backend uses PulseAudio or PipeWire's PulseAudio service.
+On Ubuntu, its runtime packages are `libpulse0` and `libpulse-mainloop-glib0`;
+their development headers are not required.
 
 [![Settings in the Mars skin, showing 256 bits as 78 digits](images/marscalc/settings-mars.png)](images/marscalc/settings-mars.png)
 
@@ -516,7 +993,7 @@ Infix is translated to the same RPN replay language as keypad operations, so a
 session may mix entry modes freely. `ans` and Dup reuse recorded values. **=**
 commits a completed Infix calculation and its answer; unfinished input remains
 a draft and does not become replay instructions.
-For example, enter **2, √x** at 53 bits, then select **2304 bits**: the square root
+For example, in RPN enter **2, √x** at 53 bits, then select **2304 bits**: the square root
 is recalculated and displayed at **694 significant decimal digits**. The same
 works after closing and reopening. Lowering precision preserves the sources for
 a later increase. Random draws stay fixed, and older saved values without
@@ -572,12 +1049,9 @@ neutral tint. Each blends with the selected skin's panel and retains its text co
 **EE** has its own violet tint. The representation controls **Frac**, **° ′ ″**
 and **%** share the skin's accent colour, including when they read **Dec**.
 
-Taller windows normally expand the keypad buttons to use the available space.
-Click the small diagonal grip, rounded to fit flush into the display's bottom-right
-corner and blending into its background, to give that space to the display instead,
-especially when inspecting the stack. Every keypad row remains visible.
-Click the grip again to restore the compact display and expanding buttons.
-Long entries and answers scroll vertically when needed; their precision is unchanged.
+Taller windows expand the keypad buttons to use the available space.
+The display retains its fixed height, and every keypad row remains visible.
+Long entries and numerical components scroll horizontally when needed; their precision is unchanged.
 The compact keypad uses six equal-width columns; expanded layouts add
 matching rows or columns. Infix keeps ans at the right of the modifier row;
 RPN groups its stack controls along the top. EE stays on the bottom row.
@@ -602,11 +1076,11 @@ the most recently selected skin.
 | AC | Starts a fresh calculation: clears both answers, the RPN stack, MS, Undo and the replay list. |
 | Copy | Copies the complete value in parseable calculator syntax, retaining exact fractions and complex components. |
 | Ctrl+C | Copies selected text; with no selection, performs the same complete-entry or exact-value copy as Copy. |
-| Stack | Toggles RPN stack inspection in the single display. |
-| Expand display / Restore compact display | Toggles whether spare window height enlarges the display or keypad. |
+| Stack | Keeps the RPN stack visible above the entry/result display; highlighted when enabled and saved between launches. |
 | Enter | Evaluates Infix input, or pushes/duplicates an RPN operand. |
 | Ctrl+/ | Enters a fraction separator. |
-| Escape | Closes a menu or stack view, dismisses an error to restore the preceding entry or answer, discards a pending entry, or cancels a running calculation. |
+| F1 | Opens the offline Help window. |
+| Escape | Closes a menu, dismisses an error to restore the preceding entry or answer, discards a pending entry, or cancels a running calculation. |
 
 **Cancel** appears inside the display only after a calculation has run for
 half a second. Quick operations finish without flashing the button; **Escape**
@@ -632,7 +1106,7 @@ remain visible. The file is `$XDG_CONFIG_HOME/marscalc/preferences.conf`, or
 Changes are autosaved after a short idle interval; normal closing flushes the
 latest complete state. This includes the answer, complete RPN stack, memory register,
 up to sixteen Undo snapshots, unfinished entries in both modes, Inv/Hyp,
-percentage/fraction/DMS presentation, stack inspection and display expansion.
+percentage/fraction/DMS presentation and the persistent Stack toggle.
 An unfinished entry is restored with its cursor and selection; it is not
 evaluated merely by reopening the calculator. Saved numeric values retain their
 original precision and exact fractions. Sources and named constant identities
@@ -693,7 +1167,7 @@ compare with fresh execution. Independent stack/MS/Undo sequences also reload
 their RPN code periodically. Persistence tests inject failed writes and process
 exits around save boundaries, covering initial saves, replacement and AC.
 
-Missing settings use Infix, radians, 256 bits, the Earth skin and a 640 × 720 window.
+Missing settings use Infix, radians, 256 bits, the Earth skin, button sounds off and a 640 × 720 window.
 
 The coloured dock icon and per-user launcher override use `$XDG_DATA_HOME`,
 defaulting to `~/.local/share`. The current SVG occupies the calculator's stable
@@ -723,7 +1197,11 @@ functional or invalid-access error; the checked pass makes leaks fatal with
 one explicit exception described below.
 
 GUI ownership checks verify release of the window, styles, display, function
-chooser, icon and default font map. Worker transactions release their local
+chooser, Help menu, icon and default font map. Separate Help checks verify
+catalogue search, shortcut navigation, About information, all shared skins,
+window reuse and release of Help and About when their parent closes. Real-input
+checks also open Help with F1 and dismiss it with Escape.
+Worker transactions release their local
 MPFR caches; window teardown unregisters its display-wide styles, and final
 GTK shutdown releases the main thread's default Pango font map.
 
@@ -732,7 +1210,7 @@ operators and special Infix forms use static perfect hashes with no empty slots;
 these tables live in C source and require no runtime construction. GUI checks cover
 the keyboard actions, modifier/focus guards and ordinary text entry alongside the keypad.
 They also check header toggles, retained mode drafts, stack registers and scrolling,
-display expansion, equal key sizes, Enter's corner position across responsive layouts,
+fixed display height, equal key sizes, Enter's corner position across responsive layouts,
 stable layout while working, and immediate precision reductions. Controller checks verify
 that a new operation on an older operand uses the selected higher precision.
 
@@ -762,7 +1240,7 @@ system GTK/image-loader libraries, and a glibc `LOCPATH` allocation leak that
 also occurs in a standalone `newlocale()`/`freelocale()` programme. The normal
 calculator launch environment is unaffected.
 
-`make -j1 calculator-screenshots` regenerates the nine PNGs in
+`make -j1 calculator-screenshots` regenerates the calculator and Help PNGs in
 `docs/images/marscalc/`. Window captures retain the title bar and controls while
 excluding outer resize borders and shadows. Every scene uses its own temporary
 preferences and session file on an isolated display, with disposable desktop
@@ -779,6 +1257,9 @@ Screenshot: …/docs/images/marscalc/functions-neptune.png
 Screenshot: …/docs/images/marscalc/wide-earth.png
 Screenshot: …/docs/images/marscalc/tall-neptune.png
 Screenshot: …/docs/images/marscalc/numeric-saturn.png
+Screenshot: …/docs/images/marscalc/answer-saturn.png
+Screenshot: …/docs/images/marscalc/stack-saturn.png
+Screenshot: …/docs/images/marscalc/stack-space-saturn.png
 ```
 
 Set `CALC_SCREENSHOT_DIR` to write a separate screenshot set. The calculator's

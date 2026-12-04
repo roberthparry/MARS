@@ -218,7 +218,8 @@ static bool mark_required(const calc_replay_t *replay, const size_t *roots, size
     return true;
 }
 
-static number_t replay_instruction(const calc_replay_instruction_t *instruction, const number_t *results, unsigned bits)
+static number_t replay_instruction(const calc_replay_instruction_t *instruction,
+                                   const number_t *results, unsigned bits)
 {
     if (instruction->kind == CALC_REPLAY_LITERAL)
         return num_create_from_text(instruction->text);

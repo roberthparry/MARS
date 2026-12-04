@@ -138,8 +138,9 @@ static bool expect_precision(const char *step, unsigned expected)
     do {
         loaded = path && calc_preferences_load(path, &preferences);
         if (loaded && preferences.precision == expected) {
-            /* The preferences rename can become visible before GTK's next sensitivity/allocation frame. */
-            usleep(100000);
+            /* The preferences rename precedes GTK sensitivity/allocation updates on a loaded virtual display.
+             * Let those frames settle without replaying the input or weakening the expected value. */
+            usleep(250000);
             break;
         }
         usleep(20000);
@@ -151,12 +152,22 @@ static bool expect_precision(const char *step, unsigned expected)
     return loaded && preferences.precision == expected;
 }
 
+static int precision_track_y(const XWindowAttributes *popup)
+{
+    return popup->y + popup->height - 105;
+}
+
+static int precision_custom_y(const XWindowAttributes *popup)
+{
+    return popup->y + popup->height - 51;
+}
+
 static bool precision_custom(Display *display, unsigned value, bool digits, unsigned expected)
 {
     XWindowAttributes popup = {0};
     if (popup_count(display, &popup) != 1)
         return false;
-    click(display, popup.x + 235, popup.y + 385);
+    click(display, popup.x + 235, precision_custom_y(&popup));
     if (!expect(display, "Precision units selector opens", 2))
         return false;
     key(display, XK_Home);
@@ -165,7 +176,7 @@ static bool precision_custom(Display *display, unsigned value, bool digits, unsi
     key(display, XK_Return);
     if (!expect(display, "Precision units selector closes", 1))
         return false;
-    click(display, popup.x + 60, popup.y + 385);
+    click(display, popup.x + 60, precision_custom_y(&popup));
     unsigned control = XKeysymToKeycode(display, XK_Control_L);
     fake_key(display, control, True, 0);
     key(display, XK_a);
@@ -177,7 +188,7 @@ static bool precision_custom(Display *display, unsigned value, bool digits, unsi
     for (const unsigned char *cursor = (const unsigned char *)string_c_str(text); *cursor; ++cursor)
         key(display, *cursor);
     string_free(text);
-    click(display, popup.x + popup.width - 60, popup.y + 385);
+    click(display, popup.x + popup.width - 60, precision_custom_y(&popup));
     return expect_precision(digits ? "Apply custom digits" : "Apply custom bits", expected);
 }
 
@@ -186,7 +197,7 @@ static bool precision_overflow(Display *display, bool restored)
     XWindowAttributes popup = {0};
     if (popup_count(display, &popup) != 1)
         return false;
-    int left = popup.x + 44, thumb = popup.x + popup.width - 50, y = popup.y + 330;
+    int left = popup.x + 44, thumb = popup.x + popup.width - 50, y = precision_track_y(&popup);
     if (restored) {
         if (!expect_precision("Restored above-range precision is retained", 8192))
             return false;
@@ -222,7 +233,7 @@ static bool precision_overflow(Display *display, bool restored)
     /* Queue both clicks together so reapplying the unchanged value cancels the debounced slider request. */
     for (unsigned i = 0; i < 2; ++i) {
         fake_motion(display, DefaultScreen(display), i ? popup.x + popup.width - 60 : thumb,
-                    i ? popup.y + 385 : y, 0);
+                    i ? precision_custom_y(&popup) : y, 0);
         fake_button(display, 1, True, 0);
         fake_button(display, 1, False, 0);
     }
@@ -249,7 +260,7 @@ static bool precision_track(Display *display)
     XWindowAttributes popup = {0};
     if (popup_count(display, &popup) != 1)
         return false;
-    int left = popup.x + 44, right = popup.x + popup.width - 50, y = popup.y + 330;
+    int left = popup.x + 44, right = popup.x + popup.width - 50, y = precision_track_y(&popup);
     bool ok = expect_precision("Initial precision before track clicks", 256);
     click(display, right, y);
     ok = expect_precision("Far-right track click advances one step", 320) && ok;
@@ -302,7 +313,7 @@ static bool precision_track(Display *display)
     return ok;
 }
 
-static Window wait_window(Display *display, XWindowAttributes *main)
+static Window wait_named_window(Display *display, XWindowAttributes *main, const char *title)
 {
     Window found = 0;
     for (unsigned attempt = 0; attempt < 500 && !found; ++attempt) {
@@ -312,7 +323,7 @@ static Window wait_window(Display *display, XWindowAttributes *main)
         for (unsigned i = 0; i < count && !found; ++i) {
             char *name = NULL;
             if (XFetchName(display, children[i], &name) && name &&
-                !strcmp(name, "Mars Desktop Calculator") && XGetWindowAttributes(display, children[i], main) &&
+                !strcmp(name, title) && XGetWindowAttributes(display, children[i], main) &&
                 main->map_state == IsViewable)
                 found = children[i];
             if (name)
@@ -324,6 +335,33 @@ static Window wait_window(Display *display, XWindowAttributes *main)
             usleep(10000);
     }
     return found;
+}
+
+static Window wait_window(Display *display, XWindowAttributes *main)
+{
+    return wait_named_window(display, main, "Mars Desktop Calculator");
+}
+
+static bool help_shortcut(Display *display, Window calculator)
+{
+    XSetInputFocus(display, calculator, RevertToParent, CurrentTime);
+    XFlush(display);
+    key(display, XK_F1);
+    XWindowAttributes attributes = {0};
+    Window help = wait_named_window(display, &attributes, "Marscalc Help");
+    bool visible = help != 0;
+    if (help) {
+        /* Mapping and the window manager's focus transfer are separate events on the virtual display. */
+        XSetInputFocus(display, help, RevertToParent, CurrentTime);
+        XFlush(display);
+        escape(display);
+        if (!XGetWindowAttributes(display, help, &attributes)) return false;
+        visible = attributes.map_state != IsViewable;
+    }
+    printf("F1 opens Help; Escape returns to calculator: %s\n", visible ? "passed" : "failed");
+    XSetInputFocus(display, calculator, RevertToParent, CurrentTime);
+    XFlush(display);
+    return visible;
 }
 
 static void request_close(Display *display, Window window)
@@ -404,8 +442,7 @@ static bool session_window(Display *display, const char *executable, unsigned ac
         return false;
     XWindowAttributes geometry = {0};
     Window window = wait_window(display, &geometry);
-    if (window && action)
-        click(display, geometry.x + 30, geometry.y + 95);
+    /* Opening restores focus to the editable display, including beneath the stack pane. */
     if (window && action == 1)
         key(display, XK_Return);
     if (window && action == 2) {
@@ -458,33 +495,36 @@ static bool session_reopen(Display *display, const char *executable)
     calc_t *source = calc_new(), *restored = calc_new();
     calc_session_view_t view = {.input = string_new_with("12"),
         .drafts = {string_new_with("1e-"), string_new_with("12")}, .editing = true,
-        .stack = true, .expanded = true, .inverse = true, .hyperbolic = true, .cursor = 1, .anchor = 0};
+        .stack = true, .inverse = true, .hyperbolic = true, .cursor = 1, .anchor = 0};
     calc_session_view_t loaded = {0};
     bool ok = path && source && restored && calc_set_mode(source, CALC_RPN) && calc_set_precision(source, 777) &&
               calc_enter(source, "rand()") && calc_action(source, "ms") && calc_enter(source, "1/3") &&
               calc_session_save(path, source, &view);
     ok = ok && session_window(display, executable, 0, path, &restored, &loaded) && session_same(source, restored) &&
-         loaded.stack && loaded.expanded && loaded.editing && loaded.inverse && loaded.hyperbolic &&
+         loaded.stack && loaded.editing && loaded.inverse && loaded.hyperbolic &&
          loaded.cursor == 1 && loaded.anchor == 0 && !string_compare(view.input, loaded.input) &&
          !string_compare(view.drafts[0], loaded.drafts[0]);
-    printf("Calculation after reopening: %s (random sample, exact fraction, pending entry, drafts, stack, Inv/Hyp and expansion)\n",
+    printf("Calculation after reopening: %s (random sample, exact fraction, pending entry, drafts, stack and Inv/Hyp)\n",
            ok ? "passed" : "failed");
     ok = ok && session_window(display, executable, 1, path, &restored, &loaded) && calc_enter(source, "12") &&
-         session_same(source, restored) && !loaded.editing && !loaded.stack;
-    printf("Enter after reopening: %s (pending operand committed once)\n", ok ? "passed" : "failed");
+         session_same(source, restored) && !loaded.editing && loaded.stack;
+    printf("Enter after reopening: %s (pending operand committed once; stack stays enabled)\n", ok ? "passed" : "failed");
     ok = ok && session_window(display, executable, 2, path, &restored, &loaded) && calc_action(source, "undo") &&
-         session_same(source, restored);
+         session_same(source, restored) && loaded.stack;
     printf("Undo after reopening: %s\n", ok ? "passed" : "failed");
     calc_session_view_clear(&view);
     view.input = string_new();
+    view.stack = true;
     const calc_presentation_t presentations[] = {CALC_FRACTION, CALC_PERCENT, CALC_DMS};
     ok = calc_set_mode(source, CALC_INFIX) && calc_enter(source, "1/2") && ok;
     for (unsigned i = 0; ok && i < sizeof presentations / sizeof *presentations; ++i) {
         view.presentation = presentations[i];
         ok = calc_session_save(path, source, &view) && session_window(display, executable, 0, path, &restored, &loaded) &&
-             session_same(source, restored) && !loaded.editing && loaded.presentation == presentations[i];
+             session_same(source, restored) && !loaded.editing && loaded.stack &&
+             loaded.presentation == presentations[i];
     }
-    printf("Answer presentations after reopening: %s (fraction, percent and DMS)\n", ok ? "passed" : "failed");
+    printf("Answer presentations after reopening: %s (fraction, percent and DMS; Stack stays enabled in Infix)\n",
+           ok ? "passed" : "failed");
     ok = ok && session_window(display, executable, 3, path, &restored, &loaded) && session_same(source, restored) &&
          loaded.presentation == CALC_DMS;
     printf("Failed session save: %s (window stays open; retry retains the calculation)\n", ok ? "passed" : "failed");
@@ -624,12 +664,13 @@ int main(int argc, char **argv)
         g_object_unref(registered);
     }
     bool ok = expect(display, "Initially closed", 0);
+    ok = help_shortcut(display, found) && ok;
     if (!overflow_only) {
         /* The compact header controls sit beside the 78-digit readout at the fixture's fixed scale. */
-        click(display, main.x + main.width / 2 + 95, main.y + 35);
+        click(display, main.x + main.width / 2 + 73, main.y + 35);
         ok = expect_precision("Header plus advances without opening Settings", 320) &&
              expect(display, "Header plus keeps Settings closed", 0) && ok;
-        click(display, main.x + main.width / 2 + 73, main.y + 35);
+        click(display, main.x + main.width / 2 + 51, main.y + 35);
         ok = expect_precision("Header minus restores the preceding step", 256) &&
              expect(display, "Header minus keeps Settings closed", 0) && ok;
     }
@@ -664,7 +705,7 @@ int main(int argc, char **argv)
     ok = expect(display, "Close button closes", 0) && ok;
     click_settings(display, found);
     ok = popup_count(display, &popup) == 1 && ok;
-    click(display, popup.x + 75, popup.y + popup.height - 35);
+    click(display, popup.x + 75, precision_custom_y(&popup));
     escape(display);
     ok = expect(display, "Escape from custom precision closes", 0) && ok;
     click_settings(display, found);
@@ -675,11 +716,11 @@ int main(int argc, char **argv)
     ok = expect(display, "Escape closes nested selector", 1) && ok;
     escape(display);
     ok = expect(display, "Next Escape closes settings", 0) && ok;
-    /* The four fixed selector rows and precision controls have deterministic geometry at scale one. */
-    const int selector_rows[] = {110, 170, 230, 385};
+    /* Entry, angles and skin stay at the top; precision controls follow the bottom of the panel. */
+    const int selector_rows[] = {110, 170, 230};
     const char *selector_names[] = {"Entry mode", "Angles", "Skin", "Precision units"};
     unsigned before_skin = 0;
-    for (unsigned setting = 0; setting < sizeof selector_rows / sizeof *selector_rows; ++setting) {
+    for (unsigned setting = 0; setting < sizeof selector_names / sizeof *selector_names; ++setting) {
         if (setting == 2)
             before_skin = desktop_changes;
         for (unsigned selection = 0; selection < 2; ++selection) {
@@ -687,7 +728,7 @@ int main(int argc, char **argv)
             ok = expect(display, "Settings opens before selection", 1) && ok;
             popup_count(display, &popup);
             int control_x = setting == 3 ? popup.x + 235 : popup.x + popup.width - 100;
-            click(display, control_x, popup.y + selector_rows[setting]);
+            click(display, control_x, setting == 3 ? precision_custom_y(&popup) : popup.y + selector_rows[setting]);
             ok = expect(display, selector_names[setting], 2) && ok;
             key(display, selection ? XK_Up : XK_Down);
             key(display, XK_Return);
@@ -707,10 +748,10 @@ int main(int argc, char **argv)
         click_settings(display, found);
         popup_count(display, &popup);
         if (custom) {
-            click(display, popup.x + 170, popup.y + 385);
-            click(display, popup.x + 310, popup.y + 385);
+            click(display, popup.x + 170, precision_custom_y(&popup));
+            click(display, popup.x + 310, precision_custom_y(&popup));
         } else
-            click(display, popup.x + 230, popup.y + 330);
+            click(display, popup.x + 230, precision_track_y(&popup));
         click_settings(display, found);
         ok = expect(display, "Cog closes Settings after changing precision", 0) && ok;
     }

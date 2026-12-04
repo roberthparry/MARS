@@ -6,10 +6,13 @@
  * Metadata and name hashing live in generated calc_catalog.c. All mathematics delegates to libmarscalc.
  * Temporary approximate arguments adopt the selected working precision before execution; stored operands and
  * exact integers/fractions are borrowed unchanged. The controller's forward replay list reuses this dispatcher
- * when a precision change recomputes a value from its original operations.
+ * when a precision change recomputes a value from its original operations. Shared inexact constant results
+ * become precision-bound native snapshots while retaining their mathematical identities.
  */
 #include <string.h>
 
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
@@ -130,6 +133,8 @@ number_t calc_operation_run(const calc_operation_t *operation, const number_t *a
         }
     }
     number_t result = ok ? calc_operation_execute(operation, local, count, angles) : NUM_NAN;
+    if (num_is_immortal(result) && !num_is_exact(result))
+        result = num_const_prec(result, bits);
     for (unsigned i = 0; i < retained; ++i)
         num_destroy(&owned[i]);
     return result;

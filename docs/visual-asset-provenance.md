@@ -7,14 +7,14 @@ interface captures from being mistaken for unrecorded third-party material.
 ## Original MARS artwork
 
 The following artwork was created specifically for MARS during the project's
-development under the direction of Robert H. Parry (Rob), the project's sole
+development under the direction of Rob Parry, the project's sole
 creator and maintainer:
 
 - `packaging/linux/mars-lab.svg`; and
 - the SVG and PNG concepts in `packaging/linux/icon-concepts/`.
 
 These assets are original MARS material. They were not copied or adapted from
-third-party logos, product identities or branded icon sets. Robert H. Parry
+third-party logos, product identities or branded icon sets. Rob Parry
 confirms that MARS has the right to distribute them under the repository's MIT
 Licence.
 

@@ -1502,6 +1502,30 @@ int expr_fold_zero_to_zero(const number_t *in, number_t *out);
  * Used only after symbolic-constant eligibility checks. No input ownership transfers or shared state changes.
  */
 int expr_fold_zero_to_one(const number_t *in, number_t *out);
+/**
+ * @brief Fold a native proven special-angle sin identity for symbolic simplification.
+ * @param in Borrowed numerical argument, or NULL to reject.
+ * @param[out] out Required destination; release a successful result with num_destroy().
+ * @return One for a supported finite identity; zero otherwise, leaving out unchanged. No input is retained.
+ */
+int expr_fold_sin_const(const number_t *in, number_t *out);
+
+/**
+ * @brief Fold a native proven special-angle cos identity for symbolic simplification.
+ * @param in Borrowed numerical argument, or NULL to reject.
+ * @param[out] out Required destination; release a successful result with num_destroy().
+ * @return One for a supported finite identity; zero otherwise, leaving out unchanged. No input is retained.
+ */
+int expr_fold_cos_const(const number_t *in, number_t *out);
+
+/**
+ * @brief Fold a native proven special-angle tan identity for symbolic simplification.
+ * @param in Borrowed numerical argument, or NULL to reject.
+ * @param[out] out Required destination; release a successful result with num_destroy().
+ * @return One for a supported finite identity; zero otherwise, leaving out unchanged. No input is retained.
+ */
+int expr_fold_tan_const(const number_t *in, number_t *out);
+
 int expr_fold_asin_const(const number_t *in, number_t *out);
 int expr_fold_acos_const(const number_t *in, number_t *out);
 int expr_fold_atan_const(const number_t *in, number_t *out);

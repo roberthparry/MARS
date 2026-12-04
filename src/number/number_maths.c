@@ -2593,27 +2593,6 @@ typedef struct {
     int imag;
 } number_angle_fastpath_t;
 
-typedef struct {
-    const number_t *angle;
-    number_const_id_t first_id;
-    int first_sign;
-    int first_imag;
-    number_const_id_t second_id;
-    int second_sign;
-    int second_imag;
-} number_angle_pair_fastpath_t;
-
-typedef struct {
-    const number_t *angle;
-    number_const_id_t angle_id;
-    number_const_id_t value_id;
-    int sign;
-    int reciprocal;
-} number_tan_fastpath_t;
-
-static const number_angle_pair_fastpath_t number_sincos_fastpaths[];
-static const number_angle_pair_fastpath_t number_sinhcosh_fastpaths[];
-
 static int number_try_get_pure_imag(const number_t number, number_t *imag_out);
 static number_t number_apply_unary_math_with_double(const number_t number, number_double_unary_fn d_fn,
                                                     number_qfloat_unary_fn qf_fn, number_qcomplex_unary_fn qc_fn,
@@ -2758,76 +2737,6 @@ static void number_assign_take_mpz(number_t *dst, number_mpz_t *value)
 static number_t number_return_like_signed(const number_t *like, number_const_id_t id, int sign)
 {
     return sign < 0 ? number_neg_const_return_like(like, id) : number_const_return_like(like, id);
-}
-
-static number_t number_return_like_imag_signed(const number_t *like, number_const_id_t id, int sign)
-{
-    return sign < 0 ? number_neg_const_return_like(like, id) : number_imag_const_return_like(like, id);
-}
-
-static int number_find_angle_fastpath(const number_t *value, const number_angle_fastpath_t *table, size_t count,
-                                      const number_angle_fastpath_t **match_out)
-{
-    for (size_t i = 0; i < count; ++i) {
-        if (number_matches_value(value, table[i].angle)) {
-            *match_out = &table[i];
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static number_t number_tan_fastpath_value(const number_t *like, const number_tan_fastpath_t *match)
-{
-    if (match->value_id == NUMBER_CONST_INF)
-        return match->sign < 0 ? NUM_NINF : NUM_INF;
-
-    if (match->reciprocal) {
-        number_t numerator = number_const_like(like, NUMBER_CONST_ONE);
-        number_t denominator = number_const_like(like, match->value_id);
-        number_t out = num_div(numerator, denominator);
-
-        num_destroy(&numerator);
-        num_destroy(&denominator);
-        if (match->sign < 0) {
-            number_t neg = num_neg(out);
-
-            num_destroy(&out);
-            out = neg;
-        }
-        return out;
-    }
-    return number_return_like_signed(like, match->value_id, match->sign);
-}
-
-static bool number_tan_fastpath_by_const_id(const number_t *number, const number_tan_fastpath_t *table, size_t count,
-                                            number_t *out)
-{
-    number_const_id_t id;
-
-    if (!out || !number_const_id_from_immortal(number, &id))
-        return false;
-    for (size_t i = 0u; i < count; ++i) {
-        if (table[i].angle_id == id) {
-            *out = number_tan_fastpath_value(number, &table[i]);
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool number_tan_fastpath_by_value(const number_t *number, const number_tan_fastpath_t *table, size_t count,
-                                         number_t *out)
-{
-    if (!out)
-        return false;
-    for (size_t i = 0u; i < count; ++i) {
-        if (table[i].angle && num_eq(*number, *table[i].angle)) {
-            *out = number_tan_fastpath_value(number, &table[i]);
-            return true;
-        }
-    }
-    return false;
 }
 
 static const number_angle_fastpath_t number_exp_quarter_turn_fastpaths[] = {{&NUM_ZERO, NUMBER_CONST_ONE, 1, 0},
@@ -3012,76 +2921,6 @@ static bool number_lambert_W0_requires_complex(const number_t *number)
 static bool number_lambert_Wm1_requires_complex(const number_t *number)
 {
     return number && num_is_real(*number) && (num_lt(*number, NUM_NEG_INV_E) || num_ge(*number, NUM_ZERO));
-}
-
-static int number_trig_real_fastpath(const number_t *number, const number_angle_fastpath_t *table, size_t count,
-                                     number_t *out)
-{
-    const number_angle_fastpath_t *match;
-
-    if (!number_find_angle_fastpath(number, table, count, &match))
-        return 0;
-    *out = num_scope_detach(match->imag ? number_return_like_imag_signed(number, match->value_id, match->sign)
-                                        : number_return_like_signed(number, match->value_id, match->sign));
-    return 1;
-}
-
-static int number_hyperbolic_imag_fastpath(const number_t *number, const number_angle_fastpath_t *table, size_t count,
-                                           number_t *out)
-{
-    number_t imag;
-    const number_angle_fastpath_t *match;
-
-    if (!number_try_get_pure_imag(*number, &imag))
-        return 0;
-    if (!number_find_angle_fastpath(&imag, table, count, &match)) {
-        num_destroy(&imag);
-        return 0;
-    }
-    num_destroy(&imag);
-    *out = match->imag ? number_return_like_imag_signed(number, match->value_id, match->sign)
-                       : number_return_like_signed(number, match->value_id, match->sign);
-    return 1;
-}
-
-static int number_trig_real_pair_fastpath(const number_t *number, const number_angle_pair_fastpath_t *table,
-                                          size_t count, number_t *first_out, number_t *second_out)
-{
-    for (size_t i = 0; i < count; ++i) {
-        if (!number_matches_value(number, table[i].angle))
-            continue;
-        *first_out = num_scope_detach(
-            table[i].first_imag ? number_return_like_imag_signed(number, table[i].first_id, table[i].first_sign)
-                                : number_return_like_signed(number, table[i].first_id, table[i].first_sign));
-        *second_out = num_scope_detach(
-            table[i].second_imag ? number_return_like_imag_signed(number, table[i].second_id, table[i].second_sign)
-                                 : number_return_like_signed(number, table[i].second_id, table[i].second_sign));
-        return 1;
-    }
-    return 0;
-}
-
-static int number_hyperbolic_imag_pair_fastpath(const number_t *number, const number_angle_pair_fastpath_t *table,
-                                                size_t count, number_t *first_out, number_t *second_out)
-{
-    number_t imag;
-
-    if (!number_try_get_pure_imag(*number, &imag))
-        return 0;
-    for (size_t i = 0; i < count; ++i) {
-        if (!number_matches_value(&imag, table[i].angle))
-            continue;
-        num_destroy(&imag);
-        *first_out = table[i].first_imag
-                         ? number_return_like_imag_signed(number, table[i].first_id, table[i].first_sign)
-                         : number_return_like_signed(number, table[i].first_id, table[i].first_sign);
-        *second_out = table[i].second_imag
-                          ? number_return_like_imag_signed(number, table[i].second_id, table[i].second_sign)
-                          : number_return_like_signed(number, table[i].second_id, table[i].second_sign);
-        return 1;
-    }
-    num_destroy(&imag);
-    return 0;
 }
 
 typedef number_t (*number_unary_math_apply_fn)(const number_t *number, const number_unary_math_ops_t *ops);
@@ -3788,6 +3627,8 @@ number_t num_pow_int(const number_t base, int exponent)
 
     if (!number_is_valid_value(&base))
         return number_invalid();
+    if (exponent == 1)
+        return num_clone(base);
     if (exponent < 0) {
         if (exponent == INT_MIN) {
             number_t almost = num_pow_int(base, INT_MAX);
@@ -4812,83 +4653,13 @@ static int number_try_get_pure_imag(const number_t number, number_t *imag_out)
     if (num_is_real(number))
         return 0;
     real = num_real_part(number);
-    if (!num_is_zero(real)) {
+    bool pure = num_is_zero(real);
+    num_destroy(&real);
+    if (!pure)
         return 0;
-    }
     *imag_out = num_scope_detach(num_imag_part(number));
     return 1;
 }
-
-static const number_angle_fastpath_t number_sin_fastpaths[] = {{&NUM_ZERO, NUMBER_CONST_ZERO, 1, 0},
-                                                               {&NUM_PI, NUMBER_CONST_ZERO, 1, 0},
-                                                               {&NUM_2PI, NUMBER_CONST_ZERO, 1, 0},
-                                                               {&NUM_PI_6, NUMBER_CONST_HALF, 1, 0},
-                                                               {&NUM_PI_4, NUMBER_CONST_SQRT2_OVER_TWO, 1, 0},
-                                                               {&NUM_PI_3, NUMBER_CONST_SQRT3_OVER_TWO, 1, 0},
-                                                               {&NUM_PI_2, NUMBER_CONST_ONE, 1, 0},
-                                                               {&NUM_3PI_4, NUMBER_CONST_SQRT2_OVER_TWO, 1, 0}};
-
-static const number_angle_fastpath_t number_cos_fastpaths[] = {{&NUM_ZERO, NUMBER_CONST_ONE, 1, 0},
-                                                               {&NUM_2PI, NUMBER_CONST_ONE, 1, 0},
-                                                               {&NUM_PI_6, NUMBER_CONST_SQRT3_OVER_TWO, 1, 0},
-                                                               {&NUM_PI_4, NUMBER_CONST_SQRT2_OVER_TWO, 1, 0},
-                                                               {&NUM_PI_3, NUMBER_CONST_HALF, 1, 0},
-                                                               {&NUM_PI_2, NUMBER_CONST_ZERO, 1, 0},
-                                                               {&NUM_3PI_4, NUMBER_CONST_SQRT2_OVER_TWO, -1, 0},
-                                                               {&NUM_PI, NUMBER_CONST_NEG_ONE, 1, 0}};
-
-static const number_angle_pair_fastpath_t number_sincos_fastpaths[] = {
-    {&NUM_ZERO, NUMBER_CONST_ZERO, 1, 0, NUMBER_CONST_ONE, 1, 0},
-    {&NUM_PI, NUMBER_CONST_ZERO, 1, 0, NUMBER_CONST_NEG_ONE, 1, 0},
-    {&NUM_2PI, NUMBER_CONST_ZERO, 1, 0, NUMBER_CONST_ONE, 1, 0},
-    {&NUM_PI_6, NUMBER_CONST_HALF, 1, 0, NUMBER_CONST_SQRT3_OVER_TWO, 1, 0},
-    {&NUM_PI_4, NUMBER_CONST_SQRT2_OVER_TWO, 1, 0, NUMBER_CONST_SQRT2_OVER_TWO, 1, 0},
-    {&NUM_PI_3, NUMBER_CONST_SQRT3_OVER_TWO, 1, 0, NUMBER_CONST_HALF, 1, 0},
-    {&NUM_PI_2, NUMBER_CONST_ONE, 1, 0, NUMBER_CONST_ZERO, 1, 0},
-    {&NUM_3PI_4, NUMBER_CONST_SQRT2_OVER_TWO, 1, 0, NUMBER_CONST_SQRT2_OVER_TWO, -1, 0}};
-
-static const number_angle_fastpath_t number_tanh_imag_fastpaths[] = {
-    {&NUM_ZERO, NUMBER_CONST_ZERO, 1, 0}, {&NUM_PI, NUMBER_CONST_ZERO, 1, 0},    {&NUM_2PI, NUMBER_CONST_ZERO, 1, 0},
-    {&NUM_PI_4, NUMBER_CONST_I, 1, 0},    {&NUM_PI_3, NUMBER_CONST_SQRT3, 1, 1}, {&NUM_3PI_4, NUMBER_CONST_I, -1, 0}};
-
-static const number_angle_fastpath_t number_sinh_imag_fastpaths[] = {{&NUM_ZERO, NUMBER_CONST_ZERO, 1, 0},
-                                                                     {&NUM_PI, NUMBER_CONST_ZERO, 1, 0},
-                                                                     {&NUM_2PI, NUMBER_CONST_ZERO, 1, 0},
-                                                                     {&NUM_PI_6, NUMBER_CONST_HALF, 1, 1},
-                                                                     {&NUM_PI_4, NUMBER_CONST_SQRT2_OVER_TWO, 1, 1},
-                                                                     {&NUM_PI_3, NUMBER_CONST_SQRT3_OVER_TWO, 1, 1},
-                                                                     {&NUM_PI_2, NUMBER_CONST_I, 1, 0},
-                                                                     {&NUM_3PI_4, NUMBER_CONST_SQRT2_OVER_TWO, 1, 1}};
-
-static const number_angle_fastpath_t number_cosh_imag_fastpaths[] = {{&NUM_ZERO, NUMBER_CONST_ONE, 1, 0},
-                                                                     {&NUM_2PI, NUMBER_CONST_ONE, 1, 0},
-                                                                     {&NUM_PI_6, NUMBER_CONST_SQRT3_OVER_TWO, 1, 0},
-                                                                     {&NUM_PI_4, NUMBER_CONST_SQRT2_OVER_TWO, 1, 0},
-                                                                     {&NUM_PI_3, NUMBER_CONST_HALF, 1, 0},
-                                                                     {&NUM_PI_2, NUMBER_CONST_ZERO, 1, 0},
-                                                                     {&NUM_3PI_4, NUMBER_CONST_SQRT2_OVER_TWO, -1, 0},
-                                                                     {&NUM_PI, NUMBER_CONST_NEG_ONE, 1, 0}};
-
-static const number_angle_pair_fastpath_t number_sinhcosh_fastpaths[] = {
-    {&NUM_ZERO, NUMBER_CONST_ZERO, 1, 0, NUMBER_CONST_ONE, 1, 0},
-    {&NUM_PI_6, NUMBER_CONST_HALF, 1, 1, NUMBER_CONST_SQRT3_OVER_TWO, 1, 0},
-    {&NUM_PI_4, NUMBER_CONST_SQRT2_OVER_TWO, 1, 1, NUMBER_CONST_SQRT2_OVER_TWO, 1, 0},
-    {&NUM_PI_3, NUMBER_CONST_SQRT3_OVER_TWO, 1, 1, NUMBER_CONST_HALF, 1, 0},
-    {&NUM_PI_2, NUMBER_CONST_ONE, 1, 1, NUMBER_CONST_ZERO, 1, 0},
-    {&NUM_3PI_4, NUMBER_CONST_SQRT2_OVER_TWO, 1, 1, NUMBER_CONST_SQRT2_OVER_TWO, -1, 0},
-    {&NUM_PI, NUMBER_CONST_ZERO, 1, 0, NUMBER_CONST_NEG_ONE, 1, 0},
-    {&NUM_2PI, NUMBER_CONST_ZERO, 1, 0, NUMBER_CONST_ONE, 1, 0}};
-
-static const number_tan_fastpath_t number_tan_fastpaths[] = {
-    {&NUM_ZERO, NUMBER_CONST_ZERO, NUMBER_CONST_ZERO, 1, 0},
-    {&NUM_PI, NUMBER_CONST_PI, NUMBER_CONST_ZERO, 1, 0},
-    {&NUM_2PI, NUMBER_CONST_2PI, NUMBER_CONST_ZERO, 1, 0},
-    {&NUM_PI_2, NUMBER_CONST_PI_2, NUMBER_CONST_INF, 1, 0},
-    {&NUM_NEG_PI_2, NUMBER_CONST_NEG_PI_2, NUMBER_CONST_INF, -1, 0},
-    {&NUM_PI_6, NUMBER_CONST_PI_6, NUMBER_CONST_SQRT3, 1, 1},
-    {&NUM_PI_4, NUMBER_CONST_PI_4, NUMBER_CONST_ONE, 1, 0},
-    {&NUM_PI_3, NUMBER_CONST_PI_3, NUMBER_CONST_SQRT3, 1, 0},
-    {&NUM_3PI_4, NUMBER_CONST_3PI_4, NUMBER_CONST_ONE, -1, 0}};
 
 int num_sincos(const number_t x, number_t *sin_out, number_t *cos_out)
 {
@@ -4896,10 +4667,13 @@ int num_sincos(const number_t x, number_t *sin_out, number_t *cos_out)
 
     if (!sin_out || !cos_out || !number_is_valid_value(&x))
         return -1;
-    if (number_trig_real_pair_fastpath(&x, number_sincos_fastpaths,
-                                       sizeof(number_sincos_fastpaths) / sizeof(number_sincos_fastpaths[0]), sin_out,
-                                       cos_out))
+    if (number_pi_sincos(&x, sin_out, cos_out))
         return 0;
+    if (num_is_exact(x) && num_is_zero(x)) {
+        *sin_out = NUM_ZERO;
+        *cos_out = NUM_ONE;
+        return 0;
+    }
     if (number_is_plain_mpfr_value(&x) && vt && vt->sincos_value)
         return vt->sincos_value(&x, sin_out, cos_out);
     if (vt && vt->sincos_value)
@@ -4907,19 +4681,20 @@ int num_sincos(const number_t x, number_t *sin_out, number_t *cos_out)
     return -1;
 }
 
+/* Return native exact angle identities before selecting numerical evaluation. */
 number_t num_sin(const number_t number)
 {
     number_t out;
 
+    if (number_pi_sincos(&number, &out, NULL))
+        return out;
+    if (num_is_exact(number) && num_is_zero(number))
+        return NUM_ZERO;
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, csin);
     if (number_is_plain_inexact_value(&number))
         return number_apply_nonreal_complex_unary_or_dispatch(number, sin, qf_sin, qc_sin, number_mpfr_sin_mut,
                                                               mpc_sin);
-    if (num_is_real(number) &&
-        number_trig_real_fastpath(&number, number_sin_fastpaths,
-                                  sizeof(number_sin_fastpaths) / sizeof(number_sin_fastpaths[0]), &out))
-        return out;
     return number_apply_nonreal_complex_unary_or_dispatch(number, sin, qf_sin, qc_sin, number_mpfr_sin_mut, mpc_sin);
 }
 
@@ -5003,35 +4778,46 @@ number_t num_invsinc(number_t y)
                                      number_mpfr_invsinc_mut, number_mpc_invsinc_mut);
 }
 
+/* Preserve exact special-angle cosine values across materialised constants and arithmetic. */
 number_t num_cos(const number_t number)
 {
     number_t out;
 
+    if (number_pi_sincos(&number, NULL, &out))
+        return out;
+    if (num_is_exact(number) && num_is_zero(number))
+        return NUM_ONE;
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, ccos);
     if (number_is_plain_inexact_value(&number))
         return number_apply_nonreal_complex_unary_or_dispatch(number, cos, qf_cos, qc_cos, number_mpfr_cos_mut,
                                                               mpc_cos);
-    if (num_is_real(number) &&
-        number_trig_real_fastpath(&number, number_cos_fastpaths,
-                                  sizeof(number_cos_fastpaths) / sizeof(number_cos_fastpaths[0]), &out))
-        return out;
     return number_apply_nonreal_complex_unary_or_dispatch(number, cos, qf_cos, qc_cos, number_mpfr_cos_mut, mpc_cos);
 }
 
+/* Use exact circular components for recognised angles, retaining the established pole convention. */
 number_t num_tan(const number_t number)
 {
     number_t out;
 
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, ctan);
-    if (num_is_real(number)) {
-        if (number_tan_fastpath_by_const_id(&number, number_tan_fastpaths,
-                                            sizeof(number_tan_fastpaths) / sizeof(number_tan_fastpaths[0]), &out))
-            return out;
-        if (number_tan_fastpath_by_value(&number, number_tan_fastpaths,
-                                         sizeof(number_tan_fastpaths) / sizeof(number_tan_fastpaths[0]), &out))
-            return out;
+    number_t sine, cosine;
+    if (number_pi_sincos(&number, &sine, &cosine)) {
+        if (num_is_zero(cosine))
+            out = num_get_sign(sine) < 0 ? NUM_NINF : NUM_INF;
+        else if (num_is_zero(sine))
+            out = NUM_ZERO;
+        else if (num_eq(sine, cosine))
+            out = NUM_ONE;
+        else {
+            number_t opposite = num_neg(cosine);
+            out = num_eq(sine, opposite) ? NUM_NEG_ONE : num_div(sine, cosine);
+            num_destroy(&opposite);
+        }
+        num_destroy(&cosine);
+        num_destroy(&sine);
+        return out;
     }
     if (number_is_plain_inexact_value(&number))
         return number_apply_nonreal_complex_unary_or_dispatch(number, tan, qf_tan, qc_tan, number_mpfr_tan_mut,
@@ -5041,6 +4827,13 @@ number_t num_tan(const number_t number)
 
 number_t num_sec(const number_t number)
 {
+    number_t sine, cosine;
+    if (number_pi_sincos(&number, &sine, &cosine)) {
+        number_t out = num_div(NUM_ONE, cosine);
+        num_destroy(&cosine);
+        num_destroy(&sine);
+        return out;
+    }
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, number_cdouble_sec);
     return number_apply_nonreal_complex_unary_or_dispatch(number, number_double_sec, qf_sec, qc_sec,
@@ -5049,6 +4842,13 @@ number_t num_sec(const number_t number)
 
 number_t num_cosec(const number_t number)
 {
+    number_t sine, cosine;
+    if (number_pi_sincos(&number, &sine, &cosine)) {
+        number_t out = num_div(NUM_ONE, sine);
+        num_destroy(&cosine);
+        num_destroy(&sine);
+        return out;
+    }
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, number_cdouble_cosec);
     return number_apply_nonreal_complex_unary_or_dispatch(number, number_double_cosec, qf_cosec, qc_cosec,
@@ -5057,6 +4857,13 @@ number_t num_cosec(const number_t number)
 
 number_t num_cot(const number_t number)
 {
+    number_t sine, cosine;
+    if (number_pi_sincos(&number, &sine, &cosine)) {
+        number_t out = num_div(cosine, sine);
+        num_destroy(&cosine);
+        num_destroy(&sine);
+        return out;
+    }
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, number_cdouble_cot);
     return number_apply_nonreal_complex_unary_or_dispatch(number, number_double_cot, qf_cot, qc_cot,
@@ -5135,8 +4942,17 @@ number_t num_hacovercos(const number_t number)
     return out;
 }
 
+/* Return native inverse-tangent identities before numerical dispatch. */
 number_t num_atan(const number_t number)
 {
+    if (num_is_real(number)) {
+        if (num_eq(number, NUM_ONE))
+            return NUM_PI_4;
+        if (num_eq(number, NUM_NEG_ONE))
+            return num_neg(NUM_PI_4);
+        if (num_is_zero(number))
+            return NUM_ZERO;
+    }
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, catan);
     return number_apply_nonreal_complex_unary_or_dispatch(number, atan, qf_atan, qc_atan, number_mpfr_atan_mut,
@@ -5221,6 +5037,16 @@ number_t num_atan2(const number_t y, const number_t x)
 /* Return the principal inverse sine. */
 number_t num_asin(const number_t number)
 {
+    if (num_is_real(number)) {
+        if (num_eq(number, NUM_ONE))
+            return NUM_PI_2;
+        if (num_eq(number, NUM_NEG_ONE))
+            return NUM_NEG_PI_2;
+        if (num_eq(number, NUM_HALF))
+            return NUM_PI_6;
+        if (num_is_zero(number))
+            return NUM_ZERO;
+    }
     number_kind_t kind = number_kind_value(&number);
     double d;
     qfloat_t qf;
@@ -5252,6 +5078,16 @@ number_t num_asin(const number_t number)
 /* Return the principal inverse cosine. */
 number_t num_acos(const number_t number)
 {
+    if (num_is_real(number)) {
+        if (num_eq(number, NUM_ONE))
+            return NUM_ZERO;
+        if (num_eq(number, NUM_NEG_ONE))
+            return NUM_PI;
+        if (num_eq(number, NUM_HALF))
+            return NUM_PI_3;
+        if (num_is_zero(number))
+            return NUM_PI_2;
+    }
     number_kind_t kind = number_kind_value(&number);
     double d;
     qfloat_t qf;
@@ -5360,19 +5196,38 @@ number_t num_archacovercos(const number_t number)
     return out;
 }
 
+/* Pure imaginary angles share the exact circular identities of their real coefficient. */
+static bool number_hyperbolic_identity(const number_t *number, number_t *sinh_out, number_t *cosh_out)
+{
+    number_t imaginary, sine, cosine;
+    if (!number_try_get_pure_imag(*number, &imaginary))
+        return false;
+    bool known = number_sincos_identity(imaginary, &sine, &cosine);
+    num_destroy(&imaginary);
+    if (!known)
+        return false;
+    if (sinh_out)
+        *sinh_out = num_is_zero(sine) ? NUM_ZERO : num_mul(NUM_I, sine);
+    if (cosh_out)
+        *cosh_out = cosine;
+    else
+        num_destroy(&cosine);
+    num_destroy(&sine);
+    return true;
+}
+
 number_t num_sinh(const number_t number)
 {
     number_t out;
+
+    if (number_hyperbolic_identity(&number, &out, NULL))
+        return out;
 
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, csinh);
     if (number_is_plain_inexact_value(&number))
         return number_apply_nonreal_complex_unary_or_dispatch(number, sinh, qf_sinh, qc_sinh, number_mpfr_sinh_mut,
                                                               mpc_sinh);
-    if (number_hyperbolic_imag_fastpath(&number, number_sinh_imag_fastpaths,
-                                        sizeof(number_sinh_imag_fastpaths) / sizeof(number_sinh_imag_fastpaths[0]),
-                                        &out))
-        return out;
     return number_apply_nonreal_complex_unary_or_dispatch(number, sinh, qf_sinh, qc_sinh, number_mpfr_sinh_mut,
                                                           mpc_sinh);
 }
@@ -5381,15 +5236,14 @@ number_t num_cosh(const number_t number)
 {
     number_t out;
 
+    if (number_hyperbolic_identity(&number, NULL, &out))
+        return out;
+
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, ccosh);
     if (number_is_plain_inexact_value(&number))
         return number_apply_nonreal_complex_unary_or_dispatch(number, cosh, qf_cosh, qc_cosh, number_mpfr_cosh_mut,
                                                               mpc_cosh);
-    if (number_hyperbolic_imag_fastpath(&number, number_cosh_imag_fastpaths,
-                                        sizeof(number_cosh_imag_fastpaths) / sizeof(number_cosh_imag_fastpaths[0]),
-                                        &out))
-        return out;
     return number_apply_nonreal_complex_unary_or_dispatch(number, cosh, qf_cosh, qc_cosh, number_mpfr_cosh_mut,
                                                           mpc_cosh);
 }
@@ -5400,12 +5254,10 @@ int num_sinhcosh(const number_t x, number_t *sinh_out, number_t *cosh_out)
 
     if (!sinh_out || !cosh_out || !number_is_valid_value(&x))
         return -1;
+    if (number_hyperbolic_identity(&x, sinh_out, cosh_out))
+        return 0;
     if (number_is_plain_mpfr_value(&x) && vt && vt->sinhcosh_value)
         return vt->sinhcosh_value(&x, sinh_out, cosh_out);
-    if (number_hyperbolic_imag_pair_fastpath(&x, number_sinhcosh_fastpaths,
-                                             sizeof(number_sinhcosh_fastpaths) / sizeof(number_sinhcosh_fastpaths[0]),
-                                             sinh_out, cosh_out))
-        return 0;
     if (vt && vt->sinhcosh_value)
         return vt->sinhcosh_value(&x, sinh_out, cosh_out);
     return -1;
@@ -5413,33 +5265,21 @@ int num_sinhcosh(const number_t x, number_t *sinh_out, number_t *cosh_out)
 
 number_t num_tanh(const number_t number)
 {
-    number_t imag;
+    number_t sine, cosine;
     number_t out;
+
+    if (number_hyperbolic_identity(&number, &sine, &cosine)) {
+        out = num_is_zero(cosine) ? NUM_NAN : num_div(sine, cosine);
+        num_destroy(&cosine);
+        num_destroy(&sine);
+        return out;
+    }
 
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, ctanh);
     if (number_is_plain_inexact_value(&number))
         return number_apply_nonreal_complex_unary_or_dispatch(number, tanh, qf_tanh, qc_tanh, number_mpfr_tanh_mut,
                                                               mpc_tanh);
-    if (number_hyperbolic_imag_fastpath(&number, number_tanh_imag_fastpaths,
-                                        sizeof(number_tanh_imag_fastpaths) / sizeof(number_tanh_imag_fastpaths[0]),
-                                        &out))
-        return out;
-    if (number_try_get_pure_imag(number, &imag)) {
-        if (number_matches_value(&imag, &NUM_PI_6)) {
-            number_t sqrt3 = number_const_like(&number, NUMBER_CONST_SQRT3);
-            number_t inv = num_div(NUM_ONE, sqrt3);
-            number_t imag_unit = number_const_like(&number, NUMBER_CONST_I);
-
-            out = num_mul(imag_unit, inv);
-            num_destroy(&sqrt3);
-            num_destroy(&inv);
-            num_destroy(&imag_unit);
-            num_destroy(&imag);
-            return out;
-        }
-        num_destroy(&imag);
-    }
     return number_apply_nonreal_complex_unary_or_dispatch(number, tanh, qf_tanh, qc_tanh, number_mpfr_tanh_mut,
                                                           mpc_tanh);
 }

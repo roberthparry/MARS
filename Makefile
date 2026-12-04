@@ -395,6 +395,7 @@ check-curl-deps curl-install-help:
 
 # Library, installation and maintenance-tool targets do not need TypeScript.
 check-native-deps: check-sqlcipher-deps check-curl-deps
+check-native-deps check-calculator-native-deps: | build-temporary
 	@missing=0; \
 	probe_dir=$$(mktemp -d -t mars-check-deps.XXXXXX) || exit 1; \
 	trap 'rm -f "$$probe_dir/probe"; rmdir "$$probe_dir"' EXIT; \
@@ -415,9 +416,11 @@ check-native-deps: check-sqlcipher-deps check-curl-deps
 	check_dep "GMP" "gmp.h" "-lgmp" "libgmp-dev" "mpz_t x; mpz_init(x); mpz_clear(x)"; \
 	check_dep "MPFR" "mpfr.h" "-lmpfr -lgmp" "libmpfr-dev" "mpfr_t x; mpfr_init2(x, 53); mpfr_clear(x)"; \
 	check_dep "MPC" "mpc.h" "-lmpc -lmpfr -lgmp" "libmpc-dev" "mpc_t x; mpc_init2(x, 53); mpc_clear(x)"; \
-	check_dep "Zstandard" "zstd.h" "$(ZSTD_CFLAGS) $(if $(strip $(ZSTD_LIBS)),$(ZSTD_LIBS),-lzstd)" "libzstd-dev" "ZSTD_CCtx *ctx = ZSTD_createCCtx(); ZSTD_inBuffer in = {0}; ZSTD_outBuffer out = {0}; ZSTD_compressStream2(ctx, &out, &in, ZSTD_e_end); ZSTD_freeCCtx(ctx)"; \
+	if [ "$@" = check-native-deps ]; then \
+	    check_dep "Zstandard" "zstd.h" "$(ZSTD_CFLAGS) $(if $(strip $(ZSTD_LIBS)),$(ZSTD_LIBS),-lzstd)" "libzstd-dev" "ZSTD_CCtx *ctx = ZSTD_createCCtx(); ZSTD_inBuffer in = {0}; ZSTD_outBuffer out = {0}; ZSTD_compressStream2(ctx, &out, &in, ZSTD_e_end); ZSTD_freeCCtx(ctx)"; \
+	    check_dep "zlib image encoding" "zlib.h" "-lz" "zlib1g-dev" "z_stream stream = {0}; (void)deflateInit(&stream, 1); deflateEnd(&stream)"; \
+	fi; \
 	check_dep "libsodium secretstream" "sodium.h" "$(SODIUM_CFLAGS) $(if $(strip $(SODIUM_LIBS)),$(SODIUM_LIBS),-lsodium)" "libsodium-dev" "crypto_secretstream_xchacha20poly1305_state state; unsigned char key[crypto_secretstream_xchacha20poly1305_KEYBYTES], header[crypto_secretstream_xchacha20poly1305_HEADERBYTES]; if (sodium_init() < 0) return 1; crypto_secretstream_xchacha20poly1305_keygen(key); return crypto_secretstream_xchacha20poly1305_init_push(&state, header, key)"; \
-	check_dep "zlib image encoding" "zlib.h" "-lz" "zlib1g-dev" "z_stream stream = {0}; (void)deflateInit(&stream, 1); deflateEnd(&stream)"; \
 	if [ "$(ENABLE_UNISTRING)" = "1" ]; then \
 	    check_dep "libunistring" "unistr.h" "-lunistring" "libunistring-dev" "(void)u8_strlen((const uint8_t *)\"x\")"; \
 	fi; \
@@ -488,7 +491,7 @@ uninstall:
 # Dependency tracking
 # ------------------------------------------------------------
 DEPFLAGS = -MT $@ -MMD -MP -MF $(dir $@).deps/$(subst /,_,$*).d
-DEPS     := $(shell find build tests/build tools/mars_lab/build -name '*.d' 2>/dev/null)
+DEPS     := $(shell find build tests/build tools/mars_lab/build -type f -name '*.d' 2>/dev/null)
 -include $(DEPS)
 
 # ------------------------------------------------------------
@@ -525,7 +528,7 @@ $(SHARED_LIB): Makefile $(OBJS)
 	mv -f $@.tmp $@
 
 # Compile the same percentage implementation without the optional jurisdiction/currency backend.
-$(MARSCALC_STYLE_OBJ): src/format/format_numeric_style.c Makefile | check-native-deps
+$(MARSCALC_STYLE_OBJ): src/format/format_numeric_style.c Makefile | check-calculator-native-deps
 	@mkdir -p $(@D) $(@D)/.deps
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -DMARS_FORMAT_NUMERIC_ONLY -c $< -o $@
 
@@ -592,12 +595,14 @@ FILE_TEST_HELPERS = $(filter $(TEST_BUILD_DIR)/file/%.o,$(TEST_HELPER_OBJS))
 # prerequisites could otherwise start compiling before the check in parallel.
 # Order-only prerequisites avoid rebuilding current artefacts merely because
 # the dependency check is phony. Direct object and executable targets are covered.
-$(OBJS) $(filter-out $(TEST_CORE_BUILD_OBJS),$(TEST_OBJS) $(TEST_HELPER_OBJS) $(TEST_COMMON_HELPER_OBJS)) \
+$(filter-out $(MARSCALC_OBJS),$(OBJS)) $(filter-out $(TEST_CORE_BUILD_OBJS),$(TEST_OBJS) $(TEST_HELPER_OBJS) $(TEST_COMMON_HELPER_OBJS)) \
 $(BENCH_OBJS) $(SCRATCH_OBJS) $(STATIC_LIB) $(SHARED_LIB) $(filter-out $(TEST_CORE_BIN),$(TEST_BINS)) \
-$(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB) \
 $(BENCH_BINS) $(SCRATCH_BINS) \
 $(FILE_COVERAGE_OBJS) $(FILE_COVERAGE_DIR)/test_file $(LAB_OBJS) $(LAB_SERVER) $(LAB_TEST_OBJS) \
 $(CONFIG_OBJS) $(CONFIG_PROGRAM) $(CONFIG_TEST_OBJS) $(CHECKS_OBJS) $(CHECKS_BIN) $(CHECKS_TEST_OBJS): | check-native-deps
+
+# The calculator subset needs no SQLCipher, HTTP, compression or image-encoding libraries.
+$(MARSCALC_OBJS) $(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB): | check-calculator-native-deps
 
 $(FILE_COVERAGE_DIR)/%.o: src/file/%.c include/file-t.h src/file/file_internal.h Makefile
 	@mkdir -p $(dir $@)
@@ -1054,6 +1059,7 @@ help:
 	@printf '  %-40s %s\n' "make marscalc-libs" "Build libmarscalc.a and libmarscalc.so in the active build directory"
 	@printf '  %-40s %s\n' "make calculator" "Build the optional native GTK 4 desktop calculator"
 	@printf '  %-40s %s\n' "make calculator-run" "Build and launch the desktop calculator"
+	@printf '  %-40s %s\n' "make package-marscalc" "Build an APT-installable calculator .deb under build/packages/marscalc"
 	@printf '  %-40s %s\n' "make test_calculator" "Run headless numeric controller and README checks"
 	@printf '  %-40s %s\n' "make lab-wasm-asm" "Generate optional Lab WebAssembly assembly listings"
 	@printf '  %-40s %s\n' "make scratch" "Build optional standalone examples (not built by all)"

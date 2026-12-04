@@ -4298,7 +4298,7 @@ const expr_ops_t ops_sin = {
     .finite_progression = expr_finite_sin_progression_closed_form,
     .integrate = expr_integrate_dispatch_primitive,
     .simplify = expr_simplify_unary_operator,
-    .fold_const_unary = expr_fold_zero_to_zero,
+    .fold_const_unary = expr_fold_sin_const,
 };
 
 const expr_ops_t ops_cos = {
@@ -4316,7 +4316,7 @@ const expr_ops_t ops_cos = {
     .finite_progression = expr_finite_cos_progression_closed_form,
     .integrate = expr_integrate_dispatch_primitive,
     .simplify = expr_simplify_unary_operator,
-    .fold_const_unary = expr_fold_zero_to_one,
+    .fold_const_unary = expr_fold_cos_const,
 };
 
 const expr_ops_t ops_tan = {
@@ -4334,7 +4334,7 @@ const expr_ops_t ops_tan = {
     .finite_progression = expr_finite_tangent_progression_closed_form,
     .integrate = expr_integrate_dispatch_primitive,
     .simplify = expr_simplify_unary_operator,
-    .fold_const_unary = expr_fold_zero_to_zero,
+    .fold_const_unary = expr_fold_tan_const,
 };
 
 const expr_ops_t ops_sec = {

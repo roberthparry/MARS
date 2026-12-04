@@ -181,6 +181,25 @@ static void prepare_percent(Display *display, const XWindowAttributes *main)
     key(display, XK_percent);
 }
 
+static void prepare_stack(Display *display, const XWindowAttributes *main)
+{
+    type_text(display, "2");
+    key(display, XK_Return);
+    usleep(300000);
+    type_text(display, "3");
+    key(display, XK_Return);
+    usleep(300000);
+    type_text(display, "4");
+    click(display, main->x + main->width * 9 / 12, main->y + 226);
+}
+
+static void prepare_complex(Display *display, const XWindowAttributes *main)
+{
+    (void)main;
+    type_text(display, "sqrt(2)+sqrt(3)*i");
+    key(display, XK_Return);
+}
+
 static void prepare_fraction(Display *display, const XWindowAttributes *main)
 {
     type_text(display, "beta(7,8)");
@@ -189,12 +208,45 @@ static void prepare_fraction(Display *display, const XWindowAttributes *main)
     click(display, main->x + main->width * 7 / 12, main->y + main->height - 45);
 }
 
+static void prepare_stack_space(Display *display, const XWindowAttributes *main)
+{
+    prepare_stack(display, main);
+    /* Select the pending entry without changing the committed stack or invoking a calculator test route. */
+    fake_key(display, XKeysymToKeycode(display, XK_Control_L), true, 0);
+    key(display, XK_a);
+    fake_key(display, XKeysymToKeycode(display, XK_Control_L), false, 0);
+    type_text(display, "1");
+    /* Enter the complex example through ordinary RPN keys; arithmetic characters execute in this mode. */
+    static const KeySym sequence[] = {
+        XK_Return, XK_3, XK_slash, XK_2, XK_Return, XK_3, XK_slash, XK_i, XK_Return, XK_asterisk, XK_plus
+    };
+    for (unsigned i = 0; i < sizeof sequence / sizeof *sequence; ++i) {
+        key(display, sequence[i]);
+        usleep(300000);
+    }
+    /* Keep a long imaginary component in Y and a short one in X to illustrate both unit placements. */
+    static const KeySym short_imaginary[] = {
+        XK_1, XK_Return, XK_3, XK_slash, XK_2, XK_Return, XK_i, XK_Return, XK_asterisk, XK_plus
+    };
+    for (unsigned i = 0; i < sizeof short_imaginary / sizeof *short_imaginary; ++i) {
+        key(display, short_imaginary[i]);
+        usleep(300000);
+    }
+    XWindowAttributes geometry;
+    Window window = calculator_window(display, &geometry);
+    if (window) {
+        XResizeWindow(display, window, 800, 815);
+        XFlush(display);
+        usleep(400000);
+    }
+}
+
 static void prepare_dms(Display *display, const XWindowAttributes *main)
 {
     type_text(display, "12.5");
     key(display, XK_Return);
     usleep(300000);
-    click(display, main->x + 270, main->y + 293);
+    click(display, main->x + 270, main->y + 347);
 }
 
 static void prepare_settings(Display *display, const XWindowAttributes *main)
@@ -210,12 +262,12 @@ static void prepare_settings(Display *display, const XWindowAttributes *main)
 
 static void prepare_functions(Display *display, const XWindowAttributes *main)
 {
-    click(display, main->x + 410, main->y + 293);
+    click(display, main->x + 410, main->y + 347);
     XWindowAttributes popup = {0};
     if (!popup_geometry(display, &popup))
         return;
     click(display, popup.x + 100, popup.y + 35);
-    type_text(display, "binomial");
+    type_text(display, "zetainv");
     click(display, popup.x + 120, popup.y + 80);
 }
 
@@ -245,7 +297,7 @@ static bool close_calculator(Display *display, Window window, pid_t child)
 /* Capture documented scenes on a disposable display, preserving only the requested PNG files. */
 int main(int argc, char **argv)
 {
-    if (argc != 4)
+    if (argc != 4 && argc != 5)
         return 2;
     void *xtest = dlopen("libXtst.so.6", RTLD_NOW | RTLD_LOCAL);
     if (!xtest)
@@ -266,18 +318,24 @@ int main(int argc, char **argv)
         bool popup;
         void (*prepare)(Display *, const XWindowAttributes *);
     } scenes[] = {
-        {"infix-earth",       "infix", "radians", 0,  640,  720, false, prepare_infix    },
-        {"rpn-neptune",       "rpn",   "radians", 6,  640,  720, false, prepare_percent  },
-        {"fraction-earth",    "infix", "radians", 0,  640,  720, false, prepare_fraction },
-        {"angles-mars",       "infix", "degrees", 1,  640,  720, false, prepare_dms      },
-        {"settings-mars",     "infix", "degrees", 1,  640,  720, true,  prepare_settings },
-        {"functions-neptune", "infix", "radians", 6,  640,  720, true,  prepare_functions},
-        {"wide-earth",        "infix", "radians", 0, 1100,  720, false, prepare_infix    },
-        {"tall-neptune",      "infix", "radians", 6,  640, 1080, false, prepare_infix    },
-        {"numeric-saturn",    "rpn",   "degrees", 5, 1280,  900, false, prepare_percent  }
+        {"infix-earth",       "infix", "radians", 0,  640,  774, false, prepare_infix    },
+        {"rpn-neptune",       "rpn",   "radians", 6,  640,  774, false, prepare_percent  },
+        {"fraction-earth",    "infix", "radians", 0,  640,  774, false, prepare_fraction },
+        {"angles-mars",       "infix", "degrees", 1,  640,  774, false, prepare_dms      },
+        {"settings-mars",     "infix", "degrees", 1,  640,  774, true,  prepare_settings },
+        {"functions-neptune", "infix", "radians", 6,  640,  774, true,  prepare_functions},
+        {"wide-earth",        "infix", "radians", 0, 1100,  774, false, prepare_infix    },
+        {"tall-neptune",      "infix", "radians", 6,  640, 1134, false, prepare_infix    },
+        {"numeric-saturn",    "rpn",   "degrees", 5, 1280,  954, false, prepare_percent  },
+        {"answer-saturn",     "infix", "radians", 5,  640,  774, false, prepare_complex  },
+        {"stack-saturn",      "rpn",   "radians", 5,  640,  720, false, prepare_stack      },
+        {"stack-space-saturn","rpn",   "radians", 5,  640,  720, false, prepare_stack_space}
     };
     bool ok = true;
     for (unsigned i = 0; ok && i < sizeof scenes / sizeof *scenes; ++i) {
+        /* The optional name selects one of this small, fixed catalogue of screenshot scenes. */
+        if (argc == 5 && strcmp(argv[4], scenes[i].name))
+            continue;
         string_t *path = fmt_string("{work}/{name}.conf", FMT(work, argv[3]), FMT(name, scenes[i].name));
         string_t *record = fmt_string("mode={mode}\nprecision=256\nskin={skin}\nangle={angle}\n"
                                       "width={width}\nheight={height}\n",
@@ -308,8 +366,8 @@ int main(int argc, char **argv)
             fake_motion(display, DefaultScreen(display), 950, 1150, 0);
             XFlush(display);
             usleep(400000);
-            area = main;
-            ok = scenes[i].popup ? popup_geometry(display, &area) : content_geometry(display, window, &area);
+            ok = scenes[i].popup ? popup_geometry(display, &area) :
+                 XGetWindowAttributes(display, window, &area) && content_geometry(display, window, &area);
             string_t *output = fmt_string("{directory}/{name}.png", FMT(directory, argv[2]), FMT(name, scenes[i].name));
             ok = output && ok && capture(display, &area, output);
             fmt_print("Screenshot: {output}\n", FMT(output));

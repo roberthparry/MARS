@@ -134,6 +134,16 @@ typedef enum number_const_id_t {
 bool number_const_id_from_immortal(const number_t *number, number_const_id_t *id_out);
 
 /**
+ * @brief Recognise exact special-angle sine and cosine from a real number's intrinsic constant identity.
+ * @param angle Borrowed angle in radians; ordinary numerical approximations are never inferred to be π.
+ * @param[out] sine Optional result destination, distinct from cosine; release with num_destroy().
+ * @param[out] cosine Optional result destination; release with num_destroy().
+ * @return True for exact zero or a supported rational multiple of π, otherwise false without changing outputs.
+ * No input ownership transfers. This controlled interface lets symbolic consumers share native arithmetic rules.
+ */
+bool number_sincos_identity(number_t angle, number_t *sine, number_t *cosine);
+
+/**
  * @brief Return the native invalid-value sentinel; no numeric storage is allocated.
  * @return Native invalid-value sentinel with no allocated numeric storage.
  */

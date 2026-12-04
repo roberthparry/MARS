@@ -1,6 +1,6 @@
 /**
  * @file calc_entry_internal.h
- * @brief Private GTK entry annotations retaining constant identities behind displayed numerical digits.
+ * @brief Private GTK entry annotations retaining constant identities behind displayed digits and symbols.
  *
  * The display owns the text buffer. This helper stores constant origins in invisible GTK tags, drops an
  * origin when its digits are edited, and serialises bounded character ranges for session and draft recovery.
@@ -24,7 +24,7 @@
 void calc_entry_clear(GtkTextBuffer *buffer);
 
 /**
- * @brief Mark displayed numerical characters as an explicitly inserted named constant.
+ * @brief Mark displayed digits or a symbol as an explicitly inserted named constant.
  * @param buffer Borrowed main-thread buffer. @param start Inclusive character offset. @param end Exclusive offset.
  * @param name Borrowed constant identity, copied on success.
  * @return True on success; false on invalid ranges, an unknown identity or allocation failure. Text is unchanged.

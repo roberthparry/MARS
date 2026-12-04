@@ -1,7 +1,7 @@
 # Almanac data provenance
 
 This record identifies the origin and transformation of the astronomical data
-distributed with MARS. It distinguishes Robert H. Parry's AstroNav workbook
+distributed with MARS. It distinguishes Rob Parry's AstroNav workbook
 from third-party scientific inputs and generation tools.
 
 ## Shoreline data
@@ -77,9 +77,9 @@ unchanged. This data is not surveyed shoreline or a navigation chart.
 ## AstroNav workbook
 
 [`AstroNav 2000-2040.ods`](../src/almanac/AstroNav%202000-2040.ods) is the
-personal creation of Robert H. Parry. It is original MARS material distributed
+personal creation of Rob Parry. It is original MARS material distributed
 under the repository's [MIT Licence](../LICENSE), rather than a third-party
-spreadsheet. Robert H. Parry first assembled it in Microsoft Excel before the
+spreadsheet. Rob Parry first assembled it in Microsoft Excel before the
 year 2000, subsequently converted it to an OpenOffice document, and later
 maintained it as a LibreOffice document. More recently, he extended it to
 improve its accuracy for the 2000–2040 period. He confirmed this history,

@@ -1026,6 +1026,7 @@ int expr_get_default_constant_num(const char *name, number_t *value_out)
     return ok;
 }
 
+/* Retain native immortal values so evaluation uses the current numerical context. */
 int expr_get_default_constant_num_text(const string_t *name, number_t *value_out)
 {
     string_t *canon;
@@ -1041,15 +1042,15 @@ int expr_get_default_constant_num_text(const string_t *name, number_t *value_out
 
     view = string_view_all(canon);
     if (string_view_equals_literal(view, "e"))
-        *value_out = num_const(NUM_E);
+        *value_out = num_clone(NUM_E);
     else if (string_view_equals_literal(view, "i"))
-        *value_out = num_const(NUM_I);
+        *value_out = num_clone(NUM_I);
     else if (string_view_equals_literal(view, "@pi"))
-        *value_out = num_const(NUM_PI);
+        *value_out = num_clone(NUM_PI);
     else if (string_view_equals_literal(view, "@phi"))
-        *value_out = num_const(NUM_PHI);
+        *value_out = num_clone(NUM_PHI);
     else if (string_view_equals_literal(view, "@gamma"))
-        *value_out = num_const(NUM_EULER_MASCHERONI);
+        *value_out = num_clone(NUM_EULER_MASCHERONI);
     else
         ok = 0;
 

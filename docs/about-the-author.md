@@ -1,6 +1,6 @@
 # About the Author
 
-Robert H Parry (Rob) is the sole creator and maintainer of the MARS library.
+Rob Parry is the sole creator and maintainer of the MARS library.
 
 Born in Salford, Rob spent his first years of schooling in Waterlooville,
 followed by four years in Zambia. His interest in mathematics began at the age

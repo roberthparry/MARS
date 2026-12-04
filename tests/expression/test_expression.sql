@@ -1880,3 +1880,16 @@ INSERT INTO expression_cases(name, operation, input, expected) VALUES
     ('rational_sample_nonreal_weight_domain', 'rational_sample', 'sum(k,1,25,sqrt(x)*k/(1+k^2*x^2)^2)', '["x"]'),
     ('rational_sample_pole_in_weight', 'rational_sample', 'sum(k,1,25,k/(x-1)/(1+k^2*x^2)^2)', '["x"]')
 ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
+
+-- All native renderings receive the same simplified exact trigonometric result.
+INSERT INTO expression_cases(name, operation, input, expected, precision) VALUES
+    ('native_sin_pi_zero', 'test_from_string_functions_check_parse_simplified_expr_4', 'sin(pi)', '0', 97),
+    ('native_sin_negative_pi_zero', 'test_from_string_functions_check_parse_simplified_expr_4', 'sin(-pi)', '0', 97),
+    ('native_cos_half_pi_zero', 'test_from_string_functions_check_parse_simplified_expr_4', 'cos(pi/2)', '0', 97),
+    ('native_sin_five_pi_zero', 'test_from_string_functions_check_parse_simplified_expr_4', 'sin(5*pi)', '0', 97),
+    ('native_cos_three_half_pi_zero', 'test_from_string_functions_check_parse_simplified_expr_4', 'cos(3*pi/2)', '0', 97),
+    ('native_tan_quarter_pi_one', 'test_from_string_functions_check_parse_simplified_expr_4', 'tan(pi/4)', '1', 97),
+    ('native_sin_half_pi_one', 'test_from_string_functions_check_parse_simplified_expr_4', 'sin(pi/2)', '1', 97),
+    ('native_bound_sin_pi', 'test_from_string_functions_check_parse_simplified_expr_4', '{sin(x)|x=pi}',
+     '{ sin(x) | x = π }', 97)
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;

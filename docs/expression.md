@@ -68,6 +68,15 @@ argument has a scaled nearest-integer primitive. Significant-digit rounding
 retains a formal integral when no supported primitive exists. Finite sums can
 evaluate either function directly; unsupported symbolic sums remain formal.
 
+Native constant folding shares the number module's exact special-angle rules.
+Built-in constants retain their original native immortal values through parsing
+and evaluation; decimal conversion is reserved for numerical presentation.
+For example, `sin(pi)` and `cos(pi/2)` simplify to `0`, while `sin(pi/2)` and
+`tan(pi/4)` simplify to `1`. MARS Lab uses that same simplified expression for
+Rendered TeX, Expression and Function, with the matching numerical Value.
+A supplied variable binding remains a binding: `{sin(x)|x=pi}` retains `sin(x)`
+in symbolic output and evaluates to `0` in its numerical value.
+
 ## Cooperative calculation control
 
 For numerical curves, [`sampler_expression()`](sampler.md) evaluates private

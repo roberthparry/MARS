@@ -1,4 +1,104 @@
 -- Numeric calculator inputs and independent expectations; executable checking and stateful ownership remain in C.
+CREATE TABLE IF NOT EXISTS calculator_replay_angle_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 320 CHECK (precision BETWEEN 53 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.replay_angles','tools/mars_calc/tests/test_calc_replay.c',
+     'tests.run_calc_replay_tests.angles','calculator_replay_angle_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_replay_angle_cases(name,operation,input,expected) VALUES
+    ('sine_pi','exact','sin(pi)','0'),
+    ('sine_negative_pi','exact','sin(-pi)','0'),
+    ('sine_unicode','exact','sin(π)','0'),
+    ('cosine_half_pi','exact','cos(pi/2)','0'),
+    ('tangent_pi','exact','tan(pi)','0'),
+    ('cotangent_half_pi','exact','cot(pi/2)','0'),
+    ('secant_pi','exact','sec(pi)','-1'),
+    ('cosecant_half_pi','exact','cosec(pi/2)','1'),
+    ('cosine_two_pi','exact','cos(2*pi)','1'),
+    ('versine_two_pi','exact','versin(2*pi)','0'),
+    ('havercosine_pi','exact','havercos(pi)','0'),
+    ('added_halves','exact','sin(pi/2+pi/2)','0'),
+    ('exact_decimal_factor','exact','cos(.5*pi)','0'),
+    ('divided_factor','exact','sin(3*pi/3)','0'),
+    ('cancelled_decimal_offset','rounded','sin((pi+1e-100)-1e-100)','0'),
+    ('large_quadrant','exact','sin(1000000000000000000000000*pi)','0'),
+    ('tangent_pole','reject','tan(pi/2)','pole'),
+    ('cosecant_pole','reject','cosec(pi)','pole'),
+    ('tiny_literal','close','sin(1e-100)','1e-100'),
+    ('tiny_above_pi','close','sin(pi+1e-100)','-1e-100'),
+    ('tiny_below_pi','close','sin(pi-1e-100)','1e-100'),
+    ('tiny_above_half_pi','close','cos(pi/2+1e-100)','-1e-100'),
+    ('tiny_versine_offset','close','versin(2*pi+1e-100)','5e-201'),
+    ('tiny_havercosine_offset','close','havercos(pi+1e-100)','2.5e-201'),
+    ('tiny_cotangent_offset','close','cot(pi/2+1e-100)','-1e-100'),
+    ('positive_tangent_pole_offset','close','tan(pi/2+1e-100)','-1e100'),
+    ('negative_pi_offset','close','sin(-pi+1e-100)','-1e-100'),
+    ('ordinary_offset','close','sin(pi+.001)','-sin(.001)'),
+    ('literal_near_pi','nonzero','sin(3.1415926535897932384626433832795028841971693993751058209749)','nonzero'),
+    ('complex_angle','nonzero','sin(pi+i*1e-100)','nonzero'),
+    ('unproved_origin','nonzero','sin(sqrt(2))','nonzero')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+INSERT INTO calculator_replay_angle_cases(name,operation,input,expected) VALUES
+    ('sin_quadrant_0_offset','close','sin(0*pi/2+.001)','sin(0*pi/2+.001)'),
+    ('sin_quadrant_1_offset','close','sin(1*pi/2+.001)','sin(1*pi/2+.001)'),
+    ('sin_quadrant_2_offset','close','sin(2*pi/2+.001)','sin(2*pi/2+.001)'),
+    ('sin_quadrant_3_offset','close','sin(3*pi/2+.001)','sin(3*pi/2+.001)'),
+    ('cos_quadrant_0_offset','close','cos(0*pi/2+.001)','cos(0*pi/2+.001)'),
+    ('cos_quadrant_1_offset','close','cos(1*pi/2+.001)','cos(1*pi/2+.001)'),
+    ('cos_quadrant_2_offset','close','cos(2*pi/2+.001)','cos(2*pi/2+.001)'),
+    ('cos_quadrant_3_offset','close','cos(3*pi/2+.001)','cos(3*pi/2+.001)'),
+    ('tan_quadrant_0_offset','close','tan(0*pi/2+.001)','tan(0*pi/2+.001)'),
+    ('tan_quadrant_1_offset','close','tan(1*pi/2+.001)','tan(1*pi/2+.001)'),
+    ('tan_quadrant_2_offset','close','tan(2*pi/2+.001)','tan(2*pi/2+.001)'),
+    ('tan_quadrant_3_offset','close','tan(3*pi/2+.001)','tan(3*pi/2+.001)'),
+    ('sec_quadrant_0_offset','close','sec(0*pi/2+.001)','sec(0*pi/2+.001)'),
+    ('sec_quadrant_1_offset','close','sec(1*pi/2+.001)','sec(1*pi/2+.001)'),
+    ('sec_quadrant_2_offset','close','sec(2*pi/2+.001)','sec(2*pi/2+.001)'),
+    ('sec_quadrant_3_offset','close','sec(3*pi/2+.001)','sec(3*pi/2+.001)'),
+    ('cosec_quadrant_0_offset','close','cosec(0*pi/2+.001)','cosec(0*pi/2+.001)'),
+    ('cosec_quadrant_1_offset','close','cosec(1*pi/2+.001)','cosec(1*pi/2+.001)'),
+    ('cosec_quadrant_2_offset','close','cosec(2*pi/2+.001)','cosec(2*pi/2+.001)'),
+    ('cosec_quadrant_3_offset','close','cosec(3*pi/2+.001)','cosec(3*pi/2+.001)'),
+    ('cot_quadrant_0_offset','close','cot(0*pi/2+.001)','cot(0*pi/2+.001)'),
+    ('cot_quadrant_1_offset','close','cot(1*pi/2+.001)','cot(1*pi/2+.001)'),
+    ('cot_quadrant_2_offset','close','cot(2*pi/2+.001)','cot(2*pi/2+.001)'),
+    ('cot_quadrant_3_offset','close','cot(3*pi/2+.001)','cot(3*pi/2+.001)'),
+    ('versin_quadrant_0_offset','close','versin(0*pi/2+.001)','versin(0*pi/2+.001)'),
+    ('versin_quadrant_1_offset','close','versin(1*pi/2+.001)','versin(1*pi/2+.001)'),
+    ('versin_quadrant_2_offset','close','versin(2*pi/2+.001)','versin(2*pi/2+.001)'),
+    ('versin_quadrant_3_offset','close','versin(3*pi/2+.001)','versin(3*pi/2+.001)'),
+    ('vercos_quadrant_0_offset','close','vercos(0*pi/2+.001)','vercos(0*pi/2+.001)'),
+    ('vercos_quadrant_1_offset','close','vercos(1*pi/2+.001)','vercos(1*pi/2+.001)'),
+    ('vercos_quadrant_2_offset','close','vercos(2*pi/2+.001)','vercos(2*pi/2+.001)'),
+    ('vercos_quadrant_3_offset','close','vercos(3*pi/2+.001)','vercos(3*pi/2+.001)'),
+    ('coversin_quadrant_0_offset','close','coversin(0*pi/2+.001)','coversin(0*pi/2+.001)'),
+    ('coversin_quadrant_1_offset','close','coversin(1*pi/2+.001)','coversin(1*pi/2+.001)'),
+    ('coversin_quadrant_2_offset','close','coversin(2*pi/2+.001)','coversin(2*pi/2+.001)'),
+    ('coversin_quadrant_3_offset','close','coversin(3*pi/2+.001)','coversin(3*pi/2+.001)'),
+    ('covercos_quadrant_0_offset','close','covercos(0*pi/2+.001)','covercos(0*pi/2+.001)'),
+    ('covercos_quadrant_1_offset','close','covercos(1*pi/2+.001)','covercos(1*pi/2+.001)'),
+    ('covercos_quadrant_2_offset','close','covercos(2*pi/2+.001)','covercos(2*pi/2+.001)'),
+    ('covercos_quadrant_3_offset','close','covercos(3*pi/2+.001)','covercos(3*pi/2+.001)'),
+    ('haversin_quadrant_0_offset','close','haversin(0*pi/2+.001)','haversin(0*pi/2+.001)'),
+    ('haversin_quadrant_1_offset','close','haversin(1*pi/2+.001)','haversin(1*pi/2+.001)'),
+    ('haversin_quadrant_2_offset','close','haversin(2*pi/2+.001)','haversin(2*pi/2+.001)'),
+    ('haversin_quadrant_3_offset','close','haversin(3*pi/2+.001)','haversin(3*pi/2+.001)'),
+    ('havercos_quadrant_0_offset','close','havercos(0*pi/2+.001)','havercos(0*pi/2+.001)'),
+    ('havercos_quadrant_1_offset','close','havercos(1*pi/2+.001)','havercos(1*pi/2+.001)'),
+    ('havercos_quadrant_2_offset','close','havercos(2*pi/2+.001)','havercos(2*pi/2+.001)'),
+    ('havercos_quadrant_3_offset','close','havercos(3*pi/2+.001)','havercos(3*pi/2+.001)'),
+    ('hacoversin_quadrant_0_offset','close','hacoversin(0*pi/2+.001)','hacoversin(0*pi/2+.001)'),
+    ('hacoversin_quadrant_1_offset','close','hacoversin(1*pi/2+.001)','hacoversin(1*pi/2+.001)'),
+    ('hacoversin_quadrant_2_offset','close','hacoversin(2*pi/2+.001)','hacoversin(2*pi/2+.001)'),
+    ('hacoversin_quadrant_3_offset','close','hacoversin(3*pi/2+.001)','hacoversin(3*pi/2+.001)'),
+    ('hacovercos_quadrant_0_offset','close','hacovercos(0*pi/2+.001)','hacovercos(0*pi/2+.001)'),
+    ('hacovercos_quadrant_1_offset','close','hacovercos(1*pi/2+.001)','hacovercos(1*pi/2+.001)'),
+    ('hacovercos_quadrant_2_offset','close','hacovercos(2*pi/2+.001)','hacovercos(2*pi/2+.001)'),
+    ('hacovercos_quadrant_3_offset','close','hacovercos(3*pi/2+.001)','hacovercos(3*pi/2+.001)')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
 CREATE TABLE IF NOT EXISTS calculator_postfix_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
     precision INTEGER NOT NULL DEFAULT 320 CHECK (precision BETWEEN 53 AND 10000),
@@ -274,6 +374,11 @@ INSERT INTO calculator_presentation_cases(name,operation,input,expected) VALUES
     ('decimal_half','decimal','1/2','0.5'),
     ('decimal_complex','decimal','1/2+1/4i','0.5 + 0.25i'),
     ('decimal_integer','decimal','42','42'),
+    ('decimal_zero','decimal','0','0.0'),
+    ('decimal_negative_zero','decimal','-0.0','-0.0'),
+    ('decimal_sine_pi','decimal','sin(pi)','0.0'),
+    ('decimal_cosine_half_pi','decimal','cos(pi/2)','0.0'),
+    ('decimal_difference_zero','decimal','3-3','0.0'),
     ('decimal_negative','decimal','-1/8','-0.125'),
     ('percent_half','percent','1/2','50%'),
     ('percent_decimal','percent','0.355','35.5%'),
@@ -293,7 +398,19 @@ INSERT INTO calculator_presentation_cases(name,operation,input,expected) VALUES
     ('beta_fraction_seven_eight','fraction','beta(7,8)','¹⁄₂₄₀₂₄'),
     ('beta_fraction_swapped','fraction','beta(2,4)','¹⁄₂₀'),
     ('beta_unit_fraction','fraction','beta(1,5)','⅕'),
-    ('dms_radians','dms','pi/2','90°00′00″')
+    ('dms_radians','dms','pi/2','90°00′00″'),
+    ('grid_real','grid_decimal','5','5'),
+    ('grid_complex_positive','grid_decimal','3+4i','3' || char(10) || '+ 4'),
+    ('grid_complex_negative','grid_decimal','3-4i','3' || char(10) || '- 4'),
+    ('grid_imaginary_unit','grid_decimal','i','0.0' || char(10) || '+ '),
+    ('grid_negative_imaginary_unit','grid_decimal','-i','0.0' || char(10) || '- '),
+    ('grid_zero','grid_decimal','0','0.0'),
+    ('grid_sine_pi','grid_decimal','sin(pi)','0.0'),
+    ('grid_negative_zero','grid_decimal','-0.0','-0.0'),
+    ('fraction_zero','fraction','0','0'),
+    ('grid_zero_imaginary','grid_decimal','3+0i','3'),
+    ('grid_fraction_real','grid_fraction','1/2','½'),
+    ('grid_fraction_complex','grid_fraction','1/2+1/3i','½' || char(10) || '+ ⅓')
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
 
 -- Precision here is the binary display selection, independently of the caller's numerical context.
@@ -593,6 +710,24 @@ INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
      'calculator_preferences_cases',NULL)
 ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
 INSERT INTO calculator_preferences_cases(name,input,expected) VALUES
+    ('sound_on','sound=on
+','0 256 0 0 640 720 1'),
+    ('sound_off','sound=off
+','0 256 0 0 640 720 0'),
+    ('sound_invalid','sound=invalid
+','0 256 0 0 640 720 0'),
+    ('sound_duplicates','sound=off
+sound=on
+sound=invalid
+','0 256 0 0 640 720 1'),
+    ('sound_mixed_preferences','mode=rpn
+precision=512
+skin=5
+angle=degrees
+width=900
+height=1000
+sound=on
+','1 512 5 1 900 1000 1'),
     ('empty','','0 256 0'),
     ('rpn_custom','mode=rpn
 precision=1000

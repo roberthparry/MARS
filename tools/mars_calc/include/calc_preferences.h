@@ -2,7 +2,7 @@
  * @file calc_preferences.h
  * @brief Bounded per-user calculator preferences independent of GTK and calculation history.
  *
- * Stores entry mode, angular convention, working precision, skin and window dimensions in one small text file.
+ * Stores entry mode, angular convention, working precision, skin, button sounds and window dimensions in one text file.
  * The native file API owns reads, directory creation and atomic replacement. Missing or invalid fields use
  * defaults; ordinary saves replace existing preferences rather than appending history. Calls are synchronous
  * and must be serialised by their caller. No numerical values, credentials or database files are stored.
@@ -27,10 +27,11 @@ typedef struct {
     calc_angle_mode_t angles; /**< Circular angle convention; radians by default. */
     unsigned width; /**< Window width in logical pixels; zero requests the default width when saving. */
     unsigned height; /**< Window height in logical pixels; zero requests the default height when saving. */
+    bool sound; /**< Enable keypad clicks; off by default and independent of numerical/session state. */
 } calc_preferences_t;
 
 /**
- * @brief Set the initial Infix, 256-bit, Earth, radians and 640 by 720 window preferences.
+ * @brief Set initial Infix, 256-bit, Earth, radians, silent and 640 by 720 window preferences.
  * @param preferences Required destination; NULL is accepted without action.
  */
 void calc_preferences_defaults(calc_preferences_t *preferences);

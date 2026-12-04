@@ -3,7 +3,8 @@
  * @brief Multiprecision real arithmetic backend.
  *
  * Adapts MPFR-backed real values to generic numeric lifecycle, arithmetic and constants. Precision is carried by
- * the backend rather than inferred from formatted decimal output.
+ * the backend rather than inferred from formatted decimal output. Named identities and exact rational π
+ * coefficients survive explicit clones and precision changes; mutable arithmetic scratch drops those identities.
  *
  * This belongs to number_t's shared scalar layer. Preserve exactness, precision policy and the distinction between
  * borrowed aliases and independently owned numeric values.
@@ -14,9 +15,9 @@
 #include <stdio.h>
 
 #include "number-t.h"
+#include "string-t.h"
 #define MARS_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
-#include "string-t.h"
 
 bool number_eq_same_tol_mpfr(const number_t *a, const number_t *b);
 
@@ -430,6 +431,29 @@ number_mpfr_t *number_mpfr_new_prec(size_t precision_bits)
     return out;
 }
 
+/* Evaluate the intrinsic π coefficient with guard bits, then round its cache once. */
+static void number_mpfr_set_pi_multiple(number_mpfr_t *value)
+{
+    mpfr_t angle;
+    mpfr_init2(angle, mpfr_get_prec(value->value) + 64);
+    mpfr_const_pi(angle, MPFR_RNDN);
+    mpfr_mul_q(angle, angle, value->pi_multiple, MPFR_RNDN);
+    mpfr_set(value->value, angle, MPFR_RNDN);
+    mpfr_clear(angle);
+    value->pi_cache_valid = true;
+}
+
+static bool number_mpfr_copy_pi_multiple(number_mpfr_t *out, mpq_srcptr coefficient)
+{
+    out->pi_multiple = malloc(sizeof *out->pi_multiple);
+    if (!out->pi_multiple)
+        return false;
+    mpq_init(out->pi_multiple);
+    mpq_set(out->pi_multiple, coefficient);
+    number_mpfr_set_pi_multiple(out);
+    return true;
+}
+
 int number_mpfr_ensure(const number_mpfr_t *value, size_t precision_bits)
 {
     number_mpfr_t *mutable_value = (number_mpfr_t *)value;
@@ -443,10 +467,14 @@ int number_mpfr_ensure(const number_mpfr_t *value, size_t precision_bits)
         mutable_value->initialised = true;
     }
     /* Borrowed shared constants must track increases in working precision, even without an explicit request. */
-    if ((precision_bits != 0u || mutable_value->immortal) && mpfr_get_prec(mutable_value->value) < precision)
+    if ((precision_bits != 0u || mutable_value->immortal) && mpfr_get_prec(mutable_value->value) < precision) {
         mpfr_prec_round(mutable_value->value, precision, MPFR_RNDN);
+        mutable_value->pi_cache_valid = false;
+    }
     if (mutable_value->constant_id != NUMBER_CONST_COUNT)
         return number_mpfr_set_const_id(mutable_value->value, mutable_value->constant_id);
+    if (mutable_value->pi_multiple && !mutable_value->pi_cache_valid)
+        number_mpfr_set_pi_multiple(mutable_value);
     return 0;
 }
 
@@ -531,7 +559,14 @@ number_mpfr_t *number_mpfr_clone(const number_mpfr_t *value)
 
     if (!value || number_mpfr_ensure(value, 0u) != 0)
         return NULL;
-    precision_bits = (size_t)mpfr_get_prec(value->value);
+    precision_bits = value->immortal ? number_default_precision_bits : (size_t)mpfr_get_prec(value->value);
+    if (value->constant_id != NUMBER_CONST_COUNT && value->immortal &&
+        (size_t)mpfr_get_prec(value->value) != precision_bits) {
+        number_mpfr_t *out = number_mpfr_from_const_id(value->constant_id, precision_bits);
+        if (out)
+            out->constant_id = NUMBER_CONST_COUNT;
+        return out;
+    }
     return number_mpfr_from_mpfr(value->value, precision_bits);
 }
 
@@ -541,6 +576,10 @@ void number_mpfr_free(number_mpfr_t *value)
         return;
     if (value->initialised)
         mpfr_clear(value->value);
+    if (value->pi_multiple) {
+        mpq_clear(value->pi_multiple);
+        free(value->pi_multiple);
+    }
     free(value);
 }
 
@@ -627,7 +666,8 @@ int number_set_precision_mpfr(number_t *number, size_t precision_bits)
     if (number_mpfr_ensure(value, precision_bits) != 0)
         return -1;
     mpfr_prec_round(value->value, (mpfr_prec_t)precision_bits, MPFR_RNDN);
-    return 0;
+    value->pi_cache_valid = false;
+    return number_mpfr_ensure(value, 0u);
 }
 
 size_t number_get_precision_mpfr(const number_t *number)
@@ -792,7 +832,12 @@ number_t *number_clone_mpfr(const number_t *number)
     const number_mpfr_t *value = number_impl_const(number)->value.mpfr;
     if (value->constant_id != NUMBER_CONST_COUNT)
         return number_wrap_mpfr(number_mpfr_from_const_id(value->constant_id, number_get_precision_mpfr(number)));
-    return number_wrap_mpfr(number_mpfr_clone(value));
+    number_mpfr_t *copy = number_mpfr_clone(value);
+    if (copy && value->pi_multiple && !number_mpfr_copy_pi_multiple(copy, value->pi_multiple)) {
+        number_mpfr_free(copy);
+        return NULL;
+    }
+    return number_wrap_mpfr(copy);
 }
 
 number_t *number_neg_mpfr(const number_t *number)
@@ -806,6 +851,18 @@ number_t *number_neg_mpfr(const number_t *number)
         return NULL;
     }
     mpfr_neg(copy->value, copy->value, MPFR_RNDN);
+    mpq_t coefficient;
+    mpq_init(coefficient);
+    if (number_pi_coefficient(number, coefficient)) {
+        mpq_neg(coefficient, coefficient);
+        if (!number_mpfr_copy_pi_multiple(copy, coefficient)) {
+            mpq_clear(coefficient);
+            number_mpfr_free(copy);
+            return NULL;
+        }
+    }
+    mpq_clear(coefficient);
+
     return number_wrap_mpfr(copy);
 }
 
@@ -834,6 +891,18 @@ number_t *number_abs_mpfr(const number_t *number)
         return NULL;
     }
     mpfr_abs(copy->value, copy->value, MPFR_RNDN);
+    mpq_t coefficient;
+    mpq_init(coefficient);
+    if (number_pi_coefficient(number, coefficient)) {
+        mpq_abs(coefficient, coefficient);
+        if (!number_mpfr_copy_pi_multiple(copy, coefficient)) {
+            mpq_clear(coefficient);
+            number_mpfr_free(copy);
+            return NULL;
+        }
+    }
+    mpq_clear(coefficient);
+
     return number_wrap_mpfr(copy);
 }
 
@@ -1101,5 +1170,10 @@ number_t *number_const_prec_mpfr(const number_t *number, size_t precision_bits)
     }
     if (number_mpfr_ensure(value, 0u) != 0)
         return NULL;
-    return number_wrap_mpfr(number_mpfr_from_mpfr(value->value, precision_bits));
+    out = number_mpfr_from_mpfr(value->value, precision_bits);
+    if (out && value->pi_multiple && !number_mpfr_copy_pi_multiple(out, value->pi_multiple)) {
+        number_mpfr_free(out);
+        return NULL;
+    }
+    return number_wrap_mpfr(out);
 }

@@ -169,7 +169,8 @@ static calc_term_t calc_term_call(calc_parser_t *parser, const calc_operation_t 
         arguments[i] = terms[i].value;
         positions[i] = terms[i].position;
     }
-    number_t value = parser->error ? NUM_NAN : calc_operation_run(operation, arguments, count, parser->angles);
+    number_t value = parser->error ? NUM_NAN :
+        calc_operation_run(operation, arguments, count, parser->angles);
     size_t position = parser->replay && !parser->error ?
         calc_replay_call(parser->replay, operation, positions, count, parser->angles, value) : 0;
     return calc_term_record(parser, value, position);

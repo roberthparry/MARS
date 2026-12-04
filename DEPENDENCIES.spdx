@@ -13,7 +13,7 @@ PackageDownloadLocation: git+https://github.com/roberthparry/MARS.git
 FilesAnalyzed: false
 PackageLicenseConcluded: MIT
 PackageLicenseDeclared: MIT
-PackageCopyrightText: Copyright (c) 2026 Robert H. Parry and MARS contributors
+PackageCopyrightText: Copyright (c) 2026 Rob Parry and MARS contributors
 PackageComment: Maintained MARS application, configuration, generation, test, coverage and release-evidence tooling is native C and does not require a Python interpreter. Historical data-generation packages remain inventoried for provenance.
 
 PackageName: GTK

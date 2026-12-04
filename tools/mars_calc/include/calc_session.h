@@ -21,8 +21,7 @@ typedef struct _calc_session_view_t {
     string_t *draft_annotations[2]; /**< Owned constant ranges accompanying each mode draft. */
     calc_presentation_t presentation; /**< Decimal, fraction, percent or DMS answer presentation. */
     bool editing; /**< Restore input rather than the answer, even for an empty draft. */
-    bool stack; /**< Restore stack inspection above the underlying entry or answer. */
-    bool expanded; /**< Expand the display instead of the keypad. */
+    bool stack; /**< Keep the separate stack pane enabled; temporarily hidden in Infix, retained across launches. */
     bool inverse; /**< Retain inverse keypad functions. */
     bool hyperbolic; /**< Retain hyperbolic keypad functions. */
     unsigned cursor; /**< Pending entry insertion offset in Unicode characters. */

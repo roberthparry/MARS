@@ -86,9 +86,16 @@ never feed a shortened display string back into a calculation.
 The single display shows the full result at the selected precision, with a
 copy action. Long numbers need deliberate layout
 and navigation, not clipped digits, forced tiny text or an unexplained ellipsis.
-RPN stack inspection wraps at full precision, uses a smaller 16-pixel font
-instead of the normal 22-pixel font, and keeps a vertical scrollbar visible.
-It initially scrolls to X at the bottom; earlier operands remain accessible above.
+The standalone display is 120 pixels high to leave room for editing expressions.
+Answers use compact 16.8-pixel text in both modes; stack labels and values use
+13.44-pixel text. A small gap and a divider in the skin's colours separate Ans
+from the stack. Complex answers occupy two
+component lines without wrapping. With Stack enabled, labelled register rows sit
+above the pinned Ans pane; with Stack hidden, the answer uses the same layout
+without a label column. One bottom horizontal scrollbar moves all values together,
+and Shift+wheel scrolls horizontally from anywhere within the display. Larger
+stacks scroll vertically, initially to X at the bottom; four or fewer registers
+need no vertical scrollbar. Earlier operands remain accessible above.
 
 Increasing precision must not merely append digits to an already rounded
 approximation. Where higher-precision reevaluation is possible, retain the
@@ -242,12 +249,8 @@ The action and function controls share the mathematical keys' grid, button shape
 spacing and depth. Every button occupies one cell, including **ƒ(x)** in both
 entry modes. Infix provides backspace beside the chooser; RPN groups its stack
 controls along the top, keeping memory controls paired and Copy near the stack controls when space permits.
-Normally all keypad rows share extra window height evenly, enlarging the buttons
-while the display retains its compact height. A small toggle fits flush into the
-display's rounded bottom-right corner, with the scrollbar ending above it. It expands the display
-instead, assigning spare height to it while keeping the complete keypad visible.
-Toggling again restores the compact display and expanding keypad. This changes
-layout only: the current input, answer, stack and numerical precision are retained.
+All keypad rows share extra window height evenly, enlarging the buttons
+while the display retains its fixed height. Scrollbars use the full display area.
 The complete control layout determines the minimum window size, keeping every
 key visible when shrinking the window. Long results scroll inside the display.
 
@@ -258,7 +261,7 @@ branches, erfc and the two inverse error functions. Keep the normal pair adjacen
 and the Lambert trio ordered as xeˣ, W₀ and W₋₁.
 Consider fifteen layouts with up to four added columns on the left or five rows
 above the mathematical keys, using only rectangles with at most 32 extra cells.
-Use the actual allocated keypad area after display expansion. Add cells only when they
+Use the actual allocated keypad area. Add cells only when they
 can remain at least 92 by 54 logical pixels, allowing eight-pixel column gaps
 and six-pixel row gaps. These targets govern optional keys; the permanent keypad
 retains its ordinary GTK minimum.
@@ -760,7 +763,7 @@ bits, in bits or decimal digits. Lowering precision also rounds the current
 approximate answer and X in RPN, without resampling random values; Undo restores
 the preceding values. Raising precision affects future work, including new
 operations on retained operands; their earlier rounding is not recovered. The single display
-scrolls and wraps complete values; Copy transfers the complete result in parseable
+scrolls complete values horizontally without wrapping; Copy transfers the complete result in parseable
 calculator syntax. Answers and stack entries use decimal presentation by default.
 Exact fractions remain exact internally and use numerator/denominator on the
 clipboard. Complex components retain their exact fractions too.

@@ -16,44 +16,8 @@
 
 #include "calc_engine.h"
 
-/** @brief Owned palette catalogue; release with calc_skins_free(). */
-typedef struct _calc_skins_t calc_skins_t;
-
-/**
- * @brief Load the shared Lab palette catalogue from one asset directory.
- * @param directory Borrowed directory containing css/theme.css, css/skins.css and skins/ artwork.
- * @return Owned catalogue released with calc_skins_free(), or NULL on missing/malformed assets or allocation failure.
- */
-calc_skins_t *calc_skins_new(const char *directory);
-
-/** @brief Release loaded palette text; accepts NULL. @param skins Owned catalogue. */
-void calc_skins_free(calc_skins_t *skins);
-
-/** @brief Count available palettes. @param skins Borrowed catalogue. @return Count, or zero for NULL. */
-unsigned calc_skins_count(const calc_skins_t *skins);
-
-/**
- * @brief Borrow one skin name for a native selector.
- * @param skins Borrowed catalogue. @param index Zero-based catalogue index.
- * @return Borrowed UTF-8 name valid until catalogue destruction, or NULL for an invalid index.
- */
-const char *calc_skin_name(const calc_skins_t *skins, unsigned index);
-
-/**
- * @brief Apply a palette and its shared artwork to native GTK widgets.
- * @param skins Borrowed catalogue. @param index Valid palette index.
- * @param provider Borrowed CSS provider already installed on the display. @param picture Borrowed background widget.
- * @return True after applying a valid palette with no GTK CSS parsing errors; false otherwise.
- */
-bool calc_skin_apply(const calc_skins_t *skins, unsigned index, GtkCssProvider *provider, GtkPicture *picture);
-
-/**
- * @brief Recolour the shared calculator SVG using the selected skin's existing palette.
- * @param skins Borrowed skin catalogue. @param index Zero-based skin index.
- * @return Owned complete SVG released with string_free(), or NULL on invalid arguments, malformed assets or allocation failure.
- * @note Geometry comes from the bundled SVG; colours are read from the same palette as native controls.
- */
-string_t *calc_skin_icon_svg(const calc_skins_t *skins, unsigned index);
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_skin_internal.h"
 
 /**
  * @brief Rasterise the calculator SVG for a native window icon or an exported preview.

@@ -21,7 +21,7 @@
 enum { function_limit = 512, bucket_count = 32, displacement_limit = 32767 };
 
 typedef struct {
-    char name[48], family[64], callback[64], signature[160];
+    char name[48], family[64], callback[64], signature[160], description[384];
     unsigned minimum, maximum, dispatch, angle;
 } function_t;
 
@@ -81,9 +81,10 @@ static size_t read_functions(const char *path, function_t *functions)
             int used = 0;
             function_t entry = {0};
             if (ok)
-                ok = sscanf(string_c_str(line), "%47[^|]|%63[^|]|%u|%u|%u|%63[^|]|%159[^|]|%u%n",
+                ok = sscanf(string_c_str(line), "%47[^|]|%63[^|]|%u|%u|%u|%63[^|]|%159[^|]|%u|%383[^\n]%n",
                             entry.name, entry.family, &entry.minimum, &entry.maximum, &entry.dispatch,
-                            entry.callback, entry.signature, &entry.angle, &used) == 8 && used == (int)length &&
+                            entry.callback, entry.signature, &entry.angle, entry.description, &used) == 9 &&
+                     used == (int)length && !strpbrk(entry.description, "\"\\|") &&
                      entry.minimum <= entry.maximum && entry.maximum <= 64 && entry.dispatch <= 8 && entry.angle <= 18 &&
                      (entry.dispatch == 8 || (entry.minimum == entry.dispatch && entry.maximum == entry.dispatch));
             if (ok)
@@ -179,14 +180,30 @@ static string_t *function_source(const function_t *functions, size_t count, uint
     for (size_t i = 0; i < count; ++i) {
         string_append_format(out, "static const char family_%zu[] = \"%s\";\n", i, functions[i].family);
         string_append_format(out, "static const char signature_%zu[] = \"%s\";\n", i, functions[i].signature);
+        string_append_format(out, "static const char description_%zu[] =\n", i);
+        const char *cursor = functions[i].description;
+        while (*cursor) {
+            size_t length = strlen(cursor);
+            if (length > 108) {
+                length = 108;
+                while (length && cursor[length - 1] != ' ') --length;
+                if (!length) {
+                    string_free(out);
+                    return NULL;
+                }
+            }
+            string_append_format(out, "    \"%.*s\"%s\n", (int)length, cursor, cursor[length] ? "" : ";");
+            cursor += length;
+        }
     }
     string_append_format(out, "\nstatic const calc_operation_t calc_catalog[%zu] = {\n", count);
     for (size_t i = 0; i < count; ++i) {
         const function_t *f = &functions[i];
         char field[8];
         snprintf(field, sizeof field, f->dispatch == 8 ? "fv" : "f%u", f->dispatch);
-        string_append_format(out, "    [%3zu] = {{\"%s\", family_%zu, signature_%zu, %u, %u}, %u, %u, {.%s = %s}},\n",
-                             i, f->name, i, i, f->minimum, f->maximum, f->dispatch, f->angle, field, f->callback);
+        string_append_format(out, "    [%3zu] = {{\"%s\", family_%zu, signature_%zu, description_%zu, %u, %u}, "
+                                  "%u, %u, {.%s = %s}},\n",
+                             i, f->name, i, i, i, f->minimum, f->maximum, f->dispatch, f->angle, field, f->callback);
     }
     string_append_cstr(out, "};\n\nstatic const int16_t calc_displacements[32] = {\n");
     for (unsigned i = 0; i < bucket_count; ++i)

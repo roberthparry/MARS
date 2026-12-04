@@ -13,11 +13,87 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "format-t.h"
 #include "string-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
+#define MARS_SHARED_NUMBER_STORAGE_INTERNAL_ACCESS
+#include "internal/number_storage_internal.h"
+#include "test_harness.h"
+#include "test_database.h"
 #include "test_number.h"
+
+static void number_angle_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    static number_t (*const functions[])(number_t) = {num_sin, num_cos, num_tan};
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_bits(row->precision);
+    long numerator = 0, denominator = 0;
+    unsigned operation = 3;
+    bool ok = fmt_scan(row->input, "{numerator}/{denominator}", SCAN(numerator), SCAN(denominator)) &&
+              fmt_scan(row->operation, "{operation}", SCAN(operation)) && denominator && operation < 3;
+    number_t expected = num_create_from_text(row->expected);
+    number_t scalar = num_create_from_frac(numerator, denominator);
+    for (unsigned materialised = 0; ok && materialised < 2; ++materialised) {
+        number_t pi = materialised ? num_const_prec(NUM_PI, row->precision) : num_clone(NUM_PI);
+        number_t angle = num_mul(pi, scalar);
+        if (materialised && !num_is_exact(angle)) {
+            num_set_default_prec_bits(row->precision + 192);
+            ok = !num_is_immortal(angle) && num_get_prec_bits(angle) == row->precision && ok;
+            num_set_default_prec_bits(row->precision);
+        }
+        number_t copy = num_clone(angle), wider = num_const_prec(copy, row->precision + 96);
+        number_t negative = num_neg(wider), restored_sign = num_neg(negative);
+        string_t *record = number_storage_encode(wider);
+        number_t decoded = number_storage_decode(record);
+        const number_t variants[] = {angle, copy, wider, restored_sign, decoded};
+        for (unsigned i = 0; ok && i < sizeof variants / sizeof *variants; ++i) {
+            number_t value = functions[operation](variants[i]);
+            ok = num_is_finite(value) && num_eq(value, expected) &&
+                 (!num_is_exact(expected) || num_is_exact(value)) && ok;
+            num_destroy(&value);
+        }
+        string_free(record);
+        test_detail_output("π × %s; %u bits; source=%s; identity/copy/precision/sign/storage=%s",
+                            string_c_str(row->input), row->precision, materialised ? "materialised" : "immortal",
+                            ok ? "valid" : "failed");
+    }
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "native angle identities survive arithmetic, copies, signs, precision and lossless storage");
+}
+
+/* Stateful negative controls distinguish genuine π identity from close ordinary floating-point values. */
+static void number_angle_identity_controls(void)
+{
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_bits(1024);
+    number_t tiny = num_create_from_string("1e-100"), near = num_add(NUM_PI, tiny);
+    number_t approximate_pi = num_create_from_string("3.1415926535897932384626433832795028841971693993751");
+    number_t residual = num_sin(near), ordinary = num_sin(approximate_pi), small = num_sin(tiny);
+    number_t a = num_atan(NUM_ONE), b = num_asin(NUM_ONE), c = num_acos(NUM_ZERO);
+    number_t zero = num_sin(NUM_PI), half = num_sin(NUM_PI_6), quarter = num_cos(NUM_PI_4);
+    number_t sum = num_add(NUM_PI_4, NUM_PI_4), cardinal = num_cos(sum);
+    number_t cancelled = num_sub(NUM_PI_3, NUM_PI_3), ratio = num_div(NUM_PI, NUM_PI_2);
+    number_t imaginary = num_mul(NUM_I, num_mul_long(NUM_PI, 5)), hyperbolic = num_sinh(imaginary);
+    bool ok = !num_is_zero(residual) && num_get_sign(residual) < 0 && !num_is_zero(ordinary) &&
+              !num_is_zero(small) && num_get_sign(small) > 0 &&
+              num_is_immortal(a) && num_eq(a, NUM_PI_4) && num_is_immortal(b) && num_eq(b, NUM_PI_2) &&
+              num_is_immortal(c) && num_eq(c, NUM_PI_2) && num_is_immortal(zero) && num_is_zero(zero) &&
+              num_is_immortal(half) && num_eq(half, NUM_HALF) && num_is_immortal(quarter) &&
+              num_eq(quarter, NUM_SQRT2_OVER_TWO) && num_is_zero(cardinal) && num_is_exact(cancelled) &&
+              num_is_zero(cancelled) && num_is_exact(ratio) && num_eq(ratio, NUM_TWO) && num_is_zero(hyperbolic);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "special values return native constants while genuine offsets and approximate π stay numerical");
+}
 
 void run_number_constant_tests(void)
 {
+    test_run_database_cases(__FILE__, __LINE__, "number.angles", "tests.run_number_constant_tests.angles",
+                            number_angle_case);
+    number_angle_identity_controls();
     printf(C_CYAN "Testing named constants and decimal powers...\n" C_RESET);
 
     {

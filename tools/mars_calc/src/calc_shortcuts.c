@@ -16,6 +16,8 @@
 #include "calc_layout_internal.h"
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_constants_internal.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_help_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_key_groups_internal.h"
 
@@ -128,6 +130,7 @@ static void calc_shortcuts_place(calc_shortcuts_t *shortcuts, unsigned width, un
     }
     shortcuts->plan = next;
     shortcuts->layout_dirty = false;
+    calc_help_set_extra_keys(g_object_get_data(G_OBJECT(shortcuts->keypad), "calc-help"), count);
     calc_chooser_set_shortcuts(shortcuts->chooser, count);
 }
 

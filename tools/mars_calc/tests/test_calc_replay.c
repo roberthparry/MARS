@@ -73,6 +73,86 @@ static void test_replay_annotation(const void *data)
                      "constant draft identities and code-point ranges reject malformed, overlapping or excessive metadata");
 }
 
+static void test_replay_angle(const void *data)
+{
+    const test_database_case_t *row = data;
+    NUM_SCOPE(scope);
+    const char *kind = string_c_str(row->operation);
+    static const unsigned precisions[] = {53, 192, 1024};
+    bool exact = !strcmp(kind, "exact"), rejected = !strcmp(kind, "reject"), nonzero = !strcmp(kind, "nonzero");
+    bool rounded = !strcmp(kind, "rounded");
+    const char *error = NULL;
+    number_t expected = rejected || nonzero ? NUM_NAN : calc_parse(string_c_str(row->expected), NUM_NAN,
+                                                                   &error, CALC_RADIANS);
+    number_t tolerance = num_create_from_string("1e-18");
+    bool ok = rejected || nonzero || (!error && num_is_finite(expected));
+    for (unsigned mode = CALC_INFIX; ok && mode <= CALC_RPN; ++mode) {
+        for (unsigned p = 0; ok && p < sizeof precisions / sizeof *precisions; ++p) {
+            calc_t *calculator = calc_new();
+            ok = calculator && calc_set_mode(calculator, mode) && calc_set_precision(calculator, precisions[p]);
+            size_t saved = num_get_default_prec_bits();
+            num_set_default_prec_bits(precisions[p] + CALC_GUARD_BITS);
+            number_t native = calc_parse(string_c_str(row->input), NUM_NAN, &error, CALC_RADIANS);
+            num_set_default_prec_bits(saved);
+            bool entered = ok && calc_enter(calculator, string_c_str(row->input));
+            number_t value = calc_result(calculator);
+            if (rejected) ok = !entered && ok;
+            else if (nonzero) ok = entered && num_is_finite(value) && !num_is_zero(value) && ok;
+            else if (exact) ok = entered && num_is_exact(value) && num_eq(value, expected) && ok;
+            else if (rounded) {
+                number_t error_bound = num_ldexp(NUM_ONE, -(int)precisions[p]);
+                ok = entered && num_lt(num_abs(num_sub(value, expected)), error_bound) && ok;
+            } else if (precisions[p] < 768 && strstr(string_c_str(row->input), "1e-100") &&
+                     strstr(string_c_str(row->input), "pi")) {
+                ok = entered && num_is_finite(native) && num_eq(value, native) && ok;
+            } else {
+                number_t difference = num_abs(num_sub(value, expected));
+                number_t relative = num_div(difference, num_abs(expected));
+                ok = entered && num_is_finite(relative) && num_lt(relative, tolerance) && !num_is_zero(value) && ok;
+            }
+            if (ok && !rejected) {
+                ok = calc_set_precision(calculator, 1536);
+                number_t replayed = calc_result(calculator);
+                if (exact) ok = num_is_exact(replayed) && num_eq(replayed, expected) && ok;
+                else if (rounded) ok = num_lt(num_abs(num_sub(replayed, expected)), num_ldexp(NUM_ONE, -1536)) && ok;
+                else if (nonzero) ok = !num_is_zero(replayed) && ok;
+                else ok = num_lt(num_abs(num_div(num_sub(replayed, expected), expected)), tolerance) && ok;
+            }
+            test_detail_output("%s; mode=%u; selected=%u bits; native/replay=%s", string_c_str(row->input), mode,
+                                precisions[p], ok ? "valid" : "failed");
+            calc_free(calculator);
+        }
+    }
+    TEST_ASSERT_TRUE(ok, "native identities survive replay; resolvable offsets stay numerical and poles reject in both modes");
+}
+
+static void test_replay_angle_state(void)
+{
+    NUM_SCOPE(scope);
+    calc_t *calculator = calc_new(), *loaded = calc_new();
+    bool ok = calculator && loaded && calc_set_mode(calculator, CALC_RPN) && calc_push(calculator, "pi", "") &&
+              calc_action(calculator, "ms") && calc_apply(calculator, "sin", "") && num_is_zero(calc_result(calculator)) &&
+              calc_action(calculator, "mr") && calc_apply(calculator, "cos", "") &&
+              num_eq(calc_result(calculator), NUM_NEG_ONE) && calc_action(calculator, "undo") &&
+              calc_apply(calculator, "sin", "") && num_is_zero(calc_result(calculator)) &&
+              calc_set_mode(calculator, CALC_INFIX) && calc_enter(calculator, "pi/2") &&
+              calc_apply_answer(calculator, "cos", 1) && num_is_zero(calc_result(calculator));
+    file_t *root = replay_test_directory();
+    string_t *path = root ? fmt_string("{root}/angle.session", FMT(root, file_path(root))) : NULL;
+    calc_session_view_t view = {0}, restored = {0};
+    bool found = false;
+    ok = path && calc_session_save(path, calculator, &view) &&
+         calc_session_load(path, &loaded, &restored, &found) && found && calc_set_precision(loaded, 1536) &&
+         num_is_zero(calc_result(loaded)) && ok;
+    file_t *saved = path ? file_new(path) : NULL;
+    if (saved && file_exists(saved)) ok = file_delete(saved) && ok;
+    if (root) ok = file_remove_directory(root) && ok;
+    file_free(saved); file_free(root); string_free(path);
+    calc_session_view_clear(&restored);
+    calc_free(loaded); calc_free(calculator);
+    TEST_ASSERT_TRUE(ok, "exact angle origins survive RPN operations, MS/MR, Undo, Infix answer functions and reopening");
+}
+
 static void test_replay_all_values(void)
 {
     NUM_SCOPE(scope);
@@ -444,8 +524,8 @@ static void test_replay_legacy(void)
     bool ok = file && source && loaded && calc_set_precision(source, 53) && calc_enter(source, "sqrt(2)");
     number_t original = calc_result(source);
     string_t *number = number_storage_encode(original);
-    /* Genuine version-one layout: one cached answer, no stack, Undo, sources or constant annotations. */
-    string_t *payload = number ? string_sprintf("53 0 0 0\n0 1 0\n%zu\n%s0 0 0 0 0 0 0 0\n0\n0\n0\n",
+    /* Version-one records may set the now-reserved fourth view flag; it must not invalidate the session. */
+    string_t *payload = number ? string_sprintf("53 0 0 0\n0 1 0\n%zu\n%s0 0 0 1 0 0 0 0\n0\n0\n0\n",
                                                 string_byte_length(number), string_c_str(number)) : NULL;
     unsigned char digest[crypto_hash_sha256_BYTES];
     char hex[crypto_hash_sha256_BYTES * 2 + 1];
@@ -509,6 +589,9 @@ static void test_replay_decode(void)
 /* Register numerical cases and then stateful replay fixtures before README examples. */
 void run_calc_replay_tests(void)
 {
+    test_run_database_cases(__FILE__, __LINE__, "calculator.replay_angles", "tests.run_calc_replay_tests.angles",
+                            test_replay_angle);
+    TEST_RUN_IN_GROUP(test_replay_angle_state, tests, "calculator,replay,angles,session,memory,undo");
     test_run_database_cases(__FILE__, __LINE__, "calculator.replay", "tests.run_calc_replay_tests.reference",
                             test_replay_reference);
     test_run_database_cases(__FILE__, __LINE__, "calculator.annotations", "tests.run_calc_replay_tests.annotations",

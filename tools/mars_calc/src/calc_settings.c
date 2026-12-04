@@ -1,12 +1,15 @@
 /**
  * @file calc_settings.c
- * @brief Compact native gear menu for entry mode, angles, appearance and precision.
+ * @brief Compact native gear menu for entry mode, angles, appearance, sound and precision.
  *
  * All persistent controls are available in one labelled popover; compact header shortcuts also switch entry
  * mode and angle units. The window applies settings through its controller and saves preferences. This file
  * constructs the controls and handles native precision-track and keyboard gestures using the shared Lab policy.
+ * The isolated Help slider reuses the same constructor without connecting it to calculator or preference state.
  */
 #include "mars_precision.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_header_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_settings_internal.h"
 
@@ -97,15 +100,29 @@ static gboolean calc_precision_scroll(GtkRange *range, GtkScrollType scroll, dou
     return true;
 }
 
+/* Construct one precision control without connecting it to calculator state or preference storage. */
+GtkWidget *calc_settings_precision_new(unsigned bits)
+{
+    GtkWidget *scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 53, 6656, 1);
+    gtk_scale_set_draw_value(GTK_SCALE(scale), false);
+    calc_settings_precision_sync(GTK_RANGE(scale), bits);
+    GtkGesture *track = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(track), GDK_BUTTON_PRIMARY);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(track), GTK_PHASE_CAPTURE);
+    g_signal_connect(track, "pressed", G_CALLBACK(calc_precision_track_pressed), scale);
+    gtk_widget_add_controller(scale, GTK_EVENT_CONTROLLER(track));
+    g_signal_connect(scale, "change-value", G_CALLBACK(calc_precision_scroll), NULL);
+    gtk_widget_set_tooltip_text(scale, "Click either side for one precision step, or drag the thumb");
+    return scale;
+}
+
 /* The gear owns the complete settings subtree; the window receives only borrowed control bindings. */
 calc_settings_widgets_t calc_settings_new(const calc_preferences_t *preferences, const char *const *skins)
 {
     calc_settings_widgets_t widgets = {0};
     if (!preferences || !skins)
         return widgets;
-    widgets.button = gtk_menu_button_new();
-    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(widgets.button), "emblem-system-symbolic");
-    gtk_widget_set_tooltip_text(widgets.button, "Calculator settings");
+    widgets.button = calc_header_menu_new("emblem-system-symbolic", "Calculator settings");
     widgets.popover = gtk_popover_new();
     gtk_popover_set_position(GTK_POPOVER(widgets.popover), GTK_POS_BOTTOM);
     /* Nested selectors must release their own grab without preventing the cog from receiving the next click. */
@@ -141,20 +158,18 @@ calc_settings_widgets_t calc_settings_new(const calc_preferences_t *preferences,
     widgets.skin = gtk_drop_down_new_from_strings(skins);
     gtk_drop_down_set_selected(GTK_DROP_DOWN(widgets.skin), preferences->skin);
     calc_settings_row(GTK_GRID(grid), 2, "Skin", widgets.skin);
+    widgets.sound = gtk_switch_new();
+    gtk_switch_set_active(GTK_SWITCH(widgets.sound), preferences->sound);
+    calc_settings_row(GTK_GRID(grid), 3, "Button sounds", widgets.sound);
+    gtk_widget_set_halign(widgets.sound, GTK_ALIGN_END);
+    gtk_widget_set_hexpand(widgets.sound, false);
+    gtk_widget_set_tooltip_text(widgets.sound, "Play a soft tap when activating any keypad button");
     gtk_box_append(GTK_BOX(box), grid);
     gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     GtkWidget *precision = gtk_label_new("Working precision");
     gtk_label_set_xalign(GTK_LABEL(precision), 0);
     gtk_box_append(GTK_BOX(box), precision);
-    widgets.precision = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 53, 6656, 1);
-    gtk_scale_set_draw_value(GTK_SCALE(widgets.precision), false);
-    calc_settings_precision_sync(GTK_RANGE(widgets.precision), preferences->precision);
-    GtkGesture *track = gtk_gesture_click_new();
-    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(track), GDK_BUTTON_PRIMARY);
-    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(track), GTK_PHASE_CAPTURE);
-    g_signal_connect(track, "pressed", G_CALLBACK(calc_precision_track_pressed), widgets.precision);
-    gtk_widget_add_controller(widgets.precision, GTK_EVENT_CONTROLLER(track));
-    g_signal_connect(widgets.precision, "change-value", G_CALLBACK(calc_precision_scroll), NULL);
+    widgets.precision = calc_settings_precision_new(preferences->precision);
     gtk_widget_set_tooltip_text(widgets.precision,
         "Click either side for one precision step, or drag; lowering precision also rounds the current answer");
     gtk_box_append(GTK_BOX(box), widgets.precision);

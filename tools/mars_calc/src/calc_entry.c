@@ -1,6 +1,6 @@
 /**
  * @file calc_entry.c
- * @brief Preserve explicitly selected constant identities while displaying ordinary numerical entry digits.
+ * @brief Preserve explicitly selected constant identities behind displayed digits or symbols such as π.
  *
  * Invisible GTK tags retain the selected identity and original displayed digits. Source extraction and
  * persistence walk tag boundaries in text order; edits cannot cause numeric coincidence to infer a constant.

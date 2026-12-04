@@ -1151,3 +1151,42 @@ INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES 
 INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_4097_2','random_bits','4097 2','0x8p-4100');
 INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_4097_3','random_bits','4097 3','0x8.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008p-4');
 INSERT OR IGNORE INTO number_random_cases(name,operation,input,expected) VALUES ('random_bits_4097_4','random_bits','4097 4','0x0p+0');
+
+-- Intrinsic π multiples must survive native arithmetic and value lifetime operations.
+CREATE TABLE IF NOT EXISTS number_angle_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 192 CHECK (precision BETWEEN 53 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('number.angles','tests/number/test_number_constants.c','tests.run_number_constant_tests.angles',
+     'number_angle_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
+    table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO number_angle_cases(name,operation,input,expected,precision)
+WITH angles(label,op,ratio,want) AS (VALUES
+    ('sin_pi','0','1/1','0'),
+    ('sin_negative_pi','0','-1/1','0'),
+    ('sin_five_pi','0','5/1','0'),
+    ('sin_large_pi','0','999999999999999/1','0'),
+    ('sin_half_pi','0','1/2','1'),
+    ('sin_three_half_pi','0','3/2','-1'),
+    ('sin_negative_half_pi','0','-1/2','-1'),
+    ('sin_sixth_pi','0','1/6','1/2'),
+    ('sin_five_sixth_pi','0','5/6','1/2'),
+    ('sin_negative_sixth_pi','0','-1/6','-1/2'),
+    ('cos_half_pi','1','1/2','0'),
+    ('cos_negative_half_pi','1','-1/2','0'),
+    ('cos_three_half_pi','1','3/2','0'),
+    ('cos_pi','1','1/1','-1'),
+    ('cos_four_pi','1','4/1','1'),
+    ('cos_third_pi','1','1/3','1/2'),
+    ('cos_two_third_pi','1','2/3','-1/2'),
+    ('cos_negative_third_pi','1','-1/3','1/2'),
+    ('tan_pi','2','1/1','0'),
+    ('tan_quarter_pi','2','1/4','1'),
+    ('tan_five_quarter_pi','2','5/4','1')),
+precisions(bits) AS (VALUES(53),(106),(192),(323),(1024))
+SELECT label||'_'||bits,op,ratio,want,bits FROM angles CROSS JOIN precisions WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;

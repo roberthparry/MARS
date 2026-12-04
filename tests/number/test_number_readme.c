@@ -223,6 +223,21 @@ static void number_readme_zeta_pair(void)
     num_set_default_prec_bits(saved);
 }
 
+/* README example: named angles return native special values without replay context. */
+static void number_readme_angles(void)
+{
+    NUM_SCOPE(scope);
+    number_t sine = num_sin(NUM_PI);
+    number_t cosine = num_cos(num_div(NUM_PI, NUM_TWO));
+    number_t tangent = num_tan(num_div(NUM_PI, num_create_from_long(4)));
+    string_t *output = fmt_string("sin(π) = {sine}\ncos(π/2) = {cosine}\ntan(π/4) = {tangent}\n",
+                                  FMT(sine), FMT(cosine), FMT(tangent));
+    if (output) fmt_print("{output}", FMT(output));
+    TEST_ASSERT_TRUE(output && !strcmp(string_c_str(output), "sin(π) = 0\ncos(π/2) = 0\ntan(π/4) = 1\n"),
+                     "native exact-angle README transcript");
+    string_free(output);
+}
+
 void run_number_readme_example_tests(void)
 {
     number_readme_rational_basic();
@@ -236,4 +251,5 @@ void run_number_readme_example_tests(void)
     number_readme_sgn_example();
     number_readme_physical_example();
     number_readme_zeta_pair();
+    number_readme_angles();
 }

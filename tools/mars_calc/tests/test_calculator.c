@@ -272,6 +272,8 @@ static void test_calculator_presentation_case(const void *data)
 {
     const test_database_case_t *row = data;
     const char *operation = string_c_str(row->operation);
+    bool grid = !strncmp(operation, "grid_", 5);
+    if (grid) operation += 5;
     calc_presentation_t view = operation[0] == 'f' ? CALC_FRACTION : operation[0] == 'p' ? CALC_PERCENT :
                                strlen(operation) == 3 ? CALC_DMS : CALC_DECIMAL;
     static const char *const names[CALC_PRESENTATION_COUNT] = {
@@ -283,7 +285,10 @@ static void test_calculator_presentation_case(const void *data)
     calc_t *calculator = calc_new();
     bool ok = !strcmp(operation, names[view]) && calc_set_precision(calculator, mars_precision_bits(row->precision, 1)) &&
               calc_enter(calculator, string_c_str(row->input));
-    string_t *text = ok ? calc_result_present(calculator, view) : NULL;
+    number_t value = calc_result(calculator);
+    string_t *text = ok ? (grid ? calc_value_grid_text(value, calc_precision(calculator), view == CALC_FRACTION) :
+                                calc_result_present(calculator, view)) : NULL;
+    num_destroy(&value);
     bool expected = string_byte_length(row->expected) ? text && !string_compare(text, row->expected) : text == NULL;
     test_detail_output("actual = %s\n        expected = %s", text ? string_c_str(text) : "unavailable",
                         string_byte_length(row->expected) ? string_c_str(row->expected) : "unavailable");
@@ -347,7 +352,7 @@ static void test_calculator_catalogue(void)
     for (size_t i = 0; i < calc_function_count(); ++i) {
         const calc_function_t *function = calc_function_at(i);
         ok = function && calc_function_find(function->name) == function && calc_function_index(function->name) == i &&
-             *function->category &&
+             *function->category && function->description && *function->description &&
              *function->signature && function->minimum_arity <= function->maximum_arity &&
              function->maximum_arity <= CALC_STACK_LIMIT && calc_function_canonical(function->name) &&
              calc_function_canonical(calc_function_canonical(function->name)->name) ==
@@ -518,7 +523,10 @@ static void test_calculator_named_constants(void)
     static const unsigned precisions[] = {53, 256, 1024};
     size_t saved = num_get_default_prec_bits();
     calc_t *calculator = calc_new();
-    bool ok = calculator && !calc_constant_at(CALC_NAMED_CONSTANTS);
+    bool ok = calculator && !calc_constant_at(CALC_NAMED_CONSTANTS) && !calc_constant_symbol(NULL) &&
+              !calc_constant_symbol("ans") && !calc_constant_symbol("pi_extra") &&
+              !strcmp(calc_constant_symbol("pi"), "π") && !strcmp(calc_constant_symbol("e"), "e") &&
+              !strcmp(calc_constant_symbol("i"), "i");
     for (unsigned mode = CALC_INFIX; mode <= CALC_RPN; ++mode) {
         ok = calc_set_mode(calculator, mode) && ok;
         for (unsigned p = 0; p < sizeof precisions / sizeof *precisions; ++p) {
@@ -539,7 +547,8 @@ static void test_calculator_named_constants(void)
             mpfr_zeta_ui(reference[3], 3, MPFR_RNDN);
             for (unsigned i = 0; i < CALC_NAMED_CONSTANTS; ++i) {
                 const calc_named_constant_t *constant = calc_constant_at(i);
-                bool valid = calc_enter(calculator, constant->name);
+                bool valid = !strcmp(calc_constant_symbol(constant->name), constant->symbol) &&
+                             calc_enter(calculator, constant->name);
                 number_t value = calc_result(calculator);
                 unsigned digits = (unsigned)num_get_prec_digits(value) + 3;
                 string_t *mask = fmt_string("{{value:.{digits}n}}", FMT(digits));

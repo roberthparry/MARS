@@ -3185,47 +3185,6 @@ number_t num_inv(const number_t number)
     return number_invalid();
 }
 
-static bool number_try_exact_immortal_binary(const number_t *a, const number_t *b, number_binary_op_t op, number_t *out)
-{
-    typedef enum { NUMBER_EXACT_RESULT_CONST, NUMBER_EXACT_RESULT_NEG_CONST } number_exact_result_kind_t;
-    typedef struct {
-        number_binary_op_t op;
-        number_const_id_t left;
-        number_const_id_t right;
-        number_const_id_t result;
-        number_exact_result_kind_t result_kind;
-        bool commutative;
-    } number_exact_binary_rule_t;
-    static const number_exact_binary_rule_t rules[] = {
-        {NUMBER_OP_MUL, NUMBER_CONST_PI, NUMBER_CONST_TWO, NUMBER_CONST_2PI, NUMBER_EXACT_RESULT_CONST, true},
-        {NUMBER_OP_MUL, NUMBER_CONST_PI, NUMBER_CONST_HALF, NUMBER_CONST_PI_2, NUMBER_EXACT_RESULT_CONST, true},
-        {NUMBER_OP_MUL, NUMBER_CONST_PI_2, NUMBER_CONST_TWO, NUMBER_CONST_PI, NUMBER_EXACT_RESULT_CONST, true},
-        {NUMBER_OP_MUL, NUMBER_CONST_NEG_PI_2, NUMBER_CONST_TWO, NUMBER_CONST_PI, NUMBER_EXACT_RESULT_NEG_CONST, true},
-        {NUMBER_OP_DIV, NUMBER_CONST_PI, NUMBER_CONST_TWO, NUMBER_CONST_PI_2, NUMBER_EXACT_RESULT_CONST, false},
-        {NUMBER_OP_DIV, NUMBER_CONST_2PI, NUMBER_CONST_TWO, NUMBER_CONST_PI, NUMBER_EXACT_RESULT_CONST, false},
-        {NUMBER_OP_DIV, NUMBER_CONST_PI, NUMBER_CONST_PI, NUMBER_CONST_ONE, NUMBER_EXACT_RESULT_CONST, false}};
-    number_const_id_t aid;
-    number_const_id_t bid;
-    size_t i;
-
-    if (!a || !b || !out || !number_const_id_from_immortal(a, &aid) || !number_const_id_from_immortal(b, &bid))
-        return false;
-
-    for (i = 0u; i < NUMBER_ARRAY_LEN(rules); ++i) {
-        bool direct = rules[i].left == aid && rules[i].right == bid;
-        bool swapped = rules[i].commutative && rules[i].left == bid && rules[i].right == aid;
-
-        if (rules[i].op != op || (!direct && !swapped))
-            continue;
-
-        *out = rules[i].result_kind == NUMBER_EXACT_RESULT_NEG_CONST ? number_neg_const_return_like(a, rules[i].result)
-                                                                     : number_const_return_like(a, rules[i].result);
-        return true;
-    }
-
-    return false;
-}
-
 /* Add numeric values using the existing backend dispatch. */
 number_t num_add(const number_t a, const number_t b)
 {
@@ -3253,6 +3212,10 @@ static number_t number_apply_binary_mpfr_value(const number_t *a, const number_t
 number_t num_add_slow(const number_t a, const number_t b)
 {
     number_kind_t kind = number_impl_const(&a)->kind;
+    number_t out;
+
+    if (number_pi_binary(&a, &b, NUMBER_OP_ADD, &out))
+        return out;
 
     if (kind == number_impl_const(&b)->kind) {
         if (kind == NUMBER_DOUBLE)
@@ -3283,6 +3246,10 @@ number_t num_sub(const number_t a, const number_t b)
 number_t num_sub_slow(const number_t a, const number_t b)
 {
     number_kind_t kind = number_impl_const(&a)->kind;
+    number_t out;
+
+    if (number_pi_binary(&a, &b, NUMBER_OP_SUB, &out))
+        return out;
 
     if (kind == number_impl_const(&b)->kind) {
         if (kind == NUMBER_DOUBLE)
@@ -3315,6 +3282,9 @@ number_t num_mul_slow(const number_t a, const number_t b)
     number_kind_t kind = number_impl_const(&a)->kind;
     number_t out;
 
+    if (number_pi_binary(&a, &b, NUMBER_OP_MUL, &out))
+        return out;
+
     if (kind == number_impl_const(&b)->kind) {
         if (kind == NUMBER_DOUBLE)
             return number_make_double(number_impl_const(&a)->value.d * number_impl_const(&b)->value.d);
@@ -3331,8 +3301,6 @@ number_t num_mul_slow(const number_t a, const number_t b)
         if (kind == NUMBER_MPQ)
             return number_make_mpq_binary(&a, &b, mpq_mul);
     }
-    if (number_try_exact_immortal_binary(&a, &b, NUMBER_OP_MUL, &out))
-        return out;
     return number_take(number_apply_binary_generic(&a, &b, NUMBER_OP_MUL));
 }
 
@@ -3347,6 +3315,9 @@ number_t num_div_slow(const number_t a, const number_t b)
 {
     number_kind_t kind = number_impl_const(&a)->kind;
     number_t out;
+
+    if (number_pi_binary(&a, &b, NUMBER_OP_DIV, &out))
+        return out;
 
     if (kind == number_impl_const(&b)->kind) {
         if (kind == NUMBER_DOUBLE)
@@ -3366,8 +3337,6 @@ number_t num_div_slow(const number_t a, const number_t b)
             return number_make_mpq_binary(&a, &b, mpq_div);
         }
     }
-    if (number_try_exact_immortal_binary(&a, &b, NUMBER_OP_DIV, &out))
-        return out;
     return number_take(number_apply_binary_generic(&a, &b, NUMBER_OP_DIV));
 }
 

@@ -33,13 +33,23 @@ typedef struct {
 const calc_named_constant_t *calc_constant_at(unsigned index);
 
 /**
- * @brief Materialise a native named constant, including calculator-specific Catalan and Apery constants.
- * @param name Borrowed exact name. @param bits Precision from 53 to 262176 bits, including any calculator guards.
- * @param value Required output receiving an owned number, released with num_destroy().
+ * @brief Resolve a calculator constant-button identity to its symbolic Infix entry spelling.
+ * @param name Borrowed canonical button name; NULL and unknown names are accepted.
+ * @return Borrowed process-lifetime symbol, or NULL when no constant-button identity matches.
+ * Uses a fully occupied static perfect hash, performs no numerical work and changes no precision or state.
+ */
+const char *calc_constant_symbol(const char *name);
+
+/**
+ * @brief Resolve native named constants unchanged and calculate the additional Catalan and Apery constants.
+ * @param name Borrowed exact name.
+ * @param bits Working precision from 53 to 262176 bits, including any calculator guards; used for extra constants.
+ * @param value Required output receiving a live number; release with num_destroy(), including immortal aliases.
  * @return True for a recognised name; numerical failure/cancellation then yields NUM_NAN. False for an unknown
  * name, invalid precision or NULL output, with NUM_NAN stored when an output is available.
  * @note Includes every constant supported by num_constant_value(). Extra names use a two-slot perfect hash;
- * calculations use guard precision and restore the caller's default. No text is parsed as mathematics.
+ * calculations use guard precision and restore the caller's default. Native immortals follow the caller's active
+ * numerical context rather than being materialised here. No text is parsed as mathematics.
  */
 bool calc_constant_value(const char *name, unsigned bits, number_t *value);
 

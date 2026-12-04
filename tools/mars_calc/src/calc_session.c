@@ -111,8 +111,9 @@ bool calc_session_save(const string_t *path, const calc_t *calculator, const cal
     bool ok = payload && session_values(payload, &calculator->values);
     for (unsigned i = 0; ok && i < calculator->undo_count; ++i)
         ok = calculator->undo[i] && session_values(payload, calculator->undo[i]);
-    ok = ok && string_append_format(payload, "%u %u %u %u %u %u %u %u\n", view->presentation,
-                                    view->editing, view->stack, view->expanded, view->inverse,
+    /* Preserve the reserved fourth flag so existing session records retain their field positions. */
+    ok = ok && string_append_format(payload, "%u %u %u 0 %u %u %u %u\n", view->presentation,
+                                    view->editing, view->stack, view->inverse,
                                     view->hyperbolic, view->cursor, view->anchor) >= 0;
     ok = ok && session_append(payload, view->input) && session_append(payload, view->drafts[0]) &&
          session_append(payload, view->drafts[1]) && session_append(payload, view->annotations) &&
@@ -298,7 +299,6 @@ static calc_t *session_read_payload(session_reader_t *reader, calc_session_view_
         view->presentation = (calc_presentation_t)fields[0];
         view->editing = fields[1];
         view->stack = fields[2];
-        view->expanded = fields[3];
         view->inverse = fields[4];
         view->hyperbolic = fields[5];
         view->cursor = fields[6];
