@@ -4324,6 +4324,37 @@ evaluation, the result card is titled **Values** and contains one value per
 branch. Named `sqrt`, `cubrt` and `root` calls remain principal and
 single-valued.
 
+### Inverse zeta at zero
+
+In Expression mode, `zetainv(0)` and `ζ⁻¹(0)` display a zero-preimage family. The three algebra cards
+retain the same formal inverse expression. An accompanying note gives the complete exact trivial family
+`{−2n : n = 1, 2, 3, …}`. The **Nontrivial zeroes (sample)** card contains three positive-height numerical
+zeroes below imaginary height 26 and their conjugates, refined at the selected precision.
+This is a bounded sample, not the complete nontrivial zero set. The search does not constrain real parts
+to one half or assume the Riemann hypothesis. See [NIST's description of zeta zeroes](https://dlmf.nist.gov/25.10).
+
+For example, select 17 digits and evaluate:
+
+```text
+zetainv(0)
+```
+
+Output:
+
+```text
+Input: zetainv(0) (17 digits)
+Exact trivial zeroes: {−2n : n = 1, 2, 3, …}. The nontrivial zeroes below are a numerical sample, not the complete set. The search does not assume the Riemann hypothesis.
+Nontrivial zeroes (sample):
+[0.5 + 14.134725141734694i, 0.5 - 14.134725141734694i, 0.5 + 21.022039638771555i, 0.5 - 21.022039638771555i, 0.5 + 25.010857580145689i, 0.5 - 25.010857580145689i]
+```
+
+An exactly zero supplied argument, such as `{zetainv(y) | y=0}`, receives the same result while retaining
+its binding in the algebra cards. A small nonzero argument is never replaced by zero. Scalar plotting
+and calculus controls are disabled for this set-valued evaluation. Nested scalar compositions such as
+`1+zetainv(0)` remain formal; this feature does not silently distribute arithmetic over an infinite set.
+The numerical scalar API `num_zetainv()` keeps its real branch for targets greater than one, so Marscalc's
+scalar inverse behaviour is unchanged.
+
 Additive ellipses are interpreted by the native expression parser. It first
 tries exact geometric and inverse-index-power models, then uses a Lagrange
 polynomial fitted to the supplied coefficient terms and verified against the

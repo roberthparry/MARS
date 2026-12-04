@@ -131,6 +131,7 @@ static const field_t field_table[] = {
     {"value_note", "value_note", false},
     {"value_pretty", "value_pretty", true},
     {"value_tex", "value_tex", true},
+    {"value_title", "value_title", false},
     {"work_cap", "work_cap", false},
     {"work_units", "work_units", false},
 };

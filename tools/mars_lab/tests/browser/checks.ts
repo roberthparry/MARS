@@ -631,6 +631,43 @@
             WorksheetWorkspace.presentation.syncModeUI();
         }
     }
+    /** @brief A zero-target inverse stays in Expression mode and installs native family/sample metadata. */
+    async function checkZetaZeroValues(): Promise<void> {
+        const originalMode = WorksheetWorkspace.mode.currentMode();
+        const originalSource = WorksheetBindings.editor.currentExpressionText();
+        try {
+            WorksheetWorkspace.mode.setMode('expression');
+            await WorksheetRequests.presentation.prepareLabEditor('zetainv(0)');
+            WorksheetBindings.controller.setExpressionEditor('zetainv(0)');
+            await WorksheetRequests.evaluation.evaluateExpression();
+            check(WorksheetWorkspace.mode.currentMode() === 'expression', 'Inverse images retain Expression mode');
+            check(WorksheetContext.rendered.querySelector('svg') &&
+                  !WorksheetContext.rendered.classList.contains('error'), 'The formal inverse renders as native TeX');
+            check(WorksheetContext.parsed.textContent.includes('ζ⁻¹') &&
+                  WorksheetContext.functionStyle.textContent.includes('zetainv('),
+                  'Algebra and Function cards retain the same formal inverse');
+            check(WorksheetContext.valueTitle.textContent === 'Nontrivial zeroes (sample)' &&
+                  !document.getElementById('valueCard')!.classList.contains('hidden'),
+                  'The visible Value card identifies a numerical sample');
+            check(!WorksheetContext.valueNoteCard.classList.contains('hidden') &&
+                  WorksheetContext.valueNote.textContent.includes('{−2n : n = 1, 2, 3, …}') &&
+                  WorksheetContext.valueNote.textContent.includes('not the complete set'),
+                  'The exact infinite family and numerical-sample limitation remain visible');
+            for (const height of ['14.134725', '21.022039', '25.010857'])
+                check(WorksheetContext.value.textContent.includes(height), 'The sample includes height ' + height);
+            WorksheetBindings.controller.setExpressionEditor('1+1');
+            await WorksheetRequests.evaluation.evaluateExpression();
+            check(String(WorksheetContext.valueTitle.textContent) === 'Value' &&
+                  WorksheetContext.value.textContent.trim() === '2' &&
+                  WorksheetContext.valueNoteCard.classList.contains('hidden'),
+                  'An ordinary expression clears the sample title and family note');
+        } finally {
+            WorksheetWorkspace.mode.setMode(originalMode);
+            await WorksheetRequests.presentation.prepareLabEditor(originalSource);
+            WorksheetBindings.controller.setExpressionEditor(originalSource);
+        }
+    }
+
     async function checkDistributionPlot() {
         WorksheetBindings.controller.setExpressionEditor('@F{step(x)}');
         await WorksheetRequests.evaluation.evaluateExpression();
@@ -4139,6 +4176,8 @@
             }
             if (new URLSearchParams(location.search).get('evaluation-check') === '1') {
                 await runBrowserGroup('mode-entry result reuse', check_mode_entry_results);
+                await runBrowserGroup('inverse-zeta zero values in Expression mode', checkZetaZeroValues);
+                await runBrowserGroup('native value-title projection', window.checkLabProjection);
                 await runBrowserGroup('literal function-series endpoints', checkLiteralFunctionSeries);
                 await runBrowserGroup('complex equation root diagram', checkComplexEquationPlot);
                 await runBrowserGroup('first Almanac entry and interrupted re-entry', checkAlmanacFirstEntry);

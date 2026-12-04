@@ -152,6 +152,70 @@ static bool start_sequence(GtkWidget *start, unsigned section, const char *const
     return gtk_flow_box_get_child_at_index(GTK_FLOW_BOX(flow), (int)count) == NULL;
 }
 
+static bool control_rows_fit(GtkWidget *widget, unsigned *rows)
+{
+    bool ok = true;
+    if (!gtk_widget_get_mapped(widget)) return true;
+    if (GTK_IS_FLOW_BOX(widget)) {
+        ++*rows;
+        graphene_rect_t first = GRAPHENE_RECT_INIT(0, 0, 0, 0);
+        int natural_width = 0;
+        unsigned count = 0;
+        for (GtkWidget *child = gtk_widget_get_first_child(widget); child;
+             child = gtk_widget_get_next_sibling(child)) {
+            int natural;
+            gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, NULL, &natural, NULL, NULL);
+            natural_width += natural;
+            ++count;
+        }
+        natural_width += (int)(count ? count - 1 : 0) * gtk_flow_box_get_column_spacing(GTK_FLOW_BOX(widget));
+        bool single_row = natural_width <= gtk_widget_get_width(gtk_widget_get_parent(widget));
+        for (GtkWidget *child = gtk_widget_get_first_child(widget); child;
+             child = gtk_widget_get_next_sibling(child)) {
+            graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, 0, 0);
+            bool measured = gtk_widget_compute_bounds(child, widget, &bounds);
+            if (child == gtk_widget_get_first_child(widget)) first = bounds;
+            ok = measured && bounds.origin.x >= -1 && bounds.origin.y >= -1 &&
+                 bounds.origin.x + bounds.size.width <= gtk_widget_get_width(widget) + 1 &&
+                 bounds.origin.y + bounds.size.height <= gtk_widget_get_height(widget) + 1 &&
+                 (!single_row || fabs(bounds.origin.y - first.origin.y) < 1) && ok;
+        }
+        GtkWidget *next = gtk_widget_get_next_sibling(widget);
+        graphene_rect_t flow_bounds, next_bounds;
+        if (next && gtk_widget_compute_bounds(widget, gtk_widget_get_parent(widget), &flow_bounds) &&
+            gtk_widget_compute_bounds(next, gtk_widget_get_parent(widget), &next_bounds))
+            ok = flow_bounds.origin.y + flow_bounds.size.height <= next_bounds.origin.y + 1 && ok;
+        if (!ok) g_printerr("Control row exceeds its allocation: GTK %u.%u.%u, width %d, height %d\n",
+                           gtk_get_major_version(), gtk_get_minor_version(), gtk_get_micro_version(),
+                           gtk_widget_get_width(widget), gtk_widget_get_height(widget));
+    }
+    for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child))
+        ok = control_rows_fit(child, rows) && ok;
+    return ok;
+}
+
+static bool topic_control_layout(calc_help_t *help, GtkWindow *guide, GtkWidget *pages)
+{
+    bool ok = true;
+    unsigned rows = 0;
+    static const char *const topics[] = {"start", "entry", "functions", "representations", "precision", "memory"};
+    static const int widths[] = {900, 640};
+    for (unsigned mode = 0; mode < 2; ++mode) {
+        calc_help_set_key_mode(help, mode != 0);
+        for (unsigned width = 0; width < G_N_ELEMENTS(widths); ++width) {
+            gtk_window_set_default_size(guide, widths[width], 600);
+            for (unsigned topic = 0; topic < G_N_ELEMENTS(topics); ++topic) {
+                gtk_stack_set_visible_child_name(GTK_STACK(pages), topics[topic]);
+                settle();
+                ok = control_rows_fit(gtk_stack_get_visible_child(GTK_STACK(pages)), &rows) && ok;
+            }
+        }
+    }
+    calc_help_set_key_mode(help, false);
+    gtk_window_set_default_size(guide, 900, 600);
+    return ok && rows > 40;
+}
+
 static bool walkthrough_state(GtkWidget *view, const calc_tutorial_t *lesson, size_t index)
 {
     const calc_tutorial_step_t *step = calc_tutorial_step_at(lesson, index);
@@ -839,6 +903,9 @@ int main(int argc, char **argv)
                      >= PANGO_WEIGHT_BOLD;
     }
     ok = check(themed, "Open Help and About follow every shared skin") && ok;
+    if (themed)
+        ok = check(topic_control_layout(help, guide, pages),
+                   "Infix and RPN control rows fit wide and narrow topics without overlapping their prose") && ok;
     if (argc == 3 && themed) {
         calc_skin_apply(skins, 0, palette, GTK_PICTURE(picture));
         string_t *logo = calc_skin_icon_svg(skins, 0);

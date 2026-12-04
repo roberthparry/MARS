@@ -24,7 +24,8 @@ window.checkLabProjection = async function checkLabProjection(): Promise<void> {
         const attributes: [string, string][] = [];
         for (const attribute of node.attributes)
             attributes.push([attribute.name, attribute.value]);
-        saved.push({node, html: node.innerHTML, attributes});
+        // Preserve original nodes so cached worksheet references stay attached after the fixture restores its DOM.
+        saved.push({node, children: [...node.childNodes], attributes});
     }
     const equationField = WorksheetContext.equationVariable || document.createElement('input');
     if (!WorksheetContext.equationVariable) {
@@ -112,7 +113,10 @@ window.checkLabProjection = async function checkLabProjection(): Promise<void> {
         equal(WorksheetContext.valueTitle.textContent, 'Values', 'root value title');
         equal(WorksheetContext.valueNote.textContent, '<b>note</b>', 'note is literal text');
         check(!WorksheetContext.valueNote.querySelector('b') && !WorksheetContext.valueNoteCard.classList.contains('hidden'), 'safe visible note');
+        labDOM.call('lab_evaluation_notes', {value_title: 'Nontrivial zeroes (sample)', value_note: 'Exact family'});
+        equal(WorksheetContext.valueTitle.textContent, 'Nontrivial zeroes (sample)', 'native sample title');
         equal(labDOM.call('lab_evaluation_notes', {}), 1, 'default differentiability');
+        equal(WorksheetContext.valueTitle.textContent, 'Value', 'sample title resets for ordinary values');
         check(WorksheetContext.valueNoteCard.classList.contains('hidden'), 'absent note hidden');
 
         const precision = {expression: 256};
@@ -145,7 +149,7 @@ window.checkLabProjection = async function checkLabProjection(): Promise<void> {
             Reflect.deleteProperty(WorksheetContext.rendered, 'clientWidth');
         await LabTestBrowser.nextFrame();
         for (const snapshot of saved) {
-            snapshot.node.innerHTML = snapshot.html;
+            snapshot.node.replaceChildren(...snapshot.children);
             for (const attribute of Array.from(snapshot.node.attributes))
                 snapshot.node.removeAttribute(attribute.name);
             for (const [name, value] of snapshot.attributes)

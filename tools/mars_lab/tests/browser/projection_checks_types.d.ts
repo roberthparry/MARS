@@ -14,8 +14,11 @@ interface Window {
 
 /** @brief Browser markup and attributes restored after native projection checks. */
 interface ProjectionFixtureElement {
+    /** @brief Borrowed worksheet element retained throughout the check. */
     node: HTMLElement;
-    html: string;
+    /** @brief Original child nodes retained so worksheet references and event handlers survive restoration. */
+    children: ChildNode[];
+    /** @brief Original attributes copied before the fixture changes them. */
     attributes: [string, string][];
 }
 

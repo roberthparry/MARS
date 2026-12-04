@@ -610,6 +610,7 @@ int tests_main(void)
     test_lab_render_job_cases();
     test_lab_diagnostic_cases();
     test_lab_evaluation_extra_cases();
+    test_lab_expression_value_cases();
     test_lab_equation_parameter_cases();
     test_lab_function_cases();
     test_lab_calendar_extra_cases();
@@ -631,6 +632,7 @@ int tests_main(void)
     TEST_SECTION("Native mathematical worker regressions");
     test_lab_math_cases();
     TEST_SECTION("README examples (last)");
+    test_lab_expression_value_readme_cases();
     test_lab_function_readme_cases();
     test_lab_math_readme_cases();
     test_lab_wasm_build_readme_cases();

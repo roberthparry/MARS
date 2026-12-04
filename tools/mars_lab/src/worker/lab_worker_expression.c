@@ -2192,13 +2192,18 @@ int lab_worker_expression(int argc, char **argv)
     printf("algebraic_specialisation  %s\n",
            specialised_transform ? "native-result" : domain_specialised ? "domain-required" : "none");
     print_bindings("binding", bindings);
-    printf("differentiable  %s\n", expr_is_differentiable(display_expr) ? "yes" : "no");
+    int zero_values = evaluate_request ? lab_worker_expression_zero_values(expr, precision) : 0;
+    if (zero_values < 0) {
+        rc = 1;
+        goto cleanup;
+    }
+    printf("differentiable  %s\n", !zero_values && expr_is_differentiable(display_expr) ? "yes" : "no");
     printf("evaluation_ready  %s\n", expression_evaluation_ready(expr) ? "yes" : "no");
-    printf("plot_available  %s\n", expr_has_numeric_form(display_expr) ? "yes" : "no");
+    printf("plot_available  %s\n", !zero_values && expr_has_numeric_form(display_expr) ? "yes" : "no");
     if (evaluate_request)
         print_explicit_root_family(expr, precision);
     value_note[0] = '\0';
-    {
+    if (!zero_values) {
         number_t value_number = NUM_NAN;
 
         if (!expr_finite_weighted_sinh_lerch_value(expr, &value_number) &&

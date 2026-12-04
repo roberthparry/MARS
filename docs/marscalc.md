@@ -101,8 +101,9 @@ key. Keys and descriptions retain separate columns when the window is narrowed.
 The topic pages illustrate controls with the calculator's existing keypad styles.
 Title-bar indicators and the settings cog reuse the same native controls as the
 calculator, preserving their text size and button outlines. They follow the
-selected skin and wrap to fit the Help
-window; they are explanatory illustrations rather than working calculator keys.
+selected skin and wrap to fit the Help window, including on GTK 4.14. Multi-key
+illustrations retain compact rows and reserve their wrapped height before the
+following text; they are explanatory illustrations rather than working calculator keys.
 Getting started follows the selected entry mode, including when it changes while
 Help is open. Infix shows expression entry; RPN shows operand-first sequences and
 explains that constant keys push values onto the stack.

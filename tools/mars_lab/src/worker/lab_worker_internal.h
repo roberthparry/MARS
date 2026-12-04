@@ -35,6 +35,18 @@
 char *lab_worker_expression_text(const expr_t *expression, style_t style);
 
 /**
+ * @brief Emit an Expression-mode zero-target inverse value family when supported by the native graph.
+ * @param expression Borrowed authored expression and bindings; neither is changed or retained.
+ * @param precision Selected significant decimal digits, excluding the worker's numerical guard digits.
+ * @return One when a top-level inverse-zeta zero target emitted sample values, their title and an exact-family
+ * note; zero for another expression; minus one on allocation, cancellation or numerical-search failure, with errno set.
+ * The sample contains three positive-height zeroes below height 26 and their conjugates. It is not exhaustive;
+ * its real parts are not constrained to one half. The scalar inverse and all worksheet modes remain unchanged.
+ * Emits no partial value fields on failure. Call only in the sequential native mathematical worker.
+ */
+int lab_worker_expression_zero_values(const expr_t *expression, int precision);
+
+/**
  * @brief Render equation source and emit optional native binding-role metadata to the worker protocol.
  * @param equation Borrowed equation, never evaluated or modified for styling.
  * @param style Native presentation; only Expression receives binding metadata; Function retains ordinary syntax.

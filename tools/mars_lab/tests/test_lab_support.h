@@ -103,6 +103,12 @@ void test_lab_plot_readme_cases(void);
 /** Register and run the additional evaluation regressions owned by the evaluator test helper. */
 void test_lab_evaluation_extra_cases(void);
 
+/** @brief Run native Expression-mode inverse-image samples and scalar-domain isolation checks sequentially. */
+void test_lab_expression_value_cases(void);
+
+/** @brief Run the documented inverse-zeta zero transcript after the ordinary native Lab tests. */
+void test_lab_expression_value_readme_cases(void);
+
 /** Register and run named-town timezone, location-response and DateTime card regressions. */
 void test_lab_calendar_extra_cases(void);
 

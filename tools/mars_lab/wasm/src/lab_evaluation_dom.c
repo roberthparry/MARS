@@ -95,7 +95,8 @@ bool lab_evaluation_notes(jsref data)
     int note = lab_evaluation_field(data, "value_note", lab_dom_string(""));
     lab_dom_write(lab_dom_query(0, "#valueNote"), LAB_DOM_TEXT, "", note);
     lab_dom_class(lab_dom_query(0, "#valueNoteCard"), "hidden", !lab_dom_length(lab_dom_clean(note, LAB_DOM_CLEAN_TRIM)));
-    lab_dom_write(lab_dom_query(0, "#valueTitle"), LAB_DOM_TEXT, "",
+    int title = lab_evaluation_field(data, "value_title", lab_dom_string(""));
+    lab_dom_write(lab_dom_query(0, "#valueTitle"), LAB_DOM_TEXT, "", lab_dom_truth(title) ? title :
                   lab_dom_string(lab_dom_truth(lab_dom_get(data, "root_value")) ? "Values" : "Value"));
     int differentiable = lab_evaluation_field(data, "differentiable", lab_dom_string("yes"));
     return !lab_dom_equal(lab_dom_clean(differentiable, LAB_DOM_CLEAN_LOWER), lab_dom_string("no"));
