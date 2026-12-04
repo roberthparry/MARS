@@ -230,7 +230,7 @@ static char *format_matrix_test_num_at_own_precision(const number_t value, int s
     int needed;
     size_t precision;
 
-    if (num_is_exact(value) || significant_digits == 0u)
+    if ((num_is_exact(value) && num_is_real(value)) || significant_digits == 0u)
         return matrix_tostring_num_to_cstr(value);
 
     precision = significant_digits > 0u ? significant_digits - 1u : 0u;
@@ -367,7 +367,10 @@ static void test_mat_to_string_number_precision(void)
     inline_pretty = mat_to_string(A, MAT_STRING_INLINE_PRETTY);
     layout_scientific = mat_to_string(A, MAT_STRING_LAYOUT_SCIENTIFIC);
     want_pretty = format_matrix_test_num_at_own_precision(vals[0], 0);
-    want_scientific = format_matrix_test_num_at_own_precision(vals[1], 1);
+    int component_precision = (int)num_get_prec_digits(vals[1]) - 1;
+    string_t *scientific_reference = string_sprintf("%.*E + %.*Ei", component_precision, 1.0, component_precision, 2.0);
+    want_scientific = scientific_reference ? matrix_TeX_preview_strdup(string_c_str(scientific_reference)) : NULL;
+    string_free(scientific_reference);
 
     check_bool("mat_to_string number inline string non-null", inline_pretty != NULL);
     check_bool("mat_to_string number layout string non-null", layout_scientific != NULL);

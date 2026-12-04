@@ -43,17 +43,19 @@ number_t calc_operation_run(const calc_operation_t *operation, const number_t *a
                             calc_angle_mode_t angles);
 
 /**
- * @brief Format a real grid value on one line, or complex real/imaginary components on exactly two lines.
+ * @brief Format visible grid components, omitting an absent real or imaginary component.
  * @param value Borrowed finite native number; never consumed or changed.
  * @param precision Selected display precision in bits, excluding guards, from 53 to 262144.
  * @param fraction True for fraction presentation; false for selected-precision decimal components.
+ * @param[out] imaginary_line Optional output: one-based imaginary line, or zero when absent or on failure.
  * @return Owned UTF-8 text released with string_free(), or NULL for invalid input or allocation failure.
- * Uses the ordinary display's component-visibility and rounding rules. An imaginary line includes its sign;
- * decimal zero is 0.0, including when its stored value is exact. The grid supplies an inline i and an
+ * Uses the ordinary display's component-visibility and rounding rules. Two visible components use separate
+ * lines; a purely imaginary value uses one line without a leading plus. An imaginary line includes its sign;
+ * floating-display zero is 0.0, including when its stored value is exact. The grid supplies an inline i and an
  * aligned overflow marker. No rendered text is parsed. The caller's numerical
  * context is restored before returning.
  */
-string_t *calc_value_grid_text(number_t value, unsigned precision, bool fraction);
+string_t *calc_value_grid_text(number_t value, unsigned precision, bool fraction, unsigned *imaginary_line);
 
 /**
  * @brief Parse and evaluate bounded numeric infix input at the caller-selected precision.

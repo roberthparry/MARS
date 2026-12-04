@@ -99,10 +99,10 @@ window.calculator.solid-csd { border: 1px solid @calc_line; box-shadow: none; }
 }
 .calculator .display {
     background: transparent; color: @calc_ink; border: 0; border-radius: 0;
-    padding: 4px 10px; font-family: monospace; font-size: 16.8px;
+    padding: 4px 10px; font-family: monospace; font-size: 17px;
 }
 .calculator .stack-register, .calculator .stack-value, .calculator .stack-unit {
-    font-family: monospace; font-size: 16.8px; padding: 3px 10px;
+    font-family: monospace; font-size: 17px; padding: 3px 10px;
     border-bottom: 1px solid alpha(@calc_line, 0.4); color: @calc_ink;
 }
 .calculator .stack-unit { padding-left: 0; font-style: italic; }
@@ -112,11 +112,12 @@ window.calculator.solid-csd { border: 1px solid @calc_line; box-shadow: none; }
 }
 .calculator .stack-grid .stack-register,
 .calculator .stack-grid .stack-value,
-.calculator .stack-grid .stack-unit { font-size: 13.44px; }
+.calculator .stack-grid .stack-unit { font-size: 14px; }
 .calculator .stack-answer-separator {
     min-height: 1px; margin: 2px 0 3px; background: mix(@calc_line, @calc_accent, 0.35);
 }
 .calculator .stack-answer { font-weight: 600; }
+.calculator .display.stack-answer { padding-top: 0; padding-bottom: 0; }
 .calculator .stack-horizontal, .calculator .stack-horizontal range {
     min-height: 10px; padding: 0; border: 0; background: transparent; box-shadow: none;
 }

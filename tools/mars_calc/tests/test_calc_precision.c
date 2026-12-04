@@ -17,6 +17,8 @@
 
 #include "format-t.h"
 #include "qcomplex-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #include "mars_precision.h"
 #include "calc_engine.h"
 #include "calc_functions.h"
@@ -73,7 +75,10 @@ static bool precision_component(number_t actual, number_t expected, unsigned bit
     char *digits = NULL;
     int length = mpfr_asprintf(&digits, "%.*Rg", (int)mars_precision_digits(bits), target);
     string_t *shown = calc_value_text(actual, bits);
-    ok = ok && length >= 0 && shown && !strcmp(string_c_str(shown), digits);
+    bool point = length >= 0 && !strpbrk(digits, ".eE");
+    ok = ok && length >= 0 && shown && string_byte_length(shown) == (size_t)length + (point ? 2 : 0) &&
+         !strncmp(string_c_str(shown), digits, (size_t)length) &&
+         !strcmp(string_c_str(shown) + length, point ? ".0" : "");
     string_free(shown);
     mpfr_free_str(digits);
     mpfr_clear(target);
@@ -107,7 +112,8 @@ static void test_precision_roundtrip_case(const void *data)
         number_t actual = calc_result(calculator), residual = num_abs(num_sub(actual, expected));
         number_t original = num_clone(actual);
         string_t *clipboard_before = calc_result_input_text(calculator);
-        string_t *shown = calc_result_text(calculator), *reference = calc_value_text(expected, bits);
+        string_t *shown = calc_result_text(calculator);
+        string_t *reference = calc_value_text(number_with_display(expected, NUM_DISPLAY_FLOATING), bits);
         string_t *clipboard_after = calc_result_input_text(calculator);
         number_t scale = num_abs(expected);
         if (num_lt(scale, NUM_ONE))

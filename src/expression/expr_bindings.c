@@ -669,7 +669,9 @@ expr_binding_expr_t *expr_binding_expr_clone(const expr_binding_expr_t *expr)
 
     ops = binding_expr_ops_for_kind(expr->kind);
     expr_binding_expr_t *copy = (ops && ops->clone) ? ops->clone(expr) : NULL;
-    if (copy && expr->has_samples && expr->cached_value_valid && !copy->cached_value_valid) {
+    if (copy && expr->cached_value_valid && !copy->cached_value_valid &&
+        (expr->has_samples || (expr->kind == EXPR_BINDING_EXPR_NUMBER && expr->cached_precision_bits == SIZE_MAX &&
+                              num_is_exact(expr->cached_value)))) {
         copy->cached_value = num_scope_detach(num_clone(expr->cached_value));
         copy->cached_value_valid = true;
         copy->cached_precision_bits = SIZE_MAX;
@@ -897,7 +899,7 @@ number_t expr_number_from_literal_text(const string_t *text)
     if (!literal || !strpbrk(literal, ".eE"))
         return num_create_from_text(text);
     if (binding_number_string_is_exact_decimal(text))
-        return binding_number_from_exact_decimal_string(text);
+        return number_with_display(binding_number_from_exact_decimal_string(text), NUM_DISPLAY_FLOATING);
     const char *slash = strchr(literal, '/');
     if (slash && !strchr(slash + 1, '/')) {
         string_t *top = string_new(), *bottom = string_new_with(slash + 1);
@@ -934,6 +936,10 @@ expr_t *expr_binding_expr_eval_expr(const expr_binding_expr_t *expr)
 
     if (!expr)
         return expr_new_const(NUM_NAN);
+
+    if (expr->cached_value_valid && expr->kind == EXPR_BINDING_EXPR_NUMBER && expr->cached_precision_bits == SIZE_MAX &&
+        num_is_exact(expr->cached_value))
+        return expr_new_const(expr->cached_value);
 
     ops = binding_expr_ops_for_kind(expr->kind);
     if (ops && ops->eval_expr)
@@ -1657,6 +1663,11 @@ static bool binding_number_text_exact_complex(const char *text, binding_exact_co
 
 static bool binding_exact_complex_number(const expr_binding_expr_t *expr, binding_exact_complex_t *out)
 {
+    if (expr->cached_value_valid && expr->kind == EXPR_BINDING_EXPR_NUMBER && expr->cached_precision_bits == SIZE_MAX &&
+        num_is_exact(expr->cached_value)) {
+        binding_exact_complex_set(out, num_real_part(expr->cached_value), num_imag_part(expr->cached_value));
+        return true;
+    }
     return binding_number_text_exact_complex(expr->u.text, out);
 }
 
@@ -3560,6 +3571,12 @@ bool expr_binding_expr_number_value(const expr_binding_expr_t *expr, number_t *o
 
     if (!expr || !out)
         return false;
+
+    if (expr->cached_value_valid && expr->kind == EXPR_BINDING_EXPR_NUMBER && expr->cached_precision_bits == SIZE_MAX &&
+        num_is_exact(expr->cached_value)) {
+        *out = num_clone(expr->cached_value);
+        return true;
+    }
 
     ops = binding_expr_ops_for_kind(expr->kind);
     return ops && ops->number_value ? ops->number_value(expr, out) : false;

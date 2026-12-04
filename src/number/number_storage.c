@@ -5,7 +5,9 @@
  * Retains backend words, exact integers/fractions, signed zeros and MPFR significands with their original
  * precision. Complex components are framed independently. Decoding never invokes the expression parser,
  * changes global precision or replays a saved calculation. Named real constants retain their identity for
- * subsequent precision changes. The controlled number facade owns this
+ * subsequent precision changes. Optional display-policy records preserve per-component presentation metadata
+ * without changing numeric storage; nested complex or policy records are bounded and validated.
+ * The controlled number facade owns this
  * interface; ordinary mathematical text conversion remains in number_format.c.
  */
 #include <complex.h>
@@ -178,6 +180,11 @@ string_t *number_storage_encode(number_t value)
     if (!num_is_finite(value) || (unsigned)native->kind >= sizeof encode / sizeof *encode || !encode[native->kind])
         return NULL;
     string_t *text = encode[native->kind](native);
+    if (text && (native->display == NUM_DISPLAY_EXACT || native->display == NUM_DISPLAY_FLOATING)) {
+        string_t *record = string_sprintf("8|%u|%s", (unsigned)native->display, string_c_str(text));
+        string_free(text);
+        text = record;
+    }
     if (text && string_byte_length(text) > NUMBER_STORAGE_LIMIT) {
         string_free(text);
         return NULL;
@@ -329,9 +336,18 @@ number_t number_storage_decode(const string_t *text)
         memchr(string_c_str(text), 0, string_byte_length(text)))
         return NUM_NAN;
     const char *bytes = string_c_str(text);
-    if (bytes[1] != '|' || bytes[0] < '0' || bytes[0] > '7')
+    if (bytes[1] != '|' || bytes[0] < '0' || bytes[0] > '8')
         return NUM_NAN;
     unsigned tag = bytes[0] - '0';
+    if (tag == 8) {
+        size_t length = string_byte_length(text);
+        if (length < 7 || (bytes[2] != '1' && bytes[2] != '2') || bytes[3] != '|' ||
+            bytes[4] < '0' || bytes[4] > '7' || bytes[5] != '|') return NUM_NAN;
+        string_t *inner = string_substr(text, 4, length - 4);
+        number_t value = inner ? number_storage_decode(inner) : NUM_NAN;
+        string_free(inner);
+        return number_with_display(value, (num_display_t)(bytes[2] - '0'));
+    }
     if (tag < 3 || tag == 6)
         return storage_read_scalar(tag, bytes + 2);
     if (tag == 3)
@@ -354,8 +370,11 @@ number_t number_storage_decode(const string_t *text)
     string_t *real_text = string_substr(text, offset, length);
     string_t *imaginary_text = string_substr(text, offset + length, total - offset - length);
     /* Only scalar tags may occur inside a complex record, so decoding cannot recurse without a bound. */
-    bool scalar = real_text && imaginary_text && string_c_str(real_text)[0] != '7' &&
-                  string_c_str(imaginary_text)[0] != '7';
+    const char *real_bytes = real_text ? string_c_str(real_text) : "";
+    const char *imaginary_bytes = imaginary_text ? string_c_str(imaginary_text) : "";
+    bool scalar = real_text && imaginary_text && *real_bytes != '7' && *imaginary_bytes != '7' &&
+                  (*real_bytes != '8' || (string_byte_length(real_text) > 5 && real_bytes[4] != '7')) &&
+                  (*imaginary_bytes != '8' || (string_byte_length(imaginary_text) > 5 && imaginary_bytes[4] != '7'));
     number_t real = scalar ? number_storage_decode(real_text) : NUM_NAN;
     number_t imaginary = scalar ? number_storage_decode(imaginary_text) : NUM_NAN;
     string_free(imaginary_text);

@@ -97,9 +97,6 @@ static number_t calc_operation_execute(const calc_operation_t *operation, const 
         unsigned index = operation->angle == CALC_ANGLE_INPUT_1;
         if (index >= count)
             return NUM_NAN;
-        number_t exact = NUM_NAN;
-        if (calc_angle_cardinal(operation->angle, arguments[index], &exact))
-            return exact;
         memcpy(local, arguments, count * sizeof *arguments);
         local[index] = converted = calc_radians(arguments[index]);
         arguments = local;

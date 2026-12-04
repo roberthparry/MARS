@@ -9,6 +9,8 @@
  * domain restrictions when extending these operations.
  */
 
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_binding_simplify.h"
 
@@ -221,7 +223,7 @@ expr_binding_expr_t *expr_binding_simplify_unary_op(expr_binding_expr_t *expr)
                        ops->fold_const_unary(&value, &folded);
         num_destroy(&value);
         if (matched)
-            return binding_expr_fold_to_number_owned(expr, folded);
+            return binding_expr_fold_to_number_owned(expr, number_with_display(folded, ops->result_display));
         num_destroy(&folded);
     }
     return binding_try_simplify_unary_exact(expr);

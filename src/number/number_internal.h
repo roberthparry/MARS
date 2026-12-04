@@ -656,6 +656,7 @@ typedef struct _number_cdouble_t {
 
 typedef struct _number_private_t {
     number_kind_t kind;
+    num_display_t display; /**< Per-handle category, using the existing padding before the payload. */
     union {
         double d;
         number_cdouble_t cd;

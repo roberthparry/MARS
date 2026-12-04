@@ -316,6 +316,8 @@ struct _expr_ops_t {
     expr_reverse_many_fn reverse_many;                 /**< Accumulate adjoints for operations with multiple children. */
     expr_op_kind_t kind;                               /**< Symbolic identifier of this operation. */
     expr_arity_t arity;                                /**< Ordinary node operand count. */
+    num_display_t result_display;                      /**< Native result category, independent of numeric storage. */
+    const num_display_t (*result_display_matrix)[2];   /**< Optional explicit exact/floating binary result table. */
     expr_diff_kind_t diff_kind;                        /**< Differentiability classification used by native calculus. */
     const char *expression_name;                       /**< Borrowed mathematical spelling for Expression output. */
     const char *function_name;                         /**< Borrowed callable spelling for Function output. */

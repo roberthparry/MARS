@@ -6222,10 +6222,21 @@ static expr_t *expr_simplify_once(const expr_t *expr)
         return out;
     }
 
+    num_display_t display = expr->ops->result_display;
+    if (expr->ops->result_display_matrix && expr_is_op(a, &ops_const) && expr_is_op(b, &ops_const))
+        display = number_binary_display(a->c, b->c, expr->ops->result_display_matrix);
     if (expr->ops->simplify)
         out = expr->ops->simplify(expr, a, b);
     else
         out = expr_simplify_passthrough(expr, a, b);
+
+    if (expr_is_op(out, &ops_const) && (display == NUM_DISPLAY_EXACT || display == NUM_DISPLAY_FLOATING) &&
+        num_display_kind(out->c) != display) {
+        expr_t *classified = expr_new_named_const(number_with_display(out->c, display), out->name);
+        classified->binding_expr = expr_binding_expr_clone(out->binding_expr);
+        expr_free(out);
+        out = classified;
+    }
 
     if (out && out != expr) {
         expr_t *cartesian_root = expr_simplify_try_cartesian_root_local(out);

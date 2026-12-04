@@ -434,67 +434,6 @@ static void __attribute__((destructor)) number_shutdown(void)
     mpfr_free_cache();
 }
 
-static bool number_cursor_peek_ascii_digit(const string_cursor_t *cursor, unsigned char *out)
-{
-    unsigned char ch = 0u;
-
-    if (!string_cursor_peek_ascii(cursor, &ch) || ch < '0' || ch > '9')
-        return false;
-    if (out)
-        *out = ch;
-    return true;
-}
-
-static bool number_text_to_int(const string_t *text, int *out)
-{
-    string_cursor_t *cursor;
-    unsigned long value = 0u;
-    unsigned long limit = (unsigned long)INT_MAX;
-    unsigned char ch = 0u;
-    bool negative = false;
-    bool have_digit = false;
-    bool ok = false;
-
-    if (!text || !out)
-        return false;
-
-    cursor = string_cursor_new(text);
-    if (!cursor)
-        return false;
-
-    if (string_cursor_peek_ascii(cursor, &ch) && (ch == '+' || ch == '-')) {
-        negative = (ch == '-');
-        limit = negative ? (unsigned long)INT_MAX + 1ul : (unsigned long)INT_MAX;
-        if (string_cursor_next(cursor) != 0)
-            goto done;
-    }
-
-    while (number_cursor_peek_ascii_digit(cursor, &ch)) {
-        unsigned long digit = (unsigned long)(ch - '0');
-
-        have_digit = true;
-        if (value > (limit - digit) / 10ul)
-            goto done;
-        value = value * 10ul + digit;
-        if (string_cursor_next(cursor) != 0)
-            goto done;
-    }
-
-    if (!have_digit || !string_cursor_done(cursor))
-        goto done;
-
-    if (negative) {
-        *out = value == (unsigned long)INT_MAX + 1ul ? INT_MIN : -(int)value;
-    } else {
-        *out = (int)value;
-    }
-    ok = true;
-
-done:
-    string_cursor_free(cursor);
-    return ok;
-}
-
 typedef qfloat_t (*number_qfloat_unary_fn)(qfloat_t);
 typedef qcomplex_t (*number_qcomplex_unary_fn)(qcomplex_t);
 typedef double _Complex (*number_cdouble_unary_fn)(double _Complex);
@@ -514,6 +453,7 @@ typedef int (*number_mpc_complex_ternary_mut_fn)(mpc_ptr, mpc_srcptr, mpc_srcptr
 typedef double (*number_double_ternary_fn)(double, double, double);
 
 typedef struct {
+    num_display_t result_display;
     number_qfloat_unary_fn qreal;
     number_qcomplex_unary_fn qcomplex;
     number_mpfr_unary_mut_fn mpfr;
@@ -521,6 +461,7 @@ typedef struct {
 } number_unary_math_ops_t;
 
 typedef struct {
+    num_display_t result_display;
     number_qfloat_binary_fn qreal;
     number_qcomplex_binary_fn qcomplex;
     number_mpfr_binary_mut_fn mpfr;
@@ -528,6 +469,7 @@ typedef struct {
 } number_binary_math_ops_t;
 
 typedef struct {
+    num_display_t result_display;
     number_qfloat_ternary_fn qreal;
     number_qcomplex_ternary_fn qcomplex;
     number_mpfr_ternary_mut_fn mpfr;
@@ -2651,36 +2593,13 @@ static number_t number_log_imag_multiple(const number_t *number, number_const_id
 
 static int number_try_get_exact_int(const number_t number, int *out)
 {
-    string_t *text;
-    uint64_t mantissa;
-    long exponent2;
-    int sign;
-    int value;
-
     if (!out || !num_is_integer(number) || !num_is_real(number) || !num_is_finite(number))
         return 0;
-
-    if (num_get_mantissa_u64(number, &mantissa)) {
-        exponent2 = num_get_exponent2(number);
-        if (exponent2 < 0 || exponent2 >= (long)(sizeof(int) * 8u - 1u) || mantissa > ((uint64_t)INT_MAX >> exponent2))
-            return 0;
-
-        value = (int)(mantissa << exponent2);
-        sign = num_get_sign(number);
-        if (sign < 0)
-            value = -value;
-        *out = value;
-        return 1;
-    }
-
-    text = num_to_string(number);
-    if (!text)
+    /* Every integer within these bounds is represented exactly by double. */
+    double value = num_to_double(number);
+    if (value < INT_MIN || value > INT_MAX || !isfinite(value))
         return 0;
-    if (!number_text_to_int(text, out)) {
-        string_free(text);
-        return 0;
-    }
-    string_free(text);
+    *out = (int)value;
     return 1;
 }
 
@@ -2736,7 +2655,8 @@ static void number_assign_take_mpz(number_t *dst, number_mpz_t *value)
 
 static number_t number_return_like_signed(const number_t *like, number_const_id_t id, int sign)
 {
-    return sign < 0 ? number_neg_const_return_like(like, id) : number_const_return_like(like, id);
+    number_t value = sign < 0 ? number_neg_const_return_like(like, id) : number_const_return_like(like, id);
+    return number_with_display(value, NUM_DISPLAY_FLOATING);
 }
 
 static const number_angle_fastpath_t number_exp_quarter_turn_fastpaths[] = {{&NUM_ZERO, NUMBER_CONST_ONE, 1, 0},
@@ -3202,11 +3122,13 @@ static number_t number_apply_unary_math(const number_t number, number_qfloat_una
                                                           [NUMBER_MATH_QCOMPLEX] = number_apply_unary_qcomplex,
                                                           [NUMBER_MATH_MPFR] = number_apply_unary_mpfr_bridge,
                                                           [NUMBER_MATH_COMPLEX] = number_apply_unary_mpc_complex};
-    const number_unary_math_ops_t ops = {.qreal = qf_fn, .qcomplex = qc_fn, .mpfr = mpfr_fn, .mpc_complex = mpc_fn};
+    const number_unary_math_ops_t ops = {.result_display = NUM_DISPLAY_FLOATING, .qreal = qf_fn,
+                                       .qcomplex = qc_fn, .mpfr = mpfr_fn, .mpc_complex = mpc_fn};
     number_math_family_t family = number_math_family_value(&number);
 
-    return (unsigned)family <= NUMBER_MATH_COMPLEX && dispatch[family] ? dispatch[family](&number, &ops)
-                                                                       : number_invalid();
+    number_t result = (unsigned)family <= NUMBER_MATH_COMPLEX && dispatch[family] ? dispatch[family](&number, &ops) :
+                                                                                 number_invalid();
+    return number_with_display(result, ops.result_display);
 }
 
 static number_t number_apply_unary_math_with_double(const number_t number, number_double_unary_fn d_fn,
@@ -3228,12 +3150,14 @@ static number_t number_apply_binary_math(const number_t a, const number_t b, num
                                                            [NUMBER_MATH_QCOMPLEX] = number_apply_binary_qcomplex,
                                                            [NUMBER_MATH_MPFR] = number_apply_binary_mpfr_bridge,
                                                            [NUMBER_MATH_COMPLEX] = number_apply_binary_mpc_complex};
-    const number_binary_math_ops_t ops = {.qreal = qf_fn, .qcomplex = qc_fn, .mpfr = mpfr_fn, .mpc_complex = mpc_fn};
+    const number_binary_math_ops_t ops = {.result_display = NUM_DISPLAY_FLOATING, .qreal = qf_fn,
+                                        .qcomplex = qc_fn, .mpfr = mpfr_fn, .mpc_complex = mpc_fn};
     number_math_family_t family = number_math_family_binary(number_math_family_value(&a), number_math_family_value(&b));
     number_kind_t target_kind = number_math_family_target_kind(family);
 
-    return (unsigned)family <= NUMBER_MATH_COMPLEX && dispatch[family] ? dispatch[family](&a, &b, target_kind, &ops)
-                                                                       : number_invalid();
+    number_t result = (unsigned)family <= NUMBER_MATH_COMPLEX && dispatch[family] ? dispatch[family](&a, &b, target_kind, &ops) :
+                                                                                 number_invalid();
+    return number_with_display(result, ops.result_display);
 }
 
 static number_t number_apply_binary_math_with_double(const number_t a, const number_t b, number_double_binary_fn d_fn,
@@ -3276,14 +3200,17 @@ static number_t number_apply_ternary_math(const number_t x, const number_t a, co
                                                             [NUMBER_MATH_QCOMPLEX] = number_apply_ternary_qcomplex,
                                                             [NUMBER_MATH_MPFR] = number_apply_ternary_mpfr_bridge,
                                                             [NUMBER_MATH_COMPLEX] = number_apply_ternary_mpc_complex};
-    const number_ternary_math_ops_t ops = {.qreal = qf_fn, .qcomplex = qc_fn, .mpfr = mpfr_fn, .mpc_complex = mpc_fn};
+    const number_ternary_math_ops_t ops = {.result_display = NUM_DISPLAY_FLOATING, .qreal = qf_fn,
+                                         .qcomplex = qc_fn, .mpfr = mpfr_fn, .mpc_complex = mpc_fn};
     number_math_family_t family = number_math_family_binary(number_math_family_value(&x), number_math_family_value(&a));
     number_kind_t target_kind;
 
     family = number_math_family_binary(family, number_math_family_value(&b));
     target_kind = number_math_family_target_kind(family);
-    return (unsigned)family <= NUMBER_MATH_COMPLEX && dispatch[family] ? dispatch[family](&x, &a, &b, target_kind, &ops)
-                                                                       : number_invalid();
+    number_t result = number_invalid();
+    if ((unsigned)family <= NUMBER_MATH_COMPLEX && dispatch[family])
+        result = dispatch[family](&x, &a, &b, target_kind, &ops);
+    return number_with_display(result, ops.result_display);
 }
 
 static number_t number_apply_ternary_math_with_double(const number_t x, const number_t a, const number_t b,
@@ -3318,11 +3245,11 @@ number_t num_exp(const number_t number)
     }
 
     if (num_eq(number, NUM_ZERO))
-        return number_const_return_like(&number, NUMBER_CONST_ONE);
+        return number_with_display(number_const_return_like(&number, NUMBER_CONST_ONE), NUM_DISPLAY_FLOATING);
     if (num_eq(number, NUM_ONE))
-        return number_const_return_like(&number, NUMBER_CONST_E);
+        return number_with_display(number_const_return_like(&number, NUMBER_CONST_E), NUM_DISPLAY_FLOATING);
     if (num_eq(number, NUM_NEG_ONE))
-        return number_const_return_like(&number, NUMBER_CONST_INV_E);
+        return number_with_display(number_const_return_like(&number, NUMBER_CONST_INV_E), NUM_DISPLAY_FLOATING);
     if (num_eq(number, NUM_HALF)) {
         number_t e = number_const_like(&number, NUMBER_CONST_E);
         number_t out = num_sqrt(e);
@@ -3390,15 +3317,15 @@ number_t num_log(const number_t number)
     }
 
     if (num_eq(number, NUM_ONE))
-        return number_const_return_like(&number, NUMBER_CONST_ZERO);
+        return number_with_display(number_const_return_like(&number, NUMBER_CONST_ZERO), NUM_DISPLAY_FLOATING);
     if (num_eq(number, NUM_E))
-        return number_const_return_like(&number, NUMBER_CONST_ONE);
+        return number_with_display(number_const_return_like(&number, NUMBER_CONST_ONE), NUM_DISPLAY_FLOATING);
     if (num_eq(number, NUM_INV_E))
-        return number_const_return_like(&number, NUMBER_CONST_NEG_ONE);
+        return number_with_display(number_const_return_like(&number, NUMBER_CONST_NEG_ONE), NUM_DISPLAY_FLOATING);
     if (num_eq(number, NUM_TWO))
-        return number_const_return_like(&number, NUMBER_CONST_LN2);
+        return number_with_display(number_const_return_like(&number, NUMBER_CONST_LN2), NUM_DISPLAY_FLOATING);
     if (num_eq(number, NUM_HALF))
-        return number_neg_const_return_like(&number, NUMBER_CONST_LN2);
+        return number_with_display(number_neg_const_return_like(&number, NUMBER_CONST_LN2), NUM_DISPLAY_FLOATING);
     if (num_eq(number, NUM_I))
         return number_log_imag_multiple(&number, NUMBER_CONST_PI_2, 1);
     if (num_eq(number, NUM_NEG_ONE))
@@ -3533,7 +3460,7 @@ number_t num_cubrt(const number_t number)
     return result;
 }
 
-number_t num_pow(const number_t base, const number_t exponent)
+static number_t number_pow_value(const number_t base, const number_t exponent)
 {
     number_t half;
     number_t quarter;
@@ -3618,7 +3545,14 @@ number_t num_pow(const number_t base, const number_t exponent)
     return number_apply_binary_math(base, exponent, qf_pow, qc_pow, number_mpfr_pow_mut, mpc_pow);
 }
 
-number_t num_pow_int(const number_t base, int exponent)
+/* Arithmetic powers inherit a floating category from either operand without changing exact storage. */
+number_t num_pow(const number_t base, const number_t exponent)
+{
+    number_t value = number_pow_value(base, exponent);
+    return number_with_display(value, number_binary_display(base, exponent, number_arithmetic_display));
+}
+
+static number_t number_pow_integer_value(const number_t base, int exponent)
 {
     const number_vtable_t *vt = number_vt(&base);
     number_t magnitude;
@@ -3649,6 +3583,12 @@ number_t num_pow_int(const number_t base, int exponent)
     result = number_apply_binary_math(base, expnum, qf_pow, qc_pow, number_mpfr_pow_mut, mpc_pow);
     num_destroy(&expnum);
     return result;
+}
+
+/* Integer exponents retain their base's floating policy even when an exact fast path applies. */
+number_t num_pow_int(const number_t base, int exponent)
+{
+    return number_with_display(number_pow_integer_value(base, exponent), number_impl_const(&base)->display);
 }
 
 number_t num_ldexp(const number_t number, int exponent2)
@@ -3719,7 +3659,7 @@ static number_t number_round_exact(number_t number, number_round_direction_t dir
 }
 
 /* Exact integer and rational floors do not depend on the floating-point precision budget. */
-number_t num_floor(const number_t number)
+static number_t number_floor_value(const number_t number)
 {
     const number_vtable_t *vt;
     number_kind_t kind = number_impl_const(&number)->kind;
@@ -3738,8 +3678,14 @@ number_t num_floor(const number_t number)
     return number_apply_unary_math(number, qf_floor, qc_floor, number_mpfr_floor_mut, NULL);
 }
 
+/* Floor advertises an integer result independently of the operand's storage backend. */
+number_t num_floor(const number_t number)
+{
+    return number_with_display(number_floor_value(number), NUM_DISPLAY_EXACT);
+}
+
 /* Round without converting exact values or adding half to a large floating-point argument. */
-number_t num_round(const number_t number)
+static number_t number_round_value(const number_t number)
 {
     NUM_SCOPE(scope);
     if (!number_is_valid_value(&number))
@@ -3761,6 +3707,12 @@ number_t num_round(const number_t number)
     number_t remainder = num_sub(magnitude, integer);
     number_t rounded = num_ge(remainder, NUM_HALF) ? num_add(integer, NUM_ONE) : num_clone(integer);
     return number_scope_result(&scope, num_lt(number, NUM_ZERO) ? num_neg(rounded) : rounded);
+}
+
+/* Ordinary rounding advertises an integer result without forcing storage conversion. */
+number_t num_round(const number_t number)
+{
+    return number_with_display(number_round_value(number), NUM_DISPLAY_EXACT);
 }
 
 /* Scale using native number arithmetic, retaining exact decimal fractions where supported. */
@@ -4667,11 +4619,11 @@ int num_sincos(const number_t x, number_t *sin_out, number_t *cos_out)
 
     if (!sin_out || !cos_out || !number_is_valid_value(&x))
         return -1;
-    if (number_pi_sincos(&x, sin_out, cos_out))
+    if (number_sincos_identity(x, sin_out, cos_out))
         return 0;
     if (num_is_exact(x) && num_is_zero(x)) {
-        *sin_out = NUM_ZERO;
-        *cos_out = NUM_ONE;
+        *sin_out = number_with_display(NUM_ZERO, NUM_DISPLAY_FLOATING);
+        *cos_out = number_with_display(NUM_ONE, NUM_DISPLAY_FLOATING);
         return 0;
     }
     if (number_is_plain_mpfr_value(&x) && vt && vt->sincos_value)
@@ -4686,10 +4638,10 @@ number_t num_sin(const number_t number)
 {
     number_t out;
 
-    if (number_pi_sincos(&number, &out, NULL))
+    if (number_sincos_identity(number, &out, NULL))
         return out;
     if (num_is_exact(number) && num_is_zero(number))
-        return NUM_ZERO;
+        return number_with_display(NUM_ZERO, NUM_DISPLAY_FLOATING);
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, csin);
     if (number_is_plain_inexact_value(&number))
@@ -4703,7 +4655,7 @@ number_t num_sinc(number_t x)
 {
     NUM_SCOPE(scope);
     if (num_is_zero(x))
-        return number_scope_result(&scope, num_clone(NUM_ONE));
+        return number_scope_result(&scope, number_with_display(NUM_ONE, NUM_DISPLAY_FLOATING));
     size_t precision = num_get_effective_prec_bits(x), defaults = num_get_default_prec_bits();
     if (precision < defaults) precision = defaults;
     number_t angle = num_mul(num_const_prec(NUM_PI, precision), x);
@@ -4783,10 +4735,10 @@ number_t num_cos(const number_t number)
 {
     number_t out;
 
-    if (number_pi_sincos(&number, NULL, &out))
+    if (number_sincos_identity(number, NULL, &out))
         return out;
     if (num_is_exact(number) && num_is_zero(number))
-        return NUM_ONE;
+        return number_with_display(NUM_ONE, NUM_DISPLAY_FLOATING);
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, ccos);
     if (number_is_plain_inexact_value(&number))
@@ -4803,7 +4755,7 @@ number_t num_tan(const number_t number)
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, ctan);
     number_t sine, cosine;
-    if (number_pi_sincos(&number, &sine, &cosine)) {
+    if (number_sincos_identity(number, &sine, &cosine)) {
         if (num_is_zero(cosine))
             out = num_get_sign(sine) < 0 ? NUM_NINF : NUM_INF;
         else if (num_is_zero(sine))
@@ -4817,7 +4769,7 @@ number_t num_tan(const number_t number)
         }
         num_destroy(&cosine);
         num_destroy(&sine);
-        return out;
+        return number_with_display(out, NUM_DISPLAY_FLOATING);
     }
     if (number_is_plain_inexact_value(&number))
         return number_apply_nonreal_complex_unary_or_dispatch(number, tan, qf_tan, qc_tan, number_mpfr_tan_mut,
@@ -4828,7 +4780,7 @@ number_t num_tan(const number_t number)
 number_t num_sec(const number_t number)
 {
     number_t sine, cosine;
-    if (number_pi_sincos(&number, &sine, &cosine)) {
+    if (number_sincos_identity(number, &sine, &cosine)) {
         number_t out = num_div(NUM_ONE, cosine);
         num_destroy(&cosine);
         num_destroy(&sine);
@@ -4843,7 +4795,7 @@ number_t num_sec(const number_t number)
 number_t num_cosec(const number_t number)
 {
     number_t sine, cosine;
-    if (number_pi_sincos(&number, &sine, &cosine)) {
+    if (number_sincos_identity(number, &sine, &cosine)) {
         number_t out = num_div(NUM_ONE, sine);
         num_destroy(&cosine);
         num_destroy(&sine);
@@ -4858,7 +4810,7 @@ number_t num_cosec(const number_t number)
 number_t num_cot(const number_t number)
 {
     number_t sine, cosine;
-    if (number_pi_sincos(&number, &sine, &cosine)) {
+    if (number_sincos_identity(number, &sine, &cosine)) {
         number_t out = num_div(cosine, sine);
         num_destroy(&cosine);
         num_destroy(&sine);
@@ -4951,7 +4903,7 @@ number_t num_atan(const number_t number)
         if (num_eq(number, NUM_NEG_ONE))
             return num_neg(NUM_PI_4);
         if (num_is_zero(number))
-            return NUM_ZERO;
+            return number_with_display(NUM_ZERO, NUM_DISPLAY_FLOATING);
     }
     if (number_is_cdouble_value(&number))
         return number_apply_cdouble_unary(number, catan);
@@ -5045,7 +4997,7 @@ number_t num_asin(const number_t number)
         if (num_eq(number, NUM_HALF))
             return NUM_PI_6;
         if (num_is_zero(number))
-            return NUM_ZERO;
+            return number_with_display(NUM_ZERO, NUM_DISPLAY_FLOATING);
     }
     number_kind_t kind = number_kind_value(&number);
     double d;
@@ -5080,7 +5032,7 @@ number_t num_acos(const number_t number)
 {
     if (num_is_real(number)) {
         if (num_eq(number, NUM_ONE))
-            return NUM_ZERO;
+            return number_with_display(NUM_ZERO, NUM_DISPLAY_FLOATING);
         if (num_eq(number, NUM_NEG_ONE))
             return NUM_PI;
         if (num_eq(number, NUM_HALF))
@@ -5207,7 +5159,7 @@ static bool number_hyperbolic_identity(const number_t *number, number_t *sinh_ou
     if (!known)
         return false;
     if (sinh_out)
-        *sinh_out = num_is_zero(sine) ? NUM_ZERO : num_mul(NUM_I, sine);
+        *sinh_out = num_is_zero(sine) ? number_with_display(NUM_ZERO, NUM_DISPLAY_FLOATING) : num_mul(NUM_I, sine);
     if (cosh_out)
         *cosh_out = cosine;
     else
@@ -5585,7 +5537,7 @@ number_t num_qdigamma(const number_t q, const number_t z)
 number_t num_trigamma(const number_t number)
 {
     if (num_is_real(number) && num_is_inf(number) && num_get_sign(number) > 0)
-        return num_clone(NUM_ZERO);
+        return number_with_display(NUM_ZERO, NUM_DISPLAY_FLOATING);
 
     return number_apply_nonreal_complex_unary_or_dispatch(number, NULL, qf_trigamma, qc_trigamma,
                                                           number_mpfr_trigamma_mut, number_mpc_trigamma_mut);
@@ -5640,7 +5592,7 @@ number_t num_trigammainv(number_t y)
 number_t num_tetragamma(const number_t number)
 {
     if (num_is_real(number) && num_is_inf(number) && num_get_sign(number) > 0)
-        return num_clone(NUM_ZERO);
+        return number_with_display(NUM_ZERO, NUM_DISPLAY_FLOATING);
 
     return number_apply_nonreal_complex_unary_or_dispatch(number, NULL, qf_tetragamma, qc_tetragamma,
                                                           number_mpfr_tetragamma_mut, number_mpc_tetragamma_mut);
@@ -5716,7 +5668,7 @@ number_t num_polygamma(unsigned int order, const number_t number)
     if (order == 0u)
         return num_digamma(number);
     if (num_is_real(number) && num_is_inf(number) && num_get_sign(number) > 0)
-        return num_clone(NUM_ZERO);
+        return number_with_display(NUM_ZERO, NUM_DISPLAY_FLOATING);
     if (order == 1u)
         return num_trigamma(number);
     if (order == 2u)
@@ -6720,7 +6672,7 @@ number_t num_dilog(const number_t number)
 
 static number_t number_dilog_slope(number_t x)
 {
-    if (num_is_zero(x)) return num_clone(NUM_ONE);
+    if (num_is_zero(x)) return number_with_display(NUM_ONE, NUM_DISPLAY_FLOATING);
     NUM_SCOPE(scope);
     return number_scope_result(&scope, num_neg(num_div(num_ln(num_sub(NUM_ONE, x)), x)));
 }
@@ -7163,7 +7115,7 @@ number_t num_erfcinv(const number_t number)
 number_t num_lambert_W0(const number_t number)
 {
     if (num_eq(number, NUM_NEG_INV_E))
-        return number_const_return_like(&number, NUMBER_CONST_NEG_ONE);
+        return number_with_display(number_const_return_like(&number, NUMBER_CONST_NEG_ONE), NUM_DISPLAY_FLOATING);
     if (number_lambert_W0_requires_complex(&number))
         return number_apply_qcomplex_unary(number, qc_productlog);
     return number_apply_nonreal_complex_unary_or_dispatch(number, NULL, qf_lambert_W0, qc_productlog,
@@ -7173,7 +7125,7 @@ number_t num_lambert_W0(const number_t number)
 number_t num_lambert_Wm1(const number_t number)
 {
     if (num_eq(number, NUM_NEG_INV_E))
-        return number_const_return_like(&number, NUMBER_CONST_NEG_ONE);
+        return number_with_display(number_const_return_like(&number, NUMBER_CONST_NEG_ONE), NUM_DISPLAY_FLOATING);
     if (number_lambert_Wm1_requires_complex(&number))
         return number_apply_qcomplex_unary(number, qc_lambert_Wm1);
     return number_apply_nonreal_complex_unary_or_dispatch(number, NULL, qf_lambert_Wm1, qc_lambert_Wm1,
@@ -7225,7 +7177,7 @@ number_t num_beta(const number_t a, const number_t b)
         }
         mpz_clears(n, m, NULL);
         if (!num_is_nan(out))
-            return out;
+            return number_with_display(out, NUM_DISPLAY_FLOATING);
     }
 
     return number_apply_binary_math_with_double(a, b, number_double_beta, qf_beta, qc_beta, number_mpfr_beta_mut, NULL);
@@ -7481,7 +7433,7 @@ number_t num_normal_logpdfinv(number_t y)
 number_t num_productlog(const number_t number)
 {
     if (num_eq(number, NUM_NEG_INV_E))
-        return number_const_return_like(&number, NUMBER_CONST_NEG_ONE);
+        return number_with_display(number_const_return_like(&number, NUMBER_CONST_NEG_ONE), NUM_DISPLAY_FLOATING);
     if (number_lambert_W0_requires_complex(&number))
         return number_apply_qcomplex_unary(number, qc_productlog);
     return number_apply_nonreal_complex_unary_or_dispatch(number, NULL, qf_productlog, qc_productlog,

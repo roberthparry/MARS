@@ -57,6 +57,8 @@
  *
  * Pure arithmetic helpers never mutate their by-value inputs. Functions that
  * write to an existing `number_t` take a `number_t *` destination.
+ * Native result-display policies are separate from storage: num_display_kind() and num_component_display()
+ * expose exact, floating and mixed presentation categories without changing values or allocating copies.
  *
  * Including this header also enables FMT() selection through the module-owned fmt_arg_number() adapter.
  */
@@ -92,6 +94,34 @@ typedef struct _string_t string_t;
 typedef struct _number_t {
     uint64_t storage[NUMBER_STORAGE_WORDS];
 } number_t;
+
+/** @brief Result presentation policy, independent of exactness, storage backend and mathematical value. */
+typedef enum _num_display_t {
+    NUM_DISPLAY_INHERIT = 0, /**< Retain the existing policy, or infer it from the native representation. */
+    NUM_DISPLAY_EXACT = 1, /**< Preserve integer/fraction presentation; integral results need no decimal point. */
+    NUM_DISPLAY_FLOATING = 2, /**< Present a real integral result with a decimal point, such as 1.0. */
+    NUM_DISPLAY_DEPENDENT = 3, /**< An operation selects its category from its operands, as with factorial. */
+    NUM_DISPLAY_MIXED = 4 /**< Query result for differing complex component display categories. */
+} num_display_t;
+
+/**
+ * @brief Inspect a result's native display category without changing its value or storage.
+ * @param number Borrowed numeric handle; no allocation or ownership transfer occurs.
+ * @return Exact or floating for a scalar or uniform complex value, mixed for differing complex component
+ * categories, or NUM_DISPLAY_INHERIT for invalid input. No mathematical value or exactness property changes.
+ * A floating mathematical result may retain exact integer or rational storage. This is advisory presentation
+ * metadata; comparisons and exactness queries ignore it. Immortal constants are never modified.
+ */
+num_display_t num_display_kind(number_t number);
+
+/**
+ * @brief Inspect one component's advertised presentation category without allocating a numeric copy.
+ * @param number Borrowed real or complex value. @param imaginary False for the real component; true for the imaginary.
+ * @return NUM_DISPLAY_EXACT or NUM_DISPLAY_FLOATING, or NUM_DISPLAY_INHERIT for invalid input.
+ * A real scalar's absent imaginary component is exact zero. Mixed complex values retain independent component
+ * categories; a fixed floating mathematical result may advertise floating presentation for both components.
+ */
+num_display_t num_component_display(number_t number, bool imaginary);
 
 typedef enum number_primality_t {
     NUMBER_PRIMALITY_UNKNOWN = -1,
@@ -679,6 +709,13 @@ int num_printf(const char *fmt, ...) MARS_DEPRECATED("Use fmt_print() with FMT()
  * requested property directly. Comparison functions return either a boolean
  * relation result or, for `num_cmp(...)`, an integer ordering result.
  * @{
+ */
+/**
+ * @brief Test whether storage retains an exact integer or rational mathematical value.
+ * @param number Borrowed numeric value; never changed or retained.
+ * @return True for exact integer/fraction storage, including a complex value with two exact components;
+ * false for invalid values and any value containing a floating-point component. Display metadata is independent:
+ * a floating function may return an exact stored constant with a floating display category.
  */
 bool num_is_exact(const number_t number);
 bool num_is_real(const number_t number);

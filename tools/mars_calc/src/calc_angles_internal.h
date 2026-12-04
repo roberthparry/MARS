@@ -13,8 +13,7 @@
 #ifndef MARS_CALC_ANGLES_INTERNAL_H
 #define MARS_CALC_ANGLES_INTERNAL_H
 
-#define MARS_CALC_INTERNAL_ACCESS
-#include "calc_internal.h"
+#include "number-t.h"
 
 /**
  * @brief Convert a real or complex radian value to degrees using native multiprecision arithmetic.
@@ -38,14 +37,5 @@ number_t calc_radians(number_t degrees);
  * @note Catalogue dispatch converts this degree result to the active angular convention afterwards.
  */
 number_t calc_from_dms(number_t degrees, number_t minutes, number_t seconds);
-
-/**
- * @brief Evaluate an exact degree quadrant using the circular function's constant table.
- * @param role Catalogue angular role. @param degrees Borrowed input angle.
- * @param result Required destination for an owned exact result, or NUM_NAN at a pole; previous contents are not freed.
- * @return True when a supported function and exact multiple of 90 degrees were handled; false otherwise.
- * Release any owning result with num_destroy(). The input is unchanged; no name scan or angular state is used.
- */
-bool calc_angle_cardinal(calc_angle_role_t role, number_t degrees, number_t *result);
 
 #endif

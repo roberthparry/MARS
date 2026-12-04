@@ -1893,3 +1893,27 @@ INSERT INTO expression_cases(name, operation, input, expected, precision) VALUES
     ('native_bound_sin_pi', 'test_from_string_functions_check_parse_simplified_expr_4', '{sin(x)|x=pi}',
      '{ sin(x) | x = π }', 97)
 ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+
+CREATE TABLE IF NOT EXISTS expression_display_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 50 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('expression.display','tests/expression/test_expression.c','tests.test_expression_result_display',
+     'expression_display_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO expression_display_cases(name,operation,input,expected) VALUES
+    ('cosine_zero','floating','cos(0)','1'),
+    ('gamma_integer','floating','gamma(5)','24'),
+    ('factorial_integer','exact','5!','120'),
+    ('partition_integer','exact','partition(5)','7'),
+    ('fibonacci_integer','exact','fibonacci(10)','55'),
+    ('integer_power','exact','2^3','8'),
+    ('negative_integer_power','exact','2^-1','1/2'),
+    ('floating_power','floating','2.0^3','8'),
+    ('floating_identity_power','floating','1.0^3','1'),
+    ('floating_cosine_power','floating','cos(0)^3','1'),
+    ('exact_complex','exact','1/2+i/3','1/2+1/3i'),
+    ('mixed_complex','mixed','1/2+79.25i','1/2+79.25i')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;

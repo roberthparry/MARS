@@ -87,9 +87,9 @@ The single display shows the full result at the selected precision, with a
 copy action. Long numbers need deliberate layout
 and navigation, not clipped digits, forced tiny text or an unexplained ellipsis.
 The standalone display is 120 pixels high to leave room for editing expressions.
-Answers use compact 16.8-pixel text in both modes; stack labels and values use
-13.44-pixel text. A small gap and a divider in the skin's colours separate Ans
-from the stack. Complex answers occupy two
+Answers use compact 17-pixel text in both modes; stack labels and values use
+14-pixel text. A small gap and a divider in the skin's colours separate Ans
+from the stack. Short complex answers share one line; longer answers occupy two
 component lines without wrapping. With Stack enabled, labelled register rows sit
 above the pinned Ans pane; with Stack hidden, the answer uses the same layout
 without a label column. One bottom horizontal scrollbar moves all values together,

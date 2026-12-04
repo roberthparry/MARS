@@ -3112,7 +3112,7 @@ static void test_productlog_small_complex_inverse_uses_principal_branch(void)
     number_t value = expr ? expr_eval(expr) : NUM_NAN;
     number_t want = num_create_from_string("1/13i");
     char *expr_text = expr ? expr_to_string(expr, style_EXPRESSION) : NULL;
-    const char *want_text = "1/13i";
+    const char *want_text = "¹⁄₁₃i";
 
     if (str_eq(expr_text, want_text))
         to_string_pass("productlog complex principal branch simplifies", expr_text, want_text);

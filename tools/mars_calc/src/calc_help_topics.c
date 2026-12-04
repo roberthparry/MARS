@@ -214,14 +214,17 @@ static const calc_help_section_t topic_1[] = {
     {
         "The stack grid stays above the pinned entry/result pane while you enter numbers and calculate. Its enabled state "
         "survives AC and closing the calculator. Infix temporarily hides the pane; RPN restores it. "
-        "Real values occupy one line; complex values use two, with the register name spanning both lines. "
+        "Real and short complex values occupy one line; longer complex values use two, with the register name "
+        "spanning both lines. Rows can become shorter, leaving a gap above Ans without shrinking the display. "
         "An italic i follows the imaginary number; a marker at the right appears only while that inline i is clipped. "
         "Unused T, Z, Y and X values remain blank. Up to four operands need no vertical "
-        "scrollbar; scroll upwards for older registers when a larger stack overflows. One horizontal scrollbar "
+        "scrollbar. Larger stacks also hide it while the rows fit, including when there is a gap above Ans; "
+        "scroll upwards for older registers when the rows overflow. One horizontal scrollbar "
         "at the bottom moves stack and answer values together without moving their headers. Hold Shift and turn the "
         "mouse wheel anywhere within the display to scroll horizontally. The entry/result pane remains "
-        "visible even when the answer duplicates X. X and Ans use the same precision and component lines; Ans is "
-        "slightly bolder. Percentage and DMS views change only Ans; every stack register keeps its normal numeric "
+        "visible even when the answer duplicates X. X and Ans use the same precision and fit rule; Ans is "
+        "slightly bolder and vertically centred, with its own fixed height. Fraction, percentage and DMS views change "
+        "only Ans; every stack register keeps its normal decimal "
         "display. The compact display keeps the same height for entries, answers and errors. Typing in E "
         "does not shift the committed register labels. "
         "Switching between RPN and Infix retains the stack and each mode's unfinished entry. An Infix answer "
@@ -250,7 +253,10 @@ static const calc_help_section_t entry_infix[] = {
         0, {0}
     },
     {
-        "The compact display shows complex answers on two lines, one for each component. Long entries and answers "
+        "Short complex answers fit on one line; longer answers use a line for each visible component. "
+        "Purely imaginary answers omit the zero real part. Results are vertically centred, and the answer area's "
+        "height stays fixed. "
+        "Long entries and answers "
         "scroll horizontally without wrapping. Hold Shift and turn the mouse wheel anywhere within the display "
         "to reveal more digits, or use its bottom scrollbar.",
         0, {0}

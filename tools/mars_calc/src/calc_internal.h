@@ -37,20 +37,20 @@ typedef enum {
     CALC_ANGLE_INPUT_1, /**< The second argument is a circular angle, as in general Clausen. */
     CALC_ANGLE_OUTPUT, /**< The native result is a radian angle. */
     CALC_ANGLE_DMS, /**< The native result is decimal degrees constructed from DMS input. */
-    CALC_ANGLE_SIN, /**< First-argument circular sin; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_COS, /**< First-argument circular cos; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_TAN, /**< First-argument circular tan; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_SEC, /**< First-argument circular sec; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_COSEC, /**< First-argument circular cosec; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_COT, /**< First-argument circular cot; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_VERSIN, /**< First-argument circular versin; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_VERCOS, /**< First-argument circular vercos; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_COVERSIN, /**< First-argument circular coversin; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_COVERCOS, /**< First-argument circular covercos; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_HAVERSIN, /**< First-argument circular haversin; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_HAVERCOS, /**< First-argument circular havercos; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_HACOVERSIN, /**< First-argument circular hacoversin; exact degree quadrants have a direct table value. */
-    CALC_ANGLE_HACOVERCOS /**< First-argument circular hacovercos; exact degree quadrants have a direct table value. */
+    CALC_ANGLE_SIN, /**< First-argument circular sin; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_COS, /**< First-argument circular cos; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_TAN, /**< First-argument circular tan; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_SEC, /**< First-argument circular sec; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_COSEC, /**< First-argument circular cosec; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_COT, /**< First-argument circular cot; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_VERSIN, /**< First-argument circular versin; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_VERCOS, /**< First-argument circular vercos; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_COVERSIN, /**< First-argument circular coversin; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_COVERCOS, /**< First-argument circular covercos; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_HAVERSIN, /**< First-argument circular haversin; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_HAVERCOS, /**< First-argument circular havercos; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_HACOVERSIN, /**< First-argument circular hacoversin; native identities handle degree quadrants after conversion. */
+    CALC_ANGLE_HACOVERCOS /**< First-argument circular hacovercos; native identities handle degree quadrants after conversion. */
 } calc_angle_role_t;
 
 /** @brief Typed numerical operation; the compact perfect-hash table is private to generated calc_catalog.c. */

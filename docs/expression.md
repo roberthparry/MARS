@@ -10,6 +10,21 @@ header or runtime registration is needed. Capturing allocates no memory;
 the immutable module-owned adapter validates presentations and preserves native
 rendering and borrowing rules.
 
+## Result-display policy
+
+Native operator descriptors advertise a result-display category independently of numeric storage.
+Cosine and gamma advertise floating display; Fibonacci and partition advertise exact display.
+Factorial is operand-dependent: its integer operation keeps whole-number output, while its gamma
+extension uses floating display. Arithmetic and powers point to an explicit exact/floating operand
+policy matrix. An integer-backed special value can therefore remain exact and immortal while
+advertising floating display, as with `cos(0)`.
+
+Evaluation and constant folding preserve these categories on returned `number_t` values. Inspect them
+with `num_display_kind()` and `num_component_display()` as described in the
+[number guide](number.md#result-display-categories). Mixed complex results retain independent component
+categories; a floating imaginary component does not force an exact real fraction into floating storage.
+These policies describe numerical result presentation and leave the underlying symbolic algebra unchanged.
+
 ## Nearest-integer rounding
 
 `round(x)` and the public constructor `expr_round(x)` round to the nearest

@@ -34,6 +34,7 @@ CALC_CORE_SRCS := tools/mars_calc/src/calc_angles.c tools/mars_calc/src/calc_ann
     tools/mars_calc/src/calc_replay.c \
     tools/mars_calc/src/calc_replay_storage.c tools/mars_calc/src/calc_values.c
 CALC_GUI_SRCS := tools/mars_calc/src/calc_chooser.c tools/mars_calc/src/calc_desktop.c tools/mars_calc/src/calc_entry.c \
+    tools/mars_calc/src/calc_text_view.c \
     tools/mars_calc/src/calc_header.c \
     tools/mars_calc/src/calc_stack_grid.c tools/mars_calc/src/calc_display_scroll.c \
     tools/mars_calc/src/calc_display.c tools/mars_calc/src/calc_help.c tools/mars_calc/src/calc_help_reference.c \
@@ -217,12 +218,12 @@ $(CALC_GUI_SOUND_OUTPUT_TEST): tools/mars_calc/tests/gui/test_calc_sound_output.
 	    -Wl,--wrap=g_timeout_add,--wrap=g_timeout_add_seconds,--wrap=g_source_remove $(CALC_GTK_LIBS) -o $@
 
 $(CALC_GUI_DISPLAY_TEST): tools/mars_calc/tests/gui/test_calc_display.c $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) \
-    $(addprefix $(CALC_BUILD_DIR)/,calc_display.o calc_display_scroll.o calc_stack_grid.o calc_entry.o calc_skin.o) \
+    $(addprefix $(CALC_BUILD_DIR)/,calc_display.o calc_display_scroll.o calc_text_view.o calc_stack_grid.o calc_entry.o calc_skin.o) \
     $(CALC_HEADERS) $(MARSCALC_STATIC_LIB) $(CALC_ASSETS)/.ready
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(INCLUDES) $(CALC_INCLUDES) -Itools/mars_calc/src $(CALC_GTK_CFLAGS) $< \
 	    $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) \
-	    $(addprefix $(CALC_BUILD_DIR)/,calc_display.o calc_display_scroll.o calc_stack_grid.o calc_entry.o calc_skin.o) \
+	    $(addprefix $(CALC_BUILD_DIR)/,calc_display.o calc_display_scroll.o calc_text_view.o calc_stack_grid.o calc_entry.o calc_skin.o) \
 	    -Wl,--wrap=gtk_event_controller_get_current_event_state \
 	    $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) $(CALC_GTK_LIBS) -o $@
 
@@ -262,11 +263,13 @@ calculator-infix-image calculator-infix-square-image: $(CALC_HELP_CAPTURE)
 	    "$(abspath $(CALC_SCREENSHOT_DIR))/$(if $(filter calculator-infix-square-image,$@),infix_square,infix-entry).png" \
 	    $(if $(filter calculator-infix-square-image,$@),entry-square,entry)
 
+# A private D-Bus session also needs a private runtime directory to isolate activated desktop portals.
 test_calculator_gui: calculator $(CALC_GUI_INPUT_TEST) $(CALC_GUI_HELP_TEST) $(CALC_GUI_SOUND_TEST) \
     $(CALC_GUI_SOUND_OUTPUT_TEST) $(CALC_GUI_DISPLAY_TEST)
 	@set -eu; calc_gui_dir=$$(mktemp -d); \
 	    trap 'rm -rf "$$calc_gui_dir"' EXIT; \
 	    $(INSTALL) -d "$$calc_gui_dir/share/applications"; \
+	    $(INSTALL) -d -m 700 "$$calc_gui_dir/runtime"; \
 	    $(INSTALL) -m 644 $(CALC_DESKTOP) "$$calc_gui_dir/share/applications/"; \
 	    "$(CALC_GUI_SOUND_OUTPUT_TEST)"; \
 	    $(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
@@ -282,6 +285,7 @@ test_calculator_gui: calculator $(CALC_GUI_INPUT_TEST) $(CALC_GUI_HELP_TEST) $(C
 	    $(CALC_XVFB_RUN) -a -s '-screen 0 1024x1200x24 -nolisten tcp' \
 	    "$(CALC_GUI_INPUT_TEST)" "$(abspath $(CALC_BIN))"; \
 	    $(CALC_VERIFY_ENV) -u MARS_CALCULATOR_CONFIG GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none \
+	    XDG_RUNTIME_DIR="$$calc_gui_dir/runtime" XDG_CACHE_HOME="$$calc_gui_dir/cache" \
 	    XDG_CONFIG_HOME="$$calc_gui_dir/single-instance" \
 	    XDG_DATA_HOME="$$calc_gui_dir/share" PATH="$(abspath $(CALC_BUILD_DIR)):$$PATH" \
 	    dbus-run-session -- $(CALC_XVFB_RUN) -a -s '-screen 0 1024x1200x24 -nolisten tcp' \

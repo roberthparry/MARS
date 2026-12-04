@@ -40,6 +40,8 @@
 
 #include "number-t.h"
 #include "expression-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_bindings.h"
 #define MARS_EXPR_INTERNAL_ACCESS
@@ -133,6 +135,10 @@ static number_t expr_eval_cached_num(const expr_t *expr)
 
     if (!m->x_valid || child_epoch > m->epoch) {
         number_t value = m->ops->eval(m);
+        num_display_t display = m->ops->result_display;
+        if (m->ops->result_display_matrix && m->a && m->b)
+            display = number_binary_display(m->a->x, m->b->x, m->ops->result_display_matrix);
+        value = number_with_display(value, display);
         if (!expr_computation_active()) {
             num_destroy(&value);
             return NUM_NAN;

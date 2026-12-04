@@ -29,9 +29,7 @@ number_t calc_normal_inv(number_t p)
     if (num_eq(p, NUM_ONE))
         return NUM_INF;
     number_t half = num_create_from_frac(1, 2);
-    if (num_eq(p, half))
-        return NUM_ZERO;
-    bool upper = num_gt(p, half);
+    bool upper = num_ge(p, half);
     number_t tail = upper ? num_sub(NUM_ONE, p) : num_clone(p);
     number_t inverse = num_erfcinv(num_mul(num_create_from_long(2), tail));
     size_t bits = num_get_effective_prec_bits(p), selected = num_get_default_prec_bits();

@@ -24,6 +24,28 @@
 #include "number-t.h"
 
 /**
+ * @brief Apply native operator display metadata to a returned numeric handle.
+ * @param value Live return value whose ownership is retained by the returned handle.
+ * @param display Exact or floating category; inherit and dependent leave the existing policy intact.
+ * @return The same live value; no allocation, payload mutation or extra ownership occurs. Release once with num_destroy().
+ * Intended for expression evaluation and constant folding, which must preserve the native operation's
+ * presentation category even when algebra reduces its result to an exact integer constant.
+ */
+number_t number_with_display(number_t value, num_display_t display);
+
+/** @brief Native arithmetic result-display matrix, indexed by exact/floating categories in that order. */
+extern const num_display_t number_arithmetic_display[2][2];
+
+/**
+ * @brief Resolve a binary operator's advertised result category by direct two-by-two table lookup.
+ * @param a Borrowed left operand. @param b Borrowed right operand.
+ * @param matrix Borrowed exact/floating policy matrix, or NULL to retain the native result category.
+ * @return The selected category, or NUM_DISPLAY_INHERIT for a NULL matrix or invalid operands.
+ * Does not allocate, change storage or transfer ownership. Intended for native expression dispatch.
+ */
+num_display_t number_binary_display(number_t a, number_t b, const num_display_t matrix[2][2]);
+
+/**
  * @brief Evaluate the second zeta derivative for formal expression calculus at the operand's precision.
  * @param[in] x Borrowed finite scalar away from the pole at one; unchanged.
  * @return Owned guarded finite-difference result, released with num_destroy(), or NaN on invalid input,

@@ -897,11 +897,41 @@ static void test_expression_database_cases(void)
                               test_expression_database_row);
 }
 
+static void test_expression_display_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    const char *category = string_c_str(row->operation);
+    num_display_t wanted = !strcmp(category, "exact") ? NUM_DISPLAY_EXACT :
+                           !strcmp(category, "mixed") ? NUM_DISPLAY_MIXED : NUM_DISPLAY_FLOATING;
+    expr_t *expression = expr_from_text(row->input, NULL);
+    expr_t *simplified = expression ? expr_simplify(expression) : NULL;
+    number_t expected = num_create_from_text(row->expected);
+    number_t direct = expression ? expr_eval(expression) : NUM_NAN;
+    number_t reduced = simplified ? expr_eval(simplified) : NUM_NAN;
+    bool ok = expression && simplified && num_eq(direct, expected) && num_eq(reduced, expected) &&
+              num_display_kind(direct) == wanted && num_display_kind(reduced) == wanted;
+    test_detail_output("native display=%u; simplified display=%u; expected=%s", (unsigned)num_display_kind(direct),
+                        (unsigned)num_display_kind(reduced), category);
+    num_destroy(&reduced);
+    num_destroy(&direct);
+    num_destroy(&expected);
+    expr_free(simplified);
+    expr_free(expression);
+    TEST_ASSERT_TRUE(ok, "native operator display policy survives evaluation and constant simplification");
+}
+
+static void test_expression_result_display(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "expression.display", "tests.test_expression_result_display",
+                            test_expression_display_row);
+}
+
 int tests_main(void)
 {
     /* ---------------- Arithmetic ---------------- */
     TEST_SECTION("Arithmetic");
     TEST_RUN_IN_GROUP(test_expression_database_cases, tests, "expression,database-cases");
+    TEST_RUN_IN_GROUP(test_expression_result_display, tests, "expression,display,metadata");
     TEST_RUN_IN_GROUP(test_expr_numeric_callables, tests, "expression,numeric-callables");
     TEST_RUN_IN_GROUP(test_expr_inverse, tests, "expression,inverse,calculus");
     TEST_RUN_IN_GROUP(test_expr_random, tests, "expression,random,precision");

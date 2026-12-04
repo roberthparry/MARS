@@ -761,6 +761,11 @@ static expr_binding_expr_t *binding_expr_number_from_value(number_t value)
 
     text = expr_number_to_string_local(num_clone(value));
     expr = expr_binding_expr_new_number_text(text ? text : "NAN");
+    if (expr && num_is_exact(value)) {
+        expr->cached_value = num_scope_detach(num_clone(value));
+        expr->cached_value_valid = true;
+        expr->cached_precision_bits = SIZE_MAX;
+    }
 
     free(text);
     return expr;
@@ -1011,6 +1016,13 @@ expr_binding_expr_t *binding_expr_fold_to_number_owned(expr_binding_expr_t *expr
     if (!folded)
         folded = binding_expr_number_from_value(value);
 
+    if (folded && num_is_exact(value)) {
+        if (folded->cached_value_valid)
+            num_destroy(&folded->cached_value);
+        folded->cached_value = num_scope_detach(num_clone(value));
+        folded->cached_value_valid = true;
+        folded->cached_precision_bits = SIZE_MAX;
+    }
     num_destroy(&value);
     expr_binding_expr_free(expr);
     return folded;
@@ -1884,11 +1896,7 @@ expr_binding_expr_t *binding_expr_try_simplify_trig_sum(expr_binding_expr_t *exp
 
 static expr_binding_expr_t *binding_expr_from_exact_real(number_t value)
 {
-    string_t *text = num_to_string(value);
-    expr_binding_expr_t *expr = expr_binding_expr_new_number_text(text ? string_c_str(text) : "NAN");
-
-    string_free(text);
-    return expr;
+    return binding_expr_number_from_value(value);
 }
 
 static expr_binding_expr_t *binding_expr_from_exact_imag(number_t imag)

@@ -6,7 +6,6 @@
  * components, so carries never produce sixty seconds/minutes. Presentation never replaces a stored operand.
  */
 #include <math.h>
-#include <stdint.h>
 
 #include "format-t.h"
 #define MARS_CALC_INTERNAL_ACCESS
@@ -23,41 +22,6 @@ static number_t calc_angle_pi(number_t value)
 {
     size_t bits = num_get_effective_prec_bits(value), current = num_get_default_prec_bits();
     return num_const_prec(NUM_PI, bits > current ? bits : current);
-}
-
-/* The table encodes twice the result; 127 denotes a pole. Reduce the exact integer before dividing. */
-bool calc_angle_cardinal(calc_angle_role_t role, number_t degrees, number_t *result)
-{
-    static const int8_t halves[][4] = {
-        [CALC_ANGLE_SIN        - CALC_ANGLE_SIN] = {  0,   2,   0,  -2},
-        [CALC_ANGLE_COS        - CALC_ANGLE_SIN] = {  2,   0,  -2,   0},
-        [CALC_ANGLE_TAN        - CALC_ANGLE_SIN] = {  0, 127,   0, 127},
-        [CALC_ANGLE_SEC        - CALC_ANGLE_SIN] = {  2, 127,  -2, 127},
-        [CALC_ANGLE_COSEC      - CALC_ANGLE_SIN] = {127,   2, 127,  -2},
-        [CALC_ANGLE_COT        - CALC_ANGLE_SIN] = {127,   0, 127,   0},
-        [CALC_ANGLE_VERSIN     - CALC_ANGLE_SIN] = {  0,   2,   4,   2},
-        [CALC_ANGLE_VERCOS     - CALC_ANGLE_SIN] = {  4,   2,   0,   2},
-        [CALC_ANGLE_COVERSIN   - CALC_ANGLE_SIN] = {  2,   0,   2,   4},
-        [CALC_ANGLE_COVERCOS   - CALC_ANGLE_SIN] = {  2,   4,   2,   0},
-        [CALC_ANGLE_HAVERSIN   - CALC_ANGLE_SIN] = {  0,   1,   2,   1},
-        [CALC_ANGLE_HAVERCOS   - CALC_ANGLE_SIN] = {  2,   1,   0,   1},
-        [CALC_ANGLE_HACOVERSIN - CALC_ANGLE_SIN] = {  1,   0,   1,   2},
-        [CALC_ANGLE_HACOVERCOS - CALC_ANGLE_SIN] = {  1,   2,   1,   0}
-    };
-    if (role < CALC_ANGLE_SIN || role > CALC_ANGLE_HACOVERCOS || !result ||
-        !num_is_real(degrees) || !num_is_integer(degrees))
-        return false;
-    NUM_SCOPE(scope);
-    number_t turn = num_create_from_long(360), remainder = num_mod(degrees, turn);
-    if (num_lt(remainder, NUM_ZERO))
-        remainder = num_add(remainder, turn);
-    number_t quarter = num_div(remainder, num_create_from_long(90));
-    if (!num_is_integer(quarter) || !num_ge(quarter, NUM_ZERO) || !num_lt(quarter, num_create_from_long(4)))
-        return false;
-    unsigned column = (unsigned)num_to_double(quarter);
-    int value = halves[role - CALC_ANGLE_SIN][column];
-    *result = value == 127 ? NUM_NAN : num_scope_detach(num_create_from_frac(value, 2));
-    return true;
 }
 
 /* Divide first so exact multiples of pi avoid an unnecessary rounded product. */

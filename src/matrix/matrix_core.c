@@ -1768,7 +1768,8 @@ string_t *num_format_scalar_text(const void *v, int scientific)
     size_t significant_digits = num_get_prec_digits(value);
     size_t precision;
 
-    if (num_is_exact(value) || significant_digits == 0u)
+    /* Exact real entries keep integer/fraction syntax; complex scientific entries retain their chosen precision. */
+    if ((num_is_exact(value) && num_is_real(value)) || significant_digits == 0u)
         return num_sprintf_text(scientific ? "%N" : "%n", value);
 
     precision = significant_digits > 0u ? significant_digits - 1u : 0u;

@@ -238,6 +238,32 @@ static void number_readme_angles(void)
     string_free(output);
 }
 
+static void number_readme_display_categories(void)
+{
+    number_t cosine = num_cos(NUM_ZERO), factorial = num_factorial(5);
+    bool exact_storage = num_is_exact(cosine);
+    bool floating_display = num_display_kind(cosine) == NUM_DISPLAY_FLOATING;
+    bool factorial_exact = num_display_kind(factorial) == NUM_DISPLAY_EXACT;
+    number_t decimal = num_create_from_double(79.25);
+    number_t imaginary = num_mul(NUM_I, decimal), mixed = num_add(NUM_HALF, imaginary);
+    bool mixed_display = num_display_kind(mixed) == NUM_DISPLAY_MIXED;
+    bool real_exact = num_component_display(mixed, false) == NUM_DISPLAY_EXACT;
+    bool imaginary_floating = num_component_display(mixed, true) == NUM_DISPLAY_FLOATING;
+    int bytes = fmt_print("cos(0): exact storage={exact_storage}, floating display={floating_display}\n"
+                          "5!: exact display={factorial_exact}\n"
+                          "1/2 + 79.25i: mixed display={mixed_display}, real exact={real_exact}, "
+                          "imaginary floating={imaginary_floating}\n",
+                          FMT(exact_storage), FMT(floating_display), FMT(factorial_exact), FMT(mixed_display),
+                          FMT(real_exact), FMT(imaginary_floating));
+    num_destroy(&mixed);
+    num_destroy(&imaginary);
+    num_destroy(&decimal);
+    num_destroy(&factorial);
+    num_destroy(&cosine);
+    ASSERT_TRUE(bytes >= 0 && exact_storage && floating_display && factorial_exact &&
+                mixed_display && real_exact && imaginary_floating);
+}
+
 void run_number_readme_example_tests(void)
 {
     number_readme_rational_basic();
@@ -252,4 +278,5 @@ void run_number_readme_example_tests(void)
     number_readme_physical_example();
     number_readme_zeta_pair();
     number_readme_angles();
+    number_readme_display_categories();
 }

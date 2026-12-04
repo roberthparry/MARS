@@ -180,9 +180,11 @@ evaluation. Use either the keypad or the keyboard. You can enter parentheses,
 function calls, complex numbers and scientific notation directly.
 
 With Stack hidden, the display is **120px** high, leaving room to read and edit
-expressions without squeezing the answer into a narrow strip. It uses the same compact **16.8px** text and result
+expressions without squeezing the answer into a narrow strip. It uses the same compact **17px** text and result
 layout as stack-mode Ans, without the register-label column. A complex result
-has one line for its real part and one for its imaginary part; long components
+uses one line when the complete value fits comfortably, otherwise one line for each visible component;
+a purely imaginary result omits the zero real part. Results are vertically centred without reducing the
+answer area's height. Long components
 scroll horizontally rather than wrapping. The italic *i* follows a short
 imaginary component, with a right-edge marker while its inline unit is off-screen.
 Hold **Shift** and turn the mouse wheel anywhere within the display to scroll
@@ -215,7 +217,7 @@ the exponential function. **EE** enters the power-of-ten exponent of a number.
 Click the header's **RPN** indicator to select **INFIX**, or choose Infix in
 Settings. Enter an expression in its usual mathematical
 order and press **=** or **Enter**. Multiplication precedes addition, and
-parentheses control grouping. For example, `2+3*4` gives **14**.
+parentheses control grouping. For example, `2+3*4` displays **14**.
 
 After an answer, typing a number starts a new entry. Pressing an arithmetic
 operator continues from the stored answer. Every function button inserts a call
@@ -231,8 +233,8 @@ Explicit `ans` uses the full stored answer rather than its rounded display digit
 The exceptions are mathematical operators: **+ − × ÷ ^ !**. The **x²** key
 simply inserts `^2`, and **xʸ** inserts `^`. Ordinary precedence determines
 their operands; no button inserts grouping around earlier input. For example,
-**2 → + → 3 → x² → =** gives **11**, whereas **( → 2 → + → 3 → ) → x² → =**
-gives **25**. Selecting text replaces it with the inserted characters, as with
+**2 → + → 3 → x² → =** displays **11**, whereas **( → 2 → + → 3 → ) → x² → =**
+displays **25**. Selecting text replaces it with the inserted characters, as with
 ordinary typing. **AC** clears the entry and memory, leaving a blank display
 with the cursor at the beginning.
 
@@ -242,7 +244,7 @@ after saving and reopening. **=** evaluates the expression and shows a decimal
 answer at the selected precision; **ans** refers to the stored numerical answer.
 Adjacent operands receive an explicit multiplication operator when a constant
 button is used. For example, **sin → π → ÷ → 2 → ) → =** in RAD shows
-`sin(π/2)` while entering, then `1` after evaluation.
+`sin(π/2)` while entering, then `1.0` after evaluation.
 Copying a complete pending expression preserves canonical constant names so
 it can be pasted back without losing identities; selected text copies exactly as shown.
 
@@ -261,19 +263,23 @@ For one divided by two, press **1 → Enter → 2 → ÷**. The answer is **0.5*
 You do not need a second Enter before ÷: the pending entry and operation are
 committed together. Pressing Enter with no pending entry duplicates the top
 operand.
-The same applies to functions: **2 → x²** gives **4** directly, and in DEG mode
+The same applies to functions: **2 → x²** displays **4** directly, and in DEG mode
 **30 → sin** gives **0.5**. Enter is unnecessary before either function.
 
 [![RPN mode in the Neptune skin, displaying one half as 50 percent](images/marscalc/rpn-neptune.png)](images/marscalc/rpn-neptune.png)
 
 **Stack** switches on a compact register grid above the pinned entry/result pane.
 Its narrow header column shows **X** at the bottom, **Y** above it, then **Z** and
-**T**. Register labels and values use 13.44px text, 20% smaller than Ans.
+**T**. Register labels and values use 14px text, roughly 20% smaller than Ans. Display fonts use whole-pixel sizes.
 Deeper levels use **R5**, **R6**, and so on, in the same smaller type.
 A small gap and a divider in the skin's colours separate the stack from Ans.
-Real values occupy one line;
-complex values occupy two, with the real component above the signed imaginary
-component. An italic *i* follows the imaginary number. When that inline *i* is
+Real values occupy one line. Short complex values also share one line, such as **0.25 + 0.2*i***;
+longer values use two, with the real component above the signed imaginary component.
+The layout follows the available width when resizing. Precision changes prepare the new register layout
+before it is displayed, keeping the rows and scroll position stable from the first frame.
+Purely imaginary values use one line,
+such as **2*i*** or **−*i***, without a zero real line
+or a leading plus. An italic *i* follows the imaginary number. When that inline *i* is
 off-screen, a marker at the right remains visible instead. The register label
 spans both lines. Unused T, Z, Y and X values remain blank, including when the
 stack is empty. There is no vertical scrollbar for four or fewer operands;
@@ -281,14 +287,24 @@ larger stacks scroll vertically when they overflow. One shared horizontal
 scrollbar at the bottom moves stack and answer values together when needed,
 leaving register names fixed.
 Stack values retain their full selected precision even when some trailing digits
-are off-screen. **X** and **Ans** use the same rounding and layout: one line for
-the real part and one for the imaginary part, with Ans slightly bolder. Use the
+are off-screen. **X** and **Ans** use the same rounding and fit rule, with Ans slightly bolder.
+GTK centres the complete answer vertically using its native alignment. Result text has no vertical padding or
+centring margins; pending entries retain their ordinary editing padding.
+Both the total display height and Ans area's height stay fixed
+when changing between one-line and two-line results. Individual register rows can become shorter,
+leaving unused space between X and Ans. There is no stack vertical scrollbar while the rows fit,
+including when that gap is present. Use the
 shared horizontal scrollbar to reveal any remaining digits.
-Decimal zero results display as **0.0** in both the stack and Ans; signed
-negative zero displays as **−0.0**. This is presentation only: an exact zero
-remains exact, and small non-zero values remain non-zero.
-**%** and **° ′ ″** change only Ans. Every stack register, including X, keeps
-its normal numeric display while Ans shows a percentage or degrees, minutes and seconds.
+The number module advertises the result's display category independently of its storage.
+`cos(0)` displays as **1.0**, and `gamma(5)` as **24.0**; integer operations keep whole-number output,
+such as **120** for `5!`, **55** for `fibonacci(10)` and **7** for `partition(5)`.
+Exact arithmetic retains integer/fraction categories: `2^3` displays **8**, and `2^-1` displays **0.5**
+or **½** with Frac selected. A floating operand gives floating display, so `2.0^3` displays **8.0**.
+Floating zeros such as `sin(pi)` display as **0.0**, while integer zero displays as **0**;
+signed floating negative zero remains **−0.0**. These categories do not change mathematical values or exact storage.
+Complex values retain independent component categories, including an exact real fraction beside a floating imaginary part.
+**Frac**, **%** and **° ′ ″** change only Ans. Every stack register, including X, keeps
+its normal decimal display while Ans shows a fraction, percentage or degrees, minutes and seconds.
 The Stack key changes background colour while enabled.
 Keep it on while entering numbers and following Help's interactive examples:
 operations refresh the pane without replacing your entry or answer. Press Stack
@@ -300,7 +316,7 @@ answer duplicates X. Its header shows **E** while entering a pending operand and
 **Ans** for a result. Typing does not shift the committed register labels: Enter
 or an operation commits the pending operand. The compact display keeps a fixed
 height when entering operands, calculating answers or displaying errors. Its
-smaller type and compact padding leave room for both complex component lines.
+smaller type leaves room for both complex component lines.
 The keypad uses shorter buttons when needed, retaining all its permanent keys.
 
 [![Saturn skin with the persistent stack above a pending entry](images/marscalc/stack-saturn.png)](images/marscalc/stack-saturn.png)
@@ -724,12 +740,21 @@ parsed as a number instead: pasted `50%` has the value **0.5**.
 Answers and stack entries use decimals by default. Exact rational values remain
 exact internally. While entering a number, **a/b** inserts the fraction separator;
 you can also use ordinary division. When an answer is displayed, the same key
-reads **Frac**. Press it to show an exact fraction, then **Dec** to restore its
-decimal presentation. For example, evaluating `1/2+1/3` and pressing Frac shows
+reads **Frac**. Press it to show an exact fraction in Ans, then **Dec** to restore its
+decimal presentation. Stack registers retain their decimal display. For example, evaluating `1/2+1/3` and pressing Frac shows
 **⅚**. For an approximate value, Frac tries continued fractions and repeating
 groups that continue through the selected precision. It accepts only convincing
 matches within one final displayed decimal digit. Real and imaginary components
 are considered separately; unsuitable components stay decimal.
+
+Mixed exact/floating complex values use decimals normally. For example,
+`1/2+79.33737502024936792276359287711622819061324674312003087844i` at 58 digits displays as
+`0.5 + 79.33737502024936792276359287711622819061324674312003087844i`.
+Selecting Frac changes only Ans to `½ + 79.33737502024936792276359287711622819061324674312003087844i`;
+the exact real fraction and decimal imaginary component coexist, while X keeps its decimal presentation.
+Frac also tries the rational-reconstruction rules independently for each floating component:
+`1/2+0.355i` displays as `½ + ⁷¹⁄₂₀₀i`. At 58-digit precision, an imaginary decimal
+of 58 repeating threes becomes `⅓i`; one ending after only 40 threes stays decimal.
 
 An inferred fraction's reduced denominator can have at most **two-thirds of the
 selected significant-digit count**, rounded down. Power-of-ten-style denominators
@@ -841,8 +866,8 @@ answers or explicitly selected presentations.
 | Mode or setting | Input and action | Result |
 | --- | --- | --- |
 | Infix | `2+3*4`, Enter | `14` |
-| Infix, RAD | `sin(pi)`, Enter | `0` |
-| Infix, RAD | `cos(pi/2)`, Enter | `0` |
+| Infix, RAD | `sin(pi)`, Enter | `0.0` |
+| Infix, RAD | `cos(pi/2)`, Enter | `0.0` |
 | Infix, RAD, 512 bits | `sin(pi+1e-100)`, Enter | `≈-1.00000000000E-100` |
 | Infix | `.5`, =, √x, ans, ), = | `≈0.707106781187` |
 | Infix | 2, +, 3, x², = | `11` |
@@ -852,18 +877,18 @@ answers or explicitly selected presentations.
 | RPN | `1`, Enter, `2`, Enter, `3`, Enter, Roll ↑ | `1`; stack `[2, 3, 1]`, bottom to top |
 | Infix | `0.5!`, Enter | `≈0.886226925453` |
 | Infix | `binomial(5,2)`, Enter | `10` |
-| Infix | `abs(3+4i)`, Enter | `5` |
+| Infix | `abs(3+4i)`, Enter | `5.0` |
 | Infix | `sgn(3+4i)`, Enter | `0.6 + 0.8i` |
 | Infix | `pow10(0.5)`, Enter | `≈3.162277660168` |
 | RPN, with the 10ˣ shortcut visible | `i*pi/ln(10)`, Enter, 10ˣ | `≈-1` |
-| Infix | `gamma(5)`, Enter | `24` |
-| Infix | `gammainv(24)`, Enter | `5` |
+| Infix | `gamma(5)`, Enter | `24.0` |
+| Infix | `gammainv(24)`, Enter | `5.0` |
 | Either | Type `1.0e-122`, Enter | `1e-122` |
 | Either | 1, EE, 122, ± | Editable entry: `1e-122` |
 | RPN | 1, Enter, 2, ÷ | `0.5` |
 | RPN | Continue the preceding example with % | `50%` |
 | RPN | Press the same key, now labelled Dec | `0.5` |
-| RPN, with the root shortcut visible | 27, Enter, 3, ˣ√y | `3` |
+| RPN, with the root shortcut visible | 27, Enter, 3, ˣ√y | `3.0` |
 | RPN | 4, Enter, 2, B | `0.05` |
 | RPN | Continue the preceding beta example with Frac | `¹⁄₂₀` |
 | RPN | Press the same key, now labelled Dec | `0.05` |
@@ -877,7 +902,7 @@ answers or explicitly selected presentations.
 | RPN, RAD | AC, π, 6, ÷, ° ′ ″ | `30°00′00″` |
 | Infix, DEG | `36.45345524`, =, ° ′ ″ | `36°27′12.438864″` |
 | Infix, DEG | Press the same key, now labelled Dec | `36.45345524` |
-| Infix, RAD | Continue the preceding example with sin, ans, ), = | `1` |
+| Infix, RAD | Continue the preceding example with sin, ans, ), = | `1.0` |
 | Infix, RAD | `sin(pi)`, Enter | `0.0` |
 | Infix, RAD | `cos(pi/2)`, Enter | `0.0` |
 | Infix | `normal_pdf(0)`, Enter | `≈0.398942280401` |
@@ -970,7 +995,7 @@ At **320 bits / 97 digits**, in RPN:
 | --- | --- | --- |
 | RAD | i, log, 10ˣ | `i` |
 | RAD | i, 10ˣ, log | `i` |
-| DEG | 45, sin, cos, tan, atan, acos, asin | `45` |
+| DEG | 45, sin, cos, tan, atan, acos, asin | `45.0` |
 
 Use **Inv** for atan, acos and asin after applying the three forward trigonometric
 functions. The complex results can retain a tiny real round-off component.
@@ -1181,6 +1206,8 @@ Run `make -j1 test_calculator` for the native controller tests and README exampl
 Run `make -j1 test_calculator_gui` for real pointer/keyboard checks, including
 settings dismissal, session restoration, Enter and Undo after reopening, failed-save
 recovery, desktop icon notifications and stable dock icon identity across skin changes.
+The repeat-launch check uses a private D-Bus session and runtime directory so activated
+desktop portals cannot disturb the running desktop's document mount.
 GUI checks and screenshot generation require Xvfb and the XTEST runtime library; on Ubuntu, install them
 with `sudo apt install xvfb libxtst6`. Run test targets sequentially.
 

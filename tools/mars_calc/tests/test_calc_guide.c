@@ -79,7 +79,7 @@ static bool guide_guarded_roundtrips(void)
     static const char *const functions[] = {"sin", "cos", "tan", "atan", "acos", "asin"};
     for (unsigned i = 0; i < sizeof functions / sizeof *functions; ++i)
         ok = calc_apply(calculator, functions[i], "") && ok;
-    ok = guide_result("DEG six-function return", calc_result_text(calculator), "45") && ok;
+    ok = guide_result("DEG six-function return", calc_result_text(calculator), "45.0") && ok;
     calc_free(calculator);
     return ok;
 }
@@ -107,7 +107,7 @@ static void readme_calculator_user_guide(void)
     ok = calc_enter(calculator, "binomial(5,2)") && ok;
     ok = guide_result("Binomial", calc_result_text(calculator), "10") && ok;
     ok = calc_enter(calculator, "abs(3+4i)") && ok;
-    ok = guide_result("Complex magnitude", calc_result_text(calculator), "5") && ok;
+    ok = guide_result("Complex magnitude", calc_result_text(calculator), "5.0") && ok;
     ok = calc_enter(calculator, "sgn(3+4i)") && ok;
     ok = guide_result("Complex direction", calc_result_text(calculator), "0.6 + 0.8i") && ok;
     ok = calc_enter(calculator, "pow10(0.5)") && ok;
@@ -129,9 +129,9 @@ static void readme_calculator_user_guide(void)
     num_destroy(&complex_power);
     ok = calc_set_mode(calculator, CALC_INFIX) && ok;
     ok = calc_enter(calculator, "gamma(5)") && ok;
-    ok = guide_result("Gamma", calc_result_text(calculator), "24") && ok;
+    ok = guide_result("Gamma", calc_result_text(calculator), "24.0") && ok;
     ok = calc_enter(calculator, "gammainv(24)") && ok;
-    ok = guide_result("Inverse gamma", calc_result_text(calculator), "5") && ok;
+    ok = guide_result("Inverse gamma", calc_result_text(calculator), "5.0") && ok;
     ok = calc_enter(calculator, "1.0e-122") && ok;
     ok = guide_result("Scientific notation", calc_result_text(calculator), "1e-122") && ok;
     ok = calc_enter(calculator, "1e-122") && ok;
@@ -141,7 +141,7 @@ static void readme_calculator_user_guide(void)
     ok = guide_result("RPN percentage", calc_result_present(calculator, CALC_PERCENT), "50%") && ok;
     ok = guide_result("Restored decimal", calc_result_text(calculator), "0.5") && ok;
     ok = calc_enter(calculator, "27") && calc_apply(calculator, "root", "3") && ok;
-    ok = guide_result("RPN nth root", calc_result_text(calculator), "3") && ok;
+    ok = guide_result("RPN nth root", calc_result_text(calculator), "3.0") && ok;
     ok = calc_enter(calculator, "4") && calc_apply(calculator, "beta", "2") && ok;
     ok = guide_result("RPN beta", calc_result_text(calculator), "0.05") && ok;
     ok = guide_result("Beta as fraction", calc_result_present(calculator, CALC_FRACTION), "¹⁄₂₀") && ok;
@@ -170,7 +170,7 @@ static void readme_calculator_user_guide(void)
     ok = calc_set_angle_mode(calculator, CALC_RADIANS) && calc_enter(calculator, "pi/2") && ok;
     ok = guide_result("DMS in RAD", calc_result_dms_text(calculator, 6), "90°00′00″") && ok;
     ok = calc_enter(calculator, "sin(ans)") && ok;
-    ok = guide_result("Sine after DMS", calc_result_text(calculator), "1") && ok;
+    ok = guide_result("Sine after DMS", calc_result_text(calculator), "1.0") && ok;
     ok = calc_action(calculator, "clear") && calc_set_mode(calculator, CALC_RPN) &&
          calc_push(calculator, "pi", "") && calc_apply(calculator, "/", "6") && ok;
     number_t radians_before = calc_result(calculator);

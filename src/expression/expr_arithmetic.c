@@ -2862,6 +2862,7 @@ const expr_ops_t ops_argument_list = {.eval = eval_argument_list,
                                       .fold_const_unary = NULL};
 
 const expr_ops_t ops_add = {.eval = eval_add,
+                            .result_display_matrix = number_arithmetic_display,
                             .deriv = deriv_add,
                             .reverse = expr_reverse_add,
                             .kind = EXPR_KIND_ADD,
@@ -2874,6 +2875,7 @@ const expr_ops_t ops_add = {.eval = eval_add,
                             .fold_const_unary = NULL};
 
 const expr_ops_t ops_sub = {.eval = eval_sub,
+                            .result_display_matrix = number_arithmetic_display,
                             .deriv = deriv_sub,
                             .reverse = expr_reverse_sub,
                             .kind = EXPR_KIND_SUB,
@@ -2886,6 +2888,7 @@ const expr_ops_t ops_sub = {.eval = eval_sub,
                             .fold_const_unary = NULL};
 
 const expr_ops_t ops_mul = {.eval = eval_mul,
+                            .result_display_matrix = number_arithmetic_display,
                             .deriv = deriv_mul,
                             .reverse = expr_reverse_mul,
                             .kind = EXPR_KIND_MUL,
@@ -2898,6 +2901,7 @@ const expr_ops_t ops_mul = {.eval = eval_mul,
                             .fold_const_unary = NULL};
 
 const expr_ops_t ops_div = {.eval = eval_div,
+                            .result_display_matrix = number_arithmetic_display,
                             .deriv = deriv_div,
                             .reverse = expr_reverse_div,
                             .kind = EXPR_KIND_DIV,
@@ -2910,6 +2914,7 @@ const expr_ops_t ops_div = {.eval = eval_div,
                             .fold_const_unary = NULL};
 
 const expr_ops_t ops_pow = {.eval = eval_pow,
+                            .result_display_matrix = number_arithmetic_display,
                             .deriv = deriv_pow,
                             .reverse = expr_reverse_pow,
                             .kind = EXPR_KIND_POW,

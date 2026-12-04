@@ -56,6 +56,74 @@ bool number_same_kind_value(const number_t *a, const number_t *b)
     return ak != NUMBER_INVALID && ak == bk;
 }
 
+static num_display_t number_default_display(number_t number)
+{
+    number_kind_t kind = number_impl_const(&number)->kind;
+    if (kind == NUMBER_COMPLEX) {
+        const complex_t *parts = number_impl_const(&number)->value.cx;
+        if (!parts) return NUM_DISPLAY_INHERIT;
+        num_display_t real = num_display_kind(*number_complex_real_ref(parts));
+        num_display_t imaginary = num_display_kind(*number_complex_imag_ref(parts));
+        return real == imaginary ? real : NUM_DISPLAY_MIXED;
+    }
+    return kind == NUMBER_MPZ || kind == NUMBER_MPQ ? NUM_DISPLAY_EXACT : NUM_DISPLAY_FLOATING;
+}
+
+/* Native result presentation is independent of its mathematical value's storage. */
+num_display_t num_display_kind(number_t number)
+{
+    number_kind_t kind = number_impl_const(&number)->kind;
+    if (kind <= NUMBER_INVALID || kind > NUMBER_COMPLEX) return NUM_DISPLAY_INHERIT;
+    num_display_t display = number_impl_const(&number)->display;
+    if (display == NUM_DISPLAY_EXACT || display == NUM_DISPLAY_FLOATING) return display;
+    return number_default_display(number);
+}
+
+/* Complex component policies remain independent; a scalar has an exact absent imaginary component. */
+num_display_t num_component_display(number_t number, bool imaginary)
+{
+    number_kind_t kind = number_impl_const(&number)->kind;
+    if (kind <= NUMBER_INVALID || kind > NUMBER_COMPLEX) return NUM_DISPLAY_INHERIT;
+    if (kind != NUMBER_COMPLEX && kind != NUMBER_CDOUBLE && kind != NUMBER_QCOMPLEX)
+        return imaginary ? NUM_DISPLAY_EXACT : num_display_kind(number);
+    num_display_t display = number_impl_const(&number)->display;
+    if (display == NUM_DISPLAY_EXACT || display == NUM_DISPLAY_FLOATING) return display;
+    if (kind == NUMBER_COMPLEX) {
+        const complex_t *parts = number_impl_const(&number)->value.cx;
+        if (!parts) return NUM_DISPLAY_INHERIT;
+        return num_display_kind(*(imaginary ? number_complex_imag_ref(parts) : number_complex_real_ref(parts)));
+    }
+    return NUM_DISPLAY_FLOATING;
+}
+
+/* Only the returned by-value handle changes; shared constant payloads remain untouched. */
+number_t number_with_display(number_t value, num_display_t display)
+{
+    if (number_is_valid_value(&value) && (display == NUM_DISPLAY_EXACT || display == NUM_DISPLAY_FLOATING))
+        number_impl(&value)->display = display == number_default_display(value) ?
+                                       NUM_DISPLAY_INHERIT : display;
+    return value;
+}
+
+/* Exact inputs keep the native result category; floating inputs advertise floating presentation. */
+const num_display_t number_arithmetic_display[2][2] = {
+    /* Right operand:                      exact                 floating */
+    [NUM_DISPLAY_EXACT    - 1] = {NUM_DISPLAY_INHERIT,  NUM_DISPLAY_FLOATING},
+    [NUM_DISPLAY_FLOATING - 1] = {NUM_DISPLAY_FLOATING, NUM_DISPLAY_FLOATING},
+};
+
+/* Operation tables state their result policy explicitly; operand categories select one cell. */
+num_display_t number_binary_display(number_t a, number_t b, const num_display_t matrix[2][2])
+{
+    number_kind_t left_kind = number_impl_const(&a)->kind, right_kind = number_impl_const(&b)->kind;
+    bool left_complex = left_kind == NUMBER_COMPLEX || left_kind == NUMBER_CDOUBLE || left_kind == NUMBER_QCOMPLEX;
+    bool right_complex = right_kind == NUMBER_COMPLEX || right_kind == NUMBER_CDOUBLE || right_kind == NUMBER_QCOMPLEX;
+    if ((left_complex && !num_is_real(a)) || (right_complex && !num_is_real(b))) return NUM_DISPLAY_INHERIT;
+    unsigned left = (unsigned)num_component_display(a, false) - NUM_DISPLAY_EXACT;
+    unsigned right = (unsigned)num_component_display(b, false) - NUM_DISPLAY_EXACT;
+    return matrix && left < 2 && right < 2 ? matrix[left][right] : NUM_DISPLAY_INHERIT;
+}
+
 /* Resolve the mathematical dispatch family for a valid numeric value. */
 number_math_family_t number_math_family_value(const number_t *number)
 {
@@ -2775,9 +2843,9 @@ number_t num_const_prec(number_t constant, size_t precision_bits)
     number_t value = *materialized;
     free(materialized);
     if (number_kind_value(&value) == NUMBER_MPQ)
-        return number_take_mpq_budgeted(value, bits);
+        return number_with_display(number_take_mpq_budgeted(value, bits), number_impl_const(&constant)->display);
     number_scope_register_value(&value);
-    return value;
+    return number_with_display(value, number_impl_const(&constant)->display);
 }
 
 number_t num_const_prec_digits(number_t constant, size_t significant_digits)
@@ -2800,7 +2868,8 @@ number_t num_clone(const number_t number)
 
     if (number_value_is_immortal(&number))
         return number;
-    return vt ? number_take(vt->clone(&number)) : number_invalid();
+    number_t copy = vt ? number_take(vt->clone(&number)) : number_invalid();
+    return number_with_display(copy, number_impl_const(&number)->display);
 }
 
 bool num_is_immortal(number_t number)
@@ -2933,7 +3002,10 @@ number_t num_scope_detach(number_t value)
 bool num_is_exact(const number_t number)
 {
     const number_vtable_t *vt = number_vt(&number);
-
+    if (number_impl_const(&number)->kind == NUMBER_COMPLEX) {
+        const complex_t *parts = number_impl_const(&number)->value.cx;
+        return parts && num_is_exact(*number_complex_real_ref(parts)) && num_is_exact(*number_complex_imag_ref(parts));
+    }
     return vt && vt->exact;
 }
 
@@ -2975,8 +3047,11 @@ long num_get_exponent2(const number_t number)
 int num_set_prec_bits(number_t *number, size_t precision_bits)
 {
     const number_vtable_t *vt = number_vt(number);
-
-    return vt && vt->set_precision ? vt->set_precision(number, precision_bits) : -1;
+    if (!vt || !vt->set_precision) return -1;
+    num_display_t display = number_impl_const(number)->display;
+    int status = vt->set_precision(number, precision_bits);
+    if (!status) *number = number_with_display(*number, display);
+    return status;
 }
 
 size_t num_get_prec_bits(const number_t number)
@@ -3101,7 +3176,7 @@ done:
     return eq;
 }
 
-number_t num_neg(const number_t number)
+static number_t number_neg_value(const number_t number)
 {
     const number_vtable_t *vt;
     number_const_id_t id;
@@ -3149,7 +3224,13 @@ number_t num_neg(const number_t number)
     return vt && vt->neg ? number_take(vt->neg(&number)) : number_invalid();
 }
 
-number_t num_inv(const number_t number)
+/* Preserve the native operand's result-display category through sign changes. */
+number_t num_neg(const number_t number)
+{
+    return number_with_display(number_neg_value(number), number_impl_const(&number)->display);
+}
+
+static number_t number_inv_value(const number_t number)
 {
     const number_vtable_t *vt;
     number_kind_t kind = number_impl_const(&number)->kind;
@@ -3185,10 +3266,17 @@ number_t num_inv(const number_t number)
     return number_invalid();
 }
 
+/* Reciprocal arithmetic preserves a floating result category even when storage is exact. */
+number_t num_inv(const number_t number)
+{
+    return number_with_display(number_inv_value(number), number_impl_const(&number)->display);
+}
+
 /* Add numeric values using the existing backend dispatch. */
 number_t num_add(const number_t a, const number_t b)
 {
-    return num_add_slow(a, b);
+    number_t result = num_add_slow(a, b);
+    return number_with_display(result, number_binary_display(a, b, number_arithmetic_display));
 }
 
 typedef int (*number_mpfr_binary_core_fn)(mpfr_ptr, mpfr_srcptr, mpfr_srcptr, mpfr_rnd_t);
@@ -3239,7 +3327,8 @@ number_t num_add_slow(const number_t a, const number_t b)
 /* Subtract numeric values using the existing backend dispatch. */
 number_t num_sub(const number_t a, const number_t b)
 {
-    return num_sub_slow(a, b);
+    number_t result = num_sub_slow(a, b);
+    return number_with_display(result, number_binary_display(a, b, number_arithmetic_display));
 }
 
 /* Subtract equal-backend values directly and promote mixed backends as required. */
@@ -3273,7 +3362,8 @@ number_t num_sub_slow(const number_t a, const number_t b)
 /* Multiply numeric values using the existing backend dispatch. */
 number_t num_mul(const number_t a, const number_t b)
 {
-    return num_mul_slow(a, b);
+    number_t result = num_mul_slow(a, b);
+    return number_with_display(result, number_binary_display(a, b, number_arithmetic_display));
 }
 
 /* Multiply values with the established backend and exact-constant rules. */
@@ -3307,7 +3397,8 @@ number_t num_mul_slow(const number_t a, const number_t b)
 /* Divide numeric values using the existing backend dispatch. */
 number_t num_div(const number_t a, const number_t b)
 {
-    return num_div_slow(a, b);
+    number_t result = num_div_slow(a, b);
+    return number_with_display(result, number_binary_display(a, b, number_arithmetic_display));
 }
 
 /* Divide values with the established backend and exact-constant rules. */
@@ -3982,7 +4073,7 @@ int num_cmp(const number_t a, const number_t b)
     return rc;
 }
 
-number_t num_abs(const number_t number)
+static number_t number_abs_value(const number_t number)
 {
     const number_vtable_t *vt;
     number_kind_t kind = number_impl_const(&number)->kind;
@@ -3997,6 +4088,12 @@ number_t num_abs(const number_t number)
         return number_invalid();
     vt = number_vt(&number);
     return vt && vt->abs_value ? number_take(vt->abs_value(&number)) : number_invalid();
+}
+
+/* Absolute value retains its operand's advertised display category. */
+number_t num_abs(const number_t number)
+{
+    return number_with_display(number_abs_value(number), number_impl_const(&number)->display);
 }
 
 number_t num_conj(const number_t number)
@@ -4022,7 +4119,8 @@ number_t num_real_part(const number_t number)
 
     if (!number_is_valid_value(&number))
         return number_invalid();
-    return vt && vt->real_part ? number_take(vt->real_part(&number)) : number_invalid();
+    number_t value = vt && vt->real_part ? number_take(vt->real_part(&number)) : number_invalid();
+    return number_with_display(value, num_component_display(number, false));
 }
 
 number_t num_imag_part(const number_t number)
@@ -4031,7 +4129,8 @@ number_t num_imag_part(const number_t number)
 
     if (!number_is_valid_value(&number))
         return number_invalid();
-    return vt && vt->imag_part ? number_take(vt->imag_part(&number)) : number_invalid();
+    number_t value = vt && vt->imag_part ? number_take(vt->imag_part(&number)) : number_invalid();
+    return number_with_display(value, num_component_display(number, true));
 }
 
 /* Return the principal argument with the caller's usual temporary ownership. */

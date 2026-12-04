@@ -4270,6 +4270,7 @@ static expr_t *expr_inverse_lambert_internal(const expr_t *a)
 }
 
 const expr_ops_t ops_atan2 = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_atan2,
     .deriv = deriv_atan2,
     .reverse = expr_reverse_atan2,
@@ -4284,6 +4285,7 @@ const expr_ops_t ops_atan2 = {
 };
 
 const expr_ops_t ops_sin = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_sin,
     .deriv = deriv_sin,
     .reverse = expr_reverse_sin,
@@ -4302,6 +4304,7 @@ const expr_ops_t ops_sin = {
 };
 
 const expr_ops_t ops_cos = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_cos,
     .deriv = deriv_cos,
     .reverse = expr_reverse_cos,
@@ -4320,6 +4323,7 @@ const expr_ops_t ops_cos = {
 };
 
 const expr_ops_t ops_tan = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_tan,
     .deriv = deriv_tan,
     .reverse = expr_reverse_tan,
@@ -4338,6 +4342,7 @@ const expr_ops_t ops_tan = {
 };
 
 const expr_ops_t ops_sec = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_sec,
     .deriv = deriv_sec,
     .reverse = expr_reverse_sec,
@@ -4356,6 +4361,7 @@ const expr_ops_t ops_sec = {
 };
 
 const expr_ops_t ops_cosec = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_cosec,
     .deriv = deriv_cosec,
     .reverse = expr_reverse_cosec,
@@ -4374,6 +4380,7 @@ const expr_ops_t ops_cosec = {
 };
 
 const expr_ops_t ops_cot = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_cot,
     .deriv = deriv_cot,
     .reverse = expr_reverse_cot,
@@ -4392,6 +4399,7 @@ const expr_ops_t ops_cot = {
 };
 
 const expr_ops_t ops_versin = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_versin,
     .deriv = deriv_versin,
     .reverse = expr_reverse_versin,
@@ -4409,6 +4417,7 @@ const expr_ops_t ops_versin = {
 };
 
 const expr_ops_t ops_vercos = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_vercos,
     .deriv = deriv_vercos,
     .reverse = expr_reverse_vercos,
@@ -4426,6 +4435,7 @@ const expr_ops_t ops_vercos = {
 };
 
 const expr_ops_t ops_coversin = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_coversin,
     .deriv = deriv_coversin,
     .reverse = expr_reverse_coversin,
@@ -4443,6 +4453,7 @@ const expr_ops_t ops_coversin = {
 };
 
 const expr_ops_t ops_covercos = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_covercos,
     .deriv = deriv_covercos,
     .reverse = expr_reverse_covercos,
@@ -4460,6 +4471,7 @@ const expr_ops_t ops_covercos = {
 };
 
 const expr_ops_t ops_haversin = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_haversin,
     .deriv = deriv_haversin,
     .reverse = expr_reverse_haversin,
@@ -4477,6 +4489,7 @@ const expr_ops_t ops_haversin = {
 };
 
 const expr_ops_t ops_havercos = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_havercos,
     .deriv = deriv_havercos,
     .reverse = expr_reverse_havercos,
@@ -4494,6 +4507,7 @@ const expr_ops_t ops_havercos = {
 };
 
 const expr_ops_t ops_hacoversin = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_hacoversin,
     .deriv = deriv_hacoversin,
     .reverse = expr_reverse_hacoversin,
@@ -4511,6 +4525,7 @@ const expr_ops_t ops_hacoversin = {
 };
 
 const expr_ops_t ops_hacovercos = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_hacovercos,
     .deriv = deriv_hacovercos,
     .reverse = expr_reverse_hacovercos,
@@ -4528,6 +4543,7 @@ const expr_ops_t ops_hacovercos = {
 };
 
 const expr_ops_t ops_sinh = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_sinh,
     .deriv = deriv_sinh,
     .reverse = expr_reverse_sinh,
@@ -4546,6 +4562,7 @@ const expr_ops_t ops_sinh = {
 };
 
 const expr_ops_t ops_cosh = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_cosh,
     .deriv = deriv_cosh,
     .reverse = expr_reverse_cosh,
@@ -4564,6 +4581,7 @@ const expr_ops_t ops_cosh = {
 };
 
 const expr_ops_t ops_tanh = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_tanh,
     .deriv = deriv_tanh,
     .reverse = expr_reverse_tanh,
@@ -4582,6 +4600,7 @@ const expr_ops_t ops_tanh = {
 };
 
 const expr_ops_t ops_sech = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_sech,
     .deriv = deriv_sech,
     .reverse = expr_reverse_sech,
@@ -4600,6 +4619,7 @@ const expr_ops_t ops_sech = {
 };
 
 const expr_ops_t ops_cosech = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_cosech,
     .deriv = deriv_cosech,
     .reverse = expr_reverse_cosech,
@@ -4618,6 +4638,7 @@ const expr_ops_t ops_cosech = {
 };
 
 const expr_ops_t ops_coth = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_coth,
     .deriv = deriv_coth,
     .reverse = expr_reverse_coth,
@@ -4636,6 +4657,7 @@ const expr_ops_t ops_coth = {
 };
 
 const expr_ops_t ops_asin = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_asin,
     .deriv = deriv_asin,
     .reverse = expr_reverse_asin,
@@ -4654,6 +4676,7 @@ const expr_ops_t ops_asin = {
 };
 
 const expr_ops_t ops_acos = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_acos,
     .deriv = deriv_acos,
     .reverse = expr_reverse_acos,
@@ -4672,6 +4695,7 @@ const expr_ops_t ops_acos = {
 };
 
 const expr_ops_t ops_atan = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_atan,
     .deriv = deriv_atan,
     .reverse = expr_reverse_atan,
@@ -4691,6 +4715,7 @@ const expr_ops_t ops_atan = {
 };
 
 const expr_ops_t ops_asec = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_asec,
     .deriv = deriv_asec,
     .reverse = expr_reverse_asec,
@@ -4709,6 +4734,7 @@ const expr_ops_t ops_asec = {
 };
 
 const expr_ops_t ops_acosec = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_acosec,
     .deriv = deriv_acosec,
     .reverse = expr_reverse_acosec,
@@ -4727,6 +4753,7 @@ const expr_ops_t ops_acosec = {
 };
 
 const expr_ops_t ops_acot = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_acot,
     .deriv = deriv_acot,
     .reverse = expr_reverse_acot,
@@ -4746,6 +4773,7 @@ const expr_ops_t ops_acot = {
 };
 
 const expr_ops_t ops_arcversin = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_arcversin,
     .deriv = deriv_arcversin,
     .reverse = expr_reverse_arcversin,
@@ -4762,6 +4790,7 @@ const expr_ops_t ops_arcversin = {
 };
 
 const expr_ops_t ops_arcvercos = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_arcvercos,
     .deriv = deriv_arcvercos,
     .reverse = expr_reverse_arcvercos,
@@ -4778,6 +4807,7 @@ const expr_ops_t ops_arcvercos = {
 };
 
 const expr_ops_t ops_arccoversin = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_arccoversin,
     .deriv = deriv_arccoversin,
     .reverse = expr_reverse_arccoversin,
@@ -4794,6 +4824,7 @@ const expr_ops_t ops_arccoversin = {
 };
 
 const expr_ops_t ops_arccovercos = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_arccovercos,
     .deriv = deriv_arccovercos,
     .reverse = expr_reverse_arccovercos,
@@ -4810,6 +4841,7 @@ const expr_ops_t ops_arccovercos = {
 };
 
 const expr_ops_t ops_archaversin = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_archaversin,
     .deriv = deriv_archaversin,
     .reverse = expr_reverse_archaversin,
@@ -4826,6 +4858,7 @@ const expr_ops_t ops_archaversin = {
 };
 
 const expr_ops_t ops_archavercos = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_archavercos,
     .deriv = deriv_archavercos,
     .reverse = expr_reverse_archavercos,
@@ -4842,6 +4875,7 @@ const expr_ops_t ops_archavercos = {
 };
 
 const expr_ops_t ops_archacoversin = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_archacoversin,
     .deriv = deriv_archacoversin,
     .reverse = expr_reverse_archacoversin,
@@ -4858,6 +4892,7 @@ const expr_ops_t ops_archacoversin = {
 };
 
 const expr_ops_t ops_archacovercos = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_archacovercos,
     .deriv = deriv_archacovercos,
     .reverse = expr_reverse_archacovercos,
@@ -4874,6 +4909,7 @@ const expr_ops_t ops_archacovercos = {
 };
 
 const expr_ops_t ops_asinh = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_asinh,
     .deriv = deriv_asinh,
     .reverse = expr_reverse_asinh,
@@ -4892,6 +4928,7 @@ const expr_ops_t ops_asinh = {
 };
 
 const expr_ops_t ops_acosh = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_acosh,
     .deriv = deriv_acosh,
     .reverse = expr_reverse_acosh,
@@ -4910,6 +4947,7 @@ const expr_ops_t ops_acosh = {
 };
 
 const expr_ops_t ops_atanh = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_atanh,
     .deriv = deriv_atanh,
     .reverse = expr_reverse_atanh,
@@ -4929,6 +4967,7 @@ const expr_ops_t ops_atanh = {
 };
 
 const expr_ops_t ops_asech = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_asech,
     .deriv = deriv_asech,
     .reverse = expr_reverse_asech,
@@ -4947,6 +4986,7 @@ const expr_ops_t ops_asech = {
 };
 
 const expr_ops_t ops_acosech = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_acosech,
     .deriv = deriv_acosech,
     .reverse = expr_reverse_acosech,
@@ -4965,6 +5005,7 @@ const expr_ops_t ops_acosech = {
 };
 
 const expr_ops_t ops_acoth = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_acoth,
     .deriv = deriv_acoth,
     .reverse = expr_reverse_acoth,
@@ -4984,6 +5025,7 @@ const expr_ops_t ops_acoth = {
 };
 
 const expr_ops_t ops_exp = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_exp,
     .deriv = deriv_exp,
     .reverse = expr_reverse_exp,
@@ -5002,6 +5044,7 @@ const expr_ops_t ops_exp = {
 };
 
 const expr_ops_t ops_log = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_log,
     .deriv = deriv_log,
     .reverse = expr_reverse_log,
@@ -5020,6 +5063,7 @@ const expr_ops_t ops_log = {
 };
 
 const expr_ops_t ops_log10 = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_log10,
     .deriv = deriv_log10,
     .reverse = expr_reverse_log10,
@@ -5037,6 +5081,7 @@ const expr_ops_t ops_log10 = {
 };
 
 const expr_ops_t ops_sqrt = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_sqrt,
     .deriv = deriv_sqrt,
     .reverse = expr_reverse_sqrt,
@@ -5054,6 +5099,7 @@ const expr_ops_t ops_sqrt = {
 };
 
 const expr_ops_t ops_cubrt = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_cubrt,
     .deriv = deriv_cubrt,
     .reverse = expr_reverse_cubrt,
@@ -5070,6 +5116,7 @@ const expr_ops_t ops_cubrt = {
 };
 
 const expr_ops_t ops_root = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_root,
     .deriv = deriv_root,
     .reverse = expr_reverse_root,
@@ -5085,6 +5132,7 @@ const expr_ops_t ops_root = {
 };
 
 const expr_ops_t ops_round = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_round,
     .deriv = deriv_floor,
     .reverse = expr_reverse_floor,
@@ -5100,6 +5148,7 @@ const expr_ops_t ops_round = {
 };
 
 const expr_ops_t ops_roundn = {
+    .result_display = NUM_DISPLAY_INHERIT,
     .eval = eval_round_digits,
     .deriv = deriv_round_digits,
     .reverse = reverse_round_digits,
@@ -5113,6 +5162,7 @@ const expr_ops_t ops_roundn = {
 };
 
 const expr_ops_t ops_rounds = {
+    .result_display = NUM_DISPLAY_INHERIT,
     .eval = eval_round_digits,
     .deriv = deriv_round_digits,
     .reverse = reverse_round_digits,
@@ -5125,6 +5175,7 @@ const expr_ops_t ops_rounds = {
 };
 
 const expr_ops_t ops_floor = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_floor,
     .deriv = deriv_floor,
     .reverse = expr_reverse_floor,
@@ -5140,6 +5191,7 @@ const expr_ops_t ops_floor = {
 };
 
 const expr_ops_t ops_ceil = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_ceil,
     .deriv = deriv_ceil,
     .reverse = expr_reverse_ceil,
@@ -5155,6 +5207,7 @@ const expr_ops_t ops_ceil = {
 };
 
 const expr_ops_t ops_abs = {
+    .result_display = NUM_DISPLAY_INHERIT,
     .eval = eval_abs,
     .deriv = deriv_abs,
     .reverse = expr_reverse_abs,
@@ -5171,6 +5224,7 @@ const expr_ops_t ops_abs = {
 };
 
 const expr_ops_t ops_conj = {
+    .result_display = NUM_DISPLAY_INHERIT,
     .eval = eval_conj,
     .deriv = deriv_conj,
     .reverse = expr_reverse_conj,
@@ -5188,6 +5242,7 @@ const expr_ops_t ops_conj = {
 };
 
 const expr_ops_t ops_erf = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_erf,
     .deriv = deriv_erf,
     .reverse = expr_reverse_erf,
@@ -5205,6 +5260,7 @@ const expr_ops_t ops_erf = {
 };
 
 const expr_ops_t ops_erfc = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_erfc,
     .deriv = deriv_erfc,
     .reverse = expr_reverse_erfc,
@@ -5222,6 +5278,7 @@ const expr_ops_t ops_erfc = {
 };
 
 const expr_ops_t ops_lgamma = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_lgamma,
     .deriv = deriv_lgamma,
     .reverse = expr_reverse_lgamma,
@@ -5244,6 +5301,7 @@ static number_t eval_lgammainv(expr_t *expr)
 }
 
 const expr_ops_t ops_lgammainv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_lgammainv,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -5267,6 +5325,7 @@ expr_t *expr_lgammainv(const expr_t *y)
 }
 
 const expr_ops_t ops_hypot = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_hypot,
     .deriv = deriv_hypot,
     .reverse = expr_reverse_hypot,
@@ -5281,6 +5340,7 @@ const expr_ops_t ops_hypot = {
 };
 
 const expr_ops_t ops_erfinv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_erfinv,
     .deriv = deriv_erfinv,
     .reverse = expr_reverse_erfinv,
@@ -5297,6 +5357,7 @@ const expr_ops_t ops_erfinv = {
 };
 
 const expr_ops_t ops_erfcinv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_erfcinv,
     .deriv = deriv_erfcinv,
     .reverse = expr_reverse_erfcinv,
@@ -5313,6 +5374,7 @@ const expr_ops_t ops_erfcinv = {
 };
 
 const expr_ops_t ops_gamma = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_gamma,
     .deriv = deriv_gamma,
     .reverse = expr_reverse_gamma,
@@ -5330,6 +5392,7 @@ const expr_ops_t ops_gamma = {
 };
 
 const expr_ops_t ops_digamma = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_digamma,
     .deriv = deriv_digamma,
     .reverse = expr_reverse_digamma,
@@ -5352,6 +5415,7 @@ static number_t eval_digammainv(expr_t *expr)
 }
 
 const expr_ops_t ops_digammainv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_digammainv,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -5375,6 +5439,7 @@ expr_t *expr_digammainv(const expr_t *y)
 }
 
 const expr_ops_t ops_lambert_S = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = lambert_eval,
     .deriv = lambert_derivative,
     .reverse = expr_reverse_not_differentiable,
@@ -5389,6 +5454,7 @@ const expr_ops_t ops_lambert_S = {
 };
 
 const expr_ops_t ops_qdigamma = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_qdigamma,
     .deriv = deriv_qdigamma,
     .reverse = expr_reverse_qdigamma,
@@ -5404,6 +5470,7 @@ const expr_ops_t ops_qdigamma = {
 };
 
 const expr_ops_t ops_trigamma = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_trigamma,
     .deriv = deriv_trigamma,
     .reverse = expr_reverse_trigamma,
@@ -5426,6 +5493,7 @@ static number_t eval_trigammainv(expr_t *expr)
 }
 
 const expr_ops_t ops_trigammainv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_trigammainv,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -5449,6 +5517,7 @@ expr_t *expr_trigammainv(const expr_t *y)
 }
 
 const expr_ops_t ops_polygamma = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_polygamma,
     .deriv = deriv_polygamma,
     .reverse = expr_reverse_polygamma,
@@ -5463,6 +5532,7 @@ const expr_ops_t ops_polygamma = {
 };
 
 const expr_ops_t ops_tetragamma = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_tetragamma,
     .deriv = deriv_tetragamma,
     .reverse = expr_reverse_tetragamma,
@@ -5485,6 +5555,7 @@ static number_t eval_tetragammainv(expr_t *expr)
 }
 
 const expr_ops_t ops_tetragammainv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_tetragammainv,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -5508,6 +5579,7 @@ expr_t *expr_tetragammainv(const expr_t *y)
 }
 
 const expr_ops_t ops_zeta = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_zeta,
     .deriv = deriv_zeta,
     .reverse = expr_reverse_zeta,
@@ -5531,6 +5603,7 @@ static number_t eval_zetainv(expr_t *expr)
 }
 
 const expr_ops_t ops_zetainv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_zetainv,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -5554,6 +5627,7 @@ expr_t *expr_zetainv(const expr_t *y)
 }
 
 const expr_ops_t ops_zetap = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_zetap,
     .deriv = deriv_zetap,
     .kind = EXPR_KIND_ZETAP,
@@ -5576,6 +5650,7 @@ static number_t eval_zetapinv(expr_t *expr)
 }
 
 const expr_ops_t ops_zetapinv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_zetapinv,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -5599,6 +5674,7 @@ expr_t *expr_zetapinv(const expr_t *y)
 }
 
 const expr_ops_t ops_zetah = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_zetah,
     .deriv = deriv_zetah,
     .kind = EXPR_KIND_ZETAH,
@@ -5619,6 +5695,7 @@ static number_t eval_invzetah_a(expr_t *expr)
 }
 
 const expr_ops_t ops_invzetah_a = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_invzetah_a,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -5647,6 +5724,7 @@ static number_t eval_invzetah_s(expr_t *expr)
 }
 
 const expr_ops_t ops_invzetah_s = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_invzetah_s,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -5669,6 +5747,7 @@ expr_t *expr_invzetah_s(const expr_t *y, const expr_t *parameter)
 }
 
 const expr_ops_t ops_zatahp = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_zatahp,
     .deriv = deriv_zatahp,
     .kind = EXPR_KIND_ZATAHP,
@@ -5683,6 +5762,7 @@ const expr_ops_t ops_zatahp = {
 };
 
 const expr_ops_t ops_dilog = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_dilog,
     .deriv = deriv_dilog,
     .reverse = expr_reverse_dilog,
@@ -5705,6 +5785,7 @@ static number_t eval_diloginv(expr_t *expr)
 }
 
 const expr_ops_t ops_diloginv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_diloginv,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -5728,6 +5809,7 @@ expr_t *expr_diloginv(const expr_t *y)
 }
 
 const expr_ops_t ops_polylog1 = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_polylog1,
     .deriv = deriv_polylog1,
     .reverse = expr_reverse_polylog1,
@@ -5751,6 +5833,7 @@ static number_t eval_polylog1inv(expr_t *expr)
 }
 
 const expr_ops_t ops_polylog1inv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_polylog1inv,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -5774,6 +5857,7 @@ expr_t *expr_polylog1inv(const expr_t *y)
 }
 
 const expr_ops_t ops_polylog = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_polylog,
     .deriv = deriv_polylog,
     .reverse = expr_reverse_polylog,
@@ -5788,6 +5872,7 @@ const expr_ops_t ops_polylog = {
 };
 
 const expr_ops_t ops_harmonic_poly = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_harmonic_poly,
     .deriv = deriv_harmonic_poly,
     .kind = EXPR_KIND_HARMONIC_POLY,
@@ -5802,6 +5887,7 @@ const expr_ops_t ops_harmonic_poly = {
 };
 
 const expr_ops_t ops_lerch_phi = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_lerch_phi,
     .deriv = deriv_lerch_phi,
     .reverse_many = expr_reverse_lerch_phi_many,
@@ -5817,6 +5903,7 @@ const expr_ops_t ops_lerch_phi = {
 };
 
 const expr_ops_t ops_legendre_chi = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_legendre_chi,
     .deriv = deriv_legendre_chi,
     .reverse = expr_reverse_legendre_chi,
@@ -5831,6 +5918,7 @@ const expr_ops_t ops_legendre_chi = {
 };
 
 const expr_ops_t ops_bessel_J = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_bessel_J,
     .deriv = deriv_bessel_J,
     .reverse = expr_reverse_bessel_J,
@@ -5846,6 +5934,7 @@ const expr_ops_t ops_bessel_J = {
 };
 
 const expr_ops_t ops_lommel_S = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_lommel_S,
     .deriv = deriv_lommel_S,
     .reverse = expr_reverse_lommel_S,
@@ -5861,6 +5950,7 @@ const expr_ops_t ops_lommel_S = {
 };
 
 const expr_ops_t ops_appell_F1 = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_appell_F1,
     .deriv = deriv_appell_F1,
     .reverse = expr_reverse_not_differentiable,
@@ -5877,6 +5967,7 @@ const expr_ops_t ops_appell_F1 = {
 };
 
 const expr_ops_t ops_appell_F2 = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = appell_eval,
     .deriv = appell_derivative,
     .reverse = expr_reverse_not_differentiable,
@@ -5891,6 +5982,7 @@ const expr_ops_t ops_appell_F2 = {
 };
 
 const expr_ops_t ops_appell_F3 = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = appell_eval,
     .deriv = appell_derivative,
     .reverse = expr_reverse_not_differentiable,
@@ -5905,6 +5997,7 @@ const expr_ops_t ops_appell_F3 = {
 };
 
 const expr_ops_t ops_appell_F4 = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = appell_eval,
     .deriv = appell_derivative,
     .reverse = expr_reverse_not_differentiable,
@@ -5919,6 +6012,7 @@ const expr_ops_t ops_appell_F4 = {
 };
 
 const expr_ops_t ops_lauricella_F = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_lauricella_F,
     .deriv = deriv_lauricella_F,
     .reverse = expr_reverse_not_differentiable,
@@ -5934,6 +6028,7 @@ const expr_ops_t ops_lauricella_F = {
 };
 
 const expr_ops_t ops_hypergeometric_pFq = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_hypergeometric_pFq,
     .deriv = deriv_hypergeometric_pFq,
     .reverse = expr_reverse_hypergeometric_pFq,
@@ -5949,6 +6044,7 @@ const expr_ops_t ops_hypergeometric_pFq = {
 };
 
 const expr_ops_t ops_gammainv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_gammainv,
     .deriv = deriv_gammainv,
     .reverse = expr_reverse_gammainv,
@@ -5965,6 +6061,7 @@ const expr_ops_t ops_gammainv = {
 };
 
 const expr_ops_t ops_lambert_w = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_lambert_w,
     .deriv = deriv_lambert_w,
     .reverse = expr_reverse_lambert_w,
@@ -5980,6 +6077,7 @@ const expr_ops_t ops_lambert_w = {
 };
 
 const expr_ops_t ops_lambert_Wn = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_lambert_Wn,
     .deriv = deriv_lambert_Wn,
     .reverse = expr_reverse_lambert_Wn,
@@ -5994,6 +6092,7 @@ const expr_ops_t ops_lambert_Wn = {
 };
 
 const expr_ops_t ops_lambert_W0 = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_lambert_W0,
     .deriv = deriv_lambert_W0,
     .reverse = expr_reverse_lambert_W0,
@@ -6009,6 +6108,7 @@ const expr_ops_t ops_lambert_W0 = {
 };
 
 const expr_ops_t ops_lambert_Wm1 = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_lambert_Wm1,
     .deriv = deriv_lambert_Wm1,
     .reverse = expr_reverse_lambert_Wm1,
@@ -6024,6 +6124,7 @@ const expr_ops_t ops_lambert_Wm1 = {
 };
 
 const expr_ops_t ops_normal_pdf = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_normal_pdf,
     .deriv = deriv_normal_pdf,
     .reverse = expr_reverse_normal_pdf,
@@ -6047,6 +6148,7 @@ static number_t eval_normal_pdfinv(expr_t *expr)
 }
 
 const expr_ops_t ops_normal_pdfinv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_normal_pdfinv,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -6070,6 +6172,7 @@ expr_t *expr_normal_pdfinv(const expr_t *y)
 }
 
 const expr_ops_t ops_normal_cdf = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_normal_cdf,
     .deriv = deriv_normal_cdf,
     .reverse = expr_reverse_normal_cdf,
@@ -6085,6 +6188,7 @@ const expr_ops_t ops_normal_cdf = {
 };
 
 const expr_ops_t ops_normal_logpdf = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_normal_logpdf,
     .deriv = deriv_normal_logpdf,
     .reverse = expr_reverse_normal_logpdf,
@@ -6109,6 +6213,7 @@ static number_t eval_normal_logpdfinv(expr_t *expr)
 }
 
 const expr_ops_t ops_normal_logpdfinv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_normal_logpdfinv,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -6132,6 +6237,7 @@ expr_t *expr_normal_logpdfinv(const expr_t *y)
 }
 
 const expr_ops_t ops_pdf = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_normal_pdf,
     .deriv = deriv_pdf,
     .reverse = expr_reverse_normal_pdf,
@@ -6147,6 +6253,7 @@ const expr_ops_t ops_pdf = {
 };
 
 const expr_ops_t ops_cdf = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_normal_cdf,
     .deriv = deriv_cdf,
     .reverse = expr_reverse_normal_cdf,
@@ -6162,6 +6269,7 @@ const expr_ops_t ops_cdf = {
 };
 
 const expr_ops_t ops_logpdf = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_normal_logpdf,
     .deriv = deriv_logpdf,
     .reverse = expr_reverse_normal_logpdf,
@@ -6178,6 +6286,7 @@ const expr_ops_t ops_logpdf = {
 };
 
 const expr_ops_t ops_Ei = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_Ei,
     .deriv = deriv_Ei,
     .reverse = expr_reverse_Ei,
@@ -6201,6 +6310,7 @@ static number_t eval_invEi(expr_t *expr)
 }
 
 const expr_ops_t ops_invEi = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_invEi,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -6224,6 +6334,7 @@ expr_t *expr_invEi(const expr_t *y)
 }
 
 const expr_ops_t ops_Li = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_Li,
     .deriv = deriv_Li,
     .reverse = expr_reverse_Li,
@@ -6247,6 +6358,7 @@ static number_t eval_invLi(expr_t *expr)
 }
 
 const expr_ops_t ops_invLi = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_invLi,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -6270,6 +6382,7 @@ expr_t *expr_invLi(const expr_t *y)
 }
 
 const expr_ops_t ops_E1 = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_E1,
     .deriv = deriv_E1,
     .reverse = expr_reverse_E1,
@@ -6293,6 +6406,7 @@ static number_t eval_invE1(expr_t *expr)
 }
 
 const expr_ops_t ops_invE1 = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_invE1,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -6316,6 +6430,7 @@ expr_t *expr_invE1(const expr_t *y)
 }
 
 const expr_ops_t ops_beta = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_beta,
     .deriv = deriv_beta,
     .reverse = expr_reverse_beta,
@@ -6330,6 +6445,7 @@ const expr_ops_t ops_beta = {
 };
 
 const expr_ops_t ops_indexed_symbol = {
+    .result_display = NUM_DISPLAY_INHERIT,
     .eval = eval_formal_series_component,
     .deriv = deriv_indexed_symbol,
     .reverse = expr_reverse_not_differentiable,
@@ -6344,6 +6460,7 @@ const expr_ops_t ops_indexed_symbol = {
 };
 
 const expr_ops_t ops_summation = {
+    .result_display = NUM_DISPLAY_INHERIT,
     .eval = eval_finite_summation,
     .deriv = deriv_summation,
     .reverse = expr_reverse_not_differentiable,
@@ -6359,6 +6476,7 @@ const expr_ops_t ops_summation = {
 };
 
 const expr_ops_t ops_product = {
+    .result_display = NUM_DISPLAY_INHERIT,
     .eval = eval_finite_product,
     .deriv = deriv_product,
     .reverse = expr_reverse_not_differentiable,
@@ -6373,6 +6491,7 @@ const expr_ops_t ops_product = {
 };
 
 const expr_ops_t ops_logbeta = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_logbeta,
     .deriv = deriv_logbeta,
     .reverse = expr_reverse_logbeta,
@@ -6387,6 +6506,7 @@ const expr_ops_t ops_logbeta = {
 };
 
 const expr_ops_t ops_gammainc_lower = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_gammainc_lower,
     .deriv = deriv_gammainc_lower,
     .reverse = expr_reverse_gammainc_lower,
@@ -6401,6 +6521,7 @@ const expr_ops_t ops_gammainc_lower = {
 };
 
 const expr_ops_t ops_gammainc_upper = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_gammainc_upper,
     .deriv = deriv_gammainc_upper,
     .reverse = expr_reverse_gammainc_upper,
@@ -6415,6 +6536,7 @@ const expr_ops_t ops_gammainc_upper = {
 };
 
 const expr_ops_t ops_gammainc_P = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_gammainc_P,
     .deriv = deriv_gammainc_P,
     .reverse = expr_reverse_gammainc_P,
@@ -6429,6 +6551,7 @@ const expr_ops_t ops_gammainc_P = {
 };
 
 const expr_ops_t ops_gammainc_Q = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_gammainc_Q,
     .deriv = deriv_gammainc_Q,
     .reverse = expr_reverse_gammainc_Q,
@@ -6443,6 +6566,7 @@ const expr_ops_t ops_gammainc_Q = {
 };
 
 const expr_ops_t ops_factorial = {
+    .result_display = NUM_DISPLAY_DEPENDENT,
     .eval = eval_factorial,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6475,6 +6599,7 @@ static number_t eval_factorialinv(expr_t *expr)
 }
 
 const expr_ops_t ops_factorialinv = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_factorialinv,
     .deriv = deriv_selected_inverse,
     .reverse = reverse_selected_inverse,
@@ -6498,6 +6623,7 @@ expr_t *expr_factorialinv(const expr_t *y)
 }
 
 const expr_ops_t ops_fibonacci = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_fibonacci,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6513,6 +6639,7 @@ const expr_ops_t ops_fibonacci = {
 };
 
 const expr_ops_t ops_partition = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_partition,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6528,6 +6655,7 @@ const expr_ops_t ops_partition = {
 };
 
 const expr_ops_t ops_isqrt = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_isqrt,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6543,6 +6671,7 @@ const expr_ops_t ops_isqrt = {
 };
 
 const expr_ops_t ops_gcd = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_gcd,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6558,6 +6687,7 @@ const expr_ops_t ops_gcd = {
 };
 
 const expr_ops_t ops_lcm = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_lcm,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6573,6 +6703,7 @@ const expr_ops_t ops_lcm = {
 };
 
 const expr_ops_t ops_mod = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_mod,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6588,6 +6719,7 @@ const expr_ops_t ops_mod = {
 };
 
 const expr_ops_t ops_modinv = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_modinv,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6603,6 +6735,7 @@ const expr_ops_t ops_modinv = {
 };
 
 const expr_ops_t ops_is_prime = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_is_prime,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6618,6 +6751,7 @@ const expr_ops_t ops_is_prime = {
 };
 
 const expr_ops_t ops_next_prime = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_next_prime,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6633,6 +6767,7 @@ const expr_ops_t ops_next_prime = {
 };
 
 const expr_ops_t ops_prev_prime = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_prev_prime,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6648,6 +6783,7 @@ const expr_ops_t ops_prev_prime = {
 };
 
 const expr_ops_t ops_bit_and = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_bit_and,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6663,6 +6799,7 @@ const expr_ops_t ops_bit_and = {
 };
 
 const expr_ops_t ops_bit_or = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_bit_or,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6678,6 +6815,7 @@ const expr_ops_t ops_bit_or = {
 };
 
 const expr_ops_t ops_bit_xor = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_bit_xor,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6693,6 +6831,7 @@ const expr_ops_t ops_bit_xor = {
 };
 
 const expr_ops_t ops_bit_not = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_bit_not,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6709,6 +6848,7 @@ const expr_ops_t ops_bit_not = {
 };
 
 const expr_ops_t ops_shl = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_shl,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6724,6 +6864,7 @@ const expr_ops_t ops_shl = {
 };
 
 const expr_ops_t ops_shr = {
+    .result_display = NUM_DISPLAY_EXACT,
     .eval = eval_shr,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,
@@ -6739,6 +6880,7 @@ const expr_ops_t ops_shr = {
 };
 
 const expr_ops_t ops_factors = {
+    .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_factors,
     .deriv = deriv_not_differentiable,
     .reverse = expr_reverse_not_differentiable,

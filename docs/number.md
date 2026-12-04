@@ -537,6 +537,65 @@ The intended fast pattern is:
 That avoids repeated detach/copy work and lets the scope reclaim the cheap
 temporary churn.
 
+## Result-display categories
+
+Numeric storage, mathematical exactness and preferred result display are separate properties.
+`num_display_kind(value)` reports `NUM_DISPLAY_EXACT`, `NUM_DISPLAY_FLOATING` or
+`NUM_DISPLAY_MIXED`. A mixed complex value has different real and imaginary policies;
+`num_component_display(value, false)` inspects the real part and `true` inspects the imaginary part.
+Neither query allocates, rounds or changes ownership.
+
+Floating functions can retain compact exact storage for special values: `num_cos(NUM_ZERO)`
+returns the integer-backed immortal value one with floating display metadata. `NUM_ONE` itself
+remains unchanged. Factorial, Fibonacci and partition results retain exact display. Factorial's
+gamma extension and ordinary gamma results use floating display. The native operator definitions
+advertise fixed or operand-dependent policies; arithmetic and powers use an explicit two-by-two
+exact/floating policy matrix. Exact/exact preserves the native result category: negative integer
+powers remain exact fractions, while numerical irrational results remain floating.
+
+Policies survive clones, precision changes and lossless numeric storage. Complex components retain
+independent categories; a floating component does not reclassify the other component. A function may
+advertise a fixed floating result or supply categories based on a proved special value or selected branch.
+The display policy never changes comparison, storage exactness or an explicitly selected format mask.
+
+```c
+#include "format-t.h"
+#include "number-t.h"
+
+int main(void)
+{
+    number_t cosine = num_cos(NUM_ZERO), factorial = num_factorial(5);
+    bool exact_storage = num_is_exact(cosine);
+    bool floating_display = num_display_kind(cosine) == NUM_DISPLAY_FLOATING;
+    bool factorial_exact = num_display_kind(factorial) == NUM_DISPLAY_EXACT;
+    number_t decimal = num_create_from_double(79.25);
+    number_t imaginary = num_mul(NUM_I, decimal), mixed = num_add(NUM_HALF, imaginary);
+    bool mixed_display = num_display_kind(mixed) == NUM_DISPLAY_MIXED;
+    bool real_exact = num_component_display(mixed, false) == NUM_DISPLAY_EXACT;
+    bool imaginary_floating = num_component_display(mixed, true) == NUM_DISPLAY_FLOATING;
+    int bytes = fmt_print("cos(0): exact storage={exact_storage}, floating display={floating_display}\n"
+                          "5!: exact display={factorial_exact}\n"
+                          "1/2 + 79.25i: mixed display={mixed_display}, real exact={real_exact}, "
+                          "imaginary floating={imaginary_floating}\n",
+                          FMT(exact_storage), FMT(floating_display), FMT(factorial_exact), FMT(mixed_display),
+                          FMT(real_exact), FMT(imaginary_floating));
+    num_destroy(&mixed);
+    num_destroy(&imaginary);
+    num_destroy(&decimal);
+    num_destroy(&factorial);
+    num_destroy(&cosine);
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+cos(0): exact storage=true, floating display=true
+5!: exact display=true
+1/2 + 79.25i: mixed display=true, real exact=true, imaginary floating=true
+```
+
 ## Formatting
 
 The README examples use `fmt_print()` with `FMT(number)`. The `{}` or `{:n}`

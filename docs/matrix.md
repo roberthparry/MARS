@@ -1969,6 +1969,9 @@ Typed `fmt_print()` uses `{:scientific}`, `{:pretty}`, `{:scientific_layout}`
 and `{:pretty_layout}` for these same four presentations. The README examples
 use these typed fields with `FMT(matrix)`; the output layout is unchanged.
 
+Numeric scientific styles use each entry's own precision, including complex values whose components have
+exact storage. Exact real integers and fractions retain their integer or fraction notation.
+
 `mat_printf()` is deprecated and emits a compiler migration warning where
 supported. Use `fmt_print()` with `FMT(matrix)` for new output. The compatibility
 function remains functional; `mat_print()` now forwards its pretty layout to

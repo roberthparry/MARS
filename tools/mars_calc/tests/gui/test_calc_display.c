@@ -81,6 +81,43 @@ static GtkWidget *answer_unit(GtkWidget *editor)
     return gtk_grid_get_child_at(GTK_GRID(gtk_widget_get_parent(scroll)), 2, 2);
 }
 
+static bool answer_centred(GtkWidget *editor)
+{
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(editor));
+    GtkTextIter first, last;
+    gtk_text_buffer_get_bounds(buffer, &first, &last);
+    GdkRectangle top, bottom, visible;
+    gtk_text_view_get_iter_location(GTK_TEXT_VIEW(editor), &first, &top);
+    gtk_text_view_get_iter_location(GTK_TEXT_VIEW(editor), &last, &bottom);
+    gtk_text_view_get_visible_rect(GTK_TEXT_VIEW(editor), &visible);
+    int first_y, last_y;
+    gtk_text_view_buffer_to_window_coords(GTK_TEXT_VIEW(editor), GTK_TEXT_WINDOW_WIDGET, 0, top.y, NULL, &first_y);
+    gtk_text_view_buffer_to_window_coords(GTK_TEXT_VIEW(editor), GTK_TEXT_WINDOW_WIDGET, 0,
+                                         bottom.y + bottom.height, NULL, &last_y);
+    GtkWidget *pane = gtk_widget_get_ancestor(editor, GTK_TYPE_SCROLLED_WINDOW);
+    graphene_point_t first_point = GRAPHENE_POINT_INIT(0, first_y), last_point = GRAPHENE_POINT_INIT(0, last_y);
+    graphene_point_t first_in_pane = {0}, last_in_pane = {0};
+    bool coordinates = gtk_widget_compute_point(editor, pane, &first_point, &first_in_pane) &&
+                       gtk_widget_compute_point(editor, pane, &last_point, &last_in_pane);
+    double centre = (first_in_pane.y + last_in_pane.y) / 2.0;
+    double wanted = gtk_widget_get_height(pane) / 2.0;
+    graphene_rect_t editor_bounds;
+    bool unpadded = gtk_widget_compute_bounds(editor, pane, &editor_bounds) &&
+                    fabs(editor_bounds.size.height - (bottom.y + bottom.height - top.y)) <= 1;
+    bool ok = coordinates && top.y >= visible.y && bottom.y + bottom.height <= visible.y + visible.height &&
+              fabs(centre - wanted) <= 2 && first_in_pane.y >= 0 &&
+              last_in_pane.y <= gtk_widget_get_height(pane) &&
+              unpadded &&
+              gtk_widget_get_valign(editor) == GTK_ALIGN_CENTER &&
+              gtk_text_view_get_top_margin(GTK_TEXT_VIEW(editor)) == 0 &&
+              gtk_text_view_get_bottom_margin(GTK_TEXT_VIEW(editor)) == 0;
+    if (!ok) g_print("Answer centre: %g; pane centre: %g; first=%g; last=%g; pane height=%d; "
+                     "text=%d..%d; viewport=%d..%d; unpadded=%d\n", centre, wanted, first_in_pane.y, last_in_pane.y,
+                     gtk_widget_get_height(pane), top.y, bottom.y + bottom.height, visible.y,
+                     visible.y + visible.height, unpadded);
+    return ok;
+}
+
 static bool wheel_scroll(GtkWidget *root, GtkAdjustment *horizontal)
 {
     GListModel *controllers = gtk_widget_observe_controllers(root);
@@ -115,12 +152,14 @@ static bool wheel_scroll(GtkWidget *root, GtkAdjustment *horizontal)
 
 static bool answer_presentations(calc_display_t *display, calc_t *calculator)
 {
-    static const char *const registers[] = {"", "1", "3\n+ 4i", "0.5"};
+    static const char *const registers[] = {"", "1", "3 + 4i", "0.5"};
     static const struct { calc_presentation_t kind; const char *answer; } cases[] = {
         [0] = {CALC_DMS,     "0°30′00″"},
         [1] = {CALC_DECIMAL, "0.5"},
         [2] = {CALC_PERCENT, "50%"},
         [3] = {CALC_DECIMAL, "0.5"},
+        [4] = {CALC_FRACTION,"½"},
+        [5] = {CALC_DECIMAL, "0.5"},
     };
     bool ok = calc_action(calculator, "clear") && calc_set_angle_mode(calculator, CALC_DEGREES) &&
               calc_enter(calculator, "1") && calc_enter(calculator, "3+4i") && calc_enter(calculator, "0.5");
@@ -148,9 +187,73 @@ static bool answer_presentations(calc_display_t *display, calc_t *calculator)
     return calc_set_angle_mode(calculator, CALC_RADIANS) && ok;
 }
 
+typedef struct {
+    calc_display_t *display;
+    unsigned frames, unstable;
+    bool split;
+} frame_check_t;
+
+/* Inspect frames actually presented, rather than accepting a correct layout only after a settling delay. */
+static void check_presented_frame(GdkFrameClock *clock, gpointer data)
+{
+    (void)clock;
+    frame_check_t *check = data;
+    GtkWidget *grid = calc_display_stack_grid(check->display);
+    GtkGrid *values = calc_stack_grid_column(grid, CALC_STACK_VALUES);
+    GtkScrolledWindow *pane = GTK_SCROLLED_WINDOW(gtk_widget_get_ancestor(grid, GTK_TYPE_SCROLLED_WINDOW));
+    GtkAdjustment *vertical = gtk_scrolled_window_get_vadjustment(pane);
+    bool unstable = false;
+    for (unsigned i = 0; i < 6; ++i) {
+        GtkWidget *cell = gtk_grid_get_child_at(values, 0, (int)i);
+        unstable |= !cell || (strchr(gtk_label_get_text(GTK_LABEL(cell)), '\n') != NULL) != check->split;
+    }
+    double bottom = MAX(0, gtk_adjustment_get_upper(vertical) - gtk_adjustment_get_page_size(vertical));
+    unstable |= fabs(gtk_adjustment_get_value(vertical) - bottom) > 0.5;
+    GtkWidget *editor = calc_display_editor(check->display);
+    char *answer = buffer_text(editor);
+    unstable |= (strchr(answer, '\n') != NULL) != check->split || !answer_centred(editor);
+    g_free(answer);
+    if (unstable)
+        g_print("Unstable frame %u: expected %s; first row %s; scroll %g/%g\n", check->frames,
+                check->split ? "split" : "compact",
+                strchr(gtk_label_get_text(GTK_LABEL(gtk_grid_get_child_at(values, 0, 0))), '\n') ? "split" : "compact",
+                gtk_adjustment_get_value(vertical), bottom);
+    ++check->frames;
+    check->unstable += unstable;
+}
+
+static bool precision_frames(calc_display_t *display, calc_t *calculator, GtkWidget *window)
+{
+    bool ok = calc_action(calculator, "clear") && calc_set_precision(calculator, 106);
+    for (unsigned i = 0; i < 6; ++i)
+        ok = calc_enter(calculator, "1/3+1/7i") && ok;
+    string_t *initial = calc_result_text(calculator);
+    ok = initial && calc_display_show_value(display, calculator, string_c_str(initial), CALC_DECIMAL) &&
+         calc_display_show_stack(display, calculator) && ok;
+    string_free(initial);
+    settle();
+    GdkFrameClock *clock = gtk_widget_get_frame_clock(window);
+    frame_check_t frames = {.display = display};
+    gulong handler = g_signal_connect(clock, "after-paint", G_CALLBACK(check_presented_frame), &frames);
+    static const unsigned precisions[] = {106, 128, 106, 256, 106};
+    for (unsigned i = 0; i < G_N_ELEMENTS(precisions); ++i) {
+        frames.split = precisions[i] == 256;
+        ok = calc_set_precision(calculator, precisions[i]) && ok;
+        string_t *answer = calc_result_text(calculator);
+        ok = answer && calc_display_show_value(display, calculator, string_c_str(answer), CALC_DECIMAL) &&
+             calc_display_show_stack(display, calculator) && ok;
+        string_free(answer);
+        settle();
+    }
+    g_signal_handler_disconnect(clock, handler);
+    g_print("Precision refresh: %u presented frames, %u unstable\n", frames.frames, frames.unstable);
+    return calc_set_precision(calculator, 256) && ok && frames.frames && !frames.unstable;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 2) return 2;
+    bool precision_only = argc == 3 && !strcmp(argv[2], "--precision-frames");
+    if (argc != 2 && !precision_only) return 2;
     gtk_init();
     calc_t *calculator = calc_new();
     if (!calculator || !calc_set_mode(calculator, CALC_RPN) || !calc_set_precision(calculator, 256)) return 1;
@@ -179,18 +282,147 @@ int main(int argc, char **argv)
     ok = calc_display_show_stack(display, calculator) && ok;
     gtk_window_present(GTK_WINDOW(window));
     settle();
+    if (precision_only) {
+        gtk_window_set_default_size(GTK_WINDOW(window), 1000, 600);
+        settle();
+        ok = check(precision_frames(display, calculator, window),
+                   "Precision refreshes present stable register layouts from the first frame") && ok;
+        goto done;
+    }
     int height = gtk_widget_get_height(root);
+    GtkWidget *answer_scroll = gtk_widget_get_ancestor(editor, GTK_TYPE_SCROLLED_WINDOW);
+    int answer_height = gtk_widget_get_height(answer_scroll);
     ok = check(show_value(display, calculator, "3+4i") && gtk_widget_get_height(root) == height,
                "Complex answers retain the empty stack display's compact height") && ok;
     char *text = buffer_text(editor);
     GtkWidget *grid = calc_display_stack_grid(display);
     GtkWidget *x = gtk_grid_get_child_at(calc_stack_grid_column(grid, CALC_STACK_VALUES), 0, 3);
     GtkWidget *unit = gtk_grid_get_child_at(calc_stack_grid_column(grid, CALC_STACK_UNITS), 0, 3);
-    ok = check(!strcmp(text, "3\n+ 4i") && !strcmp(text, gtk_label_get_text(GTK_LABEL(x))) &&
+    ok = check(!strcmp(text, "3 + 4i") && !strcmp(text, gtk_label_get_text(GTK_LABEL(x))) &&
                !strcmp(calc_display_text(display), "3 + 4i") && gtk_widget_get_opacity(unit) == 0 &&
                gtk_widget_get_opacity(answer_unit(editor)) == 0 &&
                gtk_widget_has_css_class(editor, "stack-answer"),
                "Short imaginary parts keep inline i in both rows, without a second marker or changed copy text") && ok;
+    g_free(text);
+    ok = show_value(display, calculator, "0.25+0.2i") && ok;
+    text = buffer_text(editor);
+    grid = calc_display_stack_grid(display);
+    x = gtk_grid_get_child_at(calc_stack_grid_column(grid, CALC_STACK_VALUES), 0, 3);
+    ok = check(!strcmp(text, "0.25 + 0.2i") && !strcmp(text, gtk_label_get_text(GTK_LABEL(x))) &&
+               answer_centred(editor) && gtk_widget_get_height(root) == height &&
+               gtk_widget_get_height(answer_scroll) == answer_height,
+               "Short complex results share one centred line without shrinking Ans or the display") && ok;
+    g_free(text);
+    static const char *const alignment_values[] = {"pi", "log(-1)", "pi+e*i", "0.25+0.2i"};
+    bool alignment_ok = true;
+    for (unsigned i = 0; i < G_N_ELEMENTS(alignment_values); ++i) {
+        alignment_ok = show_value(display, calculator, alignment_values[i]) && alignment_ok;
+        gtk_widget_grab_focus(editor);
+        settle();
+        alignment_ok = answer_centred(editor) && gtk_widget_get_height(root) == height &&
+                       gtk_widget_get_height(answer_scroll) == answer_height && alignment_ok;
+    }
+    for (unsigned i = 0; i < G_N_ELEMENTS(alignment_values); ++i) {
+        calc_display_set_input(display, "123456789\n123456789\n123456789\n123456789\n123456789\n123456789");
+        GtkTextIter end;
+        gtk_text_buffer_get_end_iter(gtk_text_view_get_buffer(GTK_TEXT_VIEW(editor)), &end);
+        gtk_text_buffer_place_cursor(gtk_text_view_get_buffer(GTK_TEXT_VIEW(editor)), &end);
+        gtk_text_view_scroll_to_iter(GTK_TEXT_VIEW(editor), &end, 0, false, 0, 0);
+        settle();
+        alignment_ok = show_value(display, calculator, alignment_values[i]) && answer_centred(editor) && alignment_ok;
+    }
+    ok = check(alignment_ok,
+               "GTK centres unpadded real, imaginary and two-line answers, including after scrolled input") && ok;
+    calc_display_show_error(display, "An operation failed");
+    settle();
+    ok = calc_display_dismiss_error(display) && ok;
+    settle();
+    text = buffer_text(editor);
+    ok = check(!strcmp(text, "0.25 + 0.2i") && answer_centred(editor) &&
+               gtk_widget_get_height(root) == height && gtk_widget_get_height(answer_scroll) == answer_height,
+               "Dismissing a diagnostic restores the centred compact answer and both fixed heights") && ok;
+    g_free(text);
+    ok = show_value(display, calculator, "1234567890123456789012345678+9876543210987654321098765432i") && ok;
+    text = buffer_text(editor);
+    grid = calc_display_stack_grid(display);
+    x = gtk_grid_get_child_at(calc_stack_grid_column(grid, CALC_STACK_VALUES), 0, 3);
+    ok = check(strchr(text, '\n') && strchr(gtk_label_get_text(GTK_LABEL(x)), '\n') && answer_centred(editor),
+               "Longer complex answers and registers retain two component lines") && ok;
+    int two_line_row_height = gtk_widget_get_height(x);
+    g_free(text);
+    gtk_window_set_default_size(GTK_WINDOW(window), 1000, 600);
+    settle();
+    text = buffer_text(editor);
+    ok = check(!strchr(text, '\n') && !strchr(gtk_label_get_text(GTK_LABEL(x)), '\n') &&
+               answer_centred(editor) && gtk_widget_get_height(root) == height &&
+               gtk_widget_get_height(answer_scroll) == answer_height,
+               "Widening the window compacts both rows and preserves both display heights") && ok;
+    graphene_rect_t compact_row_bounds, pinned_answer_bounds;
+    bool compact_bounds = gtk_widget_compute_bounds(x, root, &compact_row_bounds) &&
+                          gtk_widget_compute_bounds(answer_scroll, root, &pinned_answer_bounds);
+    ok = check(compact_bounds && gtk_widget_get_height(x) < two_line_row_height &&
+               pinned_answer_bounds.origin.y > compact_row_bounds.origin.y + compact_row_bounds.size.height + 8,
+               "Compact registers may shrink and leave a gap above the pinned, unchanged Ans area") && ok;
+    g_free(text);
+    gtk_window_set_default_size(GTK_WINDOW(window), 520, 600);
+    settle();
+    text = buffer_text(editor);
+    ok = check(strchr(text, '\n') && strchr(gtk_label_get_text(GTK_LABEL(x)), '\n') &&
+               answer_centred(editor) && gtk_widget_get_height(root) == height &&
+               gtk_widget_get_height(answer_scroll) == answer_height,
+               "Narrowing restores two lines without changing Ans or the total display height") && ok;
+    g_free(text);
+    ok = calc_action(calculator, "clear") && ok;
+    for (unsigned i = 0; i < 6; ++i)
+        ok = calc_enter(calculator, "1234567890123456789012345678+9876543210987654321098765432i") && ok;
+    string_t *stack_answer = calc_result_text(calculator);
+    ok = stack_answer && calc_display_show_value(display, calculator, string_c_str(stack_answer), CALC_DECIMAL) &&
+         calc_display_show_stack(display, calculator) && ok;
+    string_free(stack_answer);
+    settle();
+    grid = calc_display_stack_grid(display);
+    GtkScrolledWindow *stack_pane = GTK_SCROLLED_WINDOW(gtk_widget_get_ancestor(grid, GTK_TYPE_SCROLLED_WINDOW));
+    GtkAdjustment *fitted_stack = gtk_scrolled_window_get_vadjustment(stack_pane);
+    ok = check(gtk_adjustment_get_upper(fitted_stack) > gtk_adjustment_get_page_size(fitted_stack) &&
+               gtk_widget_get_mapped(gtk_scrolled_window_get_vscrollbar(stack_pane)),
+               "Six two-line registers show a vertical scrollbar when their rows overflow") && ok;
+    gtk_window_set_default_size(GTK_WINDOW(window), 1000, 600);
+    settle();
+    GtkWidget *last_register = gtk_grid_get_child_at(calc_stack_grid_column(grid, CALC_STACK_VALUES), 0, 5);
+    graphene_rect_t fitted_rows, fitted_answer;
+    bool fitted_bounds = gtk_widget_compute_bounds(last_register, root, &fitted_rows) &&
+                         gtk_widget_compute_bounds(answer_scroll, root, &fitted_answer);
+    ok = check(fitted_bounds && calc_depth(calculator) == 6 &&
+               fitted_answer.origin.y > fitted_rows.origin.y + fitted_rows.size.height + 8 &&
+               gtk_adjustment_get_upper(fitted_stack) <= gtk_adjustment_get_page_size(fitted_stack) + 0.5 &&
+               !gtk_widget_get_mapped(gtk_scrolled_window_get_vscrollbar(stack_pane)) &&
+               gtk_widget_get_height(root) == height && gtk_widget_get_height(answer_scroll) == answer_height,
+               "Compacting six registers leaves a gap above Ans and removes the vertical scrollbar") && ok;
+    ok = check(precision_frames(display, calculator, window),
+               "Precision refreshes present the final compact or split registers and scroll position from the first frame") && ok;
+    gtk_window_set_default_size(GTK_WINDOW(window), 520, 600);
+    settle();
+    ok = show_value(display, calculator, "log(-1)") && ok;
+    grid = calc_display_stack_grid(display);
+    x = gtk_grid_get_child_at(calc_stack_grid_column(grid, CALC_STACK_VALUES), 0, 3);
+    unit = gtk_grid_get_child_at(calc_stack_grid_column(grid, CALC_STACK_UNITS), 0, 3);
+    text = buffer_text(editor);
+    ok = check(!strchr(text, '\n') && *text != '+' &&
+               !strcmp(text, gtk_label_get_text(GTK_LABEL(x))) && !strcmp(text, calc_display_text(display)) &&
+               !strcmp(gtk_label_get_text(GTK_LABEL(unit)), "i") &&
+               !strcmp(gtk_label_get_text(GTK_LABEL(answer_unit(editor))), "i") &&
+               gtk_widget_get_opacity(unit) == 1 && gtk_widget_get_opacity(answer_unit(editor)) == 1 &&
+               gtk_widget_get_height(root) == height,
+               "Pure imaginary log(-1) omits the zero real line in X and Ans, with aligned overflow units") && ok;
+    g_free(text);
+    ok = show_value(display, calculator, "-2i") && ok;
+    grid = calc_display_stack_grid(display);
+    x = gtk_grid_get_child_at(calc_stack_grid_column(grid, CALC_STACK_VALUES), 0, 3);
+    unit = gtk_grid_get_child_at(calc_stack_grid_column(grid, CALC_STACK_UNITS), 0, 3);
+    text = buffer_text(editor);
+    ok = check(!strcmp(text, "-2i") && !strcmp(text, gtk_label_get_text(GTK_LABEL(x))) &&
+               gtk_widget_get_opacity(unit) == 0 && gtk_widget_get_opacity(answer_unit(editor)) == 0,
+               "Short purely imaginary answers retain their sign and inline i without an extra row") && ok;
     g_free(text);
     ok = calc_display_set_input(display, "12.5") && ok;
     settle();
@@ -276,6 +508,18 @@ int main(int argc, char **argv)
     ok = check(!gtk_widget_get_visible(header) && !calc_display_showing_stack(display) &&
                standalone_visible && standalone_bounds.size.height >= 120 && wheel_scroll(root, shared),
                "Infix has room for editing above the shared scrollbar, without a register-label column") && ok;
+    int standalone_answer_height = gtk_widget_get_height(answer_scroll);
+    ok = calc_enter(calculator, "0.25+0.2i") && ok;
+    string_t *short_answer = calc_result_text(calculator);
+    ok = short_answer && calc_display_show_value(display, calculator, string_c_str(short_answer), CALC_DECIMAL) && ok;
+    string_free(short_answer);
+    settle();
+    text = buffer_text(editor);
+    ok = check(!strcmp(text, "0.25 + 0.2i") && answer_centred(editor) &&
+               !gtk_widget_get_visible(header) && gtk_widget_get_height(root) == standalone_height &&
+               gtk_widget_get_height(answer_scroll) == standalone_answer_height,
+               "Standalone Infix results use one centred line while keeping their full answer area") && ok;
+    g_free(text);
     ok = calc_display_set_input(display, "sin(pi/2)") && ok;
     settle();
     ok = check(!strcmp(calc_display_input(display), "sin(pi/2)") &&
@@ -285,7 +529,7 @@ int main(int argc, char **argv)
     ok = calc_display_show_stack(display, calculator) && ok;
     settle();
     ok = check(answer_presentations(display, calculator) && gtk_widget_get_height(root) == height,
-               "DMS, percentage and decimal toggles change only Ans, including after reopening Stack") && ok;
+               "Fraction, DMS, percentage and decimal toggles change only Ans, including after reopening Stack") && ok;
     ok = show_value(display, calculator, "sin(pi)") && ok;
     grid = calc_display_stack_grid(display);
     GtkWidget *zero = gtk_grid_get_child_at(calc_stack_grid_column(grid, CALC_STACK_VALUES), 0, 3);
@@ -296,6 +540,7 @@ int main(int argc, char **argv)
                "Exact sin(pi) is shown as 0.0 in both X and Ans without changing its native exact value") && ok;
     num_destroy(&value);
     g_free(text);
+done:
     gtk_window_destroy(GTK_WINDOW(window));
     calc_display_free(display);
     calc_free(calculator);

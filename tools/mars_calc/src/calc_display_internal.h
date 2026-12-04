@@ -4,7 +4,7 @@
  *
  * Calculator window code uses this widget without treating rendered numbers as arithmetic input. Results
  * are replaced by fresh entry, or by ans-based continuation in Infix mode. The RPN grid has register headers,
- * two-line complex values and a separate pinned entry/result pane, even when the answer is also X. Compact
+ * adaptive complex rows and a separate pinned entry/result pane, even when the answer is also X. Compact
  * height stays fixed; a single bottom scrollbar moves both value panes while register headers stay visible.
  * Without the grid, the same compact answer renderer and scrollbar occupy the display without an Ans column.
  * Infix hides the grid without forgetting the user's choice. Diagnostics retain the underlying entry/result
@@ -61,8 +61,9 @@ GtkWidget *calc_display_editor(const calc_display_t *display);
  * @brief Borrow the committed register grid, independently of the pending entry.
  * @param display Borrowed main-thread state; NULL is accepted.
  * @return Borrowed GtkGrid, or NULL; valid until the next stack refresh or calc_display_free(). Do not unref it.
- * Its three aligned columns contain register names, values and imaginary-unit markers. Complex values use
- * two lines, with an inline italic i and a fixed right marker only while that unit is clipped. One bottom
+ * Its three aligned columns contain register names, values and imaginary-unit markers. Short complex values
+ * share one line; longer values have separate component lines, with an inline italic i and a fixed right marker
+ * only while that unit is clipped. One bottom
  * scrollbar moves stack and answer values together while headers remain fixed.
  * The grid may be hidden in Infix; this does not disable its retained preference. Call on the GTK main thread.
  */
@@ -132,7 +133,9 @@ void calc_display_show_result(calc_display_t *display, const char *text);
  * @param presentation Presentation already used for text; DMS and percentages retain their preformatted output.
  * @return True after replacing the result; false for invalid input or allocation/formatting failure, preserving the view.
  * Real and imaginary components come from the native value, never from parsing text. The buffer has an italic
- * inline i and two lines for a complex answer; canonical text remains available for copying and session handling.
+ * inline i. Short complex values share one line; longer values have separate component lines, and results
+ * use GTK's native vertical centre alignment without added text margins or shrinking Ans. Canonical text
+ * remains available for copying and session handling.
  */
 bool calc_display_show_value(calc_display_t *display, const calc_t *calculator, const char *text,
                               calc_presentation_t presentation);

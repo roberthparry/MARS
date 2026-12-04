@@ -49,6 +49,8 @@ bool numi_format_borrow_parts(number_t value, number_t *real, number_t *imaginar
         *real = value;
         *imaginary = NUM_ZERO;
     }
+    *real = number_with_display(*real, num_component_display(value, false));
+    *imaginary = number_with_display(*imaginary, num_component_display(value, true));
     return true;
 }
 

@@ -3,7 +3,7 @@
  * @brief Private native register-grid rendering for the calculator display.
  *
  * The display requests a replacement grid from a committed controller snapshot. Row headers identify
- * registers and native formatting supplies separate complex component lines. This helper never evaluates
+ * registers and native formatting supplies complex components that share a line when they fit. This helper never evaluates
  * entries or changes the numerical stack; callers normally use the owning display interface.
  */
 #if !defined(MARS_CALC_INTERNAL_ACCESS) && \
@@ -18,23 +18,44 @@
 #include "calc_engine.h"
 
 /**
+ * @brief Lay out native complex component text within a measured value viewport.
+ * @param layout Borrowed Pango layout supplying the actual widget font and attributes; left unchanged.
+ * @param components Borrowed native text, with at most one component-separating newline.
+ * @param width Available viewport width in pixels, including the value cell's horizontal padding.
+ * @return Newly allocated text with a space replacing the component newline when the complete value fits
+ * with padding, or the original two-line layout otherwise. Release with g_free(). NULL input returns NULL.
+ * This changes presentation only, measures at most one candidate and must run on the GTK main thread.
+ */
+char *calc_stack_value_text(PangoLayout *layout, const char *components, int width);
+
+/**
+ * @brief Prepare a parented register snapshot's component layout before its first painted frame.
+ * @param grid Borrowed widget returned by calc_stack_grid_new(), with its display CSS ancestors installed.
+ * @param width Existing value viewport width in pixels; unallocated widths leave the prepared text unchanged.
+ * Updates labels using their inherited fonts without changing operands or widget ownership. Call only on the
+ * GTK main thread. Subsequent viewport changes continue to reflow the snapshot automatically.
+ */
+void calc_stack_grid_reflow(GtkWidget *grid, int width);
+
+/**
  * @brief Build the committed register grid, with X last and older registers above it.
  * @param calculator Borrowed controller, accessed exclusively on the GTK main thread while formatting.
- * @param presentation Fraction presentation may apply to X; percentage and DMS affect only the separate Ans row.
- * All registers retain their decimal components for percentage and DMS presentations.
  * @return Floating GtkGrid widget to parent, or NULL for invalid input or formatting/allocation failure.
- * Always contains at least T, Z, Y and X, with blank values for unused registers. Complex values occupy two
- * lines; real values occupy one. An italic i follows each imaginary component. A fixed right-hand marker
+ * Always contains at least T, Z, Y and X, with blank values for unused registers. Registers always use decimal
+ * presentation; fraction, percentage and DMS affect only Ans. Short complex values share one line;
+ * longer values use one line per visible component and follow viewport resizing.
+ * Register rows keep their natural height, so compact rows can leave space below X without shrinking the display.
+ * An italic i follows each imaginary component. A fixed right-hand marker
  * appears only while that inline unit is beyond the viewport. The display's shared bottom scrollbar moves
  * values and its answer together, leaving register headers fixed. No operands change.
  */
-GtkWidget *calc_stack_grid_new(const calc_t *calculator, calc_presentation_t presentation);
+GtkWidget *calc_stack_grid_new(const calc_t *calculator);
 
 /** @brief Direct indices of the register grid's three synchronised columns. */
 typedef enum {
     CALC_STACK_HEADERS, /**< Register names, centred alongside their component lines. */
-    CALC_STACK_VALUES, /**< Native value text, with two lines for a complex value. */
-    CALC_STACK_UNITS /**< Imaginary-unit markers aligned with the second component line. */
+    CALC_STACK_VALUES, /**< Native value text, compacted to one line when it fits the viewport. */
+    CALC_STACK_UNITS /**< Imaginary-unit markers aligned with the final component line. */
 } calc_stack_column_t;
 
 /**

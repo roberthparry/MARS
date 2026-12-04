@@ -286,12 +286,13 @@ static void test_calculator_presentation_case(const void *data)
     bool ok = !strcmp(operation, names[view]) && calc_set_precision(calculator, mars_precision_bits(row->precision, 1)) &&
               calc_enter(calculator, string_c_str(row->input));
     number_t value = calc_result(calculator);
-    string_t *text = ok ? (grid ? calc_value_grid_text(value, calc_precision(calculator), view == CALC_FRACTION) :
+    string_t *text = ok ? (grid ? calc_value_grid_text(value, calc_precision(calculator), view == CALC_FRACTION, NULL) :
                                 calc_result_present(calculator, view)) : NULL;
     num_destroy(&value);
-    bool expected = string_byte_length(row->expected) ? text && !string_compare(text, row->expected) : text == NULL;
+    bool has_expected = grid || string_byte_length(row->expected);
+    bool expected = has_expected ? text && !string_compare(text, row->expected) : text == NULL;
     test_detail_output("actual = %s\n        expected = %s", text ? string_c_str(text) : "unavailable",
-                        string_byte_length(row->expected) ? string_c_str(row->expected) : "unavailable");
+                        has_expected ? string_c_str(row->expected) : "unavailable");
     TEST_ASSERT_TRUE(ok && expected, "answer presentation matches the independent decimal, fraction and percent transcript");
     string_free(text);
     calc_free(calculator);

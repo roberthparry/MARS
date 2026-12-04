@@ -89,11 +89,74 @@ static void number_angle_identity_controls(void)
     TEST_ASSERT_TRUE(ok, "special values return native constants while genuine offsets and approximate π stay numerical");
 }
 
+/* Stateful checks exercise per-handle metadata, including immutable constants and lossless saved values. */
+static void number_result_display_controls(void)
+{
+    NUM_SCOPE(scope);
+    number_t five = num_create_from_long(5), ten = num_create_from_long(10);
+    number_t cosine = num_cos(NUM_ZERO), factorial = num_factorial(5), gamma = num_gamma(five);
+    number_t fibonacci = num_fibonacci(10), partition = num_partition(five);
+    number_t two = num_create_from_long(2), three = num_create_from_long(3);
+    number_t floating_two = num_create_from_double(2), floating_three = num_create_from_double(3);
+    const struct { number_t value; num_display_t display; long expected; } cases[] = {
+        [ 0] = {cosine,                               NUM_DISPLAY_FLOATING,   1},
+        [ 1] = {factorial,                            NUM_DISPLAY_EXACT,    120},
+        [ 2] = {gamma,                                NUM_DISPLAY_FLOATING,  24},
+        [ 3] = {fibonacci,                            NUM_DISPLAY_EXACT,     55},
+        [ 4] = {partition,                            NUM_DISPLAY_EXACT,      7},
+        [ 5] = {num_add(cosine, NUM_ONE),              NUM_DISPLAY_FLOATING,   2},
+        [ 6] = {num_mul(cosine, NUM_ZERO),             NUM_DISPLAY_FLOATING,   0},
+        [ 7] = {num_neg(cosine),                       NUM_DISPLAY_FLOATING,  -1},
+        [ 8] = {num_inv(cosine),                       NUM_DISPLAY_FLOATING,   1},
+        [ 9] = {num_floor(num_div(ten, gamma)),        NUM_DISPLAY_EXACT,      0},
+        [10] = {num_cos(NUM_PI),                       NUM_DISPLAY_FLOATING,  -1},
+        [11] = {num_pow(two, three),                   NUM_DISPLAY_EXACT,      8},
+        [12] = {num_pow(two, floating_three),          NUM_DISPLAY_FLOATING,   8},
+        [13] = {num_pow(floating_two, three),          NUM_DISPLAY_FLOATING,   8},
+        [14] = {num_pow(floating_two, floating_three), NUM_DISPLAY_FLOATING,   8},
+    };
+    bool ok = num_is_exact(cosine) && num_is_immortal(cosine) && num_eq(cosine, NUM_ONE) &&
+              num_display_kind(NUM_ONE) == NUM_DISPLAY_EXACT;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        number_t expected = num_create_from_long(cases[i].expected), copy = num_clone(cases[i].value);
+        number_t precise = num_const_prec(cases[i].value, 512);
+        string_t *record = number_storage_encode(cases[i].value);
+        number_t loaded = record ? number_storage_decode(record) : NUM_NAN;
+        ok = num_eq(cases[i].value, expected) && num_display_kind(cases[i].value) == cases[i].display &&
+             num_display_kind(copy) == cases[i].display && num_display_kind(precise) == cases[i].display &&
+             num_eq(loaded, expected) && num_display_kind(loaded) == cases[i].display && ok;
+        string_free(record);
+    }
+    number_t rational_power = num_pow(two, NUM_NEG_ONE);
+    number_t root = num_pow(two, NUM_HALF);
+    number_t decimal = num_create_from_string("79.33737502024936792276359287711622819061324674312003087844");
+    number_t mixed = num_add(NUM_HALF, num_mul(NUM_I, decimal));
+    number_t exact_complex = num_add(NUM_HALF, num_mul(NUM_I, NUM_ONE_THIRD));
+    string_t *mixed_record = number_storage_encode(mixed);
+    number_t mixed_copy = mixed_record ? number_storage_decode(mixed_record) : NUM_NAN;
+    number_t tagged_mixed = num_add(cosine, num_mul(NUM_I, NUM_ONE_THIRD));
+    string_t *tagged_record = number_storage_encode(tagged_mixed);
+    number_t tagged_copy = tagged_record ? number_storage_decode(tagged_record) : NUM_NAN;
+    ok = num_eq(rational_power, NUM_HALF) && num_is_exact(rational_power) &&
+         num_display_kind(rational_power) == NUM_DISPLAY_EXACT && num_display_kind(root) == NUM_DISPLAY_FLOATING &&
+         num_display_kind(mixed) == NUM_DISPLAY_MIXED && !num_is_exact(mixed) && num_is_exact(exact_complex) &&
+         num_component_display(mixed, false) == NUM_DISPLAY_EXACT &&
+         num_component_display(mixed, true) == NUM_DISPLAY_FLOATING &&
+         num_display_kind(mixed_copy) == NUM_DISPLAY_MIXED && num_eq(mixed_copy, mixed) &&
+         num_is_exact(tagged_mixed) && num_display_kind(tagged_mixed) == NUM_DISPLAY_MIXED &&
+         num_component_display(tagged_copy, false) == NUM_DISPLAY_FLOATING &&
+         num_component_display(tagged_copy, true) == NUM_DISPLAY_EXACT && num_eq(tagged_copy, tagged_mixed) && ok;
+    string_free(mixed_record);
+    string_free(tagged_record);
+    TEST_ASSERT_TRUE(ok, "native display categories survive copies, precision, arithmetic and storage without changing values");
+}
+
 void run_number_constant_tests(void)
 {
     test_run_database_cases(__FILE__, __LINE__, "number.angles", "tests.run_number_constant_tests.angles",
                             number_angle_case);
     number_angle_identity_controls();
+    number_result_display_controls();
     printf(C_CYAN "Testing named constants and decimal powers...\n" C_RESET);
 
     {

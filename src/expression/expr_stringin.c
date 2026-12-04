@@ -2440,6 +2440,11 @@ static expr_binding_expr_t *binding_expr_number_from_value_local(number_t value)
 {
     string_t *text = num_to_string(value);
     expr_binding_expr_t *expr = expr_binding_expr_new_number_text(text ? string_c_str(text) : "NAN");
+    if (expr && num_is_exact(value)) {
+        expr->cached_value = num_scope_detach(num_clone(value));
+        expr->cached_value_valid = true;
+        expr->cached_precision_bits = SIZE_MAX;
+    }
 
     string_free(text);
     return expr;
@@ -2471,8 +2476,7 @@ static expr_t *const_node_from_binding_expr(expr_binding_expr_t *expr)
     }
     expr_binding_expr_free(original_expr);
     node = expr_new_const(value);
-    if (expr->kind != EXPR_BINDING_EXPR_NUMBER && expr_binding_expr_is_numeric_literal(expr) &&
-        (num_is_exact(value) || num_is_real(value))) {
+    if (expr->kind != EXPR_BINDING_EXPR_NUMBER && expr_binding_expr_is_numeric_literal(expr) && num_is_real(value)) {
         expr_binding_expr_free(expr);
         expr = binding_expr_number_from_value_local(value);
     }
@@ -2622,6 +2626,8 @@ static expr_t *apply_integer_power_if_present(expr_t *value, int exponent)
 
 static expr_t *apply_factorial_postfix(expr_t *value)
 {
+    if (expr_is_const(value) && num_is_real(value->c) && num_is_integer(value->c) && num_is_finite(value->c))
+        return apply_unary_preserving_constexpr(&ops_factorial, value, expr_factorial);
     expr_t *one = expr_new_const(NUM_ONE);
     expr_t *incremented;
 

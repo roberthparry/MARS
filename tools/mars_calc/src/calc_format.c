@@ -23,24 +23,37 @@
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_internal.h"
 
-static string_t *calc_decimal_real(number_t value, unsigned precision)
+static string_t *calc_decimal_component(number_t value, unsigned precision, bool result_point)
 {
     if (num_is_zero(value))
-        return string_new_with(signbit(num_to_double(value)) ? "-0.0" : "0.0");
+        return num_display_kind(value) == NUM_DISPLAY_EXACT ? num_to_string(value) :
+               string_new_with(signbit(num_to_double(value)) ? "-0.0" : "0.0");
     int digits = (int)mars_precision_digits(precision);
+    string_t *text;
     if (!num_is_exact(value)) {
         size_t stored = num_get_prec_digits(value);
         if (stored && stored < (size_t)digits)
             digits = (int)stored;
-        return numi_format_value_text(value, 'n', digits);
+        text = numi_format_value_text(value, 'n', digits);
+    } else if (num_is_integer(value)) {
+        text = num_to_string(value);
+    } else {
+        /* Convert exact fractions once, then round decimal digits directly from the native value. */
+        number_t rounded = num_as_inexact_real_prec(value, calc_guarded_precision(precision));
+        text = num_is_finite(rounded) ? numi_format_value_text(rounded, 'n', digits) : NULL;
+        num_destroy(&rounded);
     }
-    if (num_is_integer(value))
-        return num_to_string(value);
-    /* Convert exact fractions once, then round decimal digits directly from the native value. */
-    number_t rounded = num_as_inexact_real_prec(value, calc_guarded_precision(precision));
-    string_t *text = num_is_finite(rounded) ? numi_format_value_text(rounded, 'n', digits) : NULL;
-    num_destroy(&rounded);
+    if (text && result_point && num_display_kind(value) == NUM_DISPLAY_FLOATING && !strpbrk(string_c_str(text), ".eE") &&
+        string_append_cstr(text, ".0") < 0) {
+        string_free(text);
+        text = NULL;
+    }
     return text;
+}
+
+static string_t *calc_decimal_real(number_t value, unsigned precision)
+{
+    return calc_decimal_component(value, precision, true);
 }
 
 /* Direction components provide a scale-independent display budget, including very large or small magnitudes. */
@@ -84,8 +97,10 @@ static string_t *calc_fraction_real(number_t value, unsigned precision)
     return text ? text : calc_decimal_real(value, precision);
 }
 
-static string_t *calc_value_presentation(number_t value, unsigned precision, bool fraction, bool grid)
+static string_t *calc_value_presentation(number_t value, unsigned precision, bool fraction, bool grid,
+                                          unsigned *imaginary_line)
 {
+    if (imaginary_line) *imaginary_line = 0;
     if (!num_is_finite(value) || precision < 53 || precision > 262144)
         return NULL;
     size_t saved = num_get_default_prec_bits();
@@ -97,12 +112,11 @@ static string_t *calc_value_presentation(number_t value, unsigned precision, boo
     }
     bool show_real, show_imaginary;
     calc_complex_visibility(precision, real, imaginary, &show_real, &show_imaginary);
-    bool two_lines = grid && !num_is_real(value);
+    bool two_lines = grid && show_real && show_imaginary;
     string_t *(*component_text)(number_t, unsigned) = fraction ? calc_fraction_real : calc_decimal_real;
-    string_t *text = two_lines && !show_real ? component_text(NUM_ZERO, precision) :
-                     show_real || !show_imaginary ? component_text(real, precision) : string_new();
-    if (text && (show_imaginary || two_lines)) {
-        number_t visible_imaginary = show_imaginary ? imaginary : NUM_ZERO;
+    string_t *text = show_real || !show_imaginary ? component_text(real, precision) : string_new();
+    if (text && show_imaginary) {
+        number_t visible_imaginary = imaginary;
         bool negative = num_lt(visible_imaginary, NUM_ZERO);
         string_t *imaginary_text = component_text(visible_imaginary, precision);
         const char *magnitude = imaginary_text ? string_c_str(imaginary_text) : "";
@@ -117,6 +131,7 @@ static string_t *calc_value_presentation(number_t value, unsigned precision, boo
         string_free(imaginary_text);
         string_free(text);
         text = complex;
+        if (text && imaginary_line) *imaginary_line = two_lines ? 2 : 1;
     }
     num_set_default_prec_bits(saved);
     return text;
@@ -125,13 +140,13 @@ static string_t *calc_value_presentation(number_t value, unsigned precision, boo
 /* Decimal rendering is independent of the owning exact value and never becomes a calculation operand. */
 string_t *calc_value_text(number_t value, unsigned precision)
 {
-    return calc_value_presentation(value, precision, false, false);
+    return calc_value_presentation(value, precision, false, false, NULL);
 }
 
-/* Render complex grid values on exactly two component lines without parsing a formatted decimal. */
-string_t *calc_value_grid_text(number_t value, unsigned precision, bool fraction)
+/* Render visible components and identify the imaginary line without parsing a formatted decimal. */
+string_t *calc_value_grid_text(number_t value, unsigned precision, bool fraction, unsigned *imaginary_line)
 {
-    return calc_value_presentation(value, precision, fraction, true);
+    return calc_value_presentation(value, precision, fraction, true, imaginary_line);
 }
 
 /* Keep the result's exact representation while presenting rational parts in decimal by default. */
@@ -146,7 +161,7 @@ static string_t *calc_fraction_text(const calc_t *calculator)
     number_t value = calc_borrow_result(calculator), real, imaginary;
     if (numi_format_borrow_parts(value, &real, &imaginary) && num_is_exact(real) && num_is_exact(imaginary))
         return num_to_string(value);
-    return calc_value_presentation(value, calc_precision(calculator), true, false);
+    return calc_value_presentation(value, calc_precision(calculator), true, false, NULL);
 }
 
 static string_t *calc_percent_text(const calc_t *calculator)
@@ -160,7 +175,7 @@ static string_t *calc_percent_text(const calc_t *calculator)
         bits = working;
     num_set_default_prec_bits(bits);
     number_t hundred = num_create_from_long(100), scaled = num_mul(value, hundred);
-    string_t *decimal = num_is_zero(scaled) ? num_to_string(scaled) : calc_value_text(scaled, selected);
+    string_t *decimal = num_is_zero(scaled) ? num_to_string(scaled) : calc_decimal_component(scaled, selected, false);
     string_t *text = decimal ? fmt_string("{decimal}%", FMT(decimal)) : NULL;
     string_free(decimal);
     num_destroy(&scaled);

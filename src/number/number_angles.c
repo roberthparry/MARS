@@ -201,8 +201,9 @@ static number_t signed_constant(int index)
     static const number_t *const values[] = {&NUM_ZERO, &NUM_HALF, &NUM_SQRT2_OVER_TWO,
                                              &NUM_SQRT3_OVER_TWO, &NUM_ONE};
     if (index == -4)
-        return NUM_NEG_ONE;
-    return index < 0 ? num_neg(*values[-index]) : *values[index];
+        return number_with_display(NUM_NEG_ONE, NUM_DISPLAY_FLOATING);
+    number_t value = index < 0 ? num_neg(*values[-index]) : *values[index];
+    return number_with_display(value, NUM_DISPLAY_FLOATING);
 }
 
 /* Phase is measured in π/12, reduced exactly modulo 2π before direct indexing. */
@@ -256,9 +257,9 @@ bool number_sincos_identity(number_t angle, number_t *sine, number_t *cosine)
 {
     if (num_is_zero(angle)) {
         if (sine)
-            *sine = NUM_ZERO;
+            *sine = number_with_display(NUM_ZERO, NUM_DISPLAY_FLOATING);
         if (cosine)
-            *cosine = NUM_ONE;
+            *cosine = number_with_display(NUM_ONE, NUM_DISPLAY_FLOATING);
         return true;
     }
     return number_pi_sincos(&angle, sine, cosine);

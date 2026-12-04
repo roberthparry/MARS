@@ -110,7 +110,7 @@ expr_t *expr_simplify_try_floor_ceil_const(const expr_t *op, expr_t *arg)
         return NULL;
 
     folded = expr_is_op(op, &ops_floor) ? num_floor(arg->c) : num_ceil(arg->c);
-    out = expr_new_const(folded);
+    out = expr_new_const(number_with_display(folded, op->ops->result_display));
     num_destroy(&folded);
     expr_free(arg);
     return out;
@@ -295,7 +295,7 @@ expr_t *expr_simplify_try_unary_const_fold(const expr_t *op, expr_t *arg)
         return out;
     }
 
-    out = expr_new_const(folded);
+    out = expr_new_const(number_with_display(folded, op->ops->result_display));
     num_destroy(&folded);
     expr_free(arg);
     return out;
@@ -327,7 +327,7 @@ expr_t *expr_simplify_try_unary_const_value_fold(const expr_t *op, expr_t *arg)
     if (supported_value && op->ops->fold_const_unary(&value, &folded) && num_is_finite(folded)) {
         out = expr_simplify_try_unary_symbolic_inverse_fold(op, &value, arg);
         if (!out) {
-            out = expr_new_const(folded);
+            out = expr_new_const(number_with_display(folded, op->ops->result_display));
             expr_free(arg);
         }
     }
