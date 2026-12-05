@@ -17,6 +17,8 @@
 #include "calc_engine.h"
 
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_application_internal.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_skin_internal.h"
 
 /**
@@ -55,14 +57,6 @@ bool calc_desktop_icon_publish(const string_t *svg, const string_t *data_root, c
  * @note MARS_CALCULATOR_ASSETS overrides both compiled locations. No directory or database is created.
  */
 string_t *calc_assets_directory(void);
-
-/**
- * @brief Run the native desktop window, optionally executing a disposable GUI smoke test.
- * @param argc Argument count for GTK. @param argv Borrowed argument vector.
- * @param smoke_path Optional PNG output path; when supplied, exercise widgets, capture the window and exit.
- * @return Process status, non-zero on application/asset/smoke-test failure. GTK and window resources are released.
- */
-int calc_gui_run(int argc, char **argv, const char *smoke_path);
 
 /**
  * @brief Select Cairo for the standalone calculator unless GSK_RENDERER explicitly selects another backend.

@@ -41,14 +41,14 @@ const calc_named_constant_t *calc_constant_at(unsigned index);
 const char *calc_constant_symbol(const char *name);
 
 /**
- * @brief Resolve native named constants at working precision and calculate Catalan and Apery constants.
+ * @brief Resolve native named constants, including Catalan and Apéry, at working precision.
  * @param name Borrowed exact name.
- * @param bits Working precision from 53 to 262176 bits, including guards; used for finite inexact and extra constants.
+ * @param bits Working precision from 53 to 262176 bits, including guards; used for finite inexact constants.
  * @param value Required output receiving a live number; release with num_destroy(), including immortal aliases.
  * @return True for a recognised name; numerical failure/cancellation then yields NUM_NAN. False for an unknown
  * name, invalid precision or NULL output, with NUM_NAN stored when an output is available.
- * @note Includes every constant supported by num_constant_value(). Extra names use a two-slot perfect hash;
- * calculations use guard precision and restore the caller's default. Exact and non-finite immortal constants are
+ * @note Includes every constant supported by num_constant_value(), without changing the caller's default.
+ * Exact and non-finite immortal constants are
  * shared without allocation. Finite inexact constants retain their native identities at the requested precision.
  * No text is parsed as mathematics.
  */

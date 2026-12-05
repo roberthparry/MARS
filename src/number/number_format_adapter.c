@@ -77,13 +77,72 @@ static string_t *numi_mask_rational(number_t value, const fmt_options_t *options
     return out;
 }
 
+typedef struct {
+    fmt_options_t options;
+    fmt_error_t *error;
+    size_t digits;
+    char *lower;
+    int lower_point;
+    bool lower_negative;
+} numi_constant_mask_t;
+
+static string_t *numi_mask_constant(mpfr_srcptr value, mpfr_rnd_t rounding, void *context, bool *stable)
+{
+    numi_constant_mask_t *mask = context;
+    mpfr_exp_t point;
+    size_t digits_needed = (size_t)(mpfr_get_prec(value) * 0.301029995663981195) + 8u;
+    if (digits_needed < mask->digits)
+        digits_needed = mask->digits;
+    char *digits = mpfr_get_str(NULL, &point, 10, digits_needed, value, rounding);
+    if (!digits)
+        return NULL;
+    bool negative = digits[0] == '-';
+    string_t *out = fmt_mask_decimal(&mask->options, digits + negative, (int)point, negative, mask->error);
+    if (rounding == MPFR_RNDD) {
+        if (mask->lower)
+            mpfr_free_str(mask->lower);
+        mask->lower = digits;
+        mask->lower_point = (int)point;
+        mask->lower_negative = negative;
+    } else {
+        *stable = mask->lower && fmt_mask_interval_stable(&mask->options,
+            mask->lower + mask->lower_negative, mask->lower_point, mask->lower_negative,
+            digits + negative, (int)point, negative);
+        mpfr_free_str(digits);
+        if (mask->lower)
+            mpfr_free_str(mask->lower);
+        mask->lower = NULL;
+    }
+    return out;
+}
+
 static string_t *numi_mask_mpfr(number_t value, const fmt_options_t *options, fmt_error_t *error)
 {
-    mpfr_srcptr real = number_mpfr_value(number_impl_const(&value)->value.mpfr);
+    const number_mpfr_t *source = number_impl_const(&value)->value.mpfr;
+    mpfr_srcptr real = number_mpfr_value(source);
+    if (!real)
+        return NULL;
     if (!mpfr_number_p(real))
         return fmt_mask_real(options, mpfr_get_ld(real, MPFR_RNDN), error);
     if (mpfr_zero_p(real))
         return fmt_mask_decimal(options, "0", 1, mpfr_signbit(real) != 0, error);
+    if (source->constant_id != NUMBER_CONST_COUNT) {
+        numi_constant_mask_t mask = {.options = *options, .error = error};
+        mask.options.precision = (int)num_get_prec_digits(value);
+        mask.digits = fmt_mask_precision(&mask.options);
+        if (!mask.digits) {
+            if (error)
+                *error = *fmt_last_error();
+            return NULL;
+        }
+        if (mask.digits < (size_t)mask.options.precision + 64u)
+            mask.digits = (size_t)mask.options.precision + 64u;
+        mpfr_prec_t bits = (mpfr_prec_t)(mask.digits * 3.321928094887362348) + 1;
+        string_t *out = number_constant_format(source->constant_id, bits, numi_mask_constant, &mask);
+        if (mask.lower)
+            mpfr_free_str(mask.lower);
+        return out;
+    }
     mpz_t coefficient;
     mpz_init(coefficient);
     mpfr_exp_t exponent = mpfr_get_z_2exp(coefficient, real);

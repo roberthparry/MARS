@@ -3,8 +3,8 @@
  * @brief Common GTK constructors for the calculator's title-bar controls and faithful Help illustrations.
  *
  * Mode and angle indicators share a compact text style; precision steps add a small border. Icon menus
- * use the same native button, icon-theme resource and outline wherever they are illustrated. Appearance
- * remains in calculator.css and follows the selected palette without separate artwork or copied geometry.
+ * use the same native button and outline wherever they are illustrated. The Help question mark has fixed
+ * vector geometry so desktop icon themes cannot replace it with another symbol. Colours follow the palette.
  */
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_header_internal.h"
@@ -28,5 +28,39 @@ GtkWidget *calc_header_menu_new(const char *icon_name, const char *description)
     gtk_widget_add_css_class(button, "titlebar-menu");
     gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(button), icon_name);
     gtk_widget_set_tooltip_text(button, description);
+    return button;
+}
+
+static void calc_header_help_draw(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data)
+{
+    (void)data;
+    GdkRGBA colour;
+    gtk_widget_get_color(GTK_WIDGET(area), &colour);
+    gdk_cairo_set_source_rgba(cr, &colour);
+    cairo_scale(cr, width / 16.0, height / 16.0);
+    cairo_set_line_width(cr, 1.1);
+    cairo_arc(cr, 8, 8, 7, 0, 2 * G_PI);
+    cairo_stroke(cr);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    cairo_set_line_width(cr, 1.5);
+    cairo_move_to(cr, 5.8, 5.6);
+    cairo_curve_to(cr, 5.8, 2.9, 10.4, 2.9, 10.4, 5.6);
+    cairo_curve_to(cr, 10.4, 7.2, 8, 7.2, 8, 9.3);
+    cairo_stroke(cr);
+    cairo_arc(cr, 8, 11.9, 0.8, 0, 2 * G_PI);
+    cairo_fill(cr);
+}
+
+/* Keep Help recognisable as a question mark regardless of the desktop's symbolic icon theme. */
+GtkWidget *calc_header_help_new(void)
+{
+    GtkWidget *button = calc_header_menu_new(NULL, "Help and About");
+    GtkWidget *symbol = gtk_drawing_area_new();
+    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(symbol), 16);
+    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(symbol), 16);
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(symbol), calc_header_help_draw, NULL, NULL);
+    gtk_widget_set_halign(symbol, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(symbol, GTK_ALIGN_CENTER);
+    gtk_menu_button_set_child(GTK_MENU_BUTTON(button), symbol);
     return button;
 }

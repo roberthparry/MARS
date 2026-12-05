@@ -111,27 +111,51 @@ string_t *number_format_qcomplex_text(const number_t *number, bool scientific, i
     return qci_format_value_text(number_impl_const(number)->value.qc, &options);
 }
 
-string_t *number_format_mpfr_text(const number_t *number, bool scientific, int precision)
+typedef struct {
+    const char *format;
+    int digits;
+} number_mpfr_text_options_t;
+
+static string_t *number_mpfr_text(mpfr_srcptr value, mpfr_rnd_t rounding, void *context, bool *stable)
 {
-    mpfr_srcptr value = number ? number_mpfr_value(number_impl_const(number)->value.mpfr) : NULL;
+    const number_mpfr_text_options_t *options = context;
     int needed;
     char *out;
     string_t *text;
 
-    if (!value)
-        return NULL;
-    const char *fmt = scientific ? "%.*RE" : "%.*Rg";
-    int digits = precision >= 0 ? precision : (int)num_get_prec_digits(*number);
-    needed = mpfr_snprintf(NULL, 0u, fmt, digits, value);
+    (void)rounding;
+    (void)stable;
+    needed = mpfr_snprintf(NULL, 0u, options->format, options->digits, value);
     if (needed < 0)
         return NULL;
     out = malloc((size_t)needed + 1u);
     if (!out)
         return NULL;
-    mpfr_snprintf(out, (size_t)needed + 1u, fmt, digits, value);
+    mpfr_snprintf(out, (size_t)needed + 1u, options->format, options->digits, value);
     text = string_new_with(out);
     free(out);
     return text;
+}
+
+string_t *number_format_mpfr_text(const number_t *number, bool scientific, int precision)
+{
+    const number_mpfr_t *source = number ? number_impl_const(number)->value.mpfr : NULL;
+    mpfr_srcptr value = source ? number_mpfr_value(source) : NULL;
+    if (!value)
+        return NULL;
+    number_mpfr_text_options_t options = {
+        .format = scientific ? "%.*RE" : "%.*Rg",
+        .digits = precision >= 0 ? precision : (int)num_get_prec_digits(*number),
+    };
+    if (source->constant_id != NUMBER_CONST_COUNT && mpfr_number_p(value)) {
+        /* Decimal precision can exceed the number of digits carried by the binary snapshot. */
+        double requested = ((double)options.digits + 2) * 3.321928094887362348;
+        if (requested > (double)MPFR_PREC_MAX - 64)
+            return NULL;
+        mpfr_prec_t bits = requested >= MPFR_PREC_MIN ? (mpfr_prec_t)requested + 1 : MPFR_PREC_MIN;
+        return number_constant_format(source->constant_id, bits, number_mpfr_text, &options);
+    }
+    return number_mpfr_text(value, MPFR_RNDN, &options, NULL);
 }
 
 string_t *number_format_complex_text(const number_t *number, bool scientific, int precision)
@@ -175,8 +199,16 @@ string_t *number_format_complex_text(const number_t *number, bool scientific, in
         goto done;
     mpfr_snprintf(real_buffer, (size_t)real_needed + 1u, fmt, digits, mpc_realref(tmp));
     mpfr_snprintf(imag_buffer, (size_t)imag_needed + 1u, fmt, digits, imag_abs);
-    real = string_new_with(real_buffer);
-    imag = string_new_with(imag_buffer);
+    real = number_impl_const(&value->real)->kind == NUMBER_MPFR ?
+               number_format_mpfr_text(&value->real, scientific, digits) : string_new_with(real_buffer);
+    if (number_impl_const(&value->imag)->kind == NUMBER_MPFR) {
+        string_t *signed_imag = number_format_mpfr_text(&value->imag, scientific, digits);
+        if (signed_imag)
+            imag = string_new_with(string_c_str(signed_imag) + (string_c_str(signed_imag)[0] == '-'));
+        string_free(signed_imag);
+    } else {
+        imag = string_new_with(imag_buffer);
+    }
     if (!real || !imag)
         goto done;
     {

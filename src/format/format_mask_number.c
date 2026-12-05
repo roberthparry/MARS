@@ -137,6 +137,44 @@ static long double fx_approximate(const char *digits, int point)
     return value * powl(10.0L, (long double)point - (long double)count);
 }
 
+/* Certify that interval rendering uses one conditional section and one narrowed conversion value. */
+bool fmt_mask_interval_stable(const fmt_options_t *options,
+                             const char *first_digits, int first_point, bool first_negative,
+                             const char *last_digits, int last_point, bool last_negative)
+{
+    if (!options || !options->mask || !first_digits || !*first_digits || !last_digits || !*last_digits ||
+        first_point < -100000 || first_point > 100000 || last_point < -100000 || last_point > 100000 ||
+        strlen(first_digits) > 100000u || strlen(last_digits) > 100000u ||
+        strspn(first_digits, "0123456789") != strlen(first_digits) ||
+        strspn(last_digits, "0123456789") != strlen(last_digits) || first_negative != last_negative ||
+        fx_zero(first_digits) != fx_zero(last_digits))
+        return false;
+    while (first_digits[0] == '0' && first_digits[1]) {
+        ++first_digits;
+        --first_point;
+    }
+    while (last_digits[0] == '0' && last_digits[1]) {
+        ++last_digits;
+        --last_point;
+    }
+    const fmt_mask_t *plan = options->mask;
+    /* At most three numeric sections; every threshold must stay outside the interval, including equality codes. */
+    unsigned count = plan->sections > 3u ? 3u : plan->sections;
+    for (unsigned i = 0; i < count; ++i) {
+        const fmt_mask_section_t *section = &plan->section[i];
+        if (section->condition &&
+            fx_compare(first_digits, first_point, first_negative, section->threshold,
+                       section->threshold_point, section->threshold_negative) !=
+                fx_compare(last_digits, last_point, last_negative, section->threshold,
+                           section->threshold_point, section->threshold_negative))
+            return false;
+        if ((section->date || section->slash != SIZE_MAX) &&
+            fx_approximate(first_digits, first_point) != fx_approximate(last_digits, last_point))
+            return false;
+    }
+    return true;
+}
+
 static void fx_best_fraction(long double value, uint64_t limit, uint64_t *numerator, uint64_t *denominator)
 {
     uint64_t p0 = 0u, q0 = 1u, p1 = 1u, q1 = 0u;

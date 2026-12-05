@@ -97,10 +97,22 @@ static number_mpfr_t number_pi_squared_mpfr_value = {
     .constant_id = NUMBER_CONST_PI_SQUARED, .immortal = true, .initialised = false};
 static number_mpfr_t number_2pi_cubed_mpfr_value = {
     .constant_id = NUMBER_CONST_2PI_CUBED, .immortal = true, .initialised = false};
+static number_mpfr_t number_catalan_mpfr_value = {
+    .constant_id = NUMBER_CONST_CATALAN, .immortal = true, .initialised = false};
+
+static number_mpfr_t number_apery_mpfr_value = {
+    .constant_id = NUMBER_CONST_APERY, .immortal = true, .initialised = false};
+
 static number_mpfr_t number_nan_mpfr_value = {.constant_id = NUMBER_CONST_NAN, .immortal = true, .initialised = false};
 static number_mpfr_t number_inf_mpfr_value = {.constant_id = NUMBER_CONST_INF, .immortal = true, .initialised = false};
 static number_mpfr_t number_ninf_mpfr_value = {
     .constant_id = NUMBER_CONST_NINF, .immortal = true, .initialised = false};
+
+static const number_private_t number_catalan_value = {
+    .kind = NUMBER_MPFR, .value.mpfr = &number_catalan_mpfr_value};
+
+static const number_private_t number_apery_value = {
+    .kind = NUMBER_MPFR, .value.mpfr = &number_apery_mpfr_value};
 
 static const number_private_t number_zero_value = {.kind = NUMBER_MPZ, .value.mpz = &number_zero_mpz_value};
 
@@ -255,6 +267,8 @@ static number_mpfr_t *const number_immortal_mpfr_values[] = {&number_pi_mpfr_val
                                                              &number_ln_2pi_mpfr_value,
                                                              &number_pi_squared_mpfr_value,
                                                              &number_2pi_cubed_mpfr_value,
+                                                             &number_catalan_mpfr_value,
+                                                             &number_apery_mpfr_value,
                                                              &number_nan_mpfr_value,
                                                              &number_inf_mpfr_value,
                                                              &number_ninf_mpfr_value};
@@ -268,6 +282,8 @@ typedef union {
     number_t pub;
 } number_const_u;
 
+static const number_const_u num_catalan_storage = {.priv = number_catalan_value};
+static const number_const_u num_apery_storage = {.priv = number_apery_value};
 static const number_const_u num_zero_storage = {.priv = number_zero_value};
 static const number_const_u num_one_storage = {.priv = number_one_value};
 static const number_const_u num_neg_one_storage = {.priv = number_neg_one_value};
@@ -319,6 +335,8 @@ static const number_const_u num_2pi_cubed_storage = {.priv = number_2pi_cubed_va
 static const number_const_u num_i_storage = {.priv = number_i_value};
 static const number_const_u num_neg_i_storage = {.priv = number_neg_i_value};
 
+extern const number_t NUM_CATALAN __attribute__((alias("num_catalan_storage")));
+extern const number_t NUM_APERY __attribute__((alias("num_apery_storage")));
 extern const number_t NUM_ZERO __attribute__((alias("num_zero_storage")));
 extern const number_t NUM_ONE __attribute__((alias("num_one_storage")));
 extern const number_t NUM_NEG_ONE __attribute__((alias("num_neg_one_storage")));

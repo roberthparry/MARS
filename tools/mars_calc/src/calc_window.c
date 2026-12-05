@@ -1536,6 +1536,7 @@ static void calc_mode_keys_changed(calc_window_t *window)
     gtk_widget_set_tooltip_text(window->answer, rpn ? "Duplicate the top stored RPN operand" :
                                                    "Reuse the previous numerical answer");
     calc_shortcuts_set_mode(GTK_GRID(window->keypad), rpn);
+    calc_chooser_set_rpn(window->functions, rpn);
     calc_inverse_changed(NULL, window);
     calc_help_set_key_mode(window->help, rpn);
 }
@@ -3050,6 +3051,7 @@ static void calc_activate(GtkApplication *application, gpointer data)
     window->precision = settings.precision;
     window->custom = settings.custom;
     window->custom_units = settings.custom_units;
+    window->custom_unit = gtk_drop_down_get_selected(GTK_DROP_DOWN(window->custom_units));
     window->custom_apply = settings.custom_apply;
     calc_custom_show_bits(window, preferences.precision);
     gtk_header_bar_pack_end(GTK_HEADER_BAR(header), window->settings);
@@ -3333,7 +3335,9 @@ static void calc_activate(GtkApplication *application, gpointer data)
                          gtk_drop_down_get_selected(GTK_DROP_DOWN(window->angles)) != (unsigned)preferences.angles ||
                          gtk_drop_down_get_selected(GTK_DROP_DOWN(window->mode)) != (unsigned)preferences.mode ||
                          gtk_drop_down_get_selected(GTK_DROP_DOWN(window->skin)) != preferences.skin ||
-                         gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(window->custom)) != (int)preferences.precision ||
+                         gtk_drop_down_get_selected(GTK_DROP_DOWN(window->custom_units)) != 1 ||
+                         gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(window->custom)) !=
+                             (int)mars_precision_digits(preferences.precision) ||
                          gtk_range_get_value(GTK_RANGE(window->precision)) !=
                              mars_precision_slider_position(preferences.precision) || window->failed;
         g_print("Calculator restored preferences: mode=%s precision=%u skin=%u angles=%s\n",

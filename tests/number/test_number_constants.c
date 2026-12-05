@@ -16,9 +16,9 @@
 #include "format-t.h"
 #include "string-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 #define MARS_SHARED_NUMBER_STORAGE_INTERNAL_ACCESS
-#include "internal/number_storage_internal.h"
+#include "number_storage_internal.h"
 #include "test_harness.h"
 #include "test_database.h"
 #include "test_number.h"

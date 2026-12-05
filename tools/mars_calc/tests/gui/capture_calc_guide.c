@@ -208,6 +208,17 @@ static void prepare_fraction(Display *display, const XWindowAttributes *main)
     click(display, main->x + main->width * 7 / 12, main->y + main->height - 45);
 }
 
+static void resize_calculator(Display *display, unsigned width, unsigned height)
+{
+    XWindowAttributes geometry;
+    Window window = calculator_window(display, &geometry);
+    if (window) {
+        XResizeWindow(display, window, width, height);
+        XFlush(display);
+        usleep(400000);
+    }
+}
+
 static void prepare_stack_space(Display *display, const XWindowAttributes *main)
 {
     prepare_stack(display, main);
@@ -232,13 +243,13 @@ static void prepare_stack_space(Display *display, const XWindowAttributes *main)
         key(display, short_imaginary[i]);
         usleep(300000);
     }
-    XWindowAttributes geometry;
-    Window window = calculator_window(display, &geometry);
-    if (window) {
-        XResizeWindow(display, window, 800, 815);
-        XFlush(display);
-        usleep(400000);
-    }
+    resize_calculator(display, 800, 815);
+}
+
+static void prepare_scientific_stack(Display *display, const XWindowAttributes *main)
+{
+    prepare_stack_space(display, main);
+    resize_calculator(display, 1280, 1054);
 }
 
 static void prepare_dms(Display *display, const XWindowAttributes *main)
@@ -252,12 +263,6 @@ static void prepare_dms(Display *display, const XWindowAttributes *main)
 static void prepare_settings(Display *display, const XWindowAttributes *main)
 {
     click(display, main->x + main->width - 170, main->y + 27);
-    XWindowAttributes popup = {0};
-    if (!popup_geometry(display, &popup))
-        return;
-    click(display, popup.x + 235, popup.y + popup.height - 45);
-    key(display, XK_Down);
-    key(display, XK_Return);
 }
 
 static void prepare_functions(Display *display, const XWindowAttributes *main)
@@ -329,7 +334,9 @@ int main(int argc, char **argv)
         {"numeric-saturn",    "rpn",   "degrees", 5, 1280,  954, false, prepare_percent  },
         {"answer-saturn",     "infix", "radians", 5,  640,  774, false, prepare_complex  },
         {"stack-saturn",      "rpn",   "radians", 5,  640,  720, false, prepare_stack      },
-        {"stack-space-saturn","rpn",   "radians", 5,  640,  720, false, prepare_stack_space}
+        {"stack-space-saturn","rpn",   "radians", 5,  640,  720, false, prepare_stack_space},
+        {"scientific_stack_saturn", "rpn", "radians", 5, 640, 720, false, prepare_scientific_stack},
+        {"scientific_infix_earth", "infix", "radians", 0, 1100, 874, false, prepare_complex}
     };
     bool ok = true;
     for (unsigned i = 0; ok && i < sizeof scenes / sizeof *scenes; ++i) {

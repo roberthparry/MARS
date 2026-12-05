@@ -200,6 +200,23 @@ typedef struct {
 string_t *fmt_mask_decimal(const fmt_options_t *options, const char *digits, int point, bool negative, fmt_error_t *error);
 
 /**
+ * @brief Check that a decimal interval cannot cross a mask condition or narrowed conversion boundary.
+ * @param options Borrowed compiled mask options, valid throughout the call.
+ * @param first_digits Borrowed unsigned decimal coefficient for one endpoint.
+ * @param first_point Decimal point position of the first endpoint.
+ * @param first_negative Sign of the first endpoint.
+ * @param last_digits Borrowed unsigned decimal coefficient for the other endpoint.
+ * @param last_point Decimal point position of the other endpoint.
+ * @param last_negative Sign of the other endpoint.
+ * @return True when all condition comparisons and any calendar or fraction conversion are stable; false
+ * for a crossing or invalid input. Endpoints may be supplied in either order. No allocation or mutation occurs.
+ * Numeric adapters must additionally check that rounding both endpoints produces identical output.
+ */
+bool fmt_mask_interval_stable(const fmt_options_t *options,
+                             const char *first_digits, int first_point, bool first_negative,
+                             const char *last_digits, int last_point, bool last_negative);
+
+/**
  * @brief Render a C real using a compiled spreadsheet cell format mask without narrowing its precision.
  * @param options Borrowed options with non-NULL mask.
  * @param value Copied native real, including signed zero and non-finite values.

@@ -22,6 +22,8 @@
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_build.h"
 #define MARS_CALC_INTERNAL_ACCESS
+#include "calc_help_credits_internal.h"
+#define MARS_CALC_INTERNAL_ACCESS
 #include "calc_help_reference_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_help_topics_internal.h"
@@ -481,9 +483,10 @@ static void calc_help_about(GSimpleAction *action, GVariant *parameter, gpointer
         gtk_about_dialog_set_comments(GTK_ABOUT_DIALOG(help->about),
                                       "Native desktop scientific calculator powered by libmarscalc.\nRPN and Infix entry.");
         gtk_about_dialog_set_copyright(GTK_ABOUT_DIALOG(help->about),
-                                       "Copyright © 2026 Rob Parry and MARS contributors");
-        const char *authors[] = {"Rob Parry", "MARS contributors", NULL};
+                                       "Copyright © 2026 Rob Parry");
+        const char *authors[] = {"Rob Parry", NULL};
         gtk_about_dialog_set_authors(GTK_ABOUT_DIALOG(help->about), authors);
+        calc_help_about_add_credits(GTK_ABOUT_DIALOG(help->about));
         gtk_about_dialog_set_license_type(GTK_ABOUT_DIALOG(help->about), GTK_LICENSE_MIT_X11);
         gtk_about_dialog_set_website(GTK_ABOUT_DIALOG(help->about), "https://github.com/roberthparry/MARS");
         gtk_about_dialog_set_website_label(GTK_ABOUT_DIALOG(help->about), "MARS project");
@@ -516,7 +519,7 @@ calc_help_t *calc_help_new(GtkApplicationWindow *parent)
     g_weak_ref_init(&help->reference_ref, NULL);
     g_weak_ref_init(&help->keypad_ref, NULL);
     help->parent = parent;
-    help->button = g_object_ref_sink(calc_header_menu_new("help-browser-symbolic", "Help and About"));
+    help->button = g_object_ref_sink(calc_header_help_new());
     gtk_accessible_update_property(GTK_ACCESSIBLE(help->button), GTK_ACCESSIBLE_PROPERTY_LABEL, "Help and About", -1);
     static const char *const names[] = {"help", "shortcuts", "about"};
     static const char *const labels[] = {"Help…", "Keyboard shortcuts…", "About Marscalc…"};
@@ -540,6 +543,7 @@ calc_help_t *calc_help_new(GtkApplicationWindow *parent)
     if (link) file_read_link(link, &executable);
     help->details = fmt_string("Mars Desktop Calculator\nBuild: {build}\nExecutable: {executable}\n"
                                 "GTK: {major}.{minor}.{micro}\nNumerical engine: libmarscalc\n"
+                                "Numerical libraries: GNU GMP, GNU MPFR, GNU MPC\n"
                                 "Help and calculations work offline.", FMT(build, CALC_BUILD_ID),
                                 FMT(executable, executable ? executable : "unavailable"),
                                 FMT(major, gtk_get_major_version()), FMT(minor, gtk_get_minor_version()),

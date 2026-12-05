@@ -3,7 +3,7 @@ DataLicense: CC0-1.0
 SPDXID: SPDXRef-DOCUMENT
 DocumentName: MARS-dependency-inventory
 DocumentNamespace: https://github.com/roberthparry/MARS/spdx/dependencies-2026-10-11
-Creator: Organization: MARS contributors
+Creator: Person: Rob Parry
 Created: 2026-10-11T00:00:00Z
 CreatorComment: This inventory describes source-tree dependencies. System package versions are selected by the builder or distributor.
 
@@ -13,7 +13,7 @@ PackageDownloadLocation: git+https://github.com/roberthparry/MARS.git
 FilesAnalyzed: false
 PackageLicenseConcluded: MIT
 PackageLicenseDeclared: MIT
-PackageCopyrightText: Copyright (c) 2026 Rob Parry and MARS contributors
+PackageCopyrightText: Copyright (c) 2026 Rob Parry
 PackageComment: Maintained MARS application, configuration, generation, test, coverage and release-evidence tooling is native C and does not require a Python interpreter. Historical data-generation packages remain inventoried for provenance.
 
 PackageName: GTK

@@ -6,6 +6,13 @@ adjustable multiprecision arithmetic, real and complex numbers, exact fractions
 and the same fourteen skins as MARS Lab. Close it normally and reopen to continue
 with the same calculation, stack, memory and unfinished entry.
 
+The numerical foundations of `libmarscalc` include [GNU GMP](https://gmplib.org/)
+for exact integers (`mpz_t`) and rational fractions (`mpq_t`),
+[GNU MPFR](https://www.mpfr.org/) for multiprecision real floating-point arithmetic,
+and [GNU MPC](https://www.multiprecision.org/mpc/) for multiprecision complex floating-point arithmetic.
+MARS provides additional numerical functions, representations and calculator facilities on top of these libraries.
+MPZ and MPQ are parts of GMP, rather than separate library dependencies.
+
 [![Marscalc in Infix mode with the Earth skin, showing the result 14](images/marscalc/infix-earth.png)](images/marscalc/infix-earth.png)
 
 The screenshots show the current native application with isolated settings.
@@ -18,7 +25,8 @@ On Ubuntu, install the development files with `sudo apt install libgtk-4-dev`.
 GTK 4.12 or newer is required for building; an up-to-date executable can be
 installed using the runtime libraries alone. The calculator's other development
 packages are `build-essential`, `pkg-config`, `libgmp-dev`, `libmpfr-dev`,
-`libmpc-dev`, `libunistring-dev` and `libsodium-dev`. Its build does not require
+`libmpc-dev`, `libunistring-dev` and `libsodium-dev`. Install `librsvg2-common`
+for SVG icons and skins when building on a minimal system. Its build does not require
 SQLCipher, libcurl or the Lab tools. See [Building](building.md) for the wider project.
 
 From the project root:
@@ -31,6 +39,7 @@ From the project root:
 | `sudo make install-marscalc` | Installs system-wide under the default `/usr/local` prefix. |
 | `make uninstall-marscalc PREFIX="$HOME/.local"` | Removes the per-user installation. |
 | `make -j1 package-marscalc` | Builds `build/packages/marscalc/marscalc_0.1.0-1_amd64.deb` on amd64. |
+| `make -j1 source-marscalc` | Creates `build/packages/marscalc/marscalc-0.1.0.tar.xz` with the calculator's standalone build sources. |
 
 After installation, open **Mars Desktop Calculator** from Applications and pin
 it to the dock if desired. Normal launches bring the existing calculator window
@@ -44,6 +53,7 @@ Close and reopen a running calculator to load application or stylesheet changes.
 The **?** menu sits beside the settings cog in the title bar. It contains
 **Help…**, **Keyboard shortcuts…** and **About Marscalc…**. **F1** opens Help;
 the settings menu continues to contain calculator settings.
+The circled question mark follows the skin's colour and stays the same across desktop icon themes.
 
 **How to use this Help** is the first topic and opens initially. It contains a
 screenshot of the actual Help window with that topic selected, including a few
@@ -135,8 +145,17 @@ Search accepts keypad captions and descriptions as well as function names.
 
 [![Function reference with keypad caption, mathematical guidance and live green tick](images/marscalc/functions.png)](images/marscalc/functions.png)
 
-About shows the selected skin's icon, the source build identifier, credits, licence and
-project link. Its **System** page includes the executable location and GTK version.
+About names Rob Parry as the creator and copyright holder, alongside the selected
+skin's icon, source build identifier, licence and project link. **Credits** groups
+the numerical, desktop, supporting-library and data acknowledgements.
+The artwork entry is brief: skin artwork is adapted from
+NASA, ESA and other credited sources. Full image credits, source links and adaptation
+details are retained in the [distributed copyright notice](../packaging/marscalc/copyright),
+installed under `share/doc/marscalc/copyright` beneath the installation prefix.
+The SVGs retain their source descriptions; the original photographs are not bundled.
+Its **System** page includes the executable location, GTK version
+and numerical library names. These system libraries retain their own licences;
+the About window's MIT licence identifies Marscalc itself.
 A build identifier ending in `-modified` indicates uncommitted changes to tracked
 files at build time.
 This distinguishes the installed copy from a project build. Help and About follow
@@ -158,11 +177,17 @@ The default package version is **0.1.0-1**. Set `PACKAGE_VERSION` to select
 another Debian version, and `PACKAGE_DIR` to change the output directory.
 For example, `make -j1 package-marscalc PACKAGE_VERSION=0.1.1-1` produces
 `build/packages/marscalc/marscalc_0.1.1-1_amd64.deb` on amd64.
+Download filenames replace `~`, `+` and any remaining `:` with dots so GitHub
+keeps their names on upload. The Debian package's embedded version is unchanged:
+version `0.1.0-1~ubuntu24.04` downloads as `marscalc_0.1.0-1.ubuntu24.04_amd64.deb`.
+The release target uses those filenames consistently in installation notes,
+checksums, installed-package verification and the final bundle.
 
 The target builds in an isolated temporary directory with Debian hardening
 flags, installs into a staging tree under `/usr`, and generates runtime
 dependencies from the actual executable. Sound-library dependencies are
-explicit because the application loads them dynamically. The package contains
+explicit because the application loads them dynamically. The SVG loader is
+also a required dependency so icons and skins render on minimal installations. The package contains
 the executable, skins, icon, launcher, offline Help, keypad sound, manual page
 and licence notices. It embeds `libmarscalc.a`; no separate MARS library package,
 database, test history, preferences or saved calculation is included.
@@ -175,6 +200,78 @@ over `/usr/bin/marscalc`; retire that earlier manual installation when switching
 to package-managed releases. Build on each supported Ubuntu or Debian release
 to obtain dependencies suitable for that release. Creating a package does not
 install it, publish it or configure an APT repository.
+
+`make -j1 source-marscalc` exports a calculator-only source archive, including its
+numerical support code, required shared interfaces, skins, Help resources,
+generators, native GUI checks and licence notices. Its root Makefile builds
+without the rest of MARS. The included `README.md` provides the public repository's
+front page, with screenshots, installation instructions and a request for feedback.
+Its maintained template is `packaging/marscalc/README.github`; the exporter includes
+the two enlarged scientific-keypad screenshots from `docs/images/marscalc/`, including
+the RPN stack and multiprecision complex values. These images use the available page width
+and link to their original resolutions. The `README.txt` gives
+the Ubuntu prerequisites and build, package and GUI-verification commands. Set `SOURCE_VERSION` for the
+upstream version and `SOURCE_PACKAGE_DIR` for the output directory.
+
+The source archive contains `SOURCE-SHA256SUMS` for its source and resource files.
+`SOURCE-REVISION` derives an identity from that manifest and supplies the About
+window's build identifier, including when no Git checkout is present. Release
+packages should be built from this exported tree so the executable and published
+sources have the same snapshot identity. Keep distinct package filenames and
+supported-Ubuntu labels for builds made against different distribution versions.
+Prepare the packages, source archive, checksums and installation notes locally,
+then publish them together after reviewing the release contents.
+
+### Automated release
+
+`make -j1 release-marscalc` performs the complete local Ubuntu release workflow.
+It exports one calculator-only snapshot, builds both amd64 installers, runs the
+native GUI suite sequentially on Ubuntu 24.04, then captures the current keypad,
+Help and About windows. Each installer is installed and exercised in its disposable
+Ubuntu userspace, including all fourteen skins, numerical sanity checks, source
+identity, runtime dependencies and installed notices. Lintian and attachment
+checksums must pass before the candidate replaces the preceding release.
+
+The default output is `build/releases/marscalc-0.1.0/`. Progress starts with `RELEASE:`;
+successful output ends with `Release ready:`, the output directory and its
+manifest-derived source identity. The directory contains `assets/`, `screenshots/`,
+`logs/`, installation and validation notes, and `marscalc-0.1.0-release.tar.xz` with
+its SHA-256 sidecar. Only `assets/` and optional screenshots are publication
+attachments. Nothing is committed, tagged, uploaded or published by the target.
+
+The prepared Ubuntu roots must already contain their prerequisites. The target
+does not download operating systems, install host packages or run memory tools.
+It requires Bubblewrap (`bwrap`) and uses read-only build namespaces, temporary
+desktop data and writable disposable roots only for package installation.
+The 24.04 SDK needs the calculator development and Debian packaging packages,
+Lintian and the native GUI-test prerequisites listed below. The 26.04 runtime
+root needs the calculator dependencies, `xvfb`, `xauth` and fonts. APT must have
+provisioned these dependencies beforehand; installation verification uses dpkg.
+
+| Make variable | Purpose and default |
+| :-- | :-- |
+| `CALC_RELEASE_VERSION` | Upstream version; defaults to `SOURCE_VERSION` (`0.1.0`). |
+| `CALC_RELEASE_REVISION` | Debian revision before the Ubuntu suffix; defaults to `1`. |
+| `CALC_RELEASE_DIR` | Final directory; defaults to `build/releases/marscalc-<version>`. |
+| `CALC_RELEASE_WORK` | Build work; defaults to `third_party/marscalc-release-work.tmp/automated`. |
+| `CALC_RELEASE_24_ROOT` | Disposable 24.04 SDK/runtime; defaults to `third_party/marscalc-release-work.tmp/ubuntu24`. |
+| `CALC_RELEASE_26_ROOT` | Disposable 26.04 runtime; defaults to `third_party/marscalc-release-work.tmp/ubuntu26`. |
+| `CALC_RELEASE_26_BUILD_ROOT` | Optional 26.04 SDK; otherwise the host must itself be Ubuntu 26.04. Its build still runs in a read-only namespace. |
+| `CALC_RELEASE_JOBS` | Compilation jobs, from 1 to 64; defaults to 2. All tests use one job. |
+| `CALC_RELEASE_EPOCH` | Reproducible archive timestamp; uses `SOURCE_DATE_EPOCH`, or the last commit timestamp. |
+
+`make check-marscalc-release` checks the configured versions and prerequisite
+paths without exporting or building a release. It prints `Release prerequisites:
+ready` when those checks pass. `make -j1 test_marscalc_release` verifies rejection
+of unsafe/mismatched configurations, host-installation refusal, concurrent-run
+locking and preservation of an existing release when export fails.
+
+The target retains failed staging directories and build work for diagnosis.
+It also retains the preceding completed candidate at the printed backup path.
+Locks are released automatically if the coordinator exits. Review and remove
+old work and backups when no longer needed. Existing release directories are
+replaced only when they contain the expected release metadata; ordinary
+directories are rejected. A failed run leaves the current candidate in place.
 
 ## Entering numbers and expressions
 
@@ -588,6 +685,11 @@ and **i**, using the same button size as the rest of the keypad.
 The same constants remain available through
 **ƒ(x)** when their buttons are hidden. They are calculated natively; no fixed
 decimal strings limit their precision.
+All six real mathematical constants use native MPFR identities. Direct MPFR
+routines supply π, e, γ, G and ζ(3); φ uses certified outward-rounded bounds.
+Their final decimal displays are certified separately from their stored binary
+approximations. Checks cover the full 262,144-bit ceiling, retaining the existing
+maximum custom setting of 78,913 decimal digits.
 Stored constants retain both their native identities and their own precision,
 including across session saves and changes to the caller's numerical context.
 
@@ -689,6 +791,9 @@ Functions already available through the keypad, including its Inv/Hyp modes,
 are omitted from the list. Select a function to see its signature and argument
 count, then press **Use function**. In RPN, its arguments are consumed from the
 stack in the order shown by the signature.
+Fixed argument counts appear as text. The count's −/+ buttons appear only for a selected
+variable-argument function in RPN; Infix instead shows its allowed range because the arguments
+are supplied in the call. No argument controls appear before selection or for constants and `rand()`.
 
 The keypad and chooser share the catalogue's static perfect hash. Generated
 membership bits include aliases and every Inv/Hyp combination; chooser rows use
@@ -967,8 +1072,9 @@ at **167 bits**, **−** selects **106 bits** and **+** selects **192 bits**.
 Above **6656 bits**, **+** is disabled and **−** selects **6656 bits** first.
 At the lower limit of **53 bits**, **−** is disabled. Both buttons are disabled
 while a calculation runs. Changes use the same replay and save behaviour as Settings.
-For a custom value, choose bits
-or digits, enter the precision and press **Apply**. Switching units converts
+The custom precision editor initially selects **digits**, showing **78** for
+the default 256-bit precision. For a custom value, enter the precision and press
+**Apply**; choose **bits** when you want to enter a binary precision. Switching units converts
 the pending value immediately: **256 bits → 78 digits → 256 bits**. Merely
 switching units, or applying the unchanged converted value, preserves the
 original bit precision.
@@ -1168,7 +1274,11 @@ For example, in RPN mode:
 The session occupies one private file beside the preferences file:
 `preferences.conf.session` by default, or the `MARS_CALCULATOR_CONFIG` filename
 with `.session` appended. Each save atomically replaces the previous snapshot;
-there is no accumulating calculation-history database. Replay instructions are
+file data and writable parent directories are synchronised before success is
+reported. Ancestor synchronisation stops at a read-only filesystem, allowing
+writable preferences and sessions beneath an immutable application base without
+ignoring I/O failures on their writable storage. There is no accumulating
+calculation-history database. Replay instructions are
 stored once and discarded instructions are compacted while preserving live values
 and the sixteen retained Undo/Redo snapshots, including values needed only for
 Redo. Session format version 3 saves both directions; older version 1 and 2 files
@@ -1218,10 +1328,16 @@ Run `make -j1 test_calculator` for the native controller tests and README exampl
 Run `make -j1 test_calculator_gui` for real pointer/keyboard checks, including
 settings dismissal, session restoration, Enter, Undo and Redo after reopening, failed-save
 recovery, desktop icon notifications and stable dock icon identity across skin changes.
-The repeat-launch check uses a private D-Bus session and runtime directory so activated
-desktop portals cannot disturb the running desktop's document mount.
+The repeat-launch check uses a private D-Bus session and runtime directory. Its bus
+configuration excludes host service activation, keeping desktop portals and their
+background writers outside the fixture and its cleanup.
 GUI checks and screenshot generation require Xvfb and the XTEST runtime library; on Ubuntu, install them
-with `sudo apt install xvfb libxtst6`. Run test targets sequentially.
+with `sudo apt install xvfb xauth libxtst6 dbus-x11 fonts-dejavu-core`. Run test targets sequentially.
+The pointer fixture observes the rendered header buttons through a test-only launcher, so precision
+checks use their actual positions across supported GTK versions and font metrics. The installed application
+contains no test observer.
+The package build also enables the distribution's hardening and link-time optimisation flags. Check the
+produced executable's `--smoke-test` route as well as the development build when preparing a release.
 
 `make -j1 memtest_calculator` runs the controller tests under Valgrind.
 This includes numeric-scope cleanup in complex display, angle conversion and
@@ -1301,6 +1417,8 @@ Screenshot: …/docs/images/marscalc/numeric-saturn.png
 Screenshot: …/docs/images/marscalc/answer-saturn.png
 Screenshot: …/docs/images/marscalc/stack-saturn.png
 Screenshot: …/docs/images/marscalc/stack-space-saturn.png
+Screenshot: …/docs/images/marscalc/scientific_stack_saturn.png
+Screenshot: …/docs/images/marscalc/scientific_infix_earth.png
 ```
 
 Set `CALC_SCREENSHOT_DIR` to write a separate screenshot set. The calculator's

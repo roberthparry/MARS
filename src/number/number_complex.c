@@ -207,7 +207,12 @@ string_t *number_to_text_complex(const number_t *number)
 
     real = num_to_string(value->real);
     imag_negative = num_cmp(value->imag, NUM_ZERO) < 0;
-    {
+    if (number_impl_const(&value->imag)->kind == NUMBER_MPFR) {
+        string_t *signed_imag = num_to_string(value->imag);
+        if (signed_imag)
+            imag = string_new_with(string_c_str(signed_imag) + imag_negative);
+        string_free(signed_imag);
+    } else {
         number_t abs_imag = num_abs(value->imag);
         imag = num_to_string(abs_imag);
         num_destroy(&abs_imag);

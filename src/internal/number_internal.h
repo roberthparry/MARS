@@ -152,6 +152,8 @@ typedef enum number_const_id_t {
     NUMBER_CONST_STANDARD_GRAVITY,
     NUMBER_CONST_ASTRONOMICAL_UNIT,
     NUMBER_CONST_JULIAN_YEAR,
+    NUMBER_CONST_CATALAN, /**< Catalan constant G, correctly rounded by MPFR. */
+    NUMBER_CONST_APERY, /**< Apéry constant ζ(3), correctly rounded by MPFR. */
     NUMBER_CONST_COUNT
 } number_const_id_t;
 

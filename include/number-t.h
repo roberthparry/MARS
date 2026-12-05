@@ -15,6 +15,9 @@
  * Rational multiples of named π constants retain intrinsic identity through eligible arithmetic, cloning,
  * precision changes and session storage. Trigonometric special cases return existing constants directly;
  * decimal approximations are never inferred to be π, and non-zero offsets use ordinary finite-precision arithmetic.
+ * Named MPFR mathematical constants use correctly rounded direct operations or certified outward-rounded
+ * composite formulas. Their decimal presentations certify the final rounding from the retained identity,
+ * including Catalan's constant G and Apéry's constant ζ(3); ordinary computed values retain their stored precision.
  *
  * Choose this layer for general MARS numerical work and configurable multiprecision.
  * Use qfloat_t or qcomplex_t directly only when their fixed double-double precision
@@ -372,6 +375,20 @@ extern const number_t NUM_INVLN2;           /**< 1/ln(2) */
 extern const number_t NUM_EULER_MASCHERONI; /**< Euler-Mascheroni γ */
 extern const number_t NUM_PHI;              /**< golden ratio φ */
 /** @} */
+
+/**
+ * @brief Immortal Catalan constant G, with correctly rounded MPFR materialisation.
+ * @details Lazily evaluated at the selected precision; clones share the immortal handle. Use num_const_prec()
+ * for an owned precision snapshot. Releasing a borrowed handle with num_destroy() is harmless.
+ */
+extern const number_t NUM_CATALAN;
+
+/**
+ * @brief Immortal Apéry constant ζ(3), with correctly rounded MPFR materialisation.
+ * @details Lazily evaluated at the selected precision; clones share the immortal handle. Use num_const_prec()
+ * for an owned precision snapshot. Releasing a borrowed handle with num_destroy() is harmless.
+ */
+extern const number_t NUM_APERY;
 
 /** @name Root and Gaussian-normalisation constants
  * Algebraic roots and common constants from Gaussian / gamma-function formulae.

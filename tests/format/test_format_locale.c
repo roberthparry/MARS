@@ -6,6 +6,7 @@
  * Saves and restores configuration, clears per-thread presentation snapshots and removes only its own files.
  * Stateful checks verify that immutable presentations survive closing their source engine.
  */
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -102,6 +103,11 @@ static bool locale_load_sql(sqlite_t *database, const char *path)
     file_t *file = file_new_cstr(path);
     string_t *sql = file ? file_read_all_text(file) : NULL;
     bool ok = sql && sqlite_exec(database, sql);
+    if (!ok) {
+        const string_t *error = sqlite_last_error(database);
+        test_set_failure_detailf("Cannot load locale fixture %s: %s", path,
+                                 sql && error ? string_c_str(error) : strerror(errno));
+    }
     string_free(sql);
     file_free(file);
     return ok;
@@ -115,9 +121,14 @@ bool test_format_locale_setup(void)
         if (value && !locale_saved[i])
             return false;
     }
-    string_t *parent = string_new_with("/tmp");
+    const char *temporary = getenv("TMPDIR");
+    string_t *parent = string_new_with(temporary && *temporary ? temporary : "/tmp");
     locale_directory = parent ? file_create_temp_directory(parent) : NULL;
     string_free(parent);
+    if (!locale_directory) {
+        test_set_failure_detailf("Cannot create locale fixture directory: %s", strerror(errno));
+        return false;
+    }
     string_t *path = locale_directory ? fmt_string("{directory}/locale.db", FMT(directory, file_path(locale_directory))) : NULL;
     locale_database = path ? file_new(path) : NULL;
     sqlite_t *database = path ? sqlite_open_plain(path) : NULL;
@@ -126,6 +137,13 @@ bool test_format_locale_setup(void)
               locale_load_sql(database, "packaging/jurisdiction-db/mars_calendar_local.sql") &&
               sqlite_exec_cstr(database, "INSERT INTO calendar_local_settings VALUES "
                   "(1,'Fixture','GB-ENG','Europe/London',0,0,2015,2033,'fr_FR')");
+    if (!ok && database) {
+        const string_t *error = sqlite_last_error(database);
+        if (error && string_byte_length(error))
+            test_set_failure_detailf("Cannot initialise locale fixture: %s", string_c_str(error));
+    } else if (!database) {
+        test_set_failure_detailf("Cannot open locale fixture: %s", strerror(errno));
+    }
     sqlite_close(database);
     if (!ok)
         return false;

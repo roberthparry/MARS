@@ -7,6 +7,7 @@
  */
 #include <errno.h>
 #include <string.h>
+#include <sys/statvfs.h>
 
 #include "file-t.h"
 #include "format-t.h"
@@ -40,6 +41,14 @@ static bool storage_sync_parents(const string_t *parent)
     bool ok = true;
     while (ok) {
         string_t *path = storage_prefix(bytes, length);
+        struct statvfs filesystem;
+        /* Read-only ancestors cannot contain newly created directory entries; their mounts need no flush. */
+        bool readonly = path && statvfs(string_c_str(path), &filesystem) == 0 &&
+                        (filesystem.f_flag & ST_RDONLY);
+        if (readonly) {
+            string_free(path);
+            break;
+        }
         file_t *directory = path ? file_new(path) : NULL;
         ok = directory && storage_sync_directory(directory);
         file_free(directory);

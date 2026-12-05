@@ -41,6 +41,16 @@ typedef void (*calc_constant_selected_fn)(void *context, const char *name);
 GtkWidget *calc_chooser_new(calc_function_selected_fn selected, calc_constant_selected_fn constant_selected, void *context);
 
 /**
+ * @brief Match argument-count controls and empty-selection guidance to the current entry mode.
+ * @param widget Borrowed menu button created by calc_chooser_new(); invalid widgets are ignored.
+ * @param rpn True for RPN, which needs a count for variable-argument functions; false for Infix.
+ * Fixed counts and Infix argument ranges appear as text. No count controls appear before selection,
+ * for constants or for functions without arguments. Existing selection and count are retained.
+ * @note Call on the GTK main thread. No ownership transfers or numerical state changes occur.
+ */
+void calc_chooser_set_rpn(GtkWidget *widget, bool rpn);
+
+/**
  * @brief Check whether a catalogue name belongs to this chooser after keypad exclusions.
  * @param widget Borrowed menu button created by calc_chooser_new(). @param name Borrowed exact function name.
  * @return True for an available menu entry; false for invalid, unknown or keypad-accessible names. No state changes occur.

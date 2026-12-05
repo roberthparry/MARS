@@ -44,6 +44,9 @@ void run_number_physical_constant_tests(void)
         number_t precise = num_const_prec(constant, 512);
         ASSERT_TRUE(num_is_exact(precise));
         ASSERT_NUMBER_EQ(precise, constant);
+        number_t maximal = num_const_prec(precise, 262144);
+        ASSERT_TRUE(num_is_exact(maximal));
+        ASSERT_NUMBER_EQ(maximal, constant);
         number_t reduced = num_const_prec(precise, 53);
         ASSERT_TRUE(num_is_exact(reduced) || num_get_prec_bits(reduced) == 53);
         number_t copy = num_clone(constant);
@@ -51,6 +54,7 @@ void run_number_physical_constant_tests(void)
         num_destroy(&constant);
         ASSERT_TRUE(num_is_exact(*cases[i].value) && num_is_finite(*cases[i].value));
         num_destroy(&precise);
+        num_destroy(&maximal);
         num_destroy(&reduced);
         num_destroy(&left);
         num_destroy(&right);

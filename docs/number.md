@@ -291,6 +291,34 @@ Fixed-precision constructors deliberately keep their fixed precision:
 `√(π/2)` aliases denote √(π/2), approximately 1.2533141373, at the
 requested precision. The division by two is inside the square root.
 
+`NUM_CATALAN` and `NUM_APERY` supply Catalan's constant G and Apéry's
+constant ζ(3). The constant registry accepts `catalan` / `G` and
+`apery` / `ζ(3)`; both retain their identities through clones and storage.
+They use MPFR's `mpfr_const_catalan()` and `mpfr_zeta_ui(..., 3, ...)`.
+
+```c
+#include "format-t.h"
+#include "number-t.h"
+
+int main(void)
+{
+    num_set_default_prec_bits(256);
+    number_t catalan = num_const(NUM_CATALAN);
+    number_t apery = num_const(NUM_APERY);
+    int bytes = fmt_print("Catalan: {catalan:0.0(12)}\nApéry: {apery:0.0(12)}\n", FMT(catalan), FMT(apery));
+    num_destroy(&catalan);
+    num_destroy(&apery);
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+Catalan: 0.915965594177
+Apéry: 1.202056903160
+```
+
 Explicit precision materialisation is available for constants and existing
 values:
 
@@ -304,6 +332,27 @@ padding its previously rounded approximation with more digits. Ordinary
 computed values retain their existing approximation when widened.
 Borrowed shared mathematical constants also grow to the current working precision
 when it increases. Explicitly materialised, owned snapshots retain their chosen precision.
+
+Named MPFR mathematical constants are correctly rounded to their requested
+binary precision. Direct constants use MPFR's correctly rounded operations.
+Composed constants, including φ, π/6 and √(2π), use outward-rounded lower and
+upper bounds and increase working precision until both bounds round identically.
+Repeated reads and same-precision clones reuse the certified binary value.
+
+Native decimal output and the `n` / `N` brace presentations certify the final
+decimal rounding separately, using the retained identity rather than rounding
+the stored binary approximation a second time. Numeric masks use the same
+enclosures, within their existing 10,000-place limit. A failure to certify a
+result returns a formatting failure rather than an unverified approximation.
+The regression suite compares all 35 finite inexact mathematical constants
+against independent, wider MPFR references through 262,144 bits, including
+complete decimal output at 78,913 significant digits and explicit requests
+beyond that default digit budget.
+
+This applies to named constants. It does not certify every computed
+special-function result or recover precision lost in ordinary numerical inputs.
+Exact rational and defined physical constants retain their exact integer ratios;
+measured physical accuracy remains separate from numerical precision.
 
 Precision control helpers use the same naming convention:
 

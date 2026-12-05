@@ -501,6 +501,9 @@ $(BUILD_DIR)/%.o: src/%.c Makefile | build-temporary
 	@mkdir -p $(dir $@) $(dir $@).deps
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -c $< -o $@
 
+# Number tests consume declaration-only library facades by filename, without backend-private include paths.
+$(TEST_BUILD_DIR)/number/%.o: private INCLUDES += -Isrc/internal
+
 $(TEST_BUILD_DIR)/%.o: tests/%.c Makefile $(TEST_SHARED_HEADERS) $(TEST_SUITE_HEADERS) | build-temporary
 	@mkdir -p $(dir $@) $(dir $@).deps
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -c $< -o $@
@@ -1060,6 +1063,9 @@ help:
 	@printf '  %-40s %s\n' "make calculator" "Build the optional native GTK 4 desktop calculator"
 	@printf '  %-40s %s\n' "make calculator-run" "Build and launch the desktop calculator"
 	@printf '  %-40s %s\n' "make package-marscalc" "Build an APT-installable calculator .deb under build/packages/marscalc"
+	@printf '  %-40s %s\n' "make source-marscalc" "Export calculator-only sources with a standalone build and source checksums"
+	@printf '  %-40s %s\n' "make release-marscalc" "Build, verify and bundle both Ubuntu calculator releases locally"
+	@printf '  %-40s %s\n' "make check-marscalc-release" "Check the prepared Ubuntu release environments without building packages"
 	@printf '  %-40s %s\n' "make test_calculator" "Run headless numeric controller and README checks"
 	@printf '  %-40s %s\n' "make lab-wasm-asm" "Generate optional Lab WebAssembly assembly listings"
 	@printf '  %-40s %s\n' "make scratch" "Build optional standalone examples (not built by all)"

@@ -654,7 +654,12 @@ typedef struct _number_cdouble_t {
     bool immortal;
 } number_cdouble_t;
 
-typedef struct _number_private_t {
+/**
+ * @brief Private view of the public opaque number storage, with explicit compiler aliasing permission.
+ * The handle and this view describe the same bytes. GCC's aliasing attribute preserves reads and writes
+ * across that boundary during optimisation, including link-time optimisation; it does not change the ABI.
+ */
+typedef struct __attribute__((__may_alias__)) _number_private_t {
     number_kind_t kind;
     num_display_t display; /**< Per-handle category, using the existing padding before the payload. */
     union {
@@ -689,6 +694,8 @@ typedef struct _number_mpfr_t {
     number_const_id_t constant_id;
     bool immortal;
     bool initialised;
+    /** Whether the named constant has been certified at the current binary precision. */
+    bool constant_cache_valid;
     mpfr_t value;
     /** Optional exact coefficient of π, owned by this value; NULL for ordinary floating-point values. */
     mpq_ptr pi_multiple;
@@ -891,6 +898,46 @@ bool number_mpq_is_one(const number_mpq_t *value);
 bool number_mpq_is_integer(const number_mpq_t *value);
 bool number_mpq_is_negative(const number_mpq_t *value);
 number_mpfr_t *number_mpfr_new_prec(size_t precision_bits);
+/**
+ * @brief Enclose a named real constant using outward rounding at each endpoint's precision.
+ * @param[out] lower Initialised MPFR destination for a lower bound; remains caller-owned.
+ * @param[out] upper Initialised MPFR destination for an upper bound; remains caller-owned.
+ * @param[in] id Retained identity of the mathematical constant.
+ * @return True on success, or false for an unsupported identity; destinations are then unchanged.
+ */
+bool number_mpfr_const_bounds(mpfr_ptr lower, mpfr_ptr upper, number_const_id_t id);
+
+/**
+ * @brief Render one endpoint of an enclosing constant interval.
+ * @param[in] value Borrowed endpoint, valid only during the callback.
+ * @param[in] rounding Outward rounding direction for any intermediate decimal conversion.
+ * @param[in,out] context Borrowed renderer-specific state; the callback must not retain value.
+ * @param[out] stable Set false when interval-dependent section selection is unresolved; initially true.
+ * @return Owned text released with string_free(), or NULL on allocation or rendering failure.
+ */
+typedef string_t *(*number_constant_render_fn)(mpfr_srcptr value, mpfr_rnd_t rounding, void *context, bool *stable);
+
+/**
+ * @brief Render a named real constant only after its enclosing endpoints give identical text.
+ * @param[in] id Retained mathematical constant identity; finite real constants only.
+ * @param[in] precision Initial binary working precision, at least MPFR_PREC_MIN.
+ * @param[in] render Monotone numeric renderer; any narrowed section-selection values must agree on both endpoints.
+ * @param[in,out] context Borrowed renderer state, passed unchanged to render.
+ * @return Owned certified text released with string_free(), or NULL on failure or precision exhaustion.
+ * Scratch intervals are local. The stored approximation and process default precision are unchanged.
+ */
+string_t *number_constant_format(number_const_id_t id, mpfr_prec_t precision,
+                                number_constant_render_fn render, void *context);
+
+/**
+ * @brief Correctly round a named constant to the destination's binary precision.
+ * @param[out] out Initialised caller-owned MPFR destination; composite formulas use certified enclosures.
+ * @param[in] id Mathematical identity to materialise.
+ * @return Zero on success; minus one for an unsupported identity or exhausted MPFR precision.
+ * A supported constant becomes NaN if certification cannot complete. No approximate fallback is returned.
+ */
+int number_mpfr_set_const_id(mpfr_ptr out, number_const_id_t id);
+
 number_mpfr_t *number_mpfr_from_const_id(number_const_id_t id, size_t precision_bits);
 number_mpfr_t *number_mpfr_from_double(double value, size_t precision_bits);
 number_mpfr_t *number_mpfr_from_qfloat(qfloat_t value, size_t precision_bits);

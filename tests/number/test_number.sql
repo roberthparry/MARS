@@ -1190,3 +1190,60 @@ precisions(bits) AS (VALUES(53),(106),(192),(323),(1024))
 SELECT label||'_'||bits,op,ratio,want,bits FROM angles CROSS JOIN precisions WHERE true
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
     expected=excluded.expected,precision=excluded.precision;
+
+-- Binary and full decimal certification through the desktop ceiling. The precision column stays within
+-- the shared catalogue's decimal range; operation carries the binary precision under test.
+CREATE TABLE IF NOT EXISTS number_constant_precision_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 64 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('number.constant_precision','tests/number/test_number_constant_precision.c',
+     'tests.run_number_constant_precision_tests.records','number_constant_precision_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
+    table_name=excluded.table_name,operation=excluded.operation;
+
+-- Reference: base, scale before the half-integer power, twice the power, scale after it, log, negative.
+INSERT INTO number_constant_precision_cases(name,operation,input,expected,precision)
+WITH constants(label,recipe) AS (VALUES
+    ('pi','0 1/1 2 1/1 0 0'),
+    ('2pi','0 1/1 2 2/1 0 0'),
+    ('pi/2','0 1/1 2 1/2 0 0'),
+    ('-pi/2','0 1/1 2 1/2 0 1'),
+    ('pi/4','0 1/1 2 1/4 0 0'),
+    ('3pi/4','0 1/1 2 3/4 0 0'),
+    ('pi/6','0 1/1 2 1/6 0 0'),
+    ('pi/3','0 1/1 2 1/3 0 0'),
+    ('2/pi','0 1/1 -2 2/1 0 0'),
+    ('e','1 1/1 2 1/1 0 0'),
+    ('1/e','2 1/1 2 1/1 0 0'),
+    ('-1/e','2 1/1 2 1/1 0 1'),
+    ('ln(2)','3 1/1 2 1/1 0 0'),
+    ('ln(10)','4 1/1 2 1/1 0 0'),
+    ('1/ln(2)','3 1/1 -2 1/1 0 0'),
+    ('@gamma','5 1/1 2 1/1 0 0'),
+    ('phi','6 1/1 2 1/1 0 0'),
+    ('sqrt_half','7 1/1 2 1/2 0 0'),
+    ('sqrt2','7 1/1 2 1/1 0 0'),
+    ('sqrt3','8 1/1 2 1/1 0 0'),
+    ('sqrt2/2','7 1/1 2 1/2 0 0'),
+    ('sqrt3/2','8 1/1 2 1/2 0 0'),
+    ('sqrt(2pi)','0 2/1 1 1/1 0 0'),
+    ('sqrt(pi)','0 1/1 1 1/1 0 0'),
+    ('sqrt(pi/2)','0 1/2 1 1/1 0 0'),
+    ('1/sqrt(pi)','0 1/1 -1 1/1 0 0'),
+    ('2/sqrt(pi)','0 1/1 -1 2/1 0 0'),
+    ('-2/sqrt(pi)','0 1/1 -1 2/1 0 1'),
+    ('1/sqrt(2pi)','0 2/1 -1 1/1 0 0'),
+    ('log(sqrt(2pi))','0 2/1 1 1/1 1 0'),
+    ('ln(2pi)','0 2/1 2 1/1 1 0'),
+    ('pi^2','0 1/1 4 1/1 0 0'),
+    ('(2pi)^3','0 2/1 6 1/1 0 0'),
+    ('catalan','9 1/1 2 1/1 0 0'),
+    ('apery','10 1/1 2 1/1 0 0')),
+precisions(bits) AS (VALUES (53),(64),(97),(106),(256),(1024),(6656),(262144))
+SELECT label||'_'||bits,bits,label,recipe,64 FROM constants CROSS JOIN precisions
+WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;

@@ -226,6 +226,14 @@ without evaluating, substituting or rewriting mathematics. See the
 [number](number.md), [qfloat](qfloat.md), [qcomplex](qcomplex.md),
 [matrix](matrix.md) and [expression](expression.md) guides.
 
+Named multiprecision mathematical constants retain their identities during
+`n` / `N` and numeric-mask rendering. The number module uses outward-rounded
+bounds to certify the final decimal result, avoiding an extra rounding error
+from its binary snapshot. Direct MPFR constants and derived constants share
+this path. Ordinary computed values continue to display their stored
+approximations. Explicit field precisions and masks retain their existing
+10,000-place limits; default native number output uses the number's digit budget.
+
 For angles, `number_t` supports `{angle:dms}` and `{angle:.3dms}`. Bare numeric
 angles are radians; output uses degrees, minutes and seconds. A `quantity_t`
 uses its attached angular unit automatically. Quantity fields accept a numeric
@@ -965,8 +973,11 @@ a decimal point position and a sign bit; this never parses a numeric value.
 `fmt_mask_real()` decomposes a C real directly, while `fmt_mask_datetime()`
 accepts civil components. `fmt_mask_precision()` supplies a conversion budget
 for non-terminating rational coefficients. All helpers borrow the compiled plan
-in `fmt_options_t.mask`, return owned text released with `string_free()` and
-leave plan ownership with the template. Ordinary custom callbacks may reject
+in `fmt_options_t.mask`. Interval-based adapters can call
+`fmt_mask_interval_stable()` to check every section threshold and any
+narrowed calendar or fraction conversion before accepting equal endpoint output.
+The text-producing helpers return owned text released with `string_free()`
+and leave plan ownership with the template. Ordinary custom callbacks may reject
 spreadsheet cell format mask options explicitly.
 
 ## Literal words in date formats

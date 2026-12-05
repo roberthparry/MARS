@@ -1030,6 +1030,7 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_format_locale_catalogue, tests, "format,locale,catalogue");
     TEST_RUN_IN_GROUP(test_format_locale_cache, tests, "format,locale,cache");
     TEST_RUN_IN_GROUP(test_format_core, tests, "format,core,adapter");
+    TEST_RUN_IN_GROUP(test_format_interval, tests, "format,mask,interval,precision");
     TEST_RUN_IN_GROUP(test_format_scan, tests, "format,scan,input,atomic");
     TEST_RUN_IN_GROUP(test_format_TeX_header, tests, "format,headers,TeX");
     TEST_RUN_IN_GROUP(test_format_equation_header, tests, "format,headers,equation");

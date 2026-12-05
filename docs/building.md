@@ -114,6 +114,14 @@ contain no requirement for full MARS, SQLCipher or HTTP support. See the
 [Marscalc packaging instructions](marscalc.md#debian-and-ubuntu-packages) for
 installation, version overrides and switching from a manual installation.
 
+`make -j1 release-marscalc` coordinates the complete calculator-only release:
+both Ubuntu installers from one source snapshot, sequential GUI verification,
+installed-package checks, fresh screenshots, notices, release notes, checksums
+and a reviewable archive. It uses prepared, disposable Ubuntu userspaces and
+never installs on the host or publishes the result. `make check-marscalc-release`
+checks those environment paths first. See the [release configuration](marscalc.md#automated-release)
+for the SDK/runtime requirements and Make variables.
+
 ## Requirements
 
 ### SQLCipher version and database features

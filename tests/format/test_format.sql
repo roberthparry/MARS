@@ -57,6 +57,34 @@ INSERT INTO format_scan_cases(name,operation,input,expected) VALUES
     ('output_mask','{unit}:{places:0.00}','degrees:6.00','error:type')
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
 
+-- Outward interval certification must check conditions even when both endpoints print identically.
+CREATE TABLE IF NOT EXISTS format_interval_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 31 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('format.interval','tests/format/test_format_interval.c','tests.test_format_interval.records',
+     'format_interval_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
+    table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO format_interval_cases(name,operation,input,expected) VALUES
+    ('same_side','{probe:[<3.2]0.00;0.00}','31415 1 0 31416 1 0','stable'),
+    ('leading_zero','{probe:[<3.2]0.00;0.00}','031415 2 0 31416 1 0','stable'),
+    ('threshold_crossing','{probe:[<3.14155]0.00;0.00}','31415 1 0 31416 1 0','crossing'),
+    ('equality_between_endpoints','{probe:[=3.14155]0.00;0.00}','31415 1 0 31416 1 0','crossing'),
+    ('equality_at_endpoint','{probe:[=3.1415]0.00;0.00}','31415 1 0 31416 1 0','crossing'),
+    ('multiple_thresholds','{probe:[<2]0.00;[>4]0.00;0.00}','3 1 0 31 1 0','stable'),
+    ('negative_order','{probe:[<-3.14155]0.00;0.00}','31416 1 1 31415 1 1','crossing'),
+    ('signed_zero','{probe:0.00;0.00;0.00}','0 1 0 0 1 1','crossing'),
+    ('zero_boundary','{probe:0.00;0.00;0.00}','0 1 0 1 -10 0','crossing'),
+    ('calendar_conversion','{probe:yyyy-mm-dd}','21 1 0 22 1 0','crossing'),
+    ('calendar_exact','{probe:yyyy-mm-dd}','21 1 0 21 1 0','stable'),
+    ('fraction_conversion','{probe:0 ?/?}','125 0 0 1251 0 0','crossing'),
+    ('fraction_exact','{probe:0 ?/?}','125 0 0 125 0 0','stable'),
+    ('invalid_coefficient','{probe:0.00}','12x 1 0 125 1 0','crossing')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
 INSERT INTO format_cases(name,operation,input,expected) VALUES
     ('native_colours_equation_const_roles','render','{"pattern":"{:[Gold][const Amber][var Cyan]expression}","args":[{"type":"equation","value":"{ x + c = 2 | x = 1; c = 3 }"}]}',''||char(27)||'[38;2;255;215;0m{ x + c = 2 | '||char(27)||'[0m'||char(27)||'[36mx = 1'||char(27)||'[0m'||char(27)||'[38;2;255;215;0m; '||char(27)||'[0m'||char(27)||'[38;2;255;126;0mc = 3'||char(27)||'[0m'||char(27)||'[38;2;255;215;0m }'||char(27)||'[0m'),
     ('native_colours_equation_function_roles','render','{"pattern":"{:[Gold][const Amber][var Cyan]function}","args":[{"type":"equation","value":"x^2 = 4"}]}',''||char(27)||'[38;2;255;215;0mequation equ('||char(27)||'[0m'||char(27)||'[36mx'||char(27)||'[0m'||char(27)||'[38;2;255;215;0m) {

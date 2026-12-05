@@ -47,6 +47,7 @@ int tests_main(void)
 
     TEST_SECTION("Constants");
     TEST_RUN_IN_GROUP(run_number_constant_tests, tests, "number,constants");
+    TEST_RUN_IN_GROUP(run_number_constant_precision_tests, tests, "number,constants,precision");
     TEST_RUN_IN_GROUP(run_number_physical_constant_tests, tests, "number,physical-constants");
 
     TEST_SECTION("Formatting");
@@ -83,6 +84,7 @@ int tests_main(void)
                                   "number,readme,legendre,jacobi");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_number_dms, readme_examples, "number,readme,format,dms");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_number_inverse, readme_examples, "number,readme,inverse");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_number_certified_constants, readme_examples, "number,readme,constants");
 
     return TEST_EXIT_CODE();
 }

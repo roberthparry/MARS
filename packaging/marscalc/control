@@ -7,7 +7,7 @@ Rules-Requires-Root: no
 
 Package: marscalc
 Architecture: any
-Depends: ${shlibs:Depends}, libpulse0, libpulse-mainloop-glib0
+Depends: ${shlibs:Depends}, libpulse0, libpulse-mainloop-glib0, librsvg2-common
 Recommends: hicolor-icon-theme
 Description: multiprecision scientific desktop calculator with RPN and Infix entry
  Mars Desktop Calculator provides real and complex arithmetic, exact fractions,

@@ -176,11 +176,12 @@ calc_settings_widgets_t calc_settings_new(const calc_preferences_t *preferences,
     GtkWidget *custom = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     widgets.custom = gtk_spin_button_new_with_range(17, 262144, 1);
     gtk_widget_add_css_class(widgets.custom, "precision-input");
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(widgets.custom), preferences->precision);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(widgets.custom), mars_precision_digits(preferences->precision));
     gtk_widget_set_hexpand(widgets.custom, true);
     gtk_box_append(GTK_BOX(custom), widgets.custom);
     const char *units[] = {"bits", "digits", NULL};
     widgets.custom_units = gtk_drop_down_new_from_strings(units);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(widgets.custom_units), 1);
     gtk_box_append(GTK_BOX(custom), widgets.custom_units);
     widgets.custom_apply = gtk_button_new_with_label("Apply");
     gtk_box_append(GTK_BOX(custom), widgets.custom_apply);

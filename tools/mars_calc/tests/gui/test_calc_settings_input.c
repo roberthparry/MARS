@@ -15,6 +15,7 @@
  */
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
+#include <X11/Xatom.h>
 #include <dlfcn.h>
 #include <gio/gdesktopappinfo.h>
 #include <signal.h>
@@ -33,6 +34,45 @@ static Bool (*fake_key)(Display *, unsigned int, Bool, unsigned long);
 static Bool (*fake_button)(Display *, unsigned int, Bool, unsigned long);
 static Bool (*fake_motion)(Display *, int, int, int, unsigned long);
 static unsigned desktop_changes;
+
+static bool click_header_precision(Display *display, Window window, bool more)
+{
+    for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        Atom property = XInternAtom(display, "_MARS_CALC_TEST_PRECISION_POSITIONS", true);
+        Atom type = None;
+        int format = 0;
+        unsigned long count = 0, remaining = 0;
+        unsigned char *bytes = NULL;
+        XWindowAttributes bounds = {0};
+        bool ok = property != None && XGetWindowProperty(display, window, property, 0, 4, false, XA_CARDINAL,
+                                                         &type, &format, &count, &remaining, &bytes) == Success &&
+                  type == XA_CARDINAL && format == 32 && count == 4 && !remaining &&
+                  XGetWindowAttributes(display, window, &bounds);
+        if (ok) {
+            const unsigned long *positions = (const unsigned long *)bytes;
+            unsigned index = more ? 2 : 0;
+            int x = (int)positions[index], y = (int)positions[index + 1];
+            ok = x >= 0 && x < bounds.width && y >= 0 && y < bounds.height;
+            if (ok) {
+                printf("Header %s pointer target: %d, %d within %d x %d\n", more ? "plus" : "minus",
+                       x, y, bounds.width, bounds.height);
+                fake_motion(display, DefaultScreen(display), bounds.x + x, bounds.y + y, 0);
+                fake_button(display, 1, true, 0);
+                fake_button(display, 1, false, 0);
+                XFlush(display);
+            }
+        }
+        if (bytes)
+            XFree(bytes);
+        if (ok) {
+            usleep(250000);
+            return true;
+        }
+        usleep(10000);
+    }
+    fprintf(stderr, "Rendered header precision controls were not available.\n");
+    return false;
+}
 static GIcon *desktop_icon_identity;
 static bool desktop_identity_stable = true;
 
@@ -720,12 +760,11 @@ int main(int argc, char **argv)
     bool ok = expect(display, "Initially closed", 0);
     ok = help_shortcut(display, found) && ok;
     if (!overflow_only) {
-        /* The compact header controls sit beside the 78-digit readout at the fixture's fixed scale. */
-        click(display, main.x + main.width / 2 + 73, main.y + 35);
-        ok = expect_precision("Header plus advances without opening Settings", 320) &&
+        ok = click_header_precision(display, found, true) &&
+             expect_precision("Header plus advances without opening Settings", 320) &&
              expect(display, "Header plus keeps Settings closed", 0) && ok;
-        click(display, main.x + main.width / 2 + 51, main.y + 35);
-        ok = expect_precision("Header minus restores the preceding step", 256) &&
+        ok = click_header_precision(display, found, false) &&
+             expect_precision("Header minus restores the preceding step", 256) &&
              expect(display, "Header minus keeps Settings closed", 0) && ok;
     }
     click_settings(display, found);

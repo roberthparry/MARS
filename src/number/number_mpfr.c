@@ -21,401 +21,6 @@
 
 bool number_eq_same_tol_mpfr(const number_t *a, const number_t *b);
 
-typedef int (*number_mpfr_const_set_fn)(mpfr_t out);
-
-static int number_mpfr_set_ui(mpfr_t out, unsigned long value)
-{
-    mpfr_set_ui(out, value, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_set_si(mpfr_t out, long value)
-{
-    mpfr_set_si(out, value, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_set_pi_fraction(mpfr_t out, unsigned long numerator, unsigned long denominator, int sign)
-{
-    mpfr_const_pi(out, MPFR_RNDN);
-    if (numerator != 1u)
-        mpfr_mul_ui(out, out, numerator, MPFR_RNDN);
-    if (denominator != 1u)
-        mpfr_div_ui(out, out, denominator, MPFR_RNDN);
-    if (sign < 0)
-        mpfr_neg(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_set_sqrt_ui_over_ui(mpfr_t out, unsigned long radicand, unsigned long denominator)
-{
-    mpfr_set_ui(out, radicand, MPFR_RNDN);
-    mpfr_sqrt(out, out, MPFR_RNDN);
-    if (denominator != 1u)
-        mpfr_div_ui(out, out, denominator, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_zero(mpfr_t out)
-{
-    return number_mpfr_set_ui(out, 0u);
-}
-
-static int number_mpfr_const_one(mpfr_t out)
-{
-    return number_mpfr_set_ui(out, 1u);
-}
-
-static int number_mpfr_const_neg_one(mpfr_t out)
-{
-    return number_mpfr_set_si(out, -1l);
-}
-
-static int number_mpfr_const_two(mpfr_t out)
-{
-    return number_mpfr_set_ui(out, 2u);
-}
-
-static int number_mpfr_const_pi(mpfr_t out)
-{
-    return number_mpfr_set_pi_fraction(out, 1u, 1u, 1);
-}
-
-static int number_mpfr_const_2pi(mpfr_t out)
-{
-    return number_mpfr_set_pi_fraction(out, 2u, 1u, 1);
-}
-
-static int number_mpfr_const_pi_2(mpfr_t out)
-{
-    return number_mpfr_set_pi_fraction(out, 1u, 2u, 1);
-}
-
-static int number_mpfr_const_neg_pi_2(mpfr_t out)
-{
-    return number_mpfr_set_pi_fraction(out, 1u, 2u, -1);
-}
-
-static int number_mpfr_const_pi_4(mpfr_t out)
-{
-    return number_mpfr_set_pi_fraction(out, 1u, 4u, 1);
-}
-
-static int number_mpfr_const_3pi_4(mpfr_t out)
-{
-    return number_mpfr_set_pi_fraction(out, 3u, 4u, 1);
-}
-
-static int number_mpfr_const_pi_6(mpfr_t out)
-{
-    return number_mpfr_set_pi_fraction(out, 1u, 6u, 1);
-}
-
-static int number_mpfr_const_pi_3(mpfr_t out)
-{
-    return number_mpfr_set_pi_fraction(out, 1u, 3u, 1);
-}
-
-static int number_mpfr_const_half(mpfr_t out)
-{
-    mpfr_set_ui(out, 1u, MPFR_RNDN);
-    mpfr_div_2ui(out, out, 1u, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_quarter(mpfr_t out)
-{
-    mpfr_set_ui(out, 1u, MPFR_RNDN);
-    mpfr_div_2ui(out, out, 2u, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_one_eighth(mpfr_t out)
-{
-    mpfr_set_ui(out, 1u, MPFR_RNDN);
-    mpfr_div_2ui(out, out, 3u, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_one_and_half(mpfr_t out)
-{
-    mpfr_set_ui(out, 3u, MPFR_RNDN);
-    mpfr_div_2ui(out, out, 1u, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_one_third(mpfr_t out)
-{
-    mpfr_set_ui(out, 1u, MPFR_RNDN);
-    mpfr_div_ui(out, out, 3u, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_one_sixth(mpfr_t out)
-{
-    mpfr_set_ui(out, 1u, MPFR_RNDN);
-    mpfr_div_ui(out, out, 6u, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_one_tenth(mpfr_t out)
-{
-    mpfr_set_ui(out, 1u, MPFR_RNDN);
-    mpfr_div_ui(out, out, 10u, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_2_pi(mpfr_t out)
-{
-    mpfr_const_pi(out, MPFR_RNDN);
-    mpfr_ui_div(out, 2u, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_e(mpfr_t out)
-{
-    mpfr_set_ui(out, 1u, MPFR_RNDN);
-    mpfr_exp(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_inv_e(mpfr_t out)
-{
-    number_mpfr_const_e(out);
-    mpfr_ui_div(out, 1u, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_neg_inv_e(mpfr_t out)
-{
-    number_mpfr_const_inv_e(out);
-    mpfr_neg(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_ln2(mpfr_t out)
-{
-    mpfr_const_log2(out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_ln10(mpfr_t out)
-{
-    mpfr_set_ui(out, 10u, MPFR_RNDN);
-    mpfr_log(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_invln2(mpfr_t out)
-{
-    number_mpfr_const_ln2(out);
-    mpfr_ui_div(out, 1u, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_euler_mascheroni(mpfr_t out)
-{
-    mpfr_const_euler(out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_phi(mpfr_t out)
-{
-    mpfr_set_ui(out, 5u, MPFR_RNDN);
-    mpfr_sqrt(out, out, MPFR_RNDN);
-    mpfr_add_ui(out, out, 1u, MPFR_RNDN);
-    mpfr_div_2ui(out, out, 1u, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_sqrt_half(mpfr_t out)
-{
-    mpfr_set_ui(out, 1u, MPFR_RNDN);
-    mpfr_div_2ui(out, out, 1u, MPFR_RNDN);
-    mpfr_sqrt(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_sqrt2(mpfr_t out)
-{
-    return number_mpfr_set_sqrt_ui_over_ui(out, 2u, 1u);
-}
-
-static int number_mpfr_const_sqrt3(mpfr_t out)
-{
-    return number_mpfr_set_sqrt_ui_over_ui(out, 3u, 1u);
-}
-
-static int number_mpfr_const_sqrt2_over_two(mpfr_t out)
-{
-    return number_mpfr_set_sqrt_ui_over_ui(out, 2u, 2u);
-}
-
-static int number_mpfr_const_sqrt3_over_two(mpfr_t out)
-{
-    return number_mpfr_set_sqrt_ui_over_ui(out, 3u, 2u);
-}
-
-static int number_mpfr_const_sqrt_2pi(mpfr_t out)
-{
-    number_mpfr_const_2pi(out);
-    mpfr_sqrt(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_sqrt_pi(mpfr_t out)
-{
-    number_mpfr_const_pi(out);
-    mpfr_sqrt(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_sqrt_pi_over_two(mpfr_t out)
-{
-    number_mpfr_const_pi(out);
-    mpfr_div_2ui(out, out, 1u, MPFR_RNDN);
-    mpfr_sqrt(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_sqrt1onpi(mpfr_t out)
-{
-    number_mpfr_const_pi(out);
-    mpfr_ui_div(out, 1u, out, MPFR_RNDN);
-    mpfr_sqrt(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_2_sqrtpi(mpfr_t out)
-{
-    number_mpfr_const_sqrt_pi(out);
-    mpfr_ui_div(out, 2u, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_neg_two_over_sqrt_pi(mpfr_t out)
-{
-    number_mpfr_const_2_sqrtpi(out);
-    mpfr_neg(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_inv_sqrt_2pi(mpfr_t out)
-{
-    number_mpfr_const_sqrt_2pi(out);
-    mpfr_ui_div(out, 1u, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_log_sqrt_2pi(mpfr_t out)
-{
-    number_mpfr_const_sqrt_2pi(out);
-    mpfr_log(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_ln_2pi(mpfr_t out)
-{
-    number_mpfr_const_2pi(out);
-    mpfr_log(out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_pi_squared(mpfr_t out)
-{
-    number_mpfr_const_pi(out);
-    mpfr_mul(out, out, out, MPFR_RNDN);
-    return 0;
-}
-
-static int number_mpfr_const_2pi_cubed(mpfr_t out)
-{
-    mpfr_t two_pi;
-
-    mpfr_init2(two_pi, mpfr_get_prec(out));
-    number_mpfr_const_2pi(two_pi);
-    mpfr_mul(out, two_pi, two_pi, MPFR_RNDN);
-    mpfr_mul(out, out, two_pi, MPFR_RNDN);
-    mpfr_clear(two_pi);
-    return 0;
-}
-
-static int number_mpfr_const_nan(mpfr_t out)
-{
-    mpfr_set_nan(out);
-    return 0;
-}
-
-static int number_mpfr_const_inf(mpfr_t out)
-{
-    mpfr_set_inf(out, 1);
-    return 0;
-}
-
-static int number_mpfr_const_ninf(mpfr_t out)
-{
-    mpfr_set_inf(out, -1);
-    return 0;
-}
-
-static const number_mpfr_const_set_fn number_mpfr_const_table[NUMBER_CONST_COUNT] = {
-    [NUMBER_CONST_ZERO] = number_mpfr_const_zero,
-    [NUMBER_CONST_ONE] = number_mpfr_const_one,
-    [NUMBER_CONST_NEG_ONE] = number_mpfr_const_neg_one,
-    [NUMBER_CONST_HALF] = number_mpfr_const_half,
-    [NUMBER_CONST_ONE_AND_HALF] = number_mpfr_const_one_and_half,
-    [NUMBER_CONST_ONE_THIRD] = number_mpfr_const_one_third,
-    [NUMBER_CONST_QUARTER] = number_mpfr_const_quarter,
-    [NUMBER_CONST_ONE_SIXTH] = number_mpfr_const_one_sixth,
-    [NUMBER_CONST_ONE_EIGHTH] = number_mpfr_const_one_eighth,
-    [NUMBER_CONST_ONE_TENTH] = number_mpfr_const_one_tenth,
-    [NUMBER_CONST_TWO] = number_mpfr_const_two,
-    [NUMBER_CONST_PI] = number_mpfr_const_pi,
-    [NUMBER_CONST_2PI] = number_mpfr_const_2pi,
-    [NUMBER_CONST_PI_2] = number_mpfr_const_pi_2,
-    [NUMBER_CONST_NEG_PI_2] = number_mpfr_const_neg_pi_2,
-    [NUMBER_CONST_PI_4] = number_mpfr_const_pi_4,
-    [NUMBER_CONST_3PI_4] = number_mpfr_const_3pi_4,
-    [NUMBER_CONST_PI_6] = number_mpfr_const_pi_6,
-    [NUMBER_CONST_PI_3] = number_mpfr_const_pi_3,
-    [NUMBER_CONST_2_PI] = number_mpfr_const_2_pi,
-    [NUMBER_CONST_E] = number_mpfr_const_e,
-    [NUMBER_CONST_INV_E] = number_mpfr_const_inv_e,
-    [NUMBER_CONST_NEG_INV_E] = number_mpfr_const_neg_inv_e,
-    [NUMBER_CONST_LN2] = number_mpfr_const_ln2,
-    [NUMBER_CONST_LN10] = number_mpfr_const_ln10,
-    [NUMBER_CONST_INVLN2] = number_mpfr_const_invln2,
-    [NUMBER_CONST_EULER_MASCHERONI] = number_mpfr_const_euler_mascheroni,
-    [NUMBER_CONST_PHI] = number_mpfr_const_phi,
-    [NUMBER_CONST_SQRT_HALF] = number_mpfr_const_sqrt_half,
-    [NUMBER_CONST_SQRT2] = number_mpfr_const_sqrt2,
-    [NUMBER_CONST_SQRT3] = number_mpfr_const_sqrt3,
-    [NUMBER_CONST_SQRT2_OVER_TWO] = number_mpfr_const_sqrt2_over_two,
-    [NUMBER_CONST_SQRT3_OVER_TWO] = number_mpfr_const_sqrt3_over_two,
-    [NUMBER_CONST_SQRT_2PI] = number_mpfr_const_sqrt_2pi,
-    [NUMBER_CONST_SQRT_PI] = number_mpfr_const_sqrt_pi,
-    [NUMBER_CONST_SQRT_PI_OVER_TWO] = number_mpfr_const_sqrt_pi_over_two,
-    [NUMBER_CONST_SQRT1ONPI] = number_mpfr_const_sqrt1onpi,
-    [NUMBER_CONST_2_SQRTPI] = number_mpfr_const_2_sqrtpi,
-    [NUMBER_CONST_NEG_TWO_OVER_SQRT_PI] = number_mpfr_const_neg_two_over_sqrt_pi,
-    [NUMBER_CONST_INV_SQRT_2PI] = number_mpfr_const_inv_sqrt_2pi,
-    [NUMBER_CONST_LOG_SQRT_2PI] = number_mpfr_const_log_sqrt_2pi,
-    [NUMBER_CONST_LN_2PI] = number_mpfr_const_ln_2pi,
-    [NUMBER_CONST_PI_SQUARED] = number_mpfr_const_pi_squared,
-    [NUMBER_CONST_2PI_CUBED] = number_mpfr_const_2pi_cubed,
-    [NUMBER_CONST_NAN] = number_mpfr_const_nan,
-    [NUMBER_CONST_INF] = number_mpfr_const_inf,
-    [NUMBER_CONST_NINF] = number_mpfr_const_ninf};
-
-static int number_mpfr_set_const_id(mpfr_t out, number_const_id_t id)
-{
-    number_mpfr_const_set_fn fn;
-
-    if ((unsigned)id >= NUMBER_CONST_COUNT)
-        return -1;
-    fn = number_mpfr_const_table[id];
-    return fn ? fn(out) : -1;
-}
 
 number_mpfr_t *number_mpfr_new_prec(size_t precision_bits)
 {
@@ -465,14 +70,22 @@ int number_mpfr_ensure(const number_mpfr_t *value, size_t precision_bits)
     if (!mutable_value->initialised) {
         mpfr_init2(mutable_value->value, precision);
         mutable_value->initialised = true;
+        mutable_value->constant_cache_valid = false;
     }
     /* Borrowed shared constants must track increases in working precision, even without an explicit request. */
     if ((precision_bits != 0u || mutable_value->immortal) && mpfr_get_prec(mutable_value->value) < precision) {
         mpfr_prec_round(mutable_value->value, precision, MPFR_RNDN);
         mutable_value->pi_cache_valid = false;
+        mutable_value->constant_cache_valid = false;
     }
-    if (mutable_value->constant_id != NUMBER_CONST_COUNT)
-        return number_mpfr_set_const_id(mutable_value->value, mutable_value->constant_id);
+    if (mutable_value->constant_id != NUMBER_CONST_COUNT) {
+        if (!mutable_value->constant_cache_valid) {
+            if (number_mpfr_set_const_id(mutable_value->value, mutable_value->constant_id))
+                return -1;
+            mutable_value->constant_cache_valid = true;
+        }
+        return 0;
+    }
     if (mutable_value->pi_multiple && !mutable_value->pi_cache_valid)
         number_mpfr_set_pi_multiple(mutable_value);
     return 0;
@@ -550,6 +163,7 @@ number_mpfr_t *number_mpfr_from_const_id(number_const_id_t id, size_t precision_
         number_mpfr_free(out);
         return NULL;
     }
+    out->constant_cache_valid = true;
     return out;
 }
 
@@ -667,6 +281,7 @@ int number_set_precision_mpfr(number_t *number, size_t precision_bits)
         return -1;
     mpfr_prec_round(value->value, (mpfr_prec_t)precision_bits, MPFR_RNDN);
     value->pi_cache_valid = false;
+    value->constant_cache_valid = false;
     return number_mpfr_ensure(value, 0u);
 }
 
@@ -795,34 +410,13 @@ int number_sign_mpfr(const number_t *number)
 string_t *number_to_text_mpfr(const number_t *number)
 {
     mpfr_srcptr value = number ? number_mpfr_value(number_impl_const(number)->value.mpfr) : NULL;
-    int digits = number ? (int)num_get_prec_digits(*number) : 0;
-    int needed;
-    char *out;
-    char fmt[32];
-    string_t *text;
-
     if (!value)
         return NULL;
     if (mpfr_nan_p(value))
         return string_new_with("NAN");
     if (mpfr_inf_p(value))
         return string_new_with(mpfr_sgn(value) < 0 ? "-inf" : "inf");
-    if (digits <= 0)
-        digits = 17;
-    snprintf(fmt, sizeof(fmt), "%%.%dRg", digits);
-    needed = mpfr_snprintf(NULL, 0u, fmt, value);
-    if (needed < 0)
-        return NULL;
-    out = malloc((size_t)needed + 1u);
-    if (!out)
-        return NULL;
-    if (mpfr_snprintf(out, (size_t)needed + 1u, fmt, value) < 0) {
-        free(out);
-        return NULL;
-    }
-    text = string_new_with(out);
-    free(out);
-    return text;
+    return number_format_mpfr_text(number, false, -1);
 }
 
 number_t *number_clone_mpfr(const number_t *number)
@@ -830,9 +424,11 @@ number_t *number_clone_mpfr(const number_t *number)
     if (!number || !number_impl_const(number)->value.mpfr)
         return NULL;
     const number_mpfr_t *value = number_impl_const(number)->value.mpfr;
-    if (value->constant_id != NUMBER_CONST_COUNT)
-        return number_wrap_mpfr(number_mpfr_from_const_id(value->constant_id, number_get_precision_mpfr(number)));
     number_mpfr_t *copy = number_mpfr_clone(value);
+    if (copy && value->constant_id != NUMBER_CONST_COUNT) {
+        copy->constant_id = value->constant_id;
+        copy->constant_cache_valid = true;
+    }
     if (copy && value->pi_multiple && !number_mpfr_copy_pi_multiple(copy, value->pi_multiple)) {
         number_mpfr_free(copy);
         return NULL;
@@ -1166,6 +762,7 @@ number_t *number_const_prec_mpfr(const number_t *number, size_t precision_bits)
             number_mpfr_free(out);
             return NULL;
         }
+        out->constant_cache_valid = true;
         return number_wrap_mpfr(out);
     }
     if (number_mpfr_ensure(value, 0u) != 0)

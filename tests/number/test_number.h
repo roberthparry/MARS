@@ -35,6 +35,20 @@ void run_number_random_tests(void);
 void run_number_promotion_tests(void);
 void run_number_constant_tests(void);
 
+/**
+ * @brief Check named constants and complete decimal output up to the desktop precision ceiling.
+ * @return Nothing; records SQL-selected binary, formatting, clone and storage assertions in the harness.
+ * Restores the caller's working precision and releases all local MPFR and numeric storage. Run sequentially.
+ */
+void run_number_constant_precision_tests(void);
+
+/**
+ * @brief Run the documented Catalan and Apéry materialisation and output example.
+ * @return Nothing; checks output success, releases owned snapshots and restores the default precision.
+ * Run after ordinary tests as a README output example.
+ */
+void example_number_certified_constants(void);
+
 /** @brief Check exact physical constants, ownership and requested precision. */
 void run_number_physical_constant_tests(void);
 void run_number_public_api_tests(void);

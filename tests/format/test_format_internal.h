@@ -26,6 +26,13 @@
 void test_format_scan(void);
 
 /**
+ * @brief Check conditional mask and narrowed conversion stability over decimal intervals.
+ * @return Nothing; records SQL-backed adapter assertions and releases all coefficient text.
+ * Run sequentially before README examples; no compiled plans or borrowed payloads escape a case.
+ */
+void test_format_interval(void);
+
+/**
  * @brief Execute and verify the format guide's typed-scanning programme after ordinary tests.
  * @return Nothing; emits the documented transcript and reports assertions through the harness.
  * Uses only local character arrays and scalars and retains no caller-owned resources.

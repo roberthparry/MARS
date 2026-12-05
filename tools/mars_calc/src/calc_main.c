@@ -9,8 +9,9 @@
 #include <string.h>
 
 #include "format-t.h"
-#define MARS_CALC_INTERNAL_ACCESS
-#include "calc_gui_internal.h"
+#include "calc_engine.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_application_internal.h"
 
 /* Select desktop use or headless numeric evaluation; only the desktop owns preference persistence. */
 int main(int argc, char **argv)
