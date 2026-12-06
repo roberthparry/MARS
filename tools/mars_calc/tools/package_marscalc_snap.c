@@ -284,6 +284,8 @@ static bool publish_candidate(const char *output, const char *filename, const ch
         "an unreadable ancestor, preserving its calculation and window dimensions.\n"
         "Native Help checks cover practice formulas and grouped keypad sequences in RPN/Infix\n"
         "and DEG/RAD, the interactive lessons, all skins and Help/About ownership.\n"
+        "Native display checks include real mouse-wheel events over stack labels, values and\n"
+        "the right-hand gutter on Ubuntu 24.04, plus independent Ans and Shift-wheel scrolling.\n"
         "This check uses a private X11 display and reproduces the declared filesystem layouts.\n"
         "It is not a snapd/AppArmor confinement, Wayland or desktop audio-playback test.\n"
         "The package has not been installed or published. Grade: devel; confinement: strict.\n\n"
@@ -442,7 +444,7 @@ int main(int argc, char **argv)
     };
     const char *skeleton[] = {"/usr/bin/snap", "pack", "--check-skeleton", payload, NULL};
     const char *help_gui[] = {
-        "make", "-j1", "test_calculator_gui_help", "PREFIX=/usr", "DATADIR=/usr/share",
+        "make", "-j1", "test_calculator_gui_help", "test_calculator_gui_display", "PREFIX=/usr", "DATADIR=/usr/share",
         "BUILD_DIR=/tmp/marscalc-snap/out/library", "CALC_BUILD_DIR=/tmp/marscalc-snap/out/calculator",
         "CALC_BUILD_ASSETS=/usr/share/mars/calculator",
         "MARS_CALCULATOR_ASSETS=/tmp/marscalc-snap/out/payload/usr/share/mars/calculator",

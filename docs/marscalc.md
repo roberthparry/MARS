@@ -349,9 +349,11 @@ single-instance activation. The Store may require approval for the desktop
 interface's `desktop-file-ids` attribute and the `calculator-bus` session D-Bus
 slot. A successful local build does not grant that approval.
 
-The target also checks Help's practice formulas, interactive examples and
+The target also checks real pointer-wheel scrolling throughout the stack, and
+Help's practice formulas, interactive examples and
 mode-dependent instructions against the Ubuntu 24.04 GTK runtime. To run only
-the native Help checks during development, use `make -j1 test_calculator_gui_help`.
+the native Help checks during development, use `make -j1 test_calculator_gui_help`;
+use `make -j1 test_calculator_gui_display` for display geometry and wheel-event checks.
 
 The build neither installs nor publishes anything. `INSTALL.txt` gives the
 local unsigned-package installation command. Snap preferences and saved sessions
@@ -470,8 +472,11 @@ or a leading plus. An italic *i* follows the imaginary number. When that inline 
 off-screen, a marker at the right remains visible instead. The register label
 spans both lines. Unused T, Z, Y and X values remain blank, including when the
 stack is empty. There is no vertical scrollbar for four or fewer operands;
-larger stacks scroll vertically when they overflow. One shared horizontal
-scrollbar at the bottom moves stack and answer values together when needed,
+larger stacks scroll vertically when they overflow. Turn the mouse wheel anywhere
+over the stack, including its register labels, numbers and right-hand gutter, to
+browse older or newer entries. This also works with Ubuntu 24.04's GTK runtime.
+Shift-wheel retains horizontal scrolling, and scrolling over Ans does not move the stack.
+One shared horizontal scrollbar at the bottom moves stack and answer values together when needed,
 leaving register names fixed.
 Stack values retain their full selected precision even when some trailing digits
 are off-screen. **X** and **Ans** use the same rounding and fit rule, with Ans slightly bolder.

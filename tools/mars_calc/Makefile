@@ -328,7 +328,7 @@ $(CALC_GUI_DISPLAY_TEST): tools/mars_calc/tests/gui/test_calc_display.c $(CALC_C
 	    $(CALC_CORE_OBJS) $(CALC_PRECISION_OBJ) \
 	    $(addprefix $(CALC_BUILD_DIR)/,calc_display.o calc_display_scroll.o calc_text_view.o calc_stack_grid.o calc_entry.o calc_skin.o) \
 	    -Wl,--wrap=gtk_event_controller_get_current_event_state \
-	    $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) $(CALC_GTK_LIBS) -o $@
+	    $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS) $(CALC_GTK_LIBS) $(shell pkg-config --libs x11) -ldl -o $@
 
 .PHONY: calculator-help-image
 calculator-help-image: $(CALC_HELP_CAPTURE)
@@ -415,6 +415,12 @@ test_calculator_gui_help: $(CALC_GUI_HELP_TEST) $(CALC_ASSETS)/.ready
 	@$(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
 	    $(CALC_XVFB_RUN) -a -s '-screen 0 1100x800x24 -nolisten tcp' \
 	    "$(CALC_GUI_HELP_TEST)" "$(abspath $(CALC_ASSETS))"
+
+.PHONY: test_calculator_gui_display
+test_calculator_gui_display: $(CALC_GUI_DISPLAY_TEST) $(CALC_ASSETS)/.ready
+	@$(CALC_VERIFY_ENV) GIO_USE_VFS=local GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan \
+	    $(CALC_XVFB_RUN) -a -s '-screen 0 1100x800x24 -nolisten tcp' \
+	    "$(CALC_GUI_DISPLAY_TEST)" "$(abspath $(CALC_ASSETS))"
 
 .PHONY: memtest_calculator_gui
 # Keep instrumentation separate from the installed release and retain only the latest reports.
