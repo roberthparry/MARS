@@ -211,6 +211,9 @@ INSERT INTO calculator_guard_cases(name,operation,input,expected,precision) VALU
     ('error_complement_inverse','erfc erfcinv','1.25','1.25',320),
     ('normal_inverse','normal_cdf normal_inv','1.25','1.25',320),
     ('lambert_inverse','xexp lambert_w0','1.25','1.25',320),
+    ('lambert_complex_lower_105','lambert_wm1 xexp','5.0','5',348),
+    ('lambert_complex_lower_300','lambert_wm1 xexp','5.0','5',996),
+    ('lambert_complex_principal_105','lambert_w0 xexp','0.25+0.5i','0.25+0.5i',348),
     ('root_square','sqrt square','2','2',320)
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
     expected=excluded.expected,precision=excluded.precision;
@@ -751,15 +754,15 @@ INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
 ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
 INSERT INTO calculator_preferences_cases(name,input,expected) VALUES
     ('sound_on','sound=on
-','0 256 0 0 640 720 1'),
+','1 320 5 0 830 942 1'),
     ('sound_off','sound=off
-','0 256 0 0 640 720 0'),
+','1 320 5 0 830 942 0'),
     ('sound_invalid','sound=invalid
-','0 256 0 0 640 720 0'),
+','1 320 5 0 830 942 0'),
     ('sound_duplicates','sound=off
 sound=on
 sound=invalid
-','0 256 0 0 640 720 1'),
+','1 320 5 0 830 942 1'),
     ('sound_mixed_preferences','mode=rpn
 precision=512
 skin=5
@@ -768,7 +771,13 @@ width=900
 height=1000
 sound=on
 ','1 512 5 1 900 1000 1'),
-    ('empty','','0 256 0'),
+    ('empty','','1 320 5 0 830 942 0'),
+    ('saved_compact_earth_infix','mode=infix
+precision=256
+skin=0
+width=640
+height=720
+','0 256 0 0 640 720 0'),
     ('rpn_custom','mode=rpn
 precision=1000
 skin=5
@@ -780,14 +789,14 @@ skin=63
     ('invalid_fields','mode=unknown
 precision=52
 skin=64
-','0 256 0'),
+','1 320 5'),
     ('invalid_numeric','mode=rpn
 precision=256.5
 skin=-1
-','1 256 0'),
+','1 320 5'),
     ('overflow','precision=999999999999999999999999
 skin=999999999999999999999999
-','0 256 0'),
+','1 320 5'),
     ('unknown_and_space',' # comment
 future=anything
  mode = rpn
@@ -796,20 +805,20 @@ future=anything
 ','1 512 1'),
     ('window_size','width=900
 height=1000
-','0 256 0 0 900 1000'),
+','1 320 5 0 900 1000'),
     ('window_size_partial','width=840
-','0 256 0 0 840 720'),
+','1 320 5 0 840 942'),
     ('window_size_invalid','width=0
 height=-1
-','0 256 0 0 640 720'),
+','1 320 5 0 830 942'),
     ('window_size_overflow','width=32769
 height=999999999999999999999999999
-','0 256 0 0 640 720'),
+','1 320 5 0 830 942'),
     ('window_size_duplicate','width=800
 height=900
 width=920
 height=bad
-','0 256 0 0 920 900'),
+','1 320 5 0 920 900'),
     ('duplicates','mode=rpn
 mode=infix
 precision=512
@@ -1095,15 +1104,15 @@ ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.inpu
 INSERT INTO calculator_preferences_cases(name,operation,input,expected) VALUES
     ('degree_dms','preferences','angle=degrees
 display=dms
-','0 256 0 1'),
+','1 320 5 1'),
     ('angle_display_defaults','preferences','angle=unknown
 display=unknown
-','0 256 0 0'),
+','1 320 5 0'),
     ('angle_display_duplicates','preferences','angle=degrees
 display=dms
 angle=radians
 display=decimal
-','0 256 0 0')
+','1 320 5 0')
 ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
 
 -- Exact cardinal values and poles in degree mode must not inherit radian rounding residuals.

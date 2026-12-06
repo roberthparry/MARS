@@ -13,7 +13,7 @@ and [GNU MPC](https://www.multiprecision.org/mpc/) for multiprecision complex fl
 MARS provides additional numerical functions, representations and calculator facilities on top of these libraries.
 MPZ and MPQ are parts of GMP, rather than separate library dependencies.
 
-[![Marscalc in Infix mode with the Earth skin, showing the result 14](images/marscalc/infix-earth.png)](images/marscalc/infix-earth.png)
+[![Marscalc's compact full keypad in its default Saturn skin, RPN mode and 97-digit precision](images/marscalc/startup-saturn.png)](images/marscalc/startup-saturn.png)
 
 The screenshots show the current native application with isolated settings.
 The main views contain the actual calculated results; the menu images are
@@ -40,6 +40,7 @@ From the project root:
 | `make uninstall-marscalc PREFIX="$HOME/.local"` | Removes the per-user installation. |
 | `make -j1 package-marscalc` | Builds `build/packages/marscalc/marscalc_0.1.0-1_amd64.deb` on amd64. |
 | `make -j1 source-marscalc` | Creates `build/packages/marscalc/marscalc-0.1.0.tar.xz` with the calculator's standalone build sources. |
+| `make -j1 snap-marscalc` | Builds and verifies the Snap, source archive, checksums and installation notes in `build/packages/marscalc-snap/assets/`. |
 
 After installation, open **Mars Desktop Calculator** from Applications and pin
 it to the dock if desired. Normal launches bring the existing calculator window
@@ -229,7 +230,9 @@ It exports one calculator-only snapshot, builds both amd64 installers, runs the
 native GUI suite sequentially on Ubuntu 24.04, then captures the current keypad,
 Help and About windows. Each installer is installed and exercised in its disposable
 Ubuntu userspace, including all fourteen skins, numerical sanity checks, source
-identity, runtime dependencies and installed notices. Lintian and attachment
+identity, runtime dependencies and installed notices. Installed numerical checks
+include complex Lambert W round trips on the principal, minus-one and numbered
+branches. Lintian and attachment
 checksums must pass before the candidate replaces the preceding release.
 
 The default output is `build/releases/marscalc-0.1.0/`. Progress starts with `RELEASE:`;
@@ -238,6 +241,13 @@ manifest-derived source identity. The directory contains `assets/`, `screenshots
 `logs/`, installation and validation notes, and `marscalc-0.1.0-release.tar.xz` with
 its SHA-256 sidecar. Only `assets/` and optional screenshots are publication
 attachments. Nothing is committed, tagged, uploaded or published by the target.
+
+When refreshing an existing pre-release under the same version, replace all
+seven attachments together and use the regenerated `RELEASE-NOTES.txt` as the
+GitHub release description. `INSTALL.txt` uses `apt install --reinstall` so an
+existing installation with the same package version is replaced. The attached
+source archive identifies the refreshed build; GitHub's automatically generated
+source downloads continue to reflect the original release tag.
 
 The prepared Ubuntu roots must already contain their prerequisites. The target
 does not download operating systems, install host packages or run memory tools.
@@ -272,6 +282,83 @@ Locks are released automatically if the coordinator exits. Review and remove
 old work and backups when no longer needed. Existing release directories are
 replaced only when they contain the expected release metadata; ordinary
 directories are rejected. A failed run leaves the current candidate in place.
+
+## Lean Snap package
+
+Calculator catalogue generators and distribution utilities live in
+`tools/mars_calc/tools/`, with their shared internal declarations in
+`tools/mars_calc/internal/`. Distribution regression tests live in
+`tools/mars_calc/tests/packaging/`; installer recipes and metadata remain in
+`packaging/marscalc/`. The standalone source archive preserves this layout.
+
+`make -j1 snap-marscalc` prepares a local amd64 Snap candidate using the native
+`snap pack` command. It does not need Snapcraft or Python. The build uses a
+read-only Ubuntu 24.04 SDK and the mounted `core24` base, reusing the prepared
+release environment described above. `make check-marscalc-snap` prints
+`Snap prerequisites: ready` when those prerequisites are available.
+
+A fresh installation opens with Saturn, RPN, 97 digits (320 bits) and Stack
+enabled. Its compact 830 × 942 window shows the full keypad. Existing saved
+settings, Stack visibility and window dimensions take precedence on updates.
+
+The package bundles GTK and its required support libraries, fonts, icons, SVG
+loading, keypad sound and all fourteen skins. It has no dependency on the full
+GNOME, Mesa or shared theme content runtimes. The only shared base is `core24`.
+The calculator uses Cairo rendering. The Snap defaults to the tested X11 backend,
+using Xwayland on a Wayland desktop, and the bundled Adwaita cursor theme at 24
+pixels. Its launcher supplies the cursor lookup path, avoiding unavailable host
+themes inside confinement. Explicit `GDK_BACKEND`, `XCURSOR_THEME`, `XCURSOR_SIZE`
+and `XCURSOR_PATH` overrides are preserved. This does not change the native
+installation's backend or the desktop's cursor preferences.
+Calculations and built-in Help need no
+network connection; the Snap declares no network plug.
+Its private Fontconfig file addresses bundled fonts relative to itself, without
+mounting over the desktop interface's font directories.
+
+| Setting | Default or purpose |
+| --- | --- |
+| `CALC_SNAP_VERSION` | `0.1.0-snap`; retained for unpublished rebuilds unless a version change is explicitly requested. |
+| `CALC_SNAP_DIR` | `build/packages/marscalc-snap`; completed downloads appear in its `assets` subdirectory. |
+| `CALC_SNAP_ROOT` | Prepared Ubuntu 24.04 SDK under `third_party/marscalc-release-work.tmp/ubuntu24`. |
+| `CALC_SNAP_BASE` | `/snap/core24/current`, used to exclude base-provided libraries and verify the result. |
+
+The resulting downloads include `marscalc_0.1.0-snap_amd64.snap`, a calculator
+source archive, checksums, installation notes, validation details and the exact
+bundled binary/source package inventory. The runtime also contains each bundled
+package's copyright record and the applicable common licence texts. The source
+archive contains calculator/support code and the build tools; Ubuntu library
+sources are separate and identified by that inventory.
+
+Repeated builds replace the candidate using these same filenames and regenerate
+the checksums. The target does not advance the version or add another suffix.
+
+Metadata declares strict confinement and development grade. The build validates
+the metadata and runs the calculator's GUI smoke checks, including all skins and
+saved-session tests, against the lean runtime and `core24` on a private X11
+display. This reproduces the declared filesystem layouts but does not replace
+testing an installed Snap under snapd/AppArmor and the desktop audio server.
+The X11 backend was checked interactively on an Ubuntu Wayland desktop; native
+Wayland mode remains an explicit development override. Installation checks remain
+necessary before Store publication.
+
+Store metadata uses the complete desktop-file ID `org.mars.marscalc.desktop`,
+matching the file staged under `meta/gui/`; the build checks this relationship
+before packing. The session D-Bus name remains `org.mars.marscalc`, without the
+desktop-file suffix. These declarations preserve dock grouping and GTK
+single-instance activation. The Store may require approval for the desktop
+interface's `desktop-file-ids` attribute and the `calculator-bus` session D-Bus
+slot. A successful local build does not grant that approval.
+
+The target also checks Help's practice formulas, interactive examples and
+mode-dependent instructions against the Ubuntu 24.04 GTK runtime. To run only
+the native Help checks during development, use `make -j1 test_calculator_gui_help`.
+
+The build neither installs nor publishes anything. `INSTALL.txt` gives the
+local unsigned-package installation command. Snap preferences and saved sessions
+live under `~/snap/marscalc/current/.config/marscalc/`, separately from a native
+installation's files. Snap updates retain that private revision-managed state.
+Do not replace the published Ubuntu release downloads with this development
+candidate; Store registration and publication are separate steps.
 
 ## Entering numbers and expressions
 
@@ -577,7 +664,22 @@ instructions; use the corresponding keys on your calculator. Each suggested
 sequence starts with **AC**, which clears the stack and memory. Leave Inv and
 Hyp off. The angle exercises follow the currently selected DEG or RAD mode.
 
+Long keypad sequences are divided into numbered mathematical stages, such as
+forming the numerator, forming the denominator and finishing the division.
+Continue through the groups in order; **AC** appears only at the start. Infix
+groups retain every parenthesis and finish with an explicit **Evaluate** stage.
+The typeset question stays pinned at the top while you scroll through its
+working and grouped keys, just like the interactive examples. It follows the
+current exercise and releases before the next exercise's heading; scrolling
+back restores the original formula without moving the page.
+
 The same questions can be entered in Infix and evaluated with **=**:
+
+From exercise 8 onwards, Help typesets the questions with stacked fractions,
+superscripts and centred mathematical layout, including the final challenge's
+nested fractions. The formula follows DEG/RAD in either entry mode; long
+formulas scroll horizontally. The equivalent keyboard input remains available
+with the revealed answer.
 
 | Exercise | Infix input | Answer |
 | --- | --- | --- |
@@ -742,7 +844,9 @@ For a normal distribution with mean μ and standard deviation σ > 0, use
 These functions use the selected precision and do not depend on DEG/RAD.
 The inverse normal requires a real probability. Error and Lambert functions
 follow the native complex continuations and work limits; outside the stated
-real intervals, Lambert W can return a complex value.
+real intervals, Lambert W can return a complex value. **W₀**, **W₋₁** and
+`lambert_wn` preserve the selected arbitrary precision on complex branches too;
+for example, `5 → W₋₁ → xeˣ` returns 5 to the selected display precision.
 
 Related scientific keys stay together: **10ˣ** touches **exp**, and **∛x** stays
 near **√x**. Where these form a two-by-two block with the complex-component keys,
@@ -1054,7 +1158,7 @@ their development headers are not required.
 
 [![Settings in the Mars skin, showing 256 bits as 78 digits](images/marscalc/settings-mars.png)](images/marscalc/settings-mars.png)
 
-The default precision is **256 bits**, shown as **78 digits**. As in Mars Lab,
+The default precision is **320 bits**, shown as **97 digits**. As in Mars Lab,
 clicking the track on either side of the thumb moves exactly one offered
 precision step, however far away you click. For example, clicking to the right
 at **256 bits / 78 digits** selects **320 bits / 97 digits**. Drag the thumb
@@ -1072,8 +1176,8 @@ at **167 bits**, **−** selects **106 bits** and **+** selects **192 bits**.
 Above **6656 bits**, **+** is disabled and **−** selects **6656 bits** first.
 At the lower limit of **53 bits**, **−** is disabled. Both buttons are disabled
 while a calculation runs. Changes use the same replay and save behaviour as Settings.
-The custom precision editor initially selects **digits**, showing **78** for
-the default 256-bit precision. For a custom value, enter the precision and press
+The custom precision editor initially selects **digits**, showing **97** for
+the default 320-bit precision. For a custom value, enter the precision and press
 **Apply**; choose **bits** when you want to enter a binary precision. Switching units converts
 the pending value immediately: **256 bits → 78 digits → 256 bits**. Merely
 switching units, or applying the unchanged converted value, preserves the
@@ -1274,10 +1378,11 @@ For example, in RPN mode:
 The session occupies one private file beside the preferences file:
 `preferences.conf.session` by default, or the `MARS_CALCULATOR_CONFIG` filename
 with `.session` appended. Each save atomically replaces the previous snapshot;
-file data and writable parent directories are synchronised before success is
-reported. Ancestor synchronisation stops at a read-only filesystem, allowing
-writable preferences and sessions beneath an immutable application base without
-ignoring I/O failures on their writable storage. There is no accumulating
+file data and changed parent directories are synchronised before success is
+reported. Parent creation and synchronisation stop at the first existing
+directory. Unchanged ancestors outside the calculator's private storage are not
+opened, so saves work inside confinement without ignoring I/O failures on their
+writable storage. There is no accumulating
 calculation-history database. Replay instructions are
 stored once and discarded instructions are compacted while preserving live values
 and the sixteen retained Undo/Redo snapshots, including values needed only for
@@ -1314,7 +1419,10 @@ exits around save boundaries, covering initial saves, replacement, saved Redo an
 Compatibility cases load version 1 and 2 sessions and retain their existing Undo
 history through an upgrade to version 3.
 
-Missing settings use Infix, radians, 256 bits, the Earth skin, button sounds off and a 640 × 720 window.
+Missing settings use RPN, radians, 97 digits (320 bits), the Saturn skin, button sounds off and an
+830 × 942 window with Stack enabled. This compact eight-column, ten-row keypad shows all scientific
+shortcuts and named constants below the stack and answer display. Valid saved preferences, session view
+and window dimensions take precedence over these defaults.
 
 The coloured dock icon and per-user launcher override use `$XDG_DATA_HOME`,
 defaulting to `~/.local/share`. The current SVG occupies the calculator's stable
@@ -1338,6 +1446,11 @@ checks use their actual positions across supported GTK versions and font metrics
 contains no test observer.
 The package build also enables the distribution's hardening and link-time optimisation flags. Check the
 produced executable's `--smoke-test` route as well as the development build when preparing a release.
+`make -j1 test_calculator_gui_private_storage` additionally exercises the real resize,
+close and reopen sequence with settings beneath an ancestor that permits traversal
+but denies reading. The fixture restores permissions during cleanup. Storage
+regressions cover both first-time directory creation and replacement saves without
+opening unchanged ancestors outside the permitted private directory.
 
 `make -j1 memtest_calculator` runs the controller tests under Valgrind.
 This includes numeric-scope cleanup in complex display, angle conversion and

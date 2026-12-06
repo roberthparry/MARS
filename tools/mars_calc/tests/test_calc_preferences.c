@@ -36,7 +36,7 @@ static void test_preferences_case(const void *data)
     calc_preferences_t preferences;
     ok = calc_preferences_load(path, &preferences) && ok;
     unsigned mode = 0, precision = 0, skin = 0;
-    unsigned angles = 0, width = 640, height = 720, sound = 0;
+    unsigned angles = 0, width = CALC_WINDOW_DEFAULT_WIDTH, height = CALC_WINDOW_DEFAULT_HEIGHT, sound = 0;
     bool parsed = fmt_scan(row->expected, "{mode} {precision} {skin} {angles} {width} {height} {sound}",
                               SCAN(mode), SCAN(precision), SCAN(skin), SCAN(angles), SCAN(width), SCAN(height), SCAN(sound)) ||
                   fmt_scan(row->expected, "{mode} {precision} {skin} {angles} {width} {height}",
@@ -74,8 +74,8 @@ static void test_calculator_preference_persistence(void)
     string_t *path = directory_path ? fmt_string("{directory}/preferences.conf", FMT(directory, directory_path)) : NULL;
     file_t *directory = directory_path ? file_new(directory_path) : NULL, *file = path ? file_new(path) : NULL;
     calc_preferences_t loaded, expected = {.mode = CALC_RPN, .precision = 1000, .skin = 5};
-    bool ok = path && calc_preferences_load(path, &loaded) && loaded.mode == CALC_INFIX && loaded.precision == 256 &&
-              loaded.skin == 0 && !loaded.sound && !file_exists(directory);
+    bool ok = path && calc_preferences_load(path, &loaded) && loaded.mode == CALC_RPN && loaded.precision == 320 &&
+              loaded.skin == 5 && loaded.width == 830 && loaded.height == 942 && !loaded.sound && !file_exists(directory);
     for (unsigned i = 0; i < 8 && ok; ++i) {
         expected = (calc_preferences_t){.mode = i % 2 ? CALC_RPN : CALC_INFIX, .precision = 1000 + i, .skin = i,
                                         .angles = i % 2 ? CALC_DEGREES : CALC_RADIANS,
@@ -127,11 +127,11 @@ static void test_calculator_preference_bounds(void)
         string_append_char(oversized, 'x');
     calc_preferences_t preferences;
     bool ok = file && file_write_all_text(file, oversized) && !calc_preferences_load(path, &preferences) &&
-              preferences.mode == CALC_INFIX && preferences.precision == 256 && preferences.skin == 0;
+              preferences.mode == CALC_RPN && preferences.precision == 320 && preferences.skin == 5;
     string_t *nul = string_new();
     string_append_bytes(nul, "mode=rpn\n\0precision=512\n", sizeof("mode=rpn\n\0precision=512\n") - 1);
     ok = file_write_all_text(file, nul) && !calc_preferences_load(path, &preferences) &&
-         preferences.mode == CALC_INFIX && preferences.precision == 256 && ok;
+         preferences.mode == CALC_RPN && preferences.precision == 320 && ok;
     if (file)
         ok = file_delete(file) && ok;
     if (root)

@@ -114,6 +114,10 @@ contain no requirement for full MARS, SQLCipher or HTTP support. See the
 [Marscalc packaging instructions](marscalc.md#debian-and-ubuntu-packages) for
 installation, version overrides and switching from a manual installation.
 
+`make -j1 snap-marscalc` builds a lean GTK Snap using native packaging tools and
+the prepared Ubuntu 24.04 SDK, without the full GNOME content runtime. Its only
+shared base is `core24`. See the [Snap build and validation details](marscalc.md#lean-snap-package).
+
 `make -j1 release-marscalc` coordinates the complete calculator-only release:
 both Ubuntu installers from one source snapshot, sequential GUI verification,
 installed-package checks, fresh screenshots, notices, release notes, checksums

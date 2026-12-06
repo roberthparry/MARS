@@ -1066,6 +1066,8 @@ help:
 	@printf '  %-40s %s\n' "make source-marscalc" "Export calculator-only sources with a standalone build and source checksums"
 	@printf '  %-40s %s\n' "make release-marscalc" "Build, verify and bundle both Ubuntu calculator releases locally"
 	@printf '  %-40s %s\n' "make check-marscalc-release" "Check the prepared Ubuntu release environments without building packages"
+	@printf '  %-40s %s\n' "make snap-marscalc" "Build and verify a lean calculator Snap with core24 and bundled GTK"
+	@printf '  %-40s %s\n' "make check-marscalc-snap" "Check the SDK and base required for the native Snap build"
 	@printf '  %-40s %s\n' "make test_calculator" "Run headless numeric controller and README checks"
 	@printf '  %-40s %s\n' "make lab-wasm-asm" "Generate optional Lab WebAssembly assembly listings"
 	@printf '  %-40s %s\n' "make scratch" "Build optional standalone examples (not built by all)"

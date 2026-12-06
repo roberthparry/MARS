@@ -1,5 +1,40 @@
 -- Precision regressions for previously failing or timed-out benchmark functions.
 
+-- Complex Lambert branches must retain MPFR/MPC precision rather than falling back to double-double.
+CREATE TABLE IF NOT EXISTS number_lambert_w_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 105 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('number.lambert_w_precision','tests/number/test_number_backend_parity.c',
+     'tests.run_number_backend_parity_tests.test_number_lambert_precision','number_lambert_w_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
+    table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO number_lambert_w_cases(name,operation,input,expected,precision)
+WITH precisions(digits) AS (VALUES (34),(105),(300),(1000)),
+fixtures(name,operation,input,expected) AS (VALUES
+    ('positive_lower','-1:0','5.0','5'),
+    ('negative_principal','0:0','-2','-2'),
+    ('small_lower','-1:0','1e-1000','1e-1000'),
+    ('large_second','2:0','1e1000','1e1000'),
+    ('principal_complex','0:1','0.25+0.5i','0.25+0.5i'),
+    ('principal_origin','0:1','0','0'),
+    ('principal_branchpoint','0:1','-0.999+0.001i','-0.999+0.001i'),
+    ('lower_branchpoint','-1:1','-1.001-0.001i','-1.001-0.001i'),
+    ('lower_real','-1:1','-2','-2'),
+    ('lower_complex','-1:1','1-6i','1-6i'),
+    ('upper_complex','1:1','1+6i','1+6i'),
+    ('second_complex','2:1','1+12i','1+12i'),
+    ('negative_second_complex','-2:1','1-12i','1-12i'))
+SELECT name||'_'||digits,operation||':0',input,expected,digits FROM fixtures CROSS JOIN precisions WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+INSERT INTO number_lambert_w_cases(name,operation,input,expected,precision) VALUES
+    ('positive_lower_maximum_bits','-1:0:262144','5.0','5',64)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
 -- Selected monotone branches and their analytic continuations; assertions remain native C.
 CREATE TABLE IF NOT EXISTS number_inverse_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,

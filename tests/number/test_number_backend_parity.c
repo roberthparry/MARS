@@ -15,6 +15,8 @@
 #include <stdlib.h>
 
 #include "string-t.h"
+#include "format-t.h"
+#include "computation-t.h"
 #include "test_database.h"
 #include "test_number.h"
 
@@ -803,6 +805,84 @@ void run_number_real_complex_conversion_tests(void)
     test_run_database_cases(__FILE__, __LINE__, "number.real_complex_conversion", NULL, real_complex_conversion_row);
 }
 
+static void lambert_precision_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_digits(row->precision);
+    NUM_SCOPE(scope);
+    int branch = 0;
+    unsigned manufactured = 0, requested_bits = 0;
+    bool ok = fmt_scan(row->operation, "{branch}:{manufactured}:{requested_bits}",
+                       SCAN(branch), SCAN(manufactured), SCAN(requested_bits));
+    if (requested_bits) ok = !num_set_default_prec_bits(requested_bits) && ok;
+    size_t bits = num_get_default_prec_bits();
+    number_t input = num_create_from_text(row->input);
+    number_t expected = num_create_from_text(row->expected);
+    number_t argument = manufactured ? num_mul(input, num_exp(input)) : input;
+    number_t before = num_clone(argument);
+    number_t index = num_create_from_long(branch);
+    number_t result = num_lambert_Wn(index, argument);
+    number_t roundtrip = num_mul(result, num_exp(result));
+    number_t error = num_abs(num_sub(roundtrip, argument));
+    number_t tolerance = num_ldexp(NUM_ONE, 8 - (int)bits);
+    number_t scale = num_abs(argument);
+    if (num_is_zero(scale)) scale = NUM_ONE;
+    /* exp magnifies rounding in a large W; inversion is ill-conditioned where 1 + W approaches zero. */
+    number_t forward_condition = num_add(NUM_ONE, num_abs(result));
+    ok = ok && num_is_finite(result) && num_get_prec_bits(result) >= bits &&
+         num_le(error, num_mul(scale, num_mul(forward_condition, tolerance))) && num_eq(before, argument);
+    if (manufactured) {
+        number_t derivative_factor = num_abs(num_add(NUM_ONE, expected));
+        number_t inverse_condition = num_div(num_add(NUM_ONE, num_abs(expected)), derivative_factor);
+        ok = ok && num_le(num_abs(num_sub(result, expected)), num_mul(inverse_condition, tolerance));
+    } else if (branch == -1 && num_gt(argument, NUM_ZERO)) {
+        number_t imaginary = num_imag_part(result);
+        ok = ok && num_lt(imaginary, num_neg(NUM_PI)) && num_gt(imaginary, num_neg(num_mul(NUM_TWO, NUM_PI)));
+    }
+    if (!branch)
+        ok = ok && num_le(num_abs(num_sub(result, num_lambert_W0(argument))), tolerance) &&
+             num_le(num_abs(num_sub(result, num_productlog(argument))), tolerance);
+    if (branch == -1)
+        ok = ok && num_le(num_abs(num_sub(result, num_lambert_Wm1(argument))), tolerance);
+    string_t *actual = num_to_string(result), *residual = num_to_string(error);
+    test_detail_output("W = %s; round-trip error = %s", string_c_str(actual), string_c_str(residual));
+    string_free(actual); string_free(residual);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "Lambert branches retain selected precision, branch identity, aliases and input ownership");
+}
+
+static void test_number_lambert_precision(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "number.lambert_w_precision", NULL, lambert_precision_row);
+}
+
+static bool lambert_controlled(void *data)
+{
+    number_t *result = data;
+    NUM_SCOPE(scope);
+    *result = num_scope_detach(num_lambert_Wm1(num_create_from_long(5)));
+    return num_is_finite(*result);
+}
+
+static void test_number_lambert_control(void)
+{
+    computation_options_t options = {.work_limit = 1};
+    computation_t *control = computation_new(&options);
+    number_t result = NUM_NAN;
+    bool ok = control && !computation_run(control, lambert_controlled, &result) && num_is_nan(result) &&
+              computation_status(control) == COMPUTATION_BUDGET_EXHAUSTED && !computation_current();
+    num_destroy(&result);
+    computation_free(control);
+    control = computation_new(NULL);
+    computation_cancel(control);
+    ok = control && !computation_run(control, lambert_controlled, &result) && num_is_nan(result) &&
+         computation_status(control) == COMPUTATION_CANCELLED && !computation_current() && ok;
+    num_destroy(&result);
+    computation_free(control);
+    TEST_ASSERT_TRUE(ok, "complex Lambert refinement honours work limits and cancellation without returning an iterate");
+}
+
 void run_number_backend_parity_tests(void)
 {
     size_t saved_precision = num_get_default_prec_bits();
@@ -816,6 +896,8 @@ void run_number_backend_parity_tests(void)
     TEST_RUN_SUBTEST(test_number_complex_arithmetic_parity, "number,parity,complex");
     TEST_RUN_SUBTEST(test_number_complex_elementary_parity, "number,parity,complex");
     TEST_RUN_SUBTEST(test_number_complex_special_parity, "number,parity,complex");
+    TEST_RUN_SUBTEST(test_number_lambert_precision, "number,lambert,precision");
+    TEST_RUN_SUBTEST(test_number_lambert_control, "number,lambert,control");
 
     ASSERT_EQ_INT(num_set_default_prec_bits(saved_precision), 0);
 }

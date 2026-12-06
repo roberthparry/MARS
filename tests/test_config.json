@@ -24472,6 +24472,9 @@
         "i_pow10_log_58": true,
         "i_pow10_log_694": true,
         "i_pow10_log_97": true,
+        "lambert_complex_lower_105": true,
+        "lambert_complex_lower_300": true,
+        "lambert_complex_principal_105": true,
         "lambert_inverse": true,
         "negative_i_log_pow10_58": true,
         "negative_i_pow10_log_58": true,
@@ -24497,6 +24500,7 @@
         "limits": true,
         "overflow": true,
         "rpn_custom": true,
+        "saved_compact_earth_infix": true,
         "sound_duplicates": true,
         "sound_invalid": true,
         "sound_mixed_preferences": true,
@@ -24808,6 +24812,7 @@
         "replace_write_stop_after": true,
         "replace_write_stop_before": true,
         "test_storage_durability": true,
+        "test_storage_private_boundary": true,
         "test_storage_readonly_ancestor": true
       }
     }

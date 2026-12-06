@@ -325,6 +325,31 @@ static void readme_calculator_rpn_walkthroughs(void)
     TEST_ASSERT_TRUE(ok, "Every illustrated key, pending entry, stack value and Infix equivalent agrees in DEG and RAD");
 }
 
+static bool practice_groups_valid(size_t index, bool rpn, bool degrees)
+{
+    const calc_practice_t *practice = calc_practice_at(index, degrees);
+    size_t count = calc_practice_group_count(index, rpn), visited = 0;
+    size_t presses = rpn ? practice->count : calc_practice_infix_key_count(index, degrees);
+    bool ok = count > 0 && (index < 4 ? count == 1 : count > 1);
+    calc_practice_group_t group;
+    for (size_t i = 0; ok && i < count; ++i) {
+        ok = calc_practice_group_at(index, rpn, degrees, i, &group) && group.first == visited &&
+             group.count && group.count <= presses - visited && (count == 1 || (group.title && *group.title));
+        if (ok && visited) {
+            const calc_practice_key_t *before = rpn ? calc_practice_key_at(practice, visited - 1) :
+                                                     calc_practice_infix_key_at(index, degrees, visited - 1);
+            const calc_practice_key_t *after = rpn ? calc_practice_key_at(practice, visited) :
+                                                    calc_practice_infix_key_at(index, degrees, visited);
+            bool before_digit = before && before->caption[0] >= '0' && before->caption[0] <= '9';
+            bool after_digit = after && after->caption[0] >= '0' && after->caption[0] <= '9';
+            ok = !(before_digit && after_digit);
+        }
+        if (ok) visited += group.count;
+    }
+    return ok && visited == presses && !calc_practice_group_at(index, rpn, degrees, count, &group) &&
+           !group.title && !group.first && !group.count;
+}
+
 static bool practice_run(size_t index, bool degrees)
 {
     const calc_practice_t *practice = calc_practice_at(index, degrees);
@@ -334,7 +359,8 @@ static bool practice_run(size_t index, bool degrees)
     bool ok = practice && calculator && reference && entry && calc_set_mode(calculator, CALC_RPN) &&
               calc_set_mode(reference, CALC_INFIX) && calc_set_precision(calculator, 256) &&
               calc_set_precision(reference, 256) && calc_set_angle_mode(calculator, angles) &&
-              calc_set_angle_mode(reference, angles);
+              calc_set_angle_mode(reference, angles) && practice_groups_valid(index, true, degrees) &&
+              practice_groups_valid(index, false, degrees);
     for (size_t i = 0; ok && i < practice->count; ++i) {
         const calc_practice_key_t *key = calc_practice_key_at(practice, i);
         if (!key) { ok = false; break; }
@@ -375,13 +401,15 @@ static bool practice_run(size_t index, bool degrees)
 static void readme_calculator_practice(void)
 {
     bool ok = calc_practice_count() == 12 && !calc_practice_at(12, false) && !calc_practice_key_at(NULL, 0) &&
-              !calc_practice_infix_key_count(12, true) && !calc_practice_infix_key_at(12, false, 0);
+              !calc_practice_infix_key_count(12, true) && !calc_practice_infix_key_at(12, false, 0) &&
+              !calc_practice_group_count(12, true) && !calc_practice_group_count(12, false) &&
+              !calc_practice_group_at(0, false, false, 0, NULL);
     for (unsigned mode = 0; mode < 2; ++mode)
         for (size_t i = 0; i < calc_practice_count(); ++i) {
             const calc_practice_t *practice = calc_practice_at(i, mode == 0);
             ok = !calc_practice_key_at(practice, practice->count) && practice_run(i, mode == 0) && ok;
         }
-    TEST_ASSERT_TRUE(ok, "Every practice answer agrees with actual RPN and Infix keypad sequences in DEG and RAD");
+    TEST_ASSERT_TRUE(ok, "Practice groups preserve every key, whole numeric entries and RPN/Infix answers in DEG/RAD");
 }
 
 static bool infix_tutorial_source_run(size_t index, bool degrees, bool keypad)

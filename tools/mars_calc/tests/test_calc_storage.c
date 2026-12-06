@@ -13,7 +13,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -40,25 +39,13 @@ typedef struct {
 } save_fixture_t;
 
 static save_fixture_t save_fixture;
-static bool readonly_root, readonly_root_checked, readonly_root_synced;
+static bool readonly_root, readonly_root_synced;
 
 extern int __real_fsync(int descriptor);
 extern int __real_rename(const char *source, const char *destination);
 extern size_t __real_fwrite(const void *data, size_t size, size_t count, FILE *stream);
 extern int __real_fclose(FILE *stream);
 extern int __real_fchmodat(int descriptor, const char *path, mode_t mode, int flags);
-extern int __real_statvfs(const char *path, struct statvfs *filesystem);
-
-/* Model a read-only base above a writable session directory without changing the host mounts. */
-int __wrap_statvfs(const char *path, struct statvfs *filesystem)
-{
-    int result = __real_statvfs(path, filesystem);
-    if (!result && readonly_root && !strcmp(path, "/")) {
-        filesystem->f_flag |= ST_RDONLY;
-        readonly_root_checked = true;
-    }
-    return result;
-}
 
 static bool save_fault(save_event_t event, bool after)
 {
@@ -85,6 +72,10 @@ int __wrap_fsync(int descriptor)
     if (readonly_root && directory) {
         struct stat root;
         readonly_root_synced |= !stat("/", &root) && info.st_dev == root.st_dev && info.st_ino == root.st_ino;
+        if (readonly_root_synced) {
+            errno = EINVAL;
+            return -1;
+        }
     }
     save_event_t event = directory ? (save_fixture.renamed ? SAVE_DIRECTORY_SYNC : SAVE_PARENT_SYNC) : SAVE_FILE_SYNC;
     if (save_fault(event, false))
@@ -277,19 +268,62 @@ static void test_storage_readonly_ancestor(void)
     string_t *text = string_new_with("complete saved calculation"), *restored = NULL;
     save_fixture = (save_fixture_t){.event = (save_event_t)99, .armed = true, .order = true};
     readonly_root = true;
-    readonly_root_checked = readonly_root_synced = false;
+    readonly_root_synced = false;
     bool saved = path && text && calc_storage_write(path, text);
     readonly_root = save_fixture.armed = false;
-    bool ok = saved && readonly_root_checked && !readonly_root_synced && save_fixture.file_synced &&
+    bool ok = saved && !readonly_root_synced && save_fixture.parents_synced == 2 && save_fixture.file_synced &&
               save_fixture.directory_synced && save_fixture.order &&
               calc_storage_read(path, 4096, &restored) && restored && !string_compare(text, restored);
+    string_free(restored);
+    restored = NULL;
+    save_fixture = (save_fixture_t){.event = (save_event_t)99, .armed = true, .order = true};
+    readonly_root = true;
+    saved = path && text && calc_storage_write(path, text);
+    readonly_root = save_fixture.armed = false;
+    ok = saved && !readonly_root_synced && save_fixture.parents_synced == 1 &&
+         save_fixture.file_synced && save_fixture.directory_synced && save_fixture.order &&
+         calc_storage_read(path, 4096, &restored) && restored && !string_compare(text, restored) && ok;
     ok = root && save_remove_tree(root) && ok;
     file_free(root);
     string_free(restored);
     string_free(text);
     string_free(path);
     string_free(temporary);
-    TEST_ASSERT_TRUE(ok, "writable sessions retain file and directory durability beneath a read-only base");
+    TEST_ASSERT_TRUE(ok, "new and replacement saves sync only changed parents and their existing anchor");
+}
+
+static void test_storage_private_boundary(void)
+{
+    string_t *temporary = string_new_with("/tmp");
+    file_t *root = file_create_temp_directory(temporary);
+    string_t *base = root ? fmt_string("{root}/private", FMT(root, file_path(root))) : NULL;
+    file_t *private = base ? file_new(base) : NULL;
+    string_t *path = base ? fmt_string("{base}/.config/marscalc/session", FMT(base)) : NULL;
+    string_t *text = string_new_with("saved inside the permitted private directory");
+    bool ok = root && private && path && text && file_create_directory(private, 0700, false) && file_chmod(root, 0100);
+    bool denied = root && !file_open_directory(root) && file_last_error(root) == EACCES;
+    if (root && file_is_open(root))
+        file_close(root);
+    ok = denied && ok;
+    for (unsigned i = 0; i < 2 && ok; ++i) {
+        string_t *restored = NULL;
+        save_fixture = (save_fixture_t){.event = (save_event_t)99, .armed = true, .order = true};
+        bool saved = calc_storage_write(path, text);
+        save_fixture.armed = false;
+        ok = saved && save_fixture.parents_synced == (i ? 1u : 3u) && save_fixture.file_synced &&
+             save_fixture.directory_synced && save_fixture.order && calc_storage_read(path, 4096, &restored) &&
+             restored && !string_compare(text, restored);
+        string_free(restored);
+    }
+    bool restored_permissions = root && file_chmod(root, 0700);
+    ok = restored_permissions && save_remove_tree(root) && ok;
+    file_free(private);
+    file_free(root);
+    string_free(text);
+    string_free(path);
+    string_free(base);
+    string_free(temporary);
+    TEST_ASSERT_TRUE(ok, "first and replacement saves succeed without reading a protected ancestor directory");
 }
 
 /* Exercise each save boundary with an I/O error and process exit on either side of the native operation. */
@@ -312,4 +346,5 @@ void run_calc_storage_tests(void)
     }
     TEST_RUN_SUBTEST(test_storage_durability, "calculator,session,storage,durability");
     TEST_RUN_SUBTEST(test_storage_readonly_ancestor, "calculator,session,storage,readonly");
+    TEST_RUN_SUBTEST(test_storage_private_boundary, "calculator,session,storage,confinement");
 }

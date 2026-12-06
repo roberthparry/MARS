@@ -914,7 +914,7 @@ their existing backend-specific precision and representation.
 | `num_erfcinv(x)` | Evaluates the principal inverse complementary error function. |
 | `num_lambert_Wn(k, x)` | Evaluates branch `k` of Lambert W, the inverse of `w e^w`. |
 | `num_lambert_W0(x)` | Evaluates the principal branch `W₀(x)`. |
-| `num_lambert_Wm1(x)` | Evaluates the real lower branch `W₋₁(x)` where it exists, with principal complex continuation otherwise. |
+| `num_lambert_Wm1(x)` | Evaluates the real lower branch `W₋₁(x)` where it exists, with branch −1 complex continuation otherwise. |
 | `num_productlog(x)` | Evaluates the principal product logarithm, an alias of principal Lambert W. |
 | `num_beta(a, b)` | Evaluates Euler's beta function `B(a, b)`; positive exact integer arguments retain exact fractions within the rational-size budget. |
 | `num_logbeta(a, b)` | Evaluates the principal logarithm of `B(a, b)`. |
@@ -953,6 +953,14 @@ their existing backend-specific precision and representation.
 | `num_appell_F4(a, b, c1, c2, x, y)` | Appell F₄, with two shared upper parameters and two separate lower parameters. |
 | `num_lauricella_F(a, b, c, x, count)` | Evaluates Lauricella `F_D` for the paired parameter and argument arrays. |
 | `num_hypergeometric_pFq(upper, p, lower, q, x)` | Evaluates the generalised hypergeometric function with `p` upper and `q` lower parameters. |
+
+Lambert W preserves the participating numerical precision on complex branches as
+well as real ones. MPFR/MPC values use guarded refinement; `qfloat_t` and
+`qcomplex_t` retain their fixed double-double precision. For example, `W₋₁(5)`
+is complex, and applying `w eʷ` recovers 5 to working precision. Neither the
+number module nor the calculator substitutes a 31-digit intermediate for this
+complex result. As with other floating-point inverses, the final round trip can
+retain a rounding residual; it is not an exact symbolic identity.
 
 For real targets, `num_gammainv(y)` retains its positive-argument root selection:
 the smaller positive root for β ≤ y ≤ 1, and the larger positive root for y > 1,
