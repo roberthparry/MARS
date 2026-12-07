@@ -26,11 +26,24 @@
 void test_format_scan(void);
 
 /**
- * @brief Check conditional mask and narrowed conversion stability over decimal intervals.
+ * @brief Check conditional masks, calendar conversions and exact fraction choices over decimal intervals.
  * @return Nothing; records SQL-backed adapter assertions and releases all coefficient text.
  * Run sequentially before README examples; no compiled plans or borrowed payloads escape a case.
  */
 void test_format_interval(void);
+
+/**
+ * @brief Check arbitrary-sized fraction masks, exact rounding boundaries and compiled-template reuse.
+ * @return Nothing; reports harness assertions and releases every local number, string and template.
+ * The checks preserve the caller's numerical backend and precision and run before README examples.
+ */
+void test_format_fraction_limits(void);
+
+/**
+ * @brief Run the format guide's improper and mixed fraction-mask example after ordinary tests.
+ * @return Nothing; prints and checks the documented output and releases all local values and strings.
+ */
+void example_format_fraction_masks(void);
 
 /**
  * @brief Execute and verify the format guide's typed-scanning programme after ordinary tests.

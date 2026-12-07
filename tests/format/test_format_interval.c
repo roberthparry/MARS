@@ -3,7 +3,7 @@
  * @brief SQL-backed checks for stable rendering of outward-rounded decimal intervals.
  *
  * A native numeric adapter probes compiled mask conditions without exposing the mask representation.
- * Cases cover equality thresholds, signed zero, calendar and fraction conversions, and malformed coefficients.
+ * Cases cover equality thresholds, signed zero, calendar conversions, exact fraction choices and malformed coefficients.
  * All captured coefficients are borrowed only until the synchronous render completes.
  */
 #include <string.h>

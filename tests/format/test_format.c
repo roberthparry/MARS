@@ -1031,6 +1031,7 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_format_locale_cache, tests, "format,locale,cache");
     TEST_RUN_IN_GROUP(test_format_core, tests, "format,core,adapter");
     TEST_RUN_IN_GROUP(test_format_interval, tests, "format,mask,interval,precision");
+    TEST_RUN_IN_GROUP(test_format_fraction_limits, tests, "format,mask,fraction,precision");
     TEST_RUN_IN_GROUP(test_format_scan, tests, "format,scan,input,atomic");
     TEST_RUN_IN_GROUP(test_format_TeX_header, tests, "format,headers,TeX");
     TEST_RUN_IN_GROUP(test_format_equation_header, tests, "format,headers,equation");
@@ -1079,6 +1080,7 @@ int tests_main(void)
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_datetime_lingua_new_year, readme_examples, "datetime,readme,locale,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_symbolic, readme_examples, "format,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_mask, readme_examples, "format,readme,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_fraction_masks, readme_examples, "format,readme,mask,fraction,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_date_literals, readme_examples, "format,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_colours, readme_examples, "format,readme,colours,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_mask_counts, readme_examples, "format,readme,mask,counts,output");

@@ -80,7 +80,8 @@ INSERT INTO format_interval_cases(name,operation,input,expected) VALUES
     ('zero_boundary','{probe:0.00;0.00;0.00}','0 1 0 1 -10 0','crossing'),
     ('calendar_conversion','{probe:yyyy-mm-dd}','21 1 0 22 1 0','crossing'),
     ('calendar_exact','{probe:yyyy-mm-dd}','21 1 0 21 1 0','stable'),
-    ('fraction_conversion','{probe:0 ?/?}','125 0 0 1251 0 0','crossing'),
+    ('fraction_conversion','{probe:0 ?/?}','125 0 0 1251 0 0','stable'),
+    ('fraction_choice_crossing','{probe:0/0}','55555555555555555555555555555555555555555555555555555555555555555555555555555554 -1 0 55555555555555555555555555555555555555555555555555555555555555555555555555555556 -1 0','crossing'),
     ('fraction_exact','{probe:0 ?/?}','125 0 0 125 0 0','stable'),
     ('invalid_coefficient','{probe:0.00}','12x 1 0 125 1 0','crossing')
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
@@ -2043,4 +2044,35 @@ INSERT INTO format_cases(name,operation,input,expected) VALUES
     ('currency_named_ch','render','{"pattern":"{:currency_CH}","args":[{"type":"double","value":"1234.5"}]}','CHF 1''234.50'),
     ('currency_named_ch_negative','render','{"pattern":"{:currency_CH}","args":[{"type":"double","value":"-1234.5"}]}','CHF-1''234.50'),
     ('currency_named_numeric_subdivision','render','{"pattern":"{:.1currency_FR_75}","args":[{"type":"double","value":"1234.5"}]}','1 234,5 €')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
+-- Fraction masks use exact GMP convergents, fixed-denominator rounding and section-independent padding.
+INSERT INTO format_cases(name,operation,input,expected) VALUES
+    ('mask_fraction_pi_three','render','{"pattern":"{:000/000}","args":[{"type":"number","value":"pi","digits":"120"}]}','355/113'),
+    ('mask_fraction_pi_four','render','{"pattern":"{:0000/0000}","args":[{"type":"number","value":"pi","digits":"120"}]}','0355/0113'),
+    ('mask_fraction_pi_five','render','{"pattern":"{:00000/00000}","args":[{"type":"number","value":"pi","digits":"120"}]}','312689/99532'),
+    ('mask_fraction_tiny_round','render','{"pattern":"{:0/0}","args":[{"type":"number","value":"1/100"}]}','0/1'),
+    ('mask_fraction_negative_mixed','render','{"pattern":"{:# 0/0}","args":[{"type":"number","value":"-17/6"}]}','-2 5/6'),
+    ('mask_fraction_improper_padding','render','{"pattern":"{:0000/0000}","args":[{"type":"number","value":"17/6"}]}','0017/0006'),
+    ('mask_fraction_scaled_percent','render','{"pattern":"{:0/0%}","args":[{"type":"number","value":"1/8"}]}','25/2%'),
+    ('mask_fraction_fixed_large','render','{"pattern":"{:# 0/100000000000000000000}","args":[{"type":"number","value":"1/8"}]}',' 12500000000000000000/100000000000000000000'),
+    ('mask_fraction_fixed_half','render','{"pattern":"{:0/10}","args":[{"type":"number","value":"1/20"}]}','1/10'),
+    ('mask_fraction_large_integer','render','{"pattern":"{:0/0}","args":[{"type":"number","value":"123456789012345678901234567890"}]}','123456789012345678901234567890/1'),
+    ('mask_fraction_exact_twenty','render','{"pattern":"{:0/#####################}","args":[{"type":"number","value":"1/100000000000000000007"}]}','1/100000000000000000007'),
+    ('mask_fraction_exact_large_mixed','render','{"pattern":"{:# 0/#####################}","args":[{"type":"number","value":"200000000000000000015/100000000000000000007"}]}','2 1/100000000000000000007'),
+    ('mask_fraction_midpoint_above','render','{"pattern":"{:0/0}","args":[{"type":"number","value":"100000000000000000000000000000000000000000000000000000000000000000000000000000001/1800000000000000000000000000000000000000000000000000000000000000000000000000000000"}]}','1/9'),
+    ('mask_fraction_midpoint_below','render','{"pattern":"{:0/0}","args":[{"type":"number","value":"99999999999999999999999999999999999999999999999999999999999999999999999999999999/1800000000000000000000000000000000000000000000000000000000000000000000000000000000"}]}','0/1'),
+    ('mask_fraction_midpoint_tie','render','{"pattern":"{:0/0}","args":[{"type":"number","value":"1/18"}]}','0/1'),
+    ('mask_fraction_mpfr_boundary_above','render','{"pattern":"{:0/0}","args":[{"type":"number","value":"0.055555555555555555555555555555555555555555555555555555555555555555555555555555556","digits":"120"}]}','1/9'),
+    ('mask_fraction_mpfr_boundary_below','render','{"pattern":"{:0/0}","args":[{"type":"number","value":"0.055555555555555555555555555555555555555555555555555555555555555555555555555555555","digits":"120"}]}','0/1'),
+    ('mask_fraction_qfloat','render','{"pattern":"{:0/00000000000000000000}","args":[{"type":"qfloat","value":"1.25"}]}','5/00000000000000000004')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
+INSERT INTO format_cases(name,operation,input,expected) VALUES
+    ('mask_fraction_mpfr_forty_places','render','{"pattern":"{:0/#########################################}","args":[{"type":"number","value":"1.0000000000000000000000000000000000000001","digits":"160"}]}','10000000000000000000000000000000000000001/10000000000000000000000000000000000000000'),
+    ('mask_fraction_negative_fixed_half','render','{"pattern":"{:0/10}","args":[{"type":"number","value":"-1/20","digits":"160"}]}','-1/10'),
+    ('mask_fraction_negative_zero','render','{"pattern":"{:0/0}","args":[{"type":"number","value":"-0.0","digits":"160"}]}','-0/1'),
+    ('mask_fraction_exact_condition','render','{"pattern":"{:[>1.0000000000000000000000000000000000000000000000000000000000000000000001]0/0;\"low\"}","args":[{"type":"number","value":"100000000000000000000000000000000000000000000000000000000000000000000000000000001/100000000000000000000000000000000000000000000000000000000000000000000000000000000","digits":"160"}]}','low'),
+    ('mask_fraction_zero_literal','error','{"pattern":"{:0/\"0\"}","args":[{"type":"number","value":"1/2"}]}','range'),
+    ('mask_fraction_zero_literal_native','error','{"pattern":"{:0/\"0\"}","args":[{"type":"double","value":"0.5"}]}','range')
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;

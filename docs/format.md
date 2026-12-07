@@ -939,8 +939,8 @@ not automatically disabled when a stream is redirected.
 
 Integer coefficients remain exact. Decimal and scientific modes retain the
 stored precision of C reals, qfloat and real `number_t` values, including their
-low components or arbitrary-precision backends. Spreadsheet cell format masks use rounding to
-nearest with halves away from zero; ordinary `f`/`e`/`g` modes retain their
+low components or arbitrary-precision backends. Decimal, scientific and fixed-denominator
+fraction masks round to nearest with halves away from zero; ordinary `f`/`e`/`g` modes retain their
 existing rounding. A single numeric section preserves IEEE negative zero.
 An explicit zero section selects both signed zeros. Numeric spreadsheet cell format masks reject
 non-real complex values; use the ordinary complex presentations for those.
@@ -957,9 +957,10 @@ Serial zero displays 1900-01-00. Negative and out-of-range calendar serials
 produce `########`. The format code has no workbook setting for a 1904 epoch.
 
 Decimal precision is bounded at 10000 places; civil years are 1–9999 and
-fractional seconds support up to nine places. Fraction search uses native
-`long double` arithmetic and at most nine denominator places; a fixed denominator
-is at most 1,000,000,000. Decimal coefficients are bounded at 100,000 digits and
+fractional seconds support up to nine places. Fraction masks use exact GMP
+continued fractions, with up to 10000 denominator placeholders or fixed-denominator
+digits. Numerators expand beyond their placeholder width when necessary.
+Decimal coefficients are bounded at 100,000 digits and
 a decimal point position of ±100,000. These are checked limits, rather than
 silent conversion to a lower-precision numerical backend. This is a text
 formatter: it supplies no spreadsheet cell layout, font metrics or workbook
@@ -968,14 +969,50 @@ palette overrides. Native non-finite reals display `#NUM!`, `∞` or `-∞`.
 The code vocabulary follows common [spreadsheet cell format codes](https://help.libreoffice.org/latest/en-GB/text/shared/01/05020301.html),
 with the MARS conventions and limits above.
 
+Fraction masks choose the closest rational within their denominator bound, even
+for a non-rational input. They do not fall back to decimal when the approximation
+is poor. `0/0` permits denominators up to 9; `000/000` permits up to 999 and adds
+leading zeroes. An integer placeholder before the numerator selects a mixed
+number. Fixed denominators retain their specified size and round halfway cases
+away from zero. The stored value is unchanged.
+
+The search compares continued-fraction convergents and the boundary semiconvergent
+using exact integer arithmetic, without narrowing to `double` or `long double`.
+Existing exact rationals are passed directly; floating-point inputs use their
+stored value and named constants use certified bounds. On an equal-error tie,
+the convergent is retained. For π, `000/000` produces `355/113`, `0000/0000`
+produces `0355/0113`, and `00000/00000` produces `312689/99532`.
+
+```c
+#include "format-t.h"
+#include "number-t.h"
+
+int main(void)
+{
+    number_t value = num_create_from_string("17/6");
+    string_t *text = fmt_string("Improper: {value:0/0}\nMixed: {value:# 0/0}\n", FMT(value));
+    int bytes = text ? fmt_print("{text}", FMT(text)) : -1;
+    string_free(text);
+    num_destroy(&value);
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+Improper: 17/6
+Mixed: 2 5/6
+```
+
 Adapter authors can use `fmt_mask_decimal()` with unsigned coefficient digits,
 a decimal point position and a sign bit; this never parses a numeric value.
 `fmt_mask_real()` decomposes a C real directly, while `fmt_mask_datetime()`
 accepts civil components. `fmt_mask_precision()` supplies a conversion budget
 for non-terminating rational coefficients. All helpers borrow the compiled plan
 in `fmt_options_t.mask`. Interval-based adapters can call
-`fmt_mask_interval_stable()` to check every section threshold and any
-narrowed calendar or fraction conversion before accepting equal endpoint output.
+`fmt_mask_interval_stable()` to check every section threshold, calendar conversion
+and exact fraction choice before accepting equal endpoint output.
 The text-producing helpers return owned text released with `string_free()`
 and leave plan ownership with the template. Ordinary custom callbacks may reject
 spreadsheet cell format mask options explicitly.

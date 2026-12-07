@@ -508,6 +508,9 @@ $(BUILD_DIR)/%.o: src/%.c Makefile | build-temporary
 # Number tests consume declaration-only library facades by filename, without backend-private include paths.
 $(TEST_BUILD_DIR)/number/%.o: private INCLUDES += -Isrc/internal
 
+# Exact-rational format adapters share a declaration-only facade rather than private module headers.
+$(BUILD_DIR)/format/format_mask_fraction.o $(BUILD_DIR)/number/number_format_adapter.o: private INCLUDES += -Isrc/internal
+
 $(TEST_BUILD_DIR)/%.o: tests/%.c Makefile $(TEST_SHARED_HEADERS) $(TEST_SUITE_HEADERS) | build-temporary
 	@mkdir -p $(dir $@) $(dir $@).deps
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -c $< -o $@

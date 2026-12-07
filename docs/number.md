@@ -72,6 +72,14 @@ and remainder operations. Proper fractions and integers keep their usual
 spellings. This presentation also applies to inferred ratios; the inference
 does not convert the stored arithmetic value.
 
+Numeric [format masks](format.md#custom-masks) provide a separate fraction
+presentation: `0/0` selects an improper fraction, while `# 0/0` selects a mixed
+number. Their denominator fields control the approximation bound, up to 10000
+positions. Exact rationals are passed directly to the format engine; stored
+floating-point values use exact integer comparisons without narrowing, and
+named constants retain interval certification. These masks always choose a
+bounded approximation and do not apply Marscalc's Frac acceptance rules.
+
 ## Angle presentation
 
 `num_to_dms(angle, radians, decimal_places)` returns owned UTF-8 text, released

@@ -144,7 +144,12 @@ Search accepts keypad captions and descriptions as well as function names.
 
 [![Keyboard shortcuts with aligned keycaps and wrapping descriptions](images/marscalc/shortcuts.png)](images/marscalc/shortcuts.png)
 
-[![Function reference with keypad caption, mathematical guidance and live green tick](images/marscalc/functions.png)](images/marscalc/functions.png)
+To see the following view, open **? → Help…** and enter `normal_cdf` in the
+search box. Matching results appear under **Function reference**; the other
+topics are hidden until you clear the search. This screenshot uses the Earth
+skin and RPN mode, with the Φ(z) keypad shortcut available.
+
+[![Help searched for normal_cdf in the Earth skin, showing its function-reference entry and green keypad tick](images/marscalc/functions.png)](images/marscalc/functions.png)
 
 About names Rob Parry as the creator and copyright holder, alongside the selected
 skin's icon, source build identifier, licence and project link. **Credits** groups
@@ -717,36 +722,8 @@ Retain that complete outer numerator while forming the outer denominator,
 **13/(1/2)+3=29**. Dividing gives the stated fractional result. Each answer
 reveal includes this working and a complete suggested key sequence.
 
-The native README check consumes the same exercise records as Help. It replays
-each suggested RPN key sequence and evaluates each Infix expression in both angle
-modes, comparing their results with the documented answers. Its answer output is:
-
-```text
-Practice DEG 1: 6
-Practice DEG 2: 60
-Practice DEG 3: 41
-Practice DEG 4: 1
-Practice DEG 5: 3
-Practice DEG 6: 80
-Practice DEG 7: 13
-Practice DEG 8: -0.6 + 0.8i
-Practice DEG 9: 47/11 + (2/11)*i
-Practice DEG 10: -14.2 + 6.4i
-Practice DEG 11: -9.75 - 1.25i
-Practice DEG 12: 134/145 + (32/145)*i
-Practice RAD 1: 6
-Practice RAD 2: 60
-Practice RAD 3: 41
-Practice RAD 4: 1
-Practice RAD 5: 3
-Practice RAD 6: 80
-Practice RAD 7: 13
-Practice RAD 8: -0.6 + 0.8i
-Practice RAD 9: 47/11 + (2/11)*i
-Practice RAD 10: -14.2 + 6.4i
-Practice RAD 11: -9.75 - 1.25i
-Practice RAD 12: 134/145 + (32/145)*i
-```
+Automated tests check all 12 exercises in both RPN and Infix, using DEG and RAD
+with equivalent angle arguments. Each produces the answer shown in the table above.
 
 ## Functions
 
