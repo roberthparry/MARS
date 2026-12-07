@@ -262,6 +262,10 @@ static void test_checks_readme_success_and_separate_stderr(void)
                                 "```c\n#include <stdio.h>\n"
                                 "int main(void) { puts(\"hello\"); fputs(\"diagnostic\\n\", stderr); return 0; }\n```\n"
                                 "```text\nhello\n```\n");
+    const char *const excluded[] = {"third_party/sysroot/share/doc/README.md", "vendor/README.md",
+                                   "thirdparty/README.md", "tools/sample/node_modules/package/README.md"};
+    for (size_t i = 0; i < sizeof excluded / sizeof *excluded; ++i)
+        ok = test_checks_write(root, excluded[i], "```c\nint main(void) { return 99; }\n```\n") && ok;
     ok = test_checks_run_readme(root, false) == 0 && test_checks_readme_result(root, 1, NULL) && ok;
     string_t *path = checks_path(root, "build/readme-examples/docs_a_guide_001.stderr");
     string_t *text = checks_read(path);

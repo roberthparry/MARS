@@ -63,6 +63,16 @@ expr_t *expr_real_parameter(const expr_t *value);
 expr_t *expr_real_comparison(const expr_t *left, const expr_t *right, bool inclusive);
 
 /**
+ * @brief Prove a positive real operand from explicit outer domain comparisons.
+ * @param domain Borrowed expression containing outer where restrictions; never evaluated or changed.
+ * @param value Borrowed operand whose positivity is required; live binding values are not assumptions.
+ * @return True when a constant real lower bound proves value > 0, otherwise false, including invalid input.
+ * This conservative query recognises strict zero bounds and strict or inclusive positive bounds. It neither
+ * transfers ownership nor exposes expression storage; callers must keep both inputs alive during the call.
+ */
+bool expr_domain_implies_positive_real(const expr_t *domain, const expr_t *value);
+
+/**
  * @brief Receive one distribution impulse during native decomposition.
  * @param coordinate Borrowed support coordinate, valid during this callback.
  * @param weight Borrowed finite complex impulse weight, valid during this callback.

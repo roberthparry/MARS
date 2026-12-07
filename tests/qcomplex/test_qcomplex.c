@@ -648,14 +648,14 @@ static void test_gamma(void)
 
     {
         qcomplex_t z = qcz(1.5, 0.7);
-        check_qc_rel("Γ(z+1) = z*Γ(z) at complex z", qc_gamma(qc_add(z, qcr(1.0))), qc_mul(z, qc_gamma(z)), 1e-14);
+        check_qc_rel("Γ(z+1) = z*Γ(z) at complex z", qc_gamma(qc_add(z, qcr(1.0))), qc_mul(z, qc_gamma(z)), 1e-28);
     }
 
     {
         qcomplex_t g1i = qc_gamma(qcz(1.0, 1.0));
         qfloat_t abs2 = qf_sqr(qc_abs(g1i));
-        qfloat_t pi_over_sinh_pi = qf_div(QF_PI, qf_from_string("11.548739357257748337410243973894060883480498326634"));
-        check_qf("|Γ(1+i)|² = π/sinh(π)", abs2, pi_over_sinh_pi, 1e-15);
+        qfloat_t pi_over_sinh_pi = qf_div(QF_PI, qf_sinh(QF_PI));
+        check_qf("|Γ(1+i)|² = π/sinh(π)", abs2, pi_over_sinh_pi, 1e-28);
     }
 
     {
@@ -870,12 +870,13 @@ static void test_gammainv(void)
     printf(C_CYAN "TEST: gammainv\n" C_RESET);
 
     double xs[] = {1.0, 3.0, 4.0, 2.5};
+    const double expected[] = {2.0, 3.0, 4.0, 2.5};
     for (int i = 0; i < 4; i++) {
         qcomplex_t z = qcr(xs[i]);
         qcomplex_t got = qc_gammainv(qc_gamma(z));
         char label[64];
-        snprintf(label, sizeof(label), "gammainv(Γ(%.1f)) = %.1f", xs[i], xs[i]);
-        check_qc(label, got, z, 1e-26);
+        snprintf(label, sizeof(label), "gammainv(Γ(%.1f)) = %.1f", xs[i], expected[i]);
+        check_qc(label, got, qcr(expected[i]), 1e-26);
     }
 
     {

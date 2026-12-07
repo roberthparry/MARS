@@ -278,7 +278,11 @@ static bool checks_readme_plan(const string_t *root, const json_t *config, array
         string_t *path = checks_path(root, string_c_str(relative));
         string_t *text = checks_read(path);
         string_free(path);
-        if (!text) { ok = false; break; }
+        if (!text) {
+            fprintf(stderr, "Cannot read README guide %s.\n", string_c_str(relative));
+            ok = false;
+            break;
+        }
         string_replace(text, "\r\n", "\n");
         string_replace(text, "\r", "\n");
         checks_examples_t *examples = checks_examples_parse(relative, text);
@@ -319,13 +323,20 @@ int checks_readme(const string_t *root, int argc, char **argv)
     array_t *jobs = array_create(sizeof(const checks_example_t *), NULL, NULL);
     if (!collections || !jobs) checks_fatal("allocating README plan");
     int infrastructure_error = checks_readme_plan(root, config, collections, jobs) ? 0 : 2;
+    if (infrastructure_error)
+        fputs("README verification could not build its repository example plan.\n", stderr);
     checks_readme_progress_t *progress = checks_readme_progress_new(array_size(jobs));
     json_t *records = json_new_array();
     checks_fixtures_t *fixtures = checks_fixtures_new(root);
     /* Installed-resource settings alter the environment: settle them before snapshotting the planned batch. */
     for (size_t i = 0; !infrastructure_error && !options.compile_only && i < array_size(jobs); ++i) {
         const checks_example_t *example = *(const checks_example_t **)array_get(jobs, i);
-        if (!checks_fixtures_settings(fixtures, checks_example_code(example))) infrastructure_error = 2;
+        if (!checks_fixtures_settings(fixtures, checks_example_code(example))) {
+            fprintf(stderr, "README settings preparation failed for %s (%s:%zu).\n",
+                    string_c_str(checks_example_id(example)), string_c_str(checks_example_path(example)),
+                    checks_example_line(example));
+            infrastructure_error = 2;
+        }
     }
     checks_strings_t *arguments = checks_strings_new(), *files = checks_strings_new();
     checks_strings_add(arguments, string_clone(options.cc));
@@ -338,8 +349,11 @@ int checks_readme(const string_t *root, int argc, char **argv)
         bool application = false;
         checks_strings_t *support = checks_readme_application_inputs(root, checks_example_code(example), options.archive,
                                                                      output, progress, true, &application);
-        if (application && !support)
+        if (application && !support) {
+            fprintf(stderr, "README application dependencies failed for %s; inspect %s/calculator-build.log.\n",
+                    string_c_str(checks_example_id(example)), string_c_str(output));
             infrastructure_error = 2;
+        }
         for (size_t j = 0; support && j < checks_strings_count(support); ++j) {
             const string_t *word = checks_strings_get(support, j);
             checks_strings_add(arguments, string_clone(word));
@@ -405,8 +419,10 @@ int checks_readme(const string_t *root, int argc, char **argv)
     if (!results)
         checks_fatal("serialising README results");
     string_append_char(results, '\n');
-    if (!checks_write(results_path, results))
+    if (!checks_write(results_path, results)) {
+        fprintf(stderr, "Cannot write README results to %s.\n", string_c_str(results_path));
         infrastructure_error = 2;
+    }
     string_free(results);
     string_free(results_path);
     json_free(records);

@@ -742,7 +742,7 @@ static void test_qf_gammainv(void)
         qfloat_t y = qf_gamma(x);
         qfloat_t got = qf_gammainv(y);
 
-        qfloat_t exp = x;
+        qfloat_t exp = qf_eq(x, QF_ONE) ? QF_TWO : x;
 
         test_qf_to_buffer(got, buf, sizeof(buf));
         test_qf_to_buffer(exp, buf_exp, sizeof(buf_exp));

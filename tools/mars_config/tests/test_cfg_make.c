@@ -9,6 +9,7 @@
  * Test-storage synchronisation has its own database regressions and is bypassed here to avoid real catalogue writes.
  * Self-fixtures copy the running image through procfs, retaining a usable executable after a concurrent rebuild.
  */
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -365,8 +366,13 @@ static bool test_cfg_make_release_fixture(const char *directory)
     string_t *launcher_path = string_sprintf("%s/launcher", directory);
     string_t *launcher_arg = launcher_path ? string_sprintf("MARS_LAB_LAUNCHER=%s", string_c_str(launcher_path)) : NULL;
     file_t *launcher = launcher_path ? file_new(launcher_path) : NULL;
+    /* An unrelated archived dependency must never enter the active Make graph. */
+    string_t *foreign_path = string_sprintf("%s/archived.d", directory);
+    file_t *foreign = foreign_path ? file_new(foreign_path) : NULL;
+    const char *foreign_rule = "$(error An unrelated fixture dependency was included)\n";
     ok = ok && program && launcher_arg && launcher && !setenv("MARS_TEST_MAKE_PROGRAM", string_c_str(executable), 1) &&
-         !setenv("MARS_TEST_MAKE_RELEASE", "1", 1) && !unsetenv("MARS_TEST_MAKE_FAIL");
+         !setenv("MARS_TEST_MAKE_RELEASE", "1", 1) && !unsetenv("MARS_TEST_MAKE_FAIL") && foreign &&
+         file_write_all_bytes(foreign, foreign_rule, strlen(foreign_rule));
     const char *args[] = {"make", "--no-print-directory", "-j1", "-o", "check-native-deps",
         "MAKE=make --no-print-directory -j1 -o check-compliance -o all -o native-config -o check-native-deps "
         "-o test-db-sync-if-needed",
@@ -377,7 +383,9 @@ static bool test_cfg_make_release_fixture(const char *directory)
         if (pass >= 3) ok = !setenv("MARS_TEST_MAKE_FAIL", pass == 3 ? "update" : pass == 4 ? "setup" : "migration", 1);
         string_t *output = NULL;
         int status = -1;
-        ok = ok && lab_proc_run(args, MARS_CONFIG_ROOT_DIR, 30000, 262144, &output, &status) && output &&
+        bool ran = ok && lab_proc_run(args, MARS_CONFIG_ROOT_DIR, 30000, 262144, &output, &status);
+        int process_error = errno;
+        ok = ok && ran && output &&
              ((status == 0) == (pass < 3));
         string_offset_t setup = string_find(output, "release setup fixture verified");
         string_offset_t migration = string_find(output, "release migration fixture verified");
@@ -387,10 +395,14 @@ static bool test_cfg_make_release_fixture(const char *directory)
              ((migration >= 0) == (pass >= 2 && pass != 4)) && ((update >= 0) == (pass == 2 || pass == 3)) &&
              (setup < 0 || setup > sync) &&
              (migration < 0 || migration > setup) && (update < 0 || update > migration);
-        if (!ok) fprintf(stderr, "Release dispatch pass %u failed: %s\n", pass, output ? string_c_str(output) : "no output");
+        if (!ok)
+            fprintf(stderr, "Release dispatch pass %u failed (ran=%d, status=%d, error=%d): %s\n", pass, ran,
+                    status, process_error, output ? string_c_str(output) : "no output");
         string_free(output);
     }
     string_free(executable); file_free(launcher);
+    file_free(foreign);
+    string_free(foreign_path);
     string_free(program); string_free(launcher_arg); string_free(launcher_path);
     return ok;
 }

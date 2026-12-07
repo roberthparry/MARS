@@ -115,12 +115,63 @@ static void test_calculator_radian_presentation(void)
     calc_free(calculator);
 }
 
+static void test_calculator_fraction_dms_state(void)
+{
+    /* Presentation must preserve exact operands in both modes, at low and high selected precisions. */
+    static const unsigned precisions[] = {53, 106, 320, 1024};
+    static const struct { calc_angle_mode_t unit; const char *expected; } cases[] = {
+        {CALC_DEGREES, "0°40′00″"},
+        {CALC_RADIANS, "38°11′49.870831″"},
+    };
+    size_t saved = num_get_default_prec_bits();
+    calc_t *calculator = calc_new();
+    bool ok = calculator != NULL;
+    for (unsigned mode = CALC_INFIX; mode <= CALC_RPN; ++mode) {
+        for (unsigned p = 0; p < sizeof precisions / sizeof *precisions; ++p) {
+            ok = calc_action(calculator, "clear") && calc_set_mode(calculator, mode) &&
+                 calc_set_precision(calculator, precisions[p]) && calc_enter(calculator, "⅔") && ok;
+            number_t before = calc_result(calculator);
+            string_t *copy_before = calc_result_input_text(calculator);
+            size_t depth = calc_depth(calculator);
+            for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+                ok = calc_set_angle_mode(calculator, cases[i].unit) && ok;
+                string_t *dms = calc_result_dms_text(calculator, 6);
+                string_t *button = calc_result_present(calculator, CALC_DMS);
+                string_t *fraction = calc_result_present(calculator, CALC_FRACTION);
+                string_t *decimal = calc_result_text(calculator), *copy_after = calc_result_input_text(calculator);
+                number_t after = calc_result(calculator);
+                bool button_ok = button && (cases[i].unit == CALC_DEGREES ?
+                    !strcmp(string_c_str(button), "0°40′00″") :
+                    string_starts_with(button, "38°11′49.870831"));
+                test_detail_output("mode=%u; precision=%u bits; unit=%s; DMS=%s", mode, precisions[p],
+                                   cases[i].unit == CALC_DEGREES ? "DEG" : "RAD", dms ? string_c_str(dms) : "unavailable");
+                ok = dms && !strcmp(string_c_str(dms), cases[i].expected) && button_ok && fraction &&
+                     !strcmp(string_c_str(fraction), "⅔") && decimal && copy_before && copy_after &&
+                     !string_compare(copy_before, copy_after) && num_is_exact(after) && num_eq(before, after) &&
+                     calc_depth(calculator) == depth && num_get_default_prec_bits() == saved && ok;
+                num_destroy(&after);
+                string_free(copy_after);
+                string_free(decimal);
+                string_free(fraction);
+                string_free(button);
+                string_free(dms);
+            }
+            ok = calc_action(calculator, "undo") && calc_depth(calculator) == 0 && ok;
+            string_free(copy_before);
+            num_destroy(&before);
+        }
+    }
+    calc_free(calculator);
+    TEST_ASSERT_TRUE(ok, "DEG and RAD DMS preserve exact two thirds, stack, copy, precision and the single entry transaction");
+}
+
 /* Register ordinary cases before README examples. */
 void run_calc_angles_tests(void)
 {
     TEST_RUN_IN_GROUP(test_calculator_dms_records, tests, "calculator,angles,dms");
     TEST_RUN_IN_GROUP(test_calculator_angle_state, tests, "calculator,angles,state");
     TEST_RUN_IN_GROUP(test_calculator_radian_presentation, tests, "calculator,angles,dms,state");
+    TEST_RUN_IN_GROUP(test_calculator_fraction_dms_state, tests, "calculator,angles,dms,fraction,state");
 }
 
 static void readme_calculator_angles(void)

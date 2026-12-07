@@ -1067,7 +1067,7 @@ static void readme_calculator_fractions(void)
     ok = calc_enter(calculator, "2½+1⁄3") && ok;
     text = calc_result_present(calculator, CALC_FRACTION);
     fmt_print("Mixed: {text}\n", FMT(text));
-    ok = text && !strcmp(string_c_str(text), "¹⁷⁄₆") && ok;
+    ok = text && !strcmp(string_c_str(text), "2⅚") && ok;
     string_free(text);
     ok = calc_set_mode(calculator, CALC_RPN) && calc_enter(calculator, "1⁄3") &&
          calc_apply(calculator, "+", "1⁄6") && ok;

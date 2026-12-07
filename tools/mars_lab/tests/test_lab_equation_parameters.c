@@ -4,7 +4,8 @@
  *
  * Exercises native plot-local constant choices, supplied values, coordinate limits, specialised captions and
  * the default result orientation through real Lab endpoints. Exact caption values and binding roles are checked
- * together. Independent surface coordinates also check native triangle interiors and clipping limits.
+ * together. Independent curve points and poles check graph geometry; surface coordinates also check native
+ * triangle interiors and clipping limits.
  * Inputs and expected metadata live in tests/mars_lab/test_mars_lab.sql.
  * These checks do not reinterpret equations or change saved worksheets.
  */
@@ -29,6 +30,62 @@ static bool svg_number(const char *svg, const char *name, double *value)
     char *end = NULL;
     *value = strtod(field + strlen(key), &end);
     return end && *end == '"' && isfinite(*value);
+}
+
+/* Compare authored reference points with rendered segments, including intentional gaps at poles. */
+static bool curve_geometry(const char *svg, const json_t *expected)
+{
+    const json_t *points = lab_eval_get(expected, "curve_points"), *limits = lab_eval_get(expected, "curve_bounds");
+    const json_t *poles = lab_eval_get(expected, "curve_poles");
+    size_t count = json_array_size(points), pole_count = json_array_size(poles);
+    if (!count && !limits && !pole_count) return true;
+    if (count > 16 || pole_count > 16) return false;
+    double frame[8], wanted[16][2], distance[16], gaps[16];
+    static const char *const names[] = {"data-plot-left", "data-plot-top", "data-plot-width", "data-plot-height",
+                                        "data-x-min", "data-x-max", "data-y-min", "data-y-max"};
+    for (unsigned i = 0; i < 8; ++i)
+        if (!svg_number(svg, names[i], &frame[i])) return false;
+    if (!(frame[2] > 0 && frame[3] > 0 && frame[5] > frame[4] && frame[7] > frame[6])) return false;
+    if (limits) {
+        if (json_array_size(limits) != 4) return false;
+        for (unsigned i = 0; i < 4; ++i) {
+            const string_t *value = json_number_text(json_array_get(limits, i));
+            if (!value || fabs(frame[i + 4] - strtod(string_c_str(value), NULL)) > 1e-9) return false;
+        }
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const json_t *point = json_array_get(points, i);
+        const string_t *x = json_number_text(json_array_get(point, 0)), *y = json_number_text(json_array_get(point, 1));
+        if (!x || !y) return false;
+        wanted[i][0] = frame[0] + (strtod(string_c_str(x), NULL) - frame[4]) * frame[2] / (frame[5] - frame[4]);
+        wanted[i][1] = frame[1] + (frame[7] - strtod(string_c_str(y), NULL)) * frame[3] / (frame[7] - frame[6]);
+        distance[i] = INFINITY;
+    }
+    for (size_t i = 0; i < pole_count; ++i) {
+        const string_t *value = json_number_text(json_array_get(poles, i));
+        if (!value) return false;
+        gaps[i] = frame[0] + (strtod(string_c_str(value), NULL) - frame[4]) * frame[2] / (frame[5] - frame[4]);
+    }
+    const char *series = strstr(svg, "data-series=\"0\""), *end = series ? strstr(series, "</g>") : NULL;
+    if (!end) return false;
+    size_t segments = 0;
+    for (const char *path = strstr(series, "<path d=\"M "); path && path < end;
+         path = strstr(path + 1, "<path d=\"M ")) {
+        double x1, y1, x2, y2;
+        if (sscanf(path, "<path d=\"M %lf %lf L %lf %lf", &x1, &y1, &x2, &y2) != 4) return false;
+        ++segments;
+        for (size_t i = 0; i < pole_count; ++i)
+            if (fmin(x1, x2) < gaps[i] - 0.05 && fmax(x1, x2) > gaps[i] + 0.05) return false;
+        double dx = x2 - x1, dy = y2 - y1, length2 = dx * dx + dy * dy;
+        for (size_t i = 0; i < count; ++i) {
+            double along = length2 ? ((wanted[i][0] - x1) * dx + (wanted[i][1] - y1) * dy) / length2 : 0;
+            along = fmax(0, fmin(1, along));
+            distance[i] = fmin(distance[i], hypot(wanted[i][0] - x1 - along * dx, wanted[i][1] - y1 - along * dy));
+        }
+    }
+    for (size_t i = 0; i < count; ++i)
+        if (distance[i] > 1.5) return false;
+    return segments > 0;
 }
 
 static bool contour_radii(const char *svg, const json_t *expected)
@@ -184,6 +241,11 @@ static void equation_parameter_row(const void *data)
         const string_t *fragment = json_string_value(json_array_get(fragments, i));
         ok = ok && fragment && strstr(lab_eval_text(response, "display_TeX"), string_c_str(fragment));
     }
+    const json_t *solution_fragments = lab_eval_get(expected, "solutions_fragments");
+    for (size_t i = 0; i < json_array_size(solution_fragments); ++i) {
+        const string_t *fragment = json_string_value(json_array_get(solution_fragments, i));
+        ok = ok && fragment && strstr(lab_eval_text(response, "solutions"), string_c_str(fragment));
+    }
     const char *condition_count = lab_eval_text(expected, "display_min_condition_rows");
     if (*condition_count) {
         const char *display = lab_eval_text(response, "display_TeX"), *cursor = display;
@@ -201,7 +263,7 @@ static void equation_parameter_row(const void *data)
     if (*excluded) ok = ok && !strstr(svg, excluded);
     if (*lab_eval_text(expected, "plot_unavailable"))
         ok = ok && !*svg;
-    ok = ok && contour_radii(svg, expected) && surface_geometry(svg, expected);
+    ok = ok && curve_geometry(svg, expected) && contour_radii(svg, expected) && surface_geometry(svg, expected);
     const json_t *axes = lab_eval_get(expected, "axes"), *actual_axes = lab_eval_get(response, "plot_axis_names");
     if (axes) {
         ok = ok && json_array_size(axes) == json_array_size(actual_axes);

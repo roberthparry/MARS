@@ -134,6 +134,8 @@ struct elem_fun_vtable {
      * @return No value; failures store NaN for numeric values or NULL for expressions.
      */
     void (*lgammainv)(void *out, const void *a);
+    /** @brief Apply lgammainv_m1 to borrowed input a, replacing initialised output out without retaining caller storage. */
+    void (*lgammainv_m1)(void *out, const void *a);
     void (*digamma)(void *out, const void *a);
 
     /**
@@ -223,6 +225,8 @@ struct elem_fun_vtable {
      */
     void (*invsinc)(void *out, const void *a);
     void (*gammainv)(void *out, const void *a);
+    /** @brief Apply gammainv_m1 to borrowed input a, replacing initialised output out without retaining caller storage. */
+    void (*gammainv_m1)(void *out, const void *a);
     void (*normal_pdf)(void *out, const void *a);
 
     /**

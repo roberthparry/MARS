@@ -2402,7 +2402,7 @@ cleanup:
 expr_t *deriv_gammainv(expr_t *expr)
 {
     expr_t *da = expr_get_dx_internal(expr->a);
-    expr_t *y = expr_gammainv(expr->a);
+    expr_t *y = expr->ops->apply_unary(expr->a);
     expr_t *psi = expr_digamma(y);
     expr_t *xpsi = expr_mul(expr->a, psi);
     expr_t *one = expr_new_const(NUM_ONE);

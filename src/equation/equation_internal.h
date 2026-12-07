@@ -153,6 +153,20 @@ number_t equ_polynomial_rational_candidate(number_t value);
 int equ_try_solve_unary_inverse(const equation_t *equation, const expr_t *wrt, equation_solutions_t *solutions);
 
 /**
+ * @brief Invert gamma or log gamma on both positive branches when the authored domain proves a positive argument.
+ * @param source Borrowed original equation, preserving reserved binding names during reduction.
+ * @param dependent Borrowed isolated function expression containing wrt.
+ * @param target Borrowed independent target expression.
+ * @param wrt Borrowed coordinate to solve for; no binding value is changed.
+ * @param domain Borrowed accumulated where restrictions used to prove the argument is positive and real.
+ * @param solutions Borrowed output receiving every branch, or a proved-empty positive-domain result.
+ * @return Zero when handled, one when inapplicable or unsupported, or minus one on allocation or computation failure.
+ * The caller must substitute each result into domain and retain or check its remaining restrictions.
+ */
+int equ_solve_positive_gamma(const equation_t *source, const expr_t *dependent, const expr_t *target,
+                             const expr_t *wrt, const expr_t *domain, equation_solutions_t *solutions);
+
+/**
  * @brief Isolate a coordinate through affine arithmetic and principal unary operations with retained domains.
  * @param equation Borrowed source equation; sides, bindings and values remain unchanged.
  * @param wrt Borrowed coordinate to isolate, occurring on exactly one side of the equation.

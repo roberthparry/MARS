@@ -288,3 +288,58 @@ INSERT OR IGNORE INTO equation_cases(name, operation, input, expected, precision
 INSERT OR IGNORE INTO equation_cases(name, operation, input, expected, precision) VALUES
     ('complex_power_guarded_parameter_collision', 'complex_power_family',
      '{n*sqrt(i^x)/n=2 | x=?; n=3}', 'x=4*m-2*i*ln(4)/pi', 78);
+
+INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES (
+    'equation.domain_solutions', 'tests/equation/test_equation.c',
+    'tests.test_equation_domain_solutions', 'equation_cases', 'domain_solutions')
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name, operation=excluded.operation;
+INSERT INTO equation_cases(name, operation, input, expected, precision) VALUES
+    ('gamma_domain_two_32', 'domain_solutions', '0.9=gamma(x) where(x>0)', '{"count":"2"}', 32),
+    ('gamma_domain_two_135', 'domain_solutions', '0.9=gamma(x) where(x>0)', '{"count":"2"}', 135),
+    ('gamma_domain_two_300', 'domain_solutions', 'gamma(x) where(x>0)=0.9', '{"count":"2"}', 300),
+    ('gamma_domain_one_exact', 'domain_solutions', '1=gamma(x) where(x>0)', '{"count":"2","roots":["1","2"]}', 78),
+    ('gamma_domain_only_lower', 'domain_solutions', '1=gamma(x) where(x>0;x<1.5)', '{"count":"1","roots":["1"]}', 78),
+    ('gamma_domain_only_upper', 'domain_solutions', '1=gamma(x) where(x>1)', '{"count":"1","roots":["2"]}', 78),
+    ('gamma_domain_inclusive', 'domain_solutions', '1=gamma(x) where(x>=1)', '{"count":"2","roots":["1","2"]}', 78),
+    ('gamma_domain_excluded', 'domain_solutions', '0.9=gamma(x) where(x>2)', '{"count":"0"}', 78),
+    ('gamma_domain_below_minimum', 'domain_solutions', '0.8=gamma(x) where(x>0)', '{"count":"0"}', 135),
+    ('gamma_domain_nonreal_target', 'domain_solutions', 'i=gamma(x) where(x>0)', '{"count":"0"}', 78),
+    ('gamma_domain_bounds_on_both_sides', 'domain_solutions', '1 where(x<1.5)=gamma(x) where(x>0)', '{"count":"1","roots":["1"]}', 78),
+    ('gamma_domain_affine_output', 'domain_solutions', '2*gamma(x)+1=2.8 where(x>0)', '{"count":"2"}', 78),
+    ('gamma_domain_affine_input', 'domain_solutions', 'gamma(x+1) where(x+1>0)=1', '{"count":"2","roots":["0","1"]}', 78),
+    ('gamma_domain_quadratic_input', 'domain_solutions', 'gamma(x^2) where(x^2>0)=1', '{"count":"4"}', 78),
+    ('lgamma_domain_two', 'domain_solutions', 'ln(0.9)=lgamma(x) where(x>0)', '{"count":"2"}', 135),
+    ('lgamma_domain_exact', 'domain_solutions', '0=lgamma(x) where(x>0)', '{"count":"2","roots":["1","2"]}', 78),
+    ('lgamma_domain_lower', 'domain_solutions', '0=lgamma(x) where(x>0;x<1.5)', '{"count":"1","roots":["1"]}', 78),
+    ('lgamma_domain_upper', 'domain_solutions', '0=lgamma(x) where(x>1)', '{"count":"1","roots":["2"]}', 78),
+    ('lgamma_domain_below_minimum', 'domain_solutions', '-1=lgamma(x) where(x>0)', '{"count":"0"}', 78),
+    ('domain_polynomial_positive', 'domain_solutions', 'x^2 where(x>0)=4', '{"count":"1","roots":["2"]}', 78),
+    ('domain_polynomial_empty', 'domain_solutions', 'x^2 where(x>3)=4', '{"count":"0"}', 78),
+    ('domain_affine_strict', 'domain_solutions', 'x+1 where(x>1)=2', '{"count":"0"}', 78),
+    ('domain_affine_inclusive', 'domain_solutions', 'x+1 where(x>=1)=2', '{"count":"1","roots":["1"]}', 78),
+    ('domain_sqrt_positive', 'domain_solutions', 'sqrt(x) where(x>0)=2', '{"count":"1","roots":["4"]}', 78),
+    ('domain_exp_excluded', 'domain_solutions', 'exp(x) where(x>1)=1', '{"count":"0"}', 78),
+    ('domain_log_valid', 'domain_solutions', 'ln(x) where(x>0)=0', '{"count":"1","roots":["1"]}', 78)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation, input=excluded.input,
+    expected=excluded.expected, precision=excluded.precision;
+
+INSERT INTO equation_cases(name, operation, input, expected, precision) VALUES
+    ('gamma_domain_stationary', 'domain_solutions',
+     'gamma(digammainv(0))=gamma(x) where(x>0)', '{"count":"1"}', 78),
+    ('lgamma_domain_stationary', 'domain_solutions',
+     'lgamma(digammainv(0))=lgamma(x) where(x>0)', '{"count":"1"}', 78),
+    ('gamma_domain_near_minimum', 'domain_solutions',
+     '0.885603194410888700278815900582588733207951533669903448871200166=gamma(x) where(x>0)',
+     '{"count":"2"}', 135)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation, input=excluded.input,
+    expected=excluded.expected, precision=excluded.precision;
+
+INSERT INTO equation_cases(name, operation, input, expected, precision) VALUES
+    ('guarded_gamma_live_target', 'guarded_inverse', '{gamma(y)=a where(y>0) | y=?;a=?}',
+     '{"coordinate":"y","constants":["a"],"formula":"gammainv(a)","samples":[{"bindings":{"a":"0.9"},"valid":true},{"bindings":{"a":"1"},"valid":true},{"bindings":{"a":"0.8"},"valid":false},{"bindings":{"a":"i"},"valid":false}]}', 78),
+    ('guarded_lgamma_live_target', 'guarded_inverse', '{lgamma(y)=a where(y>0) | y=?;a=?}',
+     '{"coordinate":"y","constants":["a"],"formula":"lgammainv(a)","samples":[{"bindings":{"a":"0"},"valid":true},{"bindings":{"a":"1"},"valid":true},{"bindings":{"a":"-1"},"valid":false},{"bindings":{"a":"i"},"valid":false}]}', 78),
+    ('guarded_gamma_live_limit', 'guarded_inverse', '{gamma(y)=a where(y>0;y>b) | y=?;a=?,b=?}',
+     '{"coordinate":"y","constants":["a","b"],"formula":"gammainv(a)","samples":[{"bindings":{"a":"0.9","b":"1.5"},"valid":true},{"bindings":{"a":"0.9","b":"2"},"valid":false},{"bindings":{"a":"1","b":"1.5"},"valid":true}]}', 78)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation, input=excluded.input,
+    expected=excluded.expected, precision=excluded.precision;

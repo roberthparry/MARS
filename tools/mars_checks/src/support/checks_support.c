@@ -261,8 +261,11 @@ static void checks_support_collect_files(checks_strings_t *items, const string_t
         string_t *name = checks_text(file_info_name(entry));
         string_t *child = *relative ? string_sprintf("%s/%s", relative, string_c_str(name)) : string_clone(name);
         if (recursive && file_info_type(entry) == FILE_TYPE_DIRECTORY) {
+            /* Fixed repository ownership boundaries also exclude nested dependency and package trees. */
             if (!checks_equal(name, ".git") && !checks_equal(name, "build") && !checks_equal(name, ".codex") &&
-                !checks_equal(name, ".agents"))
+                !checks_equal(name, ".agents") && !checks_equal(name, "vendor") &&
+                !checks_equal(name, "third_party") && !checks_equal(name, "thirdparty") &&
+                !checks_equal(name, "node_modules") && !checks_equal(name, "__pycache__"))
                 checks_support_collect_files(items, root, string_c_str(child), suffix, true);
         } else if (file_info_type(entry) != FILE_TYPE_DIRECTORY && string_ends_with(name, suffix) &&
                    !checks_equal(name, "AGENTS.md")) {

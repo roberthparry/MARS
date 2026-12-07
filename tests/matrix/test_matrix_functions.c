@@ -55,25 +55,34 @@ typedef struct {
     number_t (*forward)(number_t);
     matrix_t *(*inverse)(const matrix_t *);
     matrix_t *(*matrix_forward)(const matrix_t *);
+    number_t (*slope)(number_t);
 } matrix_function_pair_t;
 
+static number_t matrix_gamma_slope(number_t x)
+{
+    NUM_SCOPE(scope);
+    return num_scope_detach(num_mul(num_gamma(x), num_digamma(x)));
+}
+
 static const matrix_function_pair_t matrix_function_pairs[] = {
-    [ 0] = {num_zeta, mat_zetainv, mat_zeta},
-    [ 1] = {num_digamma, mat_digammainv, mat_digamma},
-    [ 2] = {num_trigamma, mat_trigammainv, mat_trigamma},
-    [ 3] = {num_tetragamma, mat_tetragammainv, mat_tetragamma},
-    [ 4] = {num_E1, mat_invE1, mat_E1},
-    [ 5] = {num_Ei, mat_invEi, mat_Ei},
-    [ 6] = {num_Li, mat_invLi, mat_Li},
-    [ 7] = {num_dilog, mat_diloginv, mat_dilog},
-    [ 8] = {num_polylog1, mat_polylog1inv, mat_polylog1},
-    [ 9] = {num_lgamma, mat_lgammainv, mat_lgamma},
-    [10] = {matrix_factorial_continuation, mat_factorialinv, NULL},
-    [11] = {num_normal_pdf, mat_normal_pdfinv, mat_normal_pdf},
-    [12] = {num_normal_logpdf, mat_normal_logpdfinv, mat_normal_logpdf},
-    [13] = {num_sinc, mat_invsinc, mat_sinc},
-    [14] = {num_clausen2, mat_clausen2inv, mat_clausen2},
-    [15] = {num_zetap, mat_zetapinv, mat_zetap},
+    [ 0] = {num_zeta, mat_zetainv, mat_zeta, NULL},
+    [ 1] = {num_digamma, mat_digammainv, mat_digamma, num_trigamma},
+    [ 2] = {num_trigamma, mat_trigammainv, mat_trigamma, NULL},
+    [ 3] = {num_tetragamma, mat_tetragammainv, mat_tetragamma, NULL},
+    [ 4] = {num_E1, mat_invE1, mat_E1, NULL},
+    [ 5] = {num_Ei, mat_invEi, mat_Ei, NULL},
+    [ 6] = {num_Li, mat_invLi, mat_Li, NULL},
+    [ 7] = {num_dilog, mat_diloginv, mat_dilog, NULL},
+    [ 8] = {num_polylog1, mat_polylog1inv, mat_polylog1, NULL},
+    [ 9] = {num_lgamma, mat_lgammainv, mat_lgamma, NULL},
+    [10] = {matrix_factorial_continuation, mat_factorialinv, NULL, NULL},
+    [11] = {num_normal_pdf, mat_normal_pdfinv, mat_normal_pdf, NULL},
+    [12] = {num_normal_logpdf, mat_normal_logpdfinv, mat_normal_logpdf, NULL},
+    [13] = {num_sinc, mat_invsinc, mat_sinc, NULL},
+    [14] = {num_clausen2, mat_clausen2inv, mat_clausen2, NULL},
+    [15] = {num_zetap, mat_zetapinv, mat_zetap, NULL},
+    [18] = {num_gamma, mat_gammainv_m1, mat_gamma, matrix_gamma_slope},
+    [19] = {num_lgamma, mat_lgammainv_m1, mat_lgamma, num_digamma},
 };
 
 static number_t matrix_pair_forward(unsigned index, number_t x, number_t parameter)
@@ -98,14 +107,14 @@ static void matrix_function_pair_row(const void *data)
     size_t count = 0;
     string_t **parts = string_split(row->input, ";", &count);
     bool ok = fmt_scan(row->operation, "{index}:{mode}", SCAN(index), SCAN(mode)) &&
-              index < 18 && mode < 4 && parts && count >= 1 && count <= 2;
+              index < 20 && mode < 4 && parts && count >= 1 && count <= 2;
     number_t x = ok ? num_create_from_text(parts[0]) : NUM_NAN;
     number_t parameter = ok && count == 2 ? num_create_from_text(parts[1]) : NUM_ZERO;
     number_t second = num_add(x, num_create_from_frac(1, 8));
     number_t y = ok ? matrix_pair_forward(index, x, parameter) : NUM_NAN;
     number_t y2 = ok ? matrix_pair_forward(index, second, parameter) : NUM_NAN;
     number_t entries[] = {y, mode == 1 ? num_sub(y2, y) : NUM_ZERO, NUM_ZERO, mode == 1 ? y2 : y};
-    if (mode == 2) entries[1] = num_trigamma(x);
+    if (mode == 2) entries[1] = matrix_function_pairs[index].slope(x);
     matrix_t *input = ok ? mat_create(mode == 3 ? 1 : 2, 2, entries) : NULL;
     matrix_t *result = input ? matrix_pair_inverse(index, input, parameter) : NULL;
     if (mode == 3) ok = input && !result && ok;
@@ -137,9 +146,10 @@ static void matrix_function_pairs_symbolic(void)
     NUM_SCOPE(scope);
     bool ok = true;
     for (unsigned index = 0; index < sizeof matrix_function_pairs / sizeof *matrix_function_pairs; ++index) {
-        bool bounded = index == 7 || index == 8 || index == 13 || index == 14;
+        bool bounded = index == 7 || index == 8 || index == 13 || index == 14 || index == 18 || index == 19;
         number_t centre = num_create_from_frac(bounded ? 1 : 5, 2);
         const matrix_function_pair_t *fixture = &matrix_function_pairs[index];
+        if (!fixture->forward) continue; /* Parameterised Hurwitz inverses have separate fixtures. */
         number_t initial = fixture->matrix_forward ? centre : fixture->forward(centre);
         expr_t *variable = expr_new_named_var(initial, "x");
         expr_t *zero = expr_new_const(NUM_ZERO);
@@ -864,9 +874,11 @@ static void test_number_function_matrix_parity(void)
         {"polylog1inv", mat_polylog1inv, num_polylog1inv, 0.25},
         {"gamma", mat_gamma, num_gamma, 2.5},
         {"gammainv", mat_gammainv, num_gammainv, 2},
+        {"gammainv_m1", mat_gammainv_m1, num_gammainv_m1, 2},
         {"factorialinv", mat_factorialinv, num_factorialinv, 2},
         {"lgamma", mat_lgamma, num_lgamma, 2.5},
         {"lgammainv", mat_lgammainv, num_lgammainv, 1},
+        {"lgammainv_m1", mat_lgammainv_m1, num_lgammainv_m1, 1},
         {"digamma", mat_digamma, num_digamma, 2.5},
         {"digammainv", mat_digammainv, num_digammainv, 1},
         {"trigamma", mat_trigamma, num_trigamma, 2.5},

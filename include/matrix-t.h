@@ -7,6 +7,7 @@
  * The shared interface allows algorithms to work with structured or general
  * matrices without exposing their storage layout.
  * Selected special-function inverses use the scalar branches through analytic matrix functional calculus.
+ * Gamma and log gamma include indexed increasing and decreasing positive inverse branches.
  *
  * Element domains, dimensions and structural assumptions determine which operations
  * are meaningful. Use number_t for scalar arithmetic and expr_t for symbolic
@@ -1634,6 +1635,15 @@ matrix_t *mat_lgamma(const matrix_t *A);
  * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
  */
 matrix_t *mat_lgammainv(const matrix_t *y);
+
+/**
+ * @brief Invert log gamma on its decreasing positive branch, returning 0 < x <= x_min.
+ * @param y Borrowed square matrix; real y must be at least log Gamma(x_min).
+ * @return Owned result; release with mat_free(). NULL denotes an invalid matrix or allocation failure.
+ * Uses the ordinary analytic matrix-function dispatch.
+ */
+matrix_t *mat_lgammainv_m1(const matrix_t *y);
+
 matrix_t *mat_digamma(const matrix_t *A);
 
 /**
@@ -1897,7 +1907,21 @@ matrix_t *mat_hermite_Hn(const matrix_t *A, unsigned int degree);
  * @return A newly allocated result matrix, or NULL outside implemented convergence coverage.
  */
 matrix_t *mat_lerch_phi(const matrix_t *Z, const number_t *s, const number_t *a);
+/**
+ * @brief Evaluate the analytic inverse gamma matrix function on the increasing positive scalar branch.
+ * @param A Borrowed square matrix, neither modified nor consumed; its spectrum must lie in the chosen domain.
+ * @return Owned matrix released with mat_free(), or NULL for invalid shape, allocation or evaluation failure.
+ * This is a matrix function, not an entrywise mapping. Use mat_gammainv_m1() for the smaller positive branch.
+ */
 matrix_t *mat_gammainv(const matrix_t *A);
+
+/**
+ * @brief Invert gamma on its decreasing positive branch, returning 0 < x <= x_min.
+ * @param y Borrowed square matrix; real y must be at least Gamma(x_min).
+ * @return Owned result; release with mat_free(). NULL denotes an invalid matrix or allocation failure.
+ * Uses the ordinary analytic matrix-function dispatch.
+ */
+matrix_t *mat_gammainv_m1(const matrix_t *y);
 matrix_t *mat_normal_pdf(const matrix_t *A);
 
 /**

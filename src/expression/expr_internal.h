@@ -156,6 +156,7 @@ typedef enum {
     EXPR_KIND_GAMMAINC_Q,                   /**< Native gammainc q expression operation. */
     EXPR_KIND_GAMMAINC_UPPER,               /**< Native gammainc upper expression operation. */
     EXPR_KIND_GAMMAINV,                     /**< Native gammainv expression operation. */
+    EXPR_KIND_GAMMAINV_M1,                  /**< Decreasing positive gamma inverse operation. */
     EXPR_KIND_GCD,                          /**< Native gcd expression operation. */
     EXPR_KIND_GCDEXT,                       /**< Exact integer gcdext operation. */
     EXPR_KIND_HACOVERCOS,                   /**< Native hacovercos expression operation. */
@@ -192,7 +193,8 @@ typedef enum {
     EXPR_KIND_LEGENDRE_CHI,                 /**< Native legendre chi expression operation. */
     EXPR_KIND_LERCH_PHI,                    /**< Native lerch phi expression operation. */
     EXPR_KIND_LGAMMA,                       /**< Native lgamma expression operation. */
-    EXPR_KIND_LGAMMAINV,                   /**< Native lgammainv expression operation. */
+    EXPR_KIND_LGAMMAINV,                    /**< Native lgammainv expression operation. */
+    EXPR_KIND_LGAMMAINV_M1,                 /**< Decreasing positive lgamma inverse operation. */
     EXPR_KIND_LI,                           /**< Native li expression operation. */
     EXPR_KIND_LOG,                          /**< Native log expression operation. */
     EXPR_KIND_LOG10,                        /**< Native log10 expression operation. */
@@ -722,6 +724,9 @@ extern const expr_ops_t ops_lgamma;
 /** @brief Selected lgammainv inverse operation with native calculus callbacks. */
 extern const expr_ops_t ops_lgammainv;
 
+/** @brief Decreasing positive lgamma inverse with ordinary evaluation and calculus callbacks. */
+extern const expr_ops_t ops_lgammainv_m1;
+
 extern const expr_ops_t ops_erfinv;
 extern const expr_ops_t ops_erfcinv;
 extern const expr_ops_t ops_gamma;
@@ -865,6 +870,9 @@ extern const expr_ops_t ops_appell_F1;
 extern const expr_ops_t ops_lauricella_F;
 extern const expr_ops_t ops_hypergeometric_pFq;
 extern const expr_ops_t ops_gammainv;
+
+/** @brief Decreasing positive gamma inverse with ordinary evaluation and calculus callbacks. */
+extern const expr_ops_t ops_gammainv_m1;
 extern const expr_ops_t ops_lambert_w;
 extern const expr_ops_t ops_lambert_Wn;
 extern const expr_ops_t ops_lambert_W0;

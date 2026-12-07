@@ -128,6 +128,14 @@ void expr_scalar_gamma(void *out, const void *a);
  */
 void expr_scalar_factorialinv(void *out, const void *a);
 void expr_scalar_gammainv(void *out, const void *a);
+
+/**
+ * @brief Apply gammainv_m1 through the ordinary symbolic matrix element table.
+ * @param[out] out Borrowed initialised scalar output slot; its old value is released.
+ * @param[in] a Borrowed scalar input slot; retained only through the result where appropriate.
+ * @return No value. Failure is represented by the scalar operation's NaN or NULL result.
+ */
+void expr_scalar_gammainv_m1(void *out, const void *a);
 void expr_scalar_lambert_W0(void *out, const void *a);
 void expr_scalar_lambert_Wm1(void *out, const void *a);
 void expr_scalar_lgamma(void *out, const void *a);
@@ -140,6 +148,14 @@ void expr_scalar_lgamma(void *out, const void *a);
  * Input and output may alias; replacement releases the previous output and retains required operand storage.
  */
 void expr_scalar_lgammainv(void *out, const void *a);
+
+/**
+ * @brief Apply lgammainv_m1 through the ordinary symbolic matrix element table.
+ * @param[out] out Borrowed initialised scalar output slot; its old value is released.
+ * @param[in] a Borrowed scalar input slot; retained only through the result where appropriate.
+ * @return No value. Failure is represented by the scalar operation's NaN or NULL result.
+ */
+void expr_scalar_lgammainv_m1(void *out, const void *a);
 void expr_scalar_log(void *out, const void *a);
 void expr_scalar_normal_cdf(void *out, const void *a);
 void expr_scalar_normal_logpdf(void *out, const void *a);
@@ -402,6 +418,14 @@ void num_scalar_gamma(void *out, const void *a);
  */
 void num_scalar_factorialinv(void *out, const void *a);
 void num_scalar_gammainv(void *out, const void *a);
+
+/**
+ * @brief Apply gammainv_m1 through the ordinary numeric matrix element table.
+ * @param[out] out Borrowed initialised scalar output slot; its old value is released.
+ * @param[in] a Borrowed scalar input slot; retained only through the result where appropriate.
+ * @return No value. Failure is represented by the scalar operation's NaN or NULL result.
+ */
+void num_scalar_gammainv_m1(void *out, const void *a);
 void num_scalar_lambert_W0(void *out, const void *a);
 void num_scalar_lambert_Wm1(void *out, const void *a);
 void num_scalar_lgamma(void *out, const void *a);
@@ -414,6 +438,14 @@ void num_scalar_lgamma(void *out, const void *a);
  * Input and output may alias; replacement releases the previous output and retains required operand storage.
  */
 void num_scalar_lgammainv(void *out, const void *a);
+
+/**
+ * @brief Apply lgammainv_m1 through the ordinary numeric matrix element table.
+ * @param[out] out Borrowed initialised scalar output slot; its old value is released.
+ * @param[in] a Borrowed scalar input slot; retained only through the result where appropriate.
+ * @return No value. Failure is represented by the scalar operation's NaN or NULL result.
+ */
+void num_scalar_lgammainv_m1(void *out, const void *a);
 void num_scalar_log(void *out, const void *a);
 void num_scalar_normal_cdf(void *out, const void *a);
 void num_scalar_normal_logpdf(void *out, const void *a);

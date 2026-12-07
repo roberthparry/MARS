@@ -7,6 +7,33 @@ CREATE TABLE IF NOT EXISTS mars_lab_cases (
 CREATE INDEX IF NOT EXISTS mars_lab_cases_operation ON mars_lab_cases(operation, name);
 
 INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
+    ('equation_curve_gamma_auto', 'equation_parameters',
+     '{"expression":"y=gamma(x)","wrt":"x","action":"plot","plot_source_mode":"equation","precision":135}',
+     '{"status":"200","parameters":{},"axes":["x","y"],"plot_marker":"data-series=\"0\"","plot_excludes":"data-series=\"1\""}')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
+
+INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
+    ('equation_curve_gamma_manual', 'equation_parameters',
+     '{"expression":"y=gamma(x)","wrt":"x","action":"plot","plot_source_mode":"equation","precision":135,"plot_lower":"0.5","plot_upper":"3","plot_scale":"manual","plot_y_lower":"0.5","plot_y_upper":"2.5"}',
+     '{"status":"200","parameters":{},"axes":["x","y"],"curve_bounds":[0.5,3,0.5,2.5],"curve_points":[[0.5,1.772453850905516],[1,1],[2,1],[3,2]]}'),
+    ('equation_curve_gamma_reversed_named', 'equation_parameters',
+     '{"expression":"gamma(t)=v","wrt":"t","action":"plot","plot_source_mode":"equation","precision":97,"plot_lower":"0.5","plot_upper":"3","plot_scale":"manual","plot_y_lower":"0.5","plot_y_upper":"2.5"}',
+     '{"status":"200","parameters":{},"axes":["t","v"],"title_TeX_contains":"\\Gamma","curve_points":[[1,1],[2,1],[3,2]]}'),
+    ('equation_curve_gamma_poles', 'equation_parameters',
+     '{"expression":"y=gamma(x)","wrt":"x","action":"plot","plot_source_mode":"equation","plot_lower":"-2.5","plot_upper":"2.5","plot_scale":"manual","plot_y_lower":"-5","plot_y_upper":"5"}',
+     '{"status":"200","parameters":{},"axes":["x","y"],"curve_bounds":[-2.5,2.5,-5,5],"curve_poles":[-2,-1,0],"curve_points":[[1,1],[2,1]]}'),
+    ('equation_curve_reciprocal_gap', 'equation_parameters',
+     '{"expression":"y=1/x","wrt":"x","action":"plot","plot_source_mode":"equation","plot_lower":"-2","plot_upper":"2","plot_scale":"manual","plot_y_lower":"-4","plot_y_upper":"4"}',
+     '{"status":"200","parameters":{},"axes":["x","y"],"curve_bounds":[-2,2,-4,4],"curve_poles":[0],"curve_points":[[-1,-1],[1,1]]}'),
+    ('equation_curve_named_parameter', 'equation_parameters',
+     '{"expression":"{h=a*sin(t)|t=?,h=?;a=2}","wrt":"t","action":"plot","plot_source_mode":"equation","plot_lower":"0","plot_upper":"pi","plot_scale":"manual","plot_y_lower":"-1","plot_y_upper":"3"}',
+     '{"status":"200","parameters":{},"axes":["t","h"],"values":{"a":"2"},"curve_points":[[0,0],[1.5707963267948966,2],[3.141592653589793,0]]}'),
+    ('equation_curve_self_reference_contour', 'equation_parameters',
+     '{"expression":"y=sin(y)+x","wrt":"x","action":"plot","plot_source_mode":"equation","plot_lower":"-2","plot_upper":"2","plot_scale":"manual","plot_y_lower":"-2","plot_y_upper":"2"}',
+     '{"status":"200","parameters":{},"axes":["x","y"],"curve_points":[[0,0],[0.1585290151921035,1],[-0.1585290151921035,-1]]}')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
+
+INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
     ('equation_surface_height_default_input', 'equation_parameters',
      '{"equation":"z=acos(sin(2-x*y))","precision":17}',
      '{"route":"/equation-eval","status":"200","parameters":{},"horizontal":"x"}'),
@@ -935,3 +962,15 @@ INSERT INTO mars_lab_cases(name,operation,input,expected,precision) VALUES
     ('expression_zero_complex_target','expression_zero_values','zetainv(0+0i)','sample',32)
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
                                expected=excluded.expected,precision=excluded.precision;
+
+INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
+    ('equation_gamma_guarded_roots', 'equation_parameters',
+     '{"equation":"0.9 = gamma(x) where (x > 0)","precision":135}',
+     '{"route":"/equation-eval","status":"200","parameters":{},"solutions_fragments":["Γ₋₁⁻¹(0.9)","Γ₀⁻¹(0.9)"],"bindings":{"x":"variable"}}'),
+    ('equation_gamma_guarded_upper', 'equation_parameters',
+     '{"equation":"1 = gamma(x) where (x > 1)","precision":78}',
+     '{"route":"/equation-eval","status":"200","parameters":{},"solutions_contains":"Γ₀⁻¹(1)","bindings":{"x":"variable"}}'),
+    ('equation_lgamma_guarded_roots', 'equation_parameters',
+     '{"equation":"0 = lgamma(x) where (x > 0)","precision":78}',
+     '{"route":"/equation-eval","status":"200","parameters":{},"solutions_fragments":["lnΓ₋₁⁻¹(0)","lnΓ₀⁻¹(0)"],"bindings":{"x":"variable"}}')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;

@@ -800,6 +800,12 @@ this key reads **Frac**: press it to display exact fractions, then **Dec** to
 restore decimal. **Ctrl+/** continues fraction entry using the stored answer
 as its numerator. The three views—percentage, fraction and DMS—are mutually exclusive.
 
+After the first two fraction fields, the key changes to **a b/c**, with a
+full-sized **a** and smaller **b/c**. Enter **1 → a/b → 2 → a b/c → 3** for
+one and two thirds, **1⅔**. Enter, equals or the next operator completes the
+operand; a completed answer restores **Frac**. Frac displays improper ratios
+as mixed numbers without changing their exact stored values.
+
 The fraction separator **⁄** groups numerator and denominator before powers
 and postfix operations: `2⁄3^2` means `(2/3)^2`. Ordinary `/` retains its usual
 division precedence, so `2/3^2` means `2/(3^2)`. Parentheses remain available for
@@ -875,7 +881,7 @@ Output:
 
 ```text
 Infix: ⅚
-Mixed: ¹⁷⁄₆
+Mixed: 2⅚
 RPN: ½
 Decimal: 0.5
 Percent: 50%

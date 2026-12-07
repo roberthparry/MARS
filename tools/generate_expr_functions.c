@@ -5,7 +5,8 @@
  * Reindexes the parser's complete existing function registry without a separate feature catalogue. A largest-bucket
  * displacement search retries seeds until all names occupy distinct slots, with no empty function slots and no
  * secondary search. UTF-8 samples match the native parser's eight fixed byte positions. This developer tool
- * rewrites only the table, its displacement data and its size/seed constants; parser code remains hand maintained.
+ * aligns the registry's fields by visible character width and rewrites its displacement data and size/seed
+ * constants; parser code remains hand maintained.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -118,6 +119,49 @@ static bool add(entry_t *entries, size_t *count, const char *name, string_t *bod
     return entries[(*count)++].name != NULL;
 }
 
+static bool align_entries(entry_t *entries, size_t count)
+{
+    string_t **fields[ENTRY_LIMIT] = {0};
+    size_t field_counts[ENTRY_LIMIT] = {0}, widths[5] = {0};
+    bool ok = true;
+    for (size_t i = 0; ok && i < count; ++i) {
+        const char *body = string_c_str(entries[i].body);
+        const char *first = strchr(body, '{'), *last = strrchr(body, '}');
+        string_t *record = string_new();
+        ok = first && last && first < last && record &&
+             !string_append_bytes(record, first + 1, (size_t)(last - first - 1));
+        if (ok) fields[i] = string_split(record, ",", &field_counts[i]);
+        string_free(record);
+        ok = ok && fields[i] && field_counts[i] >= 3 && field_counts[i] <= 5;
+        for (size_t j = 0; ok && j < field_counts[i]; ++j) {
+            string_trim(fields[i][j]);
+            size_t width = string_length(fields[i][j]);
+            if (j + 1 < field_counts[i] && width > widths[j]) widths[j] = width;
+        }
+    }
+    for (size_t i = 0; ok && i < count; ++i) {
+        string_t *aligned = string_new_with("{ ");
+        ok = aligned != NULL;
+        for (size_t j = 0; ok && j < field_counts[i]; ++j) {
+            ok = !string_append_string(aligned, fields[i][j]);
+            if (j + 1 < field_counts[i]) {
+                ok = ok && !string_append_char(aligned, ',');
+                size_t padding = widths[j] - string_length(fields[i][j]) + 1;
+                for (size_t k = 0; ok && k < padding; ++k) ok = !string_append_char(aligned, ' ');
+            }
+        }
+        ok = ok && !string_append_cstr(aligned, " },");
+        if (ok) {
+            string_free(entries[i].body);
+            entries[i].body = aligned;
+        } else {
+            string_free(aligned);
+        }
+    }
+    for (size_t i = 0; i < count; ++i) string_split_free(fields[i], field_counts[i]);
+    return ok;
+}
+
 static string_t *replace_range(string_t *source, const char *begin, const char *end, const string_t *replacement)
 {
     if (!source || !replacement) {
@@ -163,7 +207,7 @@ int main(int argc, char **argv)
         free(key);
         cursor = line + 1;
     }
-    ok = ok && count;
+    ok = ok && count && align_entries(entries, count);
     uint32_t seed = UINT32_C(1250077460);
     unsigned char displacements[BUCKET_COUNT];
     bool placed = false;

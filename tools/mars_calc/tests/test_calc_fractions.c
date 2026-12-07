@@ -21,8 +21,10 @@ static void test_fraction_case(const void *data)
     const test_database_case_t *row = data;
     size_t saved = num_get_default_prec_bits();
     num_set_default_prec_bits(row->precision * 3 + 512);
-    number_t ratio = num_create_from_text(row->expected);
-    string_t *reference = !strcmp(string_c_str(row->operation), "ratio") ? num_to_string(ratio) : NULL;
+    bool rational = !strcmp(string_c_str(row->operation), "ratio");
+    bool mixed = !strcmp(string_c_str(row->operation), "mixed");
+    number_t ratio = rational ? num_create_from_text(row->expected) : NUM_NAN;
+    string_t *reference = rational ? num_to_string(ratio) : mixed ? string_clone(row->expected) : NULL;
     num_destroy(&ratio);
     num_set_default_prec_bits(53);
     bool ok = true;

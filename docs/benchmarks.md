@@ -27,13 +27,13 @@ Names without a corresponding direct backend API are recorded as unsupported;
 so are floating results whose representation has fewer bits than requested.
 This prevents a fixed-precision fallback from masquerading as a fast high-precision measurement.
 
-The catalogue includes all 18 selected special-function inverses, with direct
+The catalogue includes all 21 selected special-function inverses, with direct
 qfloat and qcomplex entry points and real/complex multiprecision profiles.
 Their operands lie within the documented selected branches; Hurwitz parameters
 remain real and only the target receives the complex perturbation. Forward
 composition checks for these exact benchmark operands live in the number
 regressions and run outside benchmark timing. A disposable-database test exercises
-all 18 operations through double, qfloat, qcomplex, MPFR and MPC measurements,
+all 21 operations through double, qfloat, qcomplex, MPFR and MPC measurements,
 checking result status, precision and retention of every sample. This catalogue
 coverage does not imply a measured speed improvement; published comparisons
 require matched runs using the same inputs and precision.
@@ -312,6 +312,52 @@ later single-function experiment cannot accidentally replace the full tables.
 An explicit run number permits publishing a selected partial run.
 
 ### Special-function inverse timings
+
+The gamma-family catalogue includes `gammainv_m1` and `lgammainv_m1` alongside
+their principal branches. Regression checks measure all 21 inverse operations
+through double, double-double, complex double-double, MPFR and MPC, taking three
+cold samples per operation and backend.
+
+The complex double-double gamma, log-gamma and principal-inverse paths now use
+guarded 106-bit native kernels. Older short-Lanczos timings below describe a
+different accuracy level. The additional work also affects complex beta, which
+uses log gamma; the resulting timing flags remain recorded.
+
+Verification runs **367–371** exercised all four gamma inverse branches through
+MPFR at 256 and 1024 bits, qfloat and qcomplex at 106 bits, and MPC at 256 bits.
+All 20 cases passed with five warmed samples each. A 15-sample MPC repeat
+(run **372**) measured principal `gammainv(9.5+0.125i)` at **3.071 ms**, below its
+outlier threshold; the earlier flagged **4.034 ms** observation remains recorded.
+The qcomplex repeat (run **373**) measured **2.970 ms** and retains its slowdown
+flag against the old **38.6 µs** short-Lanczos implementation. That path now
+performs the guarded 106-bit calculation and residual checks; it is an accuracy
+correction with a measured performance cost, not a speed improvement.
+
+Release verification on **7 December 2026**, runs **374–379**, passed all 24
+gamma/log-gamma inverse cases with five warmed samples each: MPFR at 256 and
+1024 bits, qfloat and qcomplex at 106 bits, MPC at 256 bits and number-double
+at 53 bits. The 1024-bit medians were **34.770 ms** for `gammainv_m1`,
+**13.265 ms** for `lgammainv` and **18.966 ms** for `lgammainv_m1`, respectively
+**3.34×**, **4.80×** and **4.06×** faster than the matching pre-optimisation
+run 356. The qcomplex `gammainv` median was **2.396 ms**; its flag against the
+former short-Lanczos baseline remains recorded. No thresholds or baselines were reset.
+
+Measured on 6 December 2026 on the Intel N95, using five warmed samples per
+case. Runs **355** and **356** precede native real value/slope callbacks and
+progressive real refinement; runs **366** and **365** respectively measure the
+same operands and precision afterwards. Small working precisions retain direct
+refinement, avoiding staging overhead. Final branch, residual and correction
+checks remain in place. These are real MPFR profiles; the table makes no claim
+of a corresponding complex speed-up.
+
+| Operation | Bits | Input | Before | After | Speed-up |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `gammainv_m1` | 256 | 2 | 10.039 ms | 4.793 ms | 2.09× |
+| `lgammainv` | 256 | 1 | 5.908 ms | 2.415 ms | 2.45× |
+| `lgammainv_m1` | 256 | 1 | 6.992 ms | 3.022 ms | 2.31× |
+| `gammainv_m1` | 1024 | 2 | 116.010 ms | 35.209 ms | 3.29× |
+| `lgammainv` | 1024 | 1 | 63.653 ms | 12.757 ms | 4.99× |
+| `lgammainv_m1` | 1024 | 1 | 77.083 ms | 19.819 ms | 3.89× |
 
 Measured on 3 December 2026 on the Intel N95, using five cold samples per case.
 Runs **338** and **343** compare the same operands and 256-bit backends before

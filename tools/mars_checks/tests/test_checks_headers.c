@@ -65,6 +65,9 @@ static bool test_headers_preprocess(const string_t *root, const string_t *input,
     bool ran = parsed && checks_process_run(arguments, root, 10, &output, &errors, &status);
     bool ok = ran && (expected_error ? status > 0 && errors &&
                                      string_find(errors, string_c_str(expected_error)) >= 0 : status == 0);
+    if (!ok)
+        fprintf(stderr, "Header preprocessing failed (editor=%d, status=%d): %s\n%s\n", editor, status,
+                string_c_str(input), errors ? string_c_str(errors) : "Compiler diagnostics unavailable");
     string_free(errors);
     string_free(output);
     checks_strings_free(arguments);
@@ -107,7 +110,8 @@ static void test_checks_private_header_access(void)
     for (size_t i = 0; i < checks_strings_count(headers); ++i) {
         bool passed = test_headers_probe(root, temporary, checks_strings_get(headers, i), NULL);
         if (!passed)
-            fprintf(stderr, "Private-header access probe %zu failed\n", i + 1);
+            fprintf(stderr, "Private-header access probe %zu failed: %s\n", i + 1,
+                    string_c_str(checks_strings_get(headers, i)));
         ok = passed && ok;
     }
     printf("Checked %zu private headers with four compiler probes each\n", checks_strings_count(headers));

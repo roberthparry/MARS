@@ -66,8 +66,11 @@ The controlled numeric formatting interface also supports
 [Marscalc's explicit Frac presentation](marscalc.md#percentages-and-fractions).
 It recognises bounded rational approximations at the selected precision without
 changing the stored number or the public `num_to_string()` convention. Exact
-fractions retain their native representation; this inference is a presentation
-operation, not an arithmetic conversion.
+fractions keep their exact storage. Consumers can request mixed-number output:
+`17/6` is rendered as `2⅚` and `-17/6` as `-2⅚`, using exact integer quotient
+and remainder operations. Proper fractions and integers keep their usual
+spellings. This presentation also applies to inferred ratios; the inference
+does not convert the stored arithmetic value.
 
 ## Angle presentation
 
@@ -894,7 +897,7 @@ their existing backend-specific precision and representation.
 | Function | Meaning |
 | --- | --- |
 | `num_gamma(x)` | Evaluates Euler's gamma function `Γ(x)`. |
-| `num_lgamma(x)` | Evaluates the principal logarithm of `Γ(x)`. Selected inverse: `num_lgammainv(y)`. |
+| `num_lgamma(x)` | Evaluates the principal logarithm of `Γ(x)`. Positive-branch inverses: `num_lgammainv(y)` and `num_lgammainv_m1(y)`. |
 | `num_digamma(x)` | Evaluates `ψ(x)`, the logarithmic derivative of gamma; arbitrary-precision complex inputs retain the active precision and use recurrence and reflection across the complex plane. Selected inverse: `num_digammainv(y)`. |
 | `number_qdigamma(q, x)` | Evaluates the q-digamma `ψ_q(x)` while preserving the active real or complex backend. |
 | `num_qdigamma(q, x)` | Compatibility spelling for `number_qdigamma(q, x)`. |
@@ -907,7 +910,8 @@ their existing backend-specific precision and representation.
 | `num_zeta_pair(s, &derivative)` | Returns `ζ(s)` and writes its independently owned derivative, sharing multiprecision work. |
 | `num_zetah(s, a)` | Evaluates the analytically continued Hurwitz zeta function `ζ(s, a)`. |
 | `num_zatahp(s, a)` | Evaluates the derivative of Hurwitz zeta with respect to its first argument. |
-| `num_gammainv(x)` | Evaluates MARS's selected inverse gamma branches; see the real-domain restriction below. |
+| `num_gammainv(y)` | Increasing positive inverse gamma branch Γ₀⁻¹; `num_gammainv(1)` returns 2. |
+| `num_gammainv_m1(y)` | Decreasing positive inverse gamma branch Γ₋₁⁻¹; `num_gammainv_m1(1)` returns 1. |
 | `num_erf(x)` | Evaluates the Gaussian error function. |
 | `num_erfc(x)` | Evaluates the complementary error function `1 - erf(x)`. |
 | `num_erfinv(x)` | Evaluates the principal inverse error function. |
@@ -962,12 +966,18 @@ number module nor the calculator substitutes a 31-digit intermediate for this
 complex result. As with other floating-point inverses, the final round trip can
 retain a rounding residual; it is not an exact symbolic identity.
 
-For real targets, `num_gammainv(y)` retains its positive-argument root selection:
-the smaller positive root for β ≤ y ≤ 1, and the larger positive root for y > 1,
-where β ≈ 0.8856031944 is gamma's minimum on the positive axis. In particular,
-`num_gammainv(1)` returns 1. Real targets below β return NaN.
+For real targets, `num_gammainv(y)` consistently selects the increasing positive
+branch, with root x ≥ α, where α ≈ 1.46163214497 is the positive zero of digamma.
+`num_gammainv_m1(y)` selects the decreasing branch, with 0 < x ≤ α.
+Both accept y ≥ β, where β = Γ(α) ≈ 0.8856031944. In particular,
+`num_gammainv(1)` returns 2 and `num_gammainv_m1(1)` returns 1.
+Real targets below β return NaN.
 Gamma also has negative-argument lobes with valid real preimages below β;
-those are outside this routine's selected branches, not mathematically impossible.
+those are outside these routines' selected branches, not mathematically impossible.
+The log-gamma family has the corresponding `num_lgammainv` and
+`num_lgammainv_m1` branches. These invert lnΓ(x), rather than taking the logarithm
+of an inverse gamma result. The decreasing gamma branch uses logarithmic
+refinement too, preserving relative accuracy for tiny roots such as `1e-47`.
 
 #### Selected special-function inverses
 
@@ -987,6 +997,14 @@ For non-negative log-gamma targets, the selected root is at least two, so
 `num_lgammainv()` avoids locating the gamma minimum again. Negative targets
 retain the minimum calculation and its domain check; `num_factorialinv()`
 shares this real log-gamma refinement.
+Both positive log-gamma branches and the positive digamma inverse refine real
+roots at progressively increasing precision, using native value and slope callbacks. The original branch
+bracket is restored at each precision increase, so rounded coarse evaluations
+cannot exclude the root. A zero coarse slope near the minimum triggers a higher
+precision stage; the final stage retains the full residual and relative-correction
+checks. `num_gammainv_m1()` shares this refinement after taking the target's
+logarithm. Complex continuation also uses this real refinement to establish
+its starting value, retaining its existing complex value and slope evaluations.
 Complex continuation retains the checked derivative at an accepted endpoint for
 the next predictor. Rejected trial steps cannot replace that endpoint derivative.
 Forward and slope evaluations share their wrapped argument, and ordinary MPFR
@@ -1015,6 +1033,9 @@ for measured real and complex comparisons.
 | `num_diloginv(y)` | y ≤ π²/6 | x ≤ 1 |
 | `num_polylog1inv(y)` | any finite real y | x < 1 |
 | `num_lgammainv(y)` | y ≥ log Γ(xₘᵢₙ) | x ≥ xₘᵢₙ |
+| `num_lgammainv_m1(y)` | y ≥ log Γ(xₘᵢₙ) | 0 < x ≤ xₘᵢₙ |
+| `num_gammainv(y)` | y ≥ Γ(xₘᵢₙ) | x ≥ xₘᵢₙ |
+| `num_gammainv_m1(y)` | y ≥ Γ(xₘᵢₙ) | 0 < x ≤ xₘᵢₙ |
 | `num_factorialinv(y)` | y ≥ Γ(xₘᵢₙ) | x ≥ xₘᵢₙ − 1 |
 | `num_normal_pdfinv(y)` | 0 < y ≤ 1/√(2π) | x ≥ 0 |
 | `num_normal_logpdfinv(y)` | y ≤ −log(2π)/2 | x ≥ 0 |
@@ -1044,10 +1065,14 @@ These domains follow the positive defining series and its derivatives.
 See [DLMF, Hurwitz zeta](https://dlmf.nist.gov/25.11) and
 [DLMF, polygamma functions](https://dlmf.nist.gov/5.15).
 
-For non-real targets, the iterative inverses continue a real inverse germ along
+For non-real targets, most iterative inverses continue a real inverse germ along
 a straight path in the target plane. The starting point is the real inverse of
 Re(y) when available and regular; otherwise it is the forward value at x = 2,
-or x = 1/2 for dilogarithm, sinc and Clausen inverses. `polylog1inv` instead
+or x = 1/2 for decreasing log gamma, dilogarithm, sinc and Clausen inverses.
+`gammainv_m1` takes the principal complex logarithm of its target and continues
+the log-gamma inverse in that log-target plane. The principal `gammainv` keeps
+its dedicated guarded complex Newton refinement.
+`polylog1inv` instead
 uses the analytic identity 1 − exp(−y), with cancellation-safe evaluation near
 zero, restricted to −π < Im(y) < π for the forward function's principal logarithm.
 The normal-density inverse uses √(−2 Log(y) − log(2π)); its log-density counterpart
@@ -1066,7 +1091,7 @@ cancellation and work limits. Invalid domains, non-finite inputs or unresolved
 continuation return NaN; mathematical infinities at limiting inputs are not
 returned by these APIs.
 
-A known zeta value and the two Hurwitz inverses:
+A known zeta value, the two Hurwitz inverses and both positive gamma branches:
 
 ```c
 #include "format-t.h"
@@ -1082,10 +1107,15 @@ int main(void)
     number_t target = num_zetah(NUM_TWO, shift);
     number_t recovered_s = num_invzetah_s(target, shift);
     number_t recovered_a = num_invzetah_a(target, NUM_TWO);
+    number_t upper = num_gammainv(NUM_ONE), lower = num_gammainv_m1(NUM_ONE);
+    number_t log_upper = num_lgammainv(NUM_ZERO), log_lower = num_lgammainv_m1(NUM_ZERO);
     int bytes = fmt_print("zeta inverse: {exponent:0.0(12)}\n"
                           "Hurwitz exponent: {recovered_s:0.0(12)}\n"
-                          "Hurwitz shift: {recovered_a:0.0(12)}\n",
-                          FMT(exponent), FMT(recovered_s), FMT(recovered_a));
+                          "Hurwitz shift: {recovered_a:0.0(12)}\n"
+                          "Gamma branches: {upper:0.0(12)}, {lower:0.0(12)}\n"
+                          "Log-gamma branches: {log_upper:0.0(12)}, {log_lower:0.0(12)}\n",
+                          FMT(exponent), FMT(recovered_s), FMT(recovered_a), FMT(upper), FMT(lower),
+                          FMT(log_upper), FMT(log_lower));
     return bytes < 0;
 }
 ```
@@ -1096,6 +1126,8 @@ Output:
 zeta inverse: 2.000000000000
 Hurwitz exponent: 2.000000000000
 Hurwitz shift: 1.500000000000
+Gamma branches: 2.000000000000, 1.000000000000
+Log-gamma branches: 2.000000000000, 1.000000000000
 ```
 
 #### Appell functions F₂, F₃ and F₄

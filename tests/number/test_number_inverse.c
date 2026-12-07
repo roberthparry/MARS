@@ -47,6 +47,9 @@ static const inverse_fixture_t inverse_fixtures[] = {
     [13] = {num_sinc, num_invsinc, qf_invsinc, qc_invsinc},
     [14] = {num_clausen2, num_clausen2inv, qf_clausen2inv, qc_clausen2inv},
     [15] = {num_zetap, num_zetapinv, qf_zetapinv, qc_zetapinv},
+    [18] = {num_gamma, num_gammainv_m1, qf_gammainv_m1, qc_gammainv_m1},
+    [19] = {num_lgamma, num_lgammainv_m1, qf_lgammainv_m1, qc_lgammainv_m1},
+    [20] = {num_gamma, num_gammainv, qf_gammainv, qc_gammainv},
 };
 
 static qcomplex_t inverse_fixture_complex(number_t value)
@@ -111,7 +114,7 @@ static void number_inverse_row(const void *data)
     size_t precision = num_get_default_prec_bits();
     unsigned index = 0, backend = 0, mode = 0;
     bool ok = fmt_scan(row->operation, "{index}:{backend}:{mode}", SCAN(index), SCAN(backend), SCAN(mode)) &&
-              index < 18 && backend < 5 && mode < 4;
+              index < 21 && backend < 5 && mode < 4;
     size_t count = 0;
     string_t **parts = string_split(row->input, ";", &count);
     ok = ok && parts && count >= 1 && count <= 2;
@@ -143,6 +146,8 @@ static void number_inverse_row(const void *data)
     number_t tolerance = num_mul(scale, num_ldexp(NUM_ONE, 12 - (int)bits));
     bool accurate = mode == 3 && index == 12 ? inverse_fixture_logdensity_close(inverse_result, result, expected, bits) :
                                              num_le(error, tolerance);
+    if (mode == 3 && (index == 18 || index == 19) && num_is_real(inverse_result))
+        accurate = num_le(num_digamma(inverse_result), NUM_ZERO) && accurate;
     ok = ok && (reject ? num_is_nan(result) : num_is_finite(result) && accurate) &&
          num_get_default_prec_bits() == precision &&
          (num_is_nan(original) ? num_is_nan(argument) : num_cmp(original, argument) == 0);
@@ -222,7 +227,7 @@ void run_number_inverse_tests(void)
     number_inverse_mixed_precision();
 }
 
-/* README example: recover an exponent or shift from known zeta values. */
+/* README example: recover zeta parameters and select both positive gamma branches. */
 void example_number_inverse(void)
 {
     NUM_SCOPE(scope);
@@ -233,14 +238,21 @@ void example_number_inverse(void)
     number_t target = num_zetah(NUM_TWO, shift);
     number_t recovered_s = num_invzetah_s(target, shift);
     number_t recovered_a = num_invzetah_a(target, NUM_TWO);
+    number_t upper = num_gammainv(NUM_ONE), lower = num_gammainv_m1(NUM_ONE);
+    number_t log_upper = num_lgammainv(NUM_ZERO), log_lower = num_lgammainv_m1(NUM_ZERO);
     string_t *output = fmt_string("zeta inverse: {exponent:0.0(12)}\n"
                                   "Hurwitz exponent: {recovered_s:0.0(12)}\n"
-                                  "Hurwitz shift: {recovered_a:0.0(12)}\n",
-                                  FMT(exponent), FMT(recovered_s), FMT(recovered_a));
+                                  "Hurwitz shift: {recovered_a:0.0(12)}\n"
+                                  "Gamma branches: {upper:0.0(12)}, {lower:0.0(12)}\n"
+                                  "Log-gamma branches: {log_upper:0.0(12)}, {log_lower:0.0(12)}\n",
+                                  FMT(exponent), FMT(recovered_s), FMT(recovered_a), FMT(upper), FMT(lower),
+                                  FMT(log_upper), FMT(log_lower));
     if (output) fmt_print("{output}", FMT(output));
     bool ok = output && !strcmp(string_c_str(output), "zeta inverse: 2.000000000000\n"
                                                     "Hurwitz exponent: 2.000000000000\n"
-                                                    "Hurwitz shift: 1.500000000000\n");
+                                                    "Hurwitz shift: 1.500000000000\n"
+                                                    "Gamma branches: 2.000000000000, 1.000000000000\n"
+                                                    "Log-gamma branches: 2.000000000000, 1.000000000000\n");
     string_free(output);
-    TEST_ASSERT_TRUE(ok, "inverse zeta README output matches the module guide");
+    TEST_ASSERT_TRUE(ok, "inverse zeta and gamma README output matches the module guide");
 }

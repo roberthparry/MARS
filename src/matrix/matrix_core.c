@@ -1954,6 +1954,12 @@ void num_scalar_lgammainv(void *out, const void *a)
 {
     num_replace_value(out, num_lgammainv(*(const number_t *)a));
 }
+
+/* Apply the decreasing positive branch to an initialised scalar output. */
+void num_scalar_lgammainv_m1(void *out, const void *a)
+{
+    num_replace_value(out, num_lgammainv_m1(*(const number_t *)a));
+}
 void num_scalar_digamma(void *out, const void *a)
 {
     num_replace_value(out, num_digamma(*(const number_t *)a));
@@ -1984,6 +1990,12 @@ void num_scalar_tetragammainv(void *out, const void *a)
 void num_scalar_gammainv(void *out, const void *a)
 {
     num_replace_value(out, num_gammainv(*(const number_t *)a));
+}
+
+/* Apply the decreasing positive branch to an initialised scalar output. */
+void num_scalar_gammainv_m1(void *out, const void *a)
+{
+    num_replace_value(out, num_gammainv_m1(*(const number_t *)a));
 }
 void num_scalar_normal_pdf(void *out, const void *a)
 {
@@ -2457,6 +2469,18 @@ void expr_scalar_gammainv(void *out, const void *a)
     *(expr_t **)out = res;
 }
 
+/* Apply the decreasing positive branch to an initialised scalar output. */
+void expr_scalar_gammainv_m1(void *out, const void *a)
+{
+    expr_t *arg = *(expr_t *const *)a;
+    expr_t *prev = *(expr_t **)out;
+    expr_t *res = expr_gammainv_m1(arg);
+
+    if (prev)
+        expr_free(prev);
+    *(expr_t **)out = res;
+}
+
 void expr_scalar_lgamma(void *out, const void *a)
 {
     expr_t *arg = *(expr_t *const *)a;
@@ -2471,6 +2495,14 @@ void expr_scalar_lgamma(void *out, const void *a)
 void expr_scalar_lgammainv(void *out, const void *a)
 {
     expr_t *value = expr_lgammainv(*(expr_t *const *)a);
+    expr_free(*(expr_t **)out);
+    *(expr_t **)out = value;
+}
+
+/* Apply the decreasing positive branch to an initialised scalar output. */
+void expr_scalar_lgammainv_m1(void *out, const void *a)
+{
+    expr_t *value = expr_lgammainv_m1(*(expr_t *const *)a);
     expr_free(*(expr_t **)out);
     *(expr_t **)out = value;
 }

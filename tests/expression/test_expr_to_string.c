@@ -977,7 +977,7 @@ static void test_to_string_gammainv_TeX(void)
     char *got = f ? expr_to_string(f, style_LATEX) : NULL;
 
     const char *want = "\\left\\{ \\ln\\Gamma(x) - \\ln(5) \\;\\middle|\\; "
-                         "x = \\Gamma^{-1}(5) \\right\\}";
+                         "x = \\Gamma_0^{-1}(5) \\right\\}";
 
     TeX_preview_emit_case(__FILE__, "gammainv inverse gamma (TEX)", got);
 

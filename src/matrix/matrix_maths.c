@@ -4356,6 +4356,13 @@ matrix_t *mat_lgammainv(const matrix_t *A)
                                     A && A->elem && A->elem->fun ? A->elem->fun->lgammainv : NULL, expr_lgammainv);
 }
 
+/* Apply the decreasing positive branch through the ordinary analytic matrix dispatch. */
+matrix_t *mat_lgammainv_m1(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->lgammainv_m1, expr_elem.fun->lgammainv_m1,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->lgammainv_m1 : NULL, expr_lgammainv_m1);
+}
+
 /* Apply digamma through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_digamma(const matrix_t *A)
 {
@@ -4403,6 +4410,13 @@ matrix_t *mat_gammainv(const matrix_t *A)
 {
     return mat_apply_analytic_unary(A, number_elem.fun->gammainv, expr_elem.fun->gammainv,
                                     A && A->elem && A->elem->fun ? A->elem->fun->gammainv : NULL, expr_gammainv);
+}
+
+/* Apply the decreasing positive branch through the ordinary analytic matrix dispatch. */
+matrix_t *mat_gammainv_m1(const matrix_t *A)
+{
+    return mat_apply_analytic_unary(A, number_elem.fun->gammainv_m1, expr_elem.fun->gammainv_m1,
+                                    A && A->elem && A->elem->fun ? A->elem->fun->gammainv_m1 : NULL, expr_gammainv_m1);
 }
 
 /* Apply normal_pdf through the ordinary analytic matrix function dispatch. */

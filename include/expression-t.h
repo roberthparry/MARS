@@ -8,6 +8,7 @@
  * supported symbolic integration, summation and transforms, with expression,
  * function and LaTeX output.
  * Selected special-function inverse nodes retain branch restrictions, implicit derivatives and inverse primitives.
+ * Gamma and log gamma include indexed increasing and decreasing positive inverse branches.
  * Forward and inverse operations share operator properties; implicit differentiation reuses the forward
  * operation's existing derivative and preserves singularities where that derivative vanishes.
  *
@@ -1358,6 +1359,15 @@ expr_t *expr_lgamma(const expr_t *expr);
 expr_t *expr_lgammainv(const expr_t *y);
 
 /**
+ * @brief Invert log gamma on its decreasing positive branch, returning 0 < x <= x_min.
+ * @param y Borrowed target expression; real y must be at least log Gamma(x_min).
+ * @return Owned result; release with expr_free(). NULL denotes allocation failure;
+ * unsupported values retain their domain restrictions.
+ * Supports native evaluation, differentiation, integration, summation and all output styles.
+ */
+expr_t *expr_lgammainv_m1(const expr_t *y);
+
+/**
  * @brief Construct a digamma function expression.
  * @param expr Borrowed input expression; not consumed. Its evaluation caches may be updated.
  * @return Owned expression; release with expr_free. NULL when the operation reports failure.
@@ -1818,11 +1828,20 @@ expr_t *expr_hypergeometric_pFq(size_t upper_count, const expr_t *const *upper, 
                                 const expr_t *const *lower, const expr_t *argument);
 
 /**
- * @brief Construct an inverse gamma function expression.
+ * @brief Construct the increasing positive inverse gamma expression Γ₀⁻¹, with gammainv(1) = 2.
  * @param expr Borrowed input expression; not consumed. Its evaluation caches may be updated.
  * @return Owned expression; release with expr_free. NULL when the operation reports failure.
  */
 expr_t *expr_gammainv(const expr_t *expr);
+
+/**
+ * @brief Invert gamma on its decreasing positive branch, returning 0 < x <= x_min.
+ * @param y Borrowed target expression; real y must be at least Gamma(x_min).
+ * @return Owned result; release with expr_free(). NULL denotes allocation failure;
+ * unsupported values retain their domain restrictions.
+ * Supports native evaluation, differentiation, integration, summation and all output styles.
+ */
+expr_t *expr_gammainv_m1(const expr_t *y);
 
 /**
  * @brief Construct the lower incomplete gamma function gamma(s, x).

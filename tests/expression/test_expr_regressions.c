@@ -1768,7 +1768,7 @@ static void test_simplify_inverse_unary_pairs(void)
     check_direct_inverse_simplifies("erf(erfinv(x)) simplification (EXPR)", expr_erf, expr_erfinv);
     check_direct_inverse_simplifies("erfc(erfcinv(x)) simplification (EXPR)", expr_erfc, expr_erfcinv);
     check_direct_inverse_expression("gamma(gammainv(x)) retains its restricted domain", expr_gamma, expr_gammainv,
-                                    "{ Γ(gammainv(x)) | x = 0.25 }");
+                                    "{ Γ(Γ₀⁻¹(x)) | x = 0.25 }");
 
     free(log10_ten_pow_s);
     free(ten_pow_log10_s);

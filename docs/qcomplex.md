@@ -374,7 +374,7 @@ components remain present. See [the shared numerical description](expression.md#
 | `qc_bessel_J(order, z)` | principal Bessel function of the first kind |
 | `qc_lommel_S(mu, nu, z)` | principal Lommel s function |
 | `qc_gamma(z)` | Γ(z) |
-| `qc_lgamma(z)` | ln Γ(z). Selected inverse: `qc_lgammainv(y)`. |
+| `qc_lgamma(z)` | ln Γ(z). Positive-branch inverses: `qc_lgammainv(y)` and `qc_lgammainv_m1(y)`. |
 | `qc_digamma(z)` | ψ(z) = Γ′(z)/Γ(z). Selected inverse: `qc_digammainv(y)`. |
 | `qc_qdigamma(q, z)` | q-digamma ψ_q(z), defined by its principal complex series for `abs(q) < 1`, reciprocal-q continuation for `abs(q) > 1`, and ordinary digamma at `q = 1` |
 | `qc_lambert_S(a, q, z, r, s, N)` | MARS-defined Lambert sum, evaluated natively at double-double precision; every argument is `qcomplex_t`. Discrete parameters must be real integers. See [the definition and limits](expression.md#mars-defined-lambert-sum); invalid inputs or poles return NaN. |
@@ -385,7 +385,9 @@ components remain present. See [the shared numerical description](expression.md#
 | `qc_zetap(s)` | derivative ζ′(s) with respect to `s`. Selected inverse: `qc_zetapinv(y)`. |
 | `qc_zetah(s, a)` | Hurwitz zeta ζ(s, a) |
 | `qc_zatahp(s, a)` | partial derivative ∂ζ(s, a)/∂s |
-| `qc_gammainv(z)` | selected inverse gamma: real targets use `qf_gammainv`'s positive-argument branches; non-real targets use complex Newton iteration, without enumerating other roots |
+| `qc_gammainv(z)` | Increasing positive inverse gamma Γ₀⁻¹; real targets use `qf_gammainv`, while non-real targets use checked complex iteration. |
+| `qc_gammainv_m1(z)` | Decreasing positive inverse gamma Γ₋₁⁻¹ and its checked complex continuation. Real roots satisfy 0 < x ≤ α, where digamma(α) = 0. |
+| `qc_lgammainv_m1(z)` | Decreasing positive inverse of lnΓ(x) and its checked complex continuation; distinct from ln(gammainv_m1(z)). |
 | `qc_beta(a, b)` | B(a,b) = Γ(a)Γ(b)/Γ(a+b) |
 | `qc_logbeta(a, b)` | ln B(a,b) |
 | `qc_binomial(a, b)` | generalised binomial coefficient Γ(a+1)/(Γ(b+1)Γ(a−b+1)) |
@@ -436,19 +438,29 @@ use the real implementation where applicable.
 
 The following APIs share the [number module's selected inverse branches](number.md#selected-special-function-inverses):
 
+Complex gamma, log gamma and their inverses use the same guarded native family
+kernels, rounding once to double-double components. The inverse therefore refines
+against the full-precision forward function. Real inputs retain their direct
+`qfloat` paths. The decreasing gamma and log-gamma branches also preserve relative
+accuracy for tiny positive roots; the [number example](number.md#selected-special-function-inverses)
+shows both branch choices and their output.
+
 | Family | APIs |
 | --- | --- |
 | Zeta | `qc_zetainv`, `qc_zetapinv`, `qc_invzetah_s`, `qc_invzetah_a` |
-| Gamma | `qc_digammainv`, `qc_trigammainv`, `qc_tetragammainv`, `qc_lgammainv`, `qc_factorialinv` |
+| Gamma | `qc_digammainv`, `qc_trigammainv`, `qc_tetragammainv`, `qc_gammainv`, `qc_gammainv_m1`, `qc_lgammainv`, `qc_lgammainv_m1`, `qc_factorialinv` |
 | Exponential integrals | `qc_invE1`, `qc_invEi`, `qc_invLi` |
 | Polylogarithms | `qc_diloginv`, `qc_polylog1inv`, `qc_clausen2inv` |
 | Density and signal | `qc_normal_pdfinv`, `qc_normal_logpdfinv`, `qc_invsinc` |
 
 Each unary function accepts and returns `qcomplex_t`; the Hurwitz functions take
 the target followed by a fixed parameter whose imaginary component must be zero.
-The native engine continues the documented real inverse germ along a checked
+Most iterative inverses continue the documented real inverse germ along a checked
 straight path to a non-real target. An obstructed path returns NaN; these APIs
 do not enumerate all roots or promise a globally single-valued inverse.
+The decreasing gamma inverse continues through log gamma after taking the
+principal `Log(y)`; its path lies in that log-target plane. The principal gamma
+inverse uses its dedicated guarded complex Newton refinement.
 Real targets retain the documented real-domain restrictions. Results have
 fixed double-double components and the caller's precision remains unchanged.
 The density inverses use the closed forms

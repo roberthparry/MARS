@@ -162,7 +162,7 @@ bool expr_ops_is_floor_or_ceil(const expr_ops_t *ops)
 
 bool expr_ops_are_direct_inverse_pair(const expr_ops_t *outer, const expr_ops_t *inner)
 {
-    return outer && inner && outer->direct_inverse == inner;
+    return outer && inner && (outer->direct_inverse == inner || inner->inverse_of == outer);
 }
 
 const expr_ops_t *expr_ops_reciprocal_unary(const expr_ops_t *ops)

@@ -36,6 +36,13 @@ recovered coordinate: s or a. The dictionary has one occupied hash slot per name
 `make regenerate-TeX-functions` rebuilds it after editing the maintained C spelling
 rows. This changes presentation without evaluating the selected inverse branch.
 
+The gamma branches are indexed explicitly: `gammainv` and `gammainv_m1` render
+as $\Gamma_0^{-1}$ and $\Gamma_{-1}^{-1}$. Their parser aliases are `Γ₀⁻¹` and
+`Γ₋₁⁻¹`. Similarly, `lgammainv` and `lgammainv_m1` render as
+$(\ln\Gamma)_0^{-1}$ and $(\ln\Gamma)_{-1}^{-1}$, with aliases `lnΓ₀⁻¹` and
+`lnΓ₋₁⁻¹`. Parentheses distinguish inverse log gamma from the logarithm of an
+inverse gamma value.
+
 Every push and operation returns a Boolean. A failure leaves the stack unchanged and
 saves the first error. Later operations and finish fail until you explicitly
 clear that error. This means the examples can check the finished result once,

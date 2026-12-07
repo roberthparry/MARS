@@ -437,14 +437,16 @@ All declarations are in `include/qfloat-t.h`.
 **Gamma family**
 
 - `qfloat_t qf_gamma(qfloat_t x)` — Γ(x)
-- `qfloat_t qf_lgamma(qfloat_t x)` — ln|Γ(x)|. Selected inverse: `qf_lgammainv(y)`.
+- `qfloat_t qf_lgamma(qfloat_t x)` — ln|Γ(x)|. Positive-branch inverses: `qf_lgammainv(y)` and `qf_lgammainv_m1(y)`.
 - `qfloat_t qf_digamma(qfloat_t x)` — ψ(x) = d/dx ln Γ(x). Selected inverse: `qf_digammainv(y)`.
 - `qfloat_t qf_qdigamma(qfloat_t q, qfloat_t x)` — the q-digamma ψ_q(x), using the real defining
   series for `0 < q < 1`, reciprocal-q continuation for `q > 1`, and ordinary digamma at `q = 1`
 - `qfloat_t qf_trigamma(qfloat_t x)` — ψ'(x); pole at non-positive integers. Selected inverse: `qf_trigammainv(y)`.
 - `qfloat_t qf_tetragamma(qfloat_t x)` — ψ''(x); pole at non-positive integers. Selected inverse: `qf_tetragammainv(y)`.
 - `qfloat_t qf_polygamma(unsigned int order, qfloat_t x)` — ψ⁽ⁿ⁾(x)
-- `qfloat_t qf_gammainv(qfloat_t y)` — positive-argument inverse gamma selection: smaller positive root for β ≤ y ≤ 1, larger positive root for y > 1, with β ≈ 0.8856031944; returns NaN below β and does not search negative-argument lobes
+- `qfloat_t qf_gammainv(qfloat_t y)` — increasing positive inverse gamma Γ₀⁻¹, returning x ≥ α ≈ 1.46163214497; `qf_gammainv(1)` is 2
+- `qfloat_t qf_gammainv_m1(qfloat_t y)` — decreasing positive inverse gamma Γ₋₁⁻¹, returning 0 < x ≤ α; `qf_gammainv_m1(1)` is 1. Both branches require y ≥ Γ(α) ≈ 0.8856031944 and return NaN on invalid domains or failed convergence
+- `qfloat_t qf_lgammainv_m1(qfloat_t y)` — decreasing positive inverse of lnΓ(x), requiring y ≥ lnΓ(α); this is not the logarithm of `qf_gammainv_m1(y)`
 - `qfloat_t qf_gammainc_lower(qfloat_t s, qfloat_t x)` — lower incomplete γ(s, x)
 - `qfloat_t qf_gammainc_upper(qfloat_t s, qfloat_t x)` — upper incomplete Γ(s, x)
 - `qfloat_t qf_gammainc_P(qfloat_t s, qfloat_t x)` — regularised P(s, x) = γ(s,x)/Γ(s)
@@ -669,7 +671,7 @@ The following APIs share the [number module's selected inverse branches](number.
 | Family | APIs |
 | --- | --- |
 | Zeta | `qf_zetainv`, `qf_zetapinv`, `qf_invzetah_s`, `qf_invzetah_a` |
-| Gamma | `qf_digammainv`, `qf_trigammainv`, `qf_tetragammainv`, `qf_lgammainv`, `qf_factorialinv` |
+| Gamma | `qf_digammainv`, `qf_trigammainv`, `qf_tetragammainv`, `qf_gammainv`, `qf_gammainv_m1`, `qf_lgammainv`, `qf_lgammainv_m1`, `qf_factorialinv` |
 | Exponential integrals | `qf_invE1`, `qf_invEi`, `qf_invLi` |
 | Polylogarithms | `qf_diloginv`, `qf_polylog1inv`, `qf_clausen2inv` |
 | Density and signal | `qf_normal_pdfinv`, `qf_normal_logpdfinv`, `qf_invsinc` |

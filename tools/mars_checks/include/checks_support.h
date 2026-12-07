@@ -166,11 +166,14 @@ bool checks_mkdir(const string_t *path);
 bool checks_remove_tree(const string_t *path);
 
 /**
- * @brief List sorted relative files with a suffix; optionally recurse, excluding build and local guidance trees.
+ * @brief List sorted relative files with a suffix within repository-owned directories.
  * @param root Borrowed repository root path.
  * @param directory Borrowed repository-relative directory name.
  * @param suffix Borrowed filename suffix to select.
  * @param recursive Whether to descend into permitted subdirectories.
+ * @note Recursive discovery skips build, vendor, third_party, thirdparty, node_modules, __pycache__, .git,
+ * .codex and .agents directories at every level, and omits AGENTS.md. Dependency sources and package sysroots
+ * therefore do not supply project examples or private headers. Symbolic-link directories are not followed.
  * @return Owned result; release with the corresponding free function. NULL denotes an inspection error where
  * documented.
  */

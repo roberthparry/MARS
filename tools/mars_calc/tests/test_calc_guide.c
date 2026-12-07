@@ -154,6 +154,34 @@ static void readme_calculator_user_guide(void)
     ok = guide_result("Decimal percentage", calc_result_present(calculator, CALC_PERCENT), "35.5%") && ok;
     ok = calc_enter(calculator, "1/2+1/3") && ok;
     ok = guide_result("Fraction", calc_result_present(calculator, CALC_FRACTION), "⅚") && ok;
+    ok = calc_enter(calculator, "1⁄2+1⁄3") && ok;
+    ok = guide_result("Infix fractional operands", calc_result_present(calculator, CALC_FRACTION), "⅚") && ok;
+    ok = calc_enter(calculator, "ans*6") && ok;
+    ok = guide_result("Infix fraction continuation", calc_result_text(calculator), "5") && ok;
+    ok = calc_action(calculator, "clear") && calc_set_mode(calculator, CALC_RPN) &&
+         calc_enter(calculator, "1⁄2") && calc_apply(calculator, "+", "1⁄3") && ok;
+    ok = guide_result("RPN fractional operands", calc_result_present(calculator, CALC_FRACTION), "⅚") && ok;
+    ok = calc_apply(calculator, "*", "6") && ok;
+    ok = guide_result("RPN fraction continuation", calc_result_text(calculator), "5") && ok;
+    ok = calc_set_mode(calculator, CALC_INFIX) && calc_enter(calculator, "1⅔") && ok;
+    ok = guide_result("Mixed number", calc_result_present(calculator, CALC_FRACTION), "1⅔") && ok;
+    ok = calc_enter(calculator, "1¹²⁄₃₅") && ok;
+    ok = guide_result("Mixed number 1¹²⁄₃₅", calc_result_present(calculator, CALC_FRACTION), "1¹²⁄₃₅") && ok;
+    ok = calc_enter(calculator, "17/6") && ok;
+    ok = guide_result("Improper fraction", calc_result_present(calculator, CALC_FRACTION), "2⅚") && ok;
+    ok = calc_enter(calculator, "-17/6") && ok;
+    ok = guide_result("Negative mixed number", calc_result_present(calculator, CALC_FRACTION), "-2⅚") && ok;
+    ok = calc_enter(calculator, "5/3+17i/6") && ok;
+    ok = guide_result("Complex mixed numbers", calc_result_present(calculator, CALC_FRACTION), "1⅔ + 2⅚i") && ok;
+    ok = calc_action(calculator, "clear") && calc_set_mode(calculator, CALC_RPN) && calc_enter(calculator, "1⅔") && ok;
+    ok = guide_result("RPN mixed-number entry", calc_result_present(calculator, CALC_FRACTION), "1⅔") && ok;
+    ok = calc_apply(calculator, "*", "3") && ok;
+    ok = guide_result("RPN mixed-number product", calc_result_text(calculator), "5") && ok;
+    ok = calc_action(calculator, "clear") && calc_enter(calculator, "1⅔") && calc_apply(calculator, "+", "2⅓") && ok;
+    ok = guide_result("RPN mixed addition", calc_result_text(calculator), "4") && ok;
+    ok = calc_set_mode(calculator, CALC_INFIX) && ok;
+    ok = calc_enter(calculator, "1⅔+2⅓") && ok;
+    ok = guide_result("Infix mixed addition", calc_result_text(calculator), "4") && ok;
     ok = calc_set_angle_mode(calculator, CALC_DEGREES) && calc_enter(calculator, "0.5") &&
          calc_enter(calculator, "asin(ans)") && ok;
     number_t angle = calc_result(calculator), thirty = num_create_from_long(30);
@@ -167,6 +195,10 @@ static void readme_calculator_user_guide(void)
     num_destroy(&angle);
     ok = calc_enter(calculator, "12.5") && ok;
     ok = guide_result("DMS in DEG", calc_result_dms_text(calculator, 6), "12°30′00″") && ok;
+    ok = calc_enter(calculator, "⅔") && ok;
+    ok = guide_result("DMS ⅔ DEG", calc_result_dms_text(calculator, 6), "0°40′00″") && ok;
+    ok = calc_set_angle_mode(calculator, CALC_RADIANS) && ok;
+    ok = guide_result("DMS ⅔ RAD", calc_result_dms_text(calculator, 6), "38°11′49.870831″") && ok;
     ok = calc_set_angle_mode(calculator, CALC_RADIANS) && calc_enter(calculator, "pi/2") && ok;
     ok = guide_result("DMS in RAD", calc_result_dms_text(calculator, 6), "90°00′00″") && ok;
     ok = calc_enter(calculator, "sin(ans)") && ok;

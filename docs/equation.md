@@ -183,6 +183,53 @@ around roots, exponentials, logarithms and `atanh`. It retains non-zero
 denominators and principal-function ranges with the formula, so later parameter
 bindings cannot silently introduce an invalid branch. A chain with more than one
 dependent operand remains available to the other symbolic or numerical solvers.
+
+Authored `where (...)` restrictions remain part of the equation during solving.
+The solver substitutes each candidate into these restrictions, removes candidates
+that violate them and retains conditions that depend on unset parameters.
+For `gamma(f(x))` and `lgamma(f(x))`, an explicit condition proving `f(x) > 0`
+selects the positive real domain. Both decreasing and increasing inverse branches
+are then considered; additional bounds can exclude either branch. A target below
+the positive minimum has no solutions in that domain. Unrestricted gamma equations
+are not declared complete from these two branches: negative and complex branches
+require further analysis.
+
+This example needs no numerical starting value:
+
+```c
+#include "format-t.h"
+#include "equation-t.h"
+
+int main(void)
+{
+    num_set_default_prec_digits(64);
+    equation_t *equation = equ_from_string("0.9 = gamma(x) where (x > 0)");
+    equation_solutions_t *solutions = equ_derive_solutions(equation);
+    if (!solutions) {
+        equ_free(equation);
+        return 1;
+    }
+    for (size_t i = 0; i < equ_solutions_count(solutions); ++i) {
+        const equation_t *solution = equ_solutions_at(solutions, i);
+        number_t value = expr_eval(equ_rhs(solution));
+        fmt_print("{solution:unbound}\nx = {value:0.0(15)}\n", FMT(solution), FMT(value));
+        num_destroy(&value);
+    }
+    equ_solutions_free(solutions);
+    equ_free(equation);
+    return 0;
+}
+```
+
+Output:
+
+```text
+x = Γ₋₁⁻¹(0.9)
+x = 1.284206909411600
+x = Γ₀⁻¹(0.9)
+x = 1.649226502862134
+```
+
 Positive real constant bases other than one use the principal logarithmic inverse.
 A proposed integer exponent is accepted only after exact exponentiation verifies
 it; otherwise the logarithmic quotient is retained. Other complex logarithmic

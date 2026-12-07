@@ -46,6 +46,65 @@ INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
 ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
     table_name=excluded.table_name,operation=excluded.operation;
 
+-- Both positive gamma branches share the gamma family and preserve relative accuracy near zero.
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH functions(i,label) AS (VALUES (18,'gammainv_m1'),(19,'lgammainv_m1')),
+arguments(label,x) AS (VALUES ('tiny','1e-47'),('half','0.5'),('upper','1.4'),('near_minimum','1.46')),
+precisions(digits) AS (VALUES (34),(105),(300)),
+backends(backend) AS (VALUES (0),(1),(2),(3),(4))
+SELECT f.label||'_'||a.label||'_'||digits||'_'||backend,i||':'||backend||':0',x,x,digits
+FROM functions f CROSS JOIN arguments a CROSS JOIN precisions CROSS JOIN backends
+WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH functions(i,label) AS (VALUES (18,'gammainv_m1'),(19,'lgammainv_m1')),
+precisions(digits) AS (VALUES (34),(105),(300)),backends(backend) AS (VALUES (0),(3),(4))
+SELECT label||'_complex_'||digits||'_'||backend,i||':'||backend||':0','0.5+0.125i','0.5+0.125i',digits
+FROM functions CROSS JOIN precisions CROSS JOIN backends
+WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH fixtures(name,i,input,expected) AS (VALUES
+    ('gamma_principal_unity',20,'1','2'),
+    ('gamma_lower_unity',18,'1','1'),
+    ('loggamma_lower_zero',19,'0','1'),
+    ('gamma_lower_invalid',18,'0.25','NAN'),
+    ('gamma_lower_zero',18,'0','NAN'),
+    ('gamma_lower_negative',18,'-1','NAN'),
+    ('loggamma_lower_invalid',19,'-0.25','NAN')),
+backends(backend) AS (VALUES (0),(1),(2),(3),(4))
+SELECT name||'_'||backend,i||':'||backend||':1',input,expected,105
+FROM fixtures CROSS JOIN backends
+WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision) VALUES
+    ('gamma_lower_tiny_1000','18:0:0','1e-1000','1e-1000',1000),
+    ('loggamma_lower_tiny_1000','19:0:0','1e-1000','1e-1000',1000),
+    ('gamma_principal_below_unity','20:0:0','1.75','1.75',105)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+-- Residual and derivative-sign checks remain meaningful arbitrarily close to the positive gamma minimum.
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH precisions(digits) AS (VALUES (150),(300),(1000))
+SELECT 'gamma_lower_stationary_'||digits,'18:0:3',
+       '0.885603194410888700278815900582588733207951533669903448871200166',
+       '0.885603194410888700278815900582588733207951533669903448871200166',digits
+FROM precisions WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH backends(backend) AS (VALUES (0),(3),(4)),precisions(digits) AS (VALUES (34),(105))
+SELECT 'gamma_principal_complex_below_unity_'||digits||'_'||backend,
+       '20:'||backend||':0','1.75+0.01i','1.75+0.01i',digits
+FROM backends CROSS JOIN precisions
+WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
 INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
 WITH functions(i,label) AS (VALUES (11,'pdf'),(12,'logpdf')),
 backends(backend) AS (VALUES (0),(1),(2),(3),(4))

@@ -442,6 +442,30 @@ const expr_t *expr_domain_body(const expr_t *expr)
     return expr;
 }
 
+/* Branch selection uses authored inequalities, never a variable's current numerical binding. */
+bool expr_domain_implies_positive_real(const expr_t *domain, const expr_t *value)
+{
+    if (!value)
+        return false;
+    for (const expr_t *wrapper = domain; wrapper && wrapper->ops == &ops_real_domain; wrapper = wrapper->a) {
+        for (const expr_t *pair = wrapper->b; pair; pair = pair->b->b) {
+            const expr_t *comparison = pair->a;
+            bool strict = comparison->ops == &ops_real_greater;
+            if ((!strict && comparison->ops != &ops_real_at_least) ||
+                !domain_same_value(comparison->a, value) || !domain_numeric(comparison->b) ||
+                !expr_const_is_zero(pair->b->a))
+                continue;
+            number_t bound = expr_eval(comparison->b);
+            bool positive = num_is_finite(bound) && num_is_real(bound) &&
+                            (strict ? num_ge(bound, NUM_ZERO) : num_gt(bound, NUM_ZERO));
+            num_destroy(&bound);
+            if (positive)
+                return true;
+        }
+    }
+    return false;
+}
+
 /* Carry outer domain conditions onto a new body without detaching its live binding nodes. */
 expr_t *expr_with_domain_of(const expr_t *expr, const expr_t *domain)
 {

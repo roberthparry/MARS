@@ -3396,6 +3396,85 @@ static void test_equation_database_cases(void)
     test_run_database_cases(__FILE__, __LINE__, "equation", "tests.test_equation_database_cases", test_equation_database_row);
 }
 
+static void test_equation_domain_solutions_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_digits(row->precision);
+    json_t *expected = json_from_text(row->expected);
+    const string_t *count_text = json_string_value(equation_case_member(expected, "count"));
+    size_t wanted = count_text ? (size_t)strtoul(string_c_str(count_text), NULL, 10) : SIZE_MAX;
+    equation_t *equation = equ_from_text(row->input);
+    string_t *before = equation ? equ_to_text(equation, style_EXPRESSION) : NULL;
+    equation_solutions_t *solutions = equation ? equ_derive_solutions(equation) : NULL;
+    expr_t *x = equ_binding(equation, "x");
+    string_t *tolerance = fmt_string("1e-{places}", FMT(places, row->precision - 10u));
+    bool ok = expected && solutions && equ_solutions_count(solutions) == wanted &&
+              equ_solutions_proven_empty(solutions) == (wanted == 0u);
+    if (wanted)
+        ok = ok && test_equation_all_solutions_satisfy(equation, x, solutions, string_c_str(tolerance));
+    for (size_t i = 0; solutions && i < equ_solutions_count(solutions); ++i) {
+        const equation_t *solution = equ_solutions_at(solutions, i);
+        number_t value = expr_eval(equ_rhs(solution));
+        ok = ok && num_is_finite(value) && num_is_real(value);
+        const json_t *roots = equation_case_member(expected, "roots");
+        if (i < json_array_size(roots)) {
+            const string_t *text = json_string_value(json_array_get(roots, i));
+            number_t reference = num_create_from_string(string_c_str(text));
+            ok = ok && num_eq(value, reference);
+            num_destroy(&reference);
+        }
+        num_destroy(&value);
+    }
+    number_t original = x ? expr_get_val(x) : num_clone(NUM_NAN);
+    string_t *after = equation ? equ_to_text(equation, style_EXPRESSION) : NULL;
+    ok = ok && num_is_nan(original) && before && after && !strcmp(string_c_str(before), string_c_str(after));
+    if (!ok) {
+        fmt_print("{input}\nexpected {wanted} roots; got {count}; empty={empty}\n", FMT(input, row->input),
+                  FMT(wanted), FMT(count, equ_solutions_count(solutions)),
+                  FMT(empty, equ_solutions_proven_empty(solutions)));
+        for (size_t i = 0; i < equ_solutions_count(solutions); ++i) {
+            string_t *text = equ_to_text(equ_solutions_at(solutions, i), style_UNBOUND);
+            fmt_print("{text}\n", FMT(text));
+            string_free(text);
+        }
+    }
+    num_destroy(&original);
+    string_free(after);
+    string_free(before);
+    string_free(tolerance);
+    equ_solutions_free(solutions);
+    equ_free(equation);
+    json_free(expected);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "all native branches satisfy the original equation and its authored real domain");
+}
+
+static void test_equation_domain_solutions(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "equation.domain_solutions", NULL, test_equation_domain_solutions_row);
+}
+
+/* README example: both positive gamma roots are isolated symbolically before numerical presentation. */
+static void example_equation_gamma_branches(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_digits(64);
+    equation_t *equation = equ_from_string("0.9 = gamma(x) where (x > 0)");
+    equation_solutions_t *solutions = equ_derive_solutions(equation);
+    bool ok = solutions && equ_solutions_count(solutions) == 2u;
+    for (size_t i = 0; solutions && i < equ_solutions_count(solutions); ++i) {
+        const equation_t *solution = equ_solutions_at(solutions, i);
+        number_t value = expr_eval(equ_rhs(solution));
+        ok = fmt_print("{solution:unbound}\nx = {value:0.0(15)}\n", FMT(solution), FMT(value)) >= 0 && ok;
+        num_destroy(&value);
+    }
+    equ_solutions_free(solutions);
+    equ_free(equation);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "README example prints both gamma branches and their numerical roots");
+}
+
 int tests_main(void)
 {
     TEST_SECTION("Equation Basics");
@@ -3411,6 +3490,7 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_equation_inverts_roots_and_constant_powers, tests, NULL);
     TEST_RUN_IN_GROUP(test_equation_preserves_principal_root_domain, tests, NULL);
     TEST_RUN_IN_GROUP(test_equation_guarded_inverse, tests, NULL);
+    TEST_RUN_IN_GROUP(test_equation_domain_solutions, tests, "equation,domain,inverse");
     TEST_RUN_IN_GROUP(test_equation_relation_separators, tests, NULL);
     TEST_RUN_IN_GROUP(test_equation_basics, tests, NULL);
 
@@ -3424,6 +3504,7 @@ int tests_main(void)
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_equation_output_form, readme_examples, "equation,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_equation_root_inverse, readme_examples, "equation,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_equation_complex_power_family, readme_examples, "equation,readme,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_equation_gamma_branches, readme_examples, "equation,readme,output");
 
     return TEST_EXIT_CODE();
 }

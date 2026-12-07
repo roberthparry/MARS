@@ -133,7 +133,8 @@ static void test_benchmarks_inverse_measurements(void)
 {
     string_t *root = test_checks_root();
     const char *names = "zetainv,digammainv,trigammainv,tetragammainv,invE1,invEi,invLi,diloginv,polylog1inv,"
-                        "lgammainv,factorialinv,normal_pdfinv,normal_logpdfinv,invsinc,clausen2inv,zetapinv,"
+                        "gammainv,gammainv_m1,lgammainv,lgammainv_m1,factorialinv,normal_pdfinv,normal_logpdfinv,"
+                        "invsinc,clausen2inv,zetapinv,"
                         "invzetah_s,invzetah_a";
     const char *backends[] = {"number-double", "qfloat", "qcomplex", "mpfr", "mpc"};
     const char *bits[] = {"53", "106", "106", "256", "256"};
@@ -145,9 +146,9 @@ static void test_benchmarks_inverse_measurements(void)
         ok = benchmark_test_command(root, run, sizeof run / sizeof *run, 0, NULL);
     }
     sqlite_t *db = ok ? benchmark_test_open(root) : NULL;
-    ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_result WHERE outcome='pass'") == 90 &&
-         benchmark_test_integer(db, "SELECT count(DISTINCT operation) FROM benchmark_result") == 18 &&
-         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample") == 270 &&
+    ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_result WHERE outcome='pass'") == 105 &&
+         benchmark_test_integer(db, "SELECT count(DISTINCT operation) FROM benchmark_result") == 21 &&
+         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample") == 315 &&
          benchmark_test_integer(db, "SELECT count(*) FROM benchmark_result WHERE outcome<>'pass'") == 0 && ok;
     sqlite_close(db);
     ok = test_checks_finish(root) && ok;
@@ -158,8 +159,10 @@ static void test_benchmarks_precision(void)
 {
     string_t *root = test_checks_root(), *diagnostics = NULL;
     const char *supported[] = {"measure", "hypergeometric_pFq", "mpc", "256", "3"};
-    const char *limited[] = {"measure", "productlog", "mpc", "256", "3"};
+    const char *productlog[] = {"measure", "productlog", "mpc", "256", "3"};
+    const char *limited[] = {"measure", "logbeta", "mpc", "256", "3"};
     bool ok = benchmark_test_command(root, supported, 5, 0, NULL) &&
+        benchmark_test_command(root, productlog, 5, 0, NULL) &&
         benchmark_test_environment(root, limited, 5, 3, NULL, NULL, 0, &diagnostics) &&
         diagnostics && strstr(string_c_str(diagnostics), "does not preserve the requested precision");
     string_free(diagnostics);

@@ -4017,8 +4017,16 @@ switching modes invalidates obsolete continuations. A failed later request prese
 allows retry through the ellipsis. A card is bounded to 128 pages and imaginary height 10000; this exploration
 does not certify completeness or turn the infinite set of zeros into a completed finite solution set.
 
-For an equation with exactly two unset variable bindings, the plot instead draws the real zero contour
-of the residual in their coordinate plane. For example, evaluating `x^2+y^2=1`
+For an equation with exactly two unset variable bindings, an explicitly isolated vertical coordinate,
+such as `y=gamma(x)` or `gamma(x)=y`, uses the adaptive curve sampler directly. It retains both coordinate
+labels, the complete equation caption, manual limits and gaps at poles without searching a two-dimensional
+grid. Other relations draw the real zero contour of the residual in their coordinate plane.
+An authored restriction such as `0.9 = gamma(x) where (x > 0)` also constrains native solving:
+Solutions lists both positive inverse branches, approximately 1.284206909411600 and 1.649226502862134.
+Further bounds filter those solutions; they are mathematical restrictions, separate from plot viewport limits.
+The same rule applies to positive-domain log gamma. See [Solving Model](equation.md#solving-model)
+for the corresponding library example and branch limitations.
+For example, evaluating `x^2+y^2=1`
 produces a unit circle centred at the origin, with both coordinate ranges initially
 about −1.2 to 1.2. This is a curve, not a height surface. The first-axis choice
 selects the horizontal coordinate; the vertical limits control the other coordinate.

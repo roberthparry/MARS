@@ -5307,7 +5307,7 @@ const expr_ops_t ops_lgammainv = {
     .reverse = reverse_selected_inverse,
     .kind = EXPR_KIND_LGAMMAINV,
     .arity = EXPR_OP_UNARY,
-    .expression_name = "lgammainv",
+    .expression_name = "lnΓ₀⁻¹",
     .function_name = "lgammainv",
     .inverse_unary = expr_lgamma,
     .inverse_of = &ops_lgamma,
@@ -5317,6 +5317,35 @@ const expr_ops_t ops_lgammainv = {
     .finite_progression_term_eval = num_lgammainv,
     .simplify = expr_simplify_unary_operator,
 };
+
+static number_t eval_lgammainv_m1(expr_t *expr)
+{
+    return num_lgammainv_m1(expr_eval_num_internal(expr->a));
+}
+
+const expr_ops_t ops_lgammainv_m1 = {
+    .result_display = NUM_DISPLAY_FLOATING,
+    .eval = eval_lgammainv_m1,
+    .deriv = deriv_selected_inverse,
+    .reverse = reverse_selected_inverse,
+    .kind = EXPR_KIND_LGAMMAINV_M1,
+    .arity = EXPR_OP_UNARY,
+    .expression_name = "lnΓ₋₁⁻¹",
+    .function_name = "lgammainv_m1",
+    .inverse_unary = expr_lgamma,
+    .inverse_of = &ops_lgamma,
+    .inverse_integral_anchor = 1,
+    .apply_unary = expr_lgammainv_m1,
+    .integrate = integrate_selected_inverse,
+    .finite_progression_term_eval = num_lgammainv_m1,
+    .simplify = expr_simplify_unary_operator,
+};
+
+/* Construct the decreasing positive branch in this function family. */
+expr_t *expr_lgammainv_m1(const expr_t *y)
+{
+    return expr_math_wrap_unary(&ops_lgammainv_m1, y);
+}
 
 /* Construct this family's selected inverse, retaining its target. */
 expr_t *expr_lgammainv(const expr_t *y)
@@ -6050,15 +6079,47 @@ const expr_ops_t ops_gammainv = {
     .reverse = expr_reverse_gammainv,
     .kind = EXPR_KIND_GAMMAINV,
     .arity = EXPR_OP_UNARY,
-    .expression_name = "gammainv",
+    .expression_name = "Γ₀⁻¹",
     .function_name = "gammainv",
     .inverse_unary = expr_gamma,
     .inverse_of = &ops_gamma,
     .apply_unary = expr_gammainv,
+    .integrate = integrate_selected_inverse,
+    .inverse_integral_anchor = 2,
+    .finite_progression_term_eval = num_gammainv,
     .apply_binary = NULL,
     .simplify = expr_simplify_unary_operator,
     .fold_const_unary = NULL,
 };
+
+static number_t eval_gammainv_m1(expr_t *expr)
+{
+    return num_gammainv_m1(expr_eval_num_internal(expr->a));
+}
+
+const expr_ops_t ops_gammainv_m1 = {
+    .result_display = NUM_DISPLAY_FLOATING,
+    .eval = eval_gammainv_m1,
+    .deriv = deriv_gammainv,
+    .reverse = expr_reverse_gammainv,
+    .kind = EXPR_KIND_GAMMAINV_M1,
+    .arity = EXPR_OP_UNARY,
+    .expression_name = "Γ₋₁⁻¹",
+    .function_name = "gammainv_m1",
+    .inverse_unary = expr_gamma,
+    .inverse_of = &ops_gamma,
+    .inverse_integral_anchor = 1,
+    .apply_unary = expr_gammainv_m1,
+    .integrate = integrate_selected_inverse,
+    .finite_progression_term_eval = num_gammainv_m1,
+    .simplify = expr_simplify_unary_operator,
+};
+
+/* Construct the decreasing positive branch in this function family. */
+expr_t *expr_gammainv_m1(const expr_t *y)
+{
+    return expr_math_wrap_unary(&ops_gammainv_m1, y);
+}
 
 const expr_ops_t ops_lambert_w = {
     .result_display = NUM_DISPLAY_FLOATING,
@@ -6970,6 +7031,7 @@ expr_t *expr_apply_unary_kind(expr_op_kind_t kind, const expr_t *arg)
         [EXPR_KIND_ERFC] = &ops_erfc,
         [EXPR_KIND_LGAMMA] = &ops_lgamma,
         [EXPR_KIND_LGAMMAINV] = &ops_lgammainv,
+        [EXPR_KIND_LGAMMAINV_M1] = &ops_lgammainv_m1,
         [EXPR_KIND_ERFINV] = &ops_erfinv,
         [EXPR_KIND_ERFCINV] = &ops_erfcinv,
         [EXPR_KIND_GAMMA] = &ops_gamma,
@@ -6998,6 +7060,7 @@ expr_t *expr_apply_unary_kind(expr_op_kind_t kind, const expr_t *arg)
         [EXPR_KIND_POLYLOG1] = &ops_polylog1,
         [EXPR_KIND_POLYLOG1INV] = &ops_polylog1inv,
         [EXPR_KIND_GAMMAINV] = &ops_gammainv,
+        [EXPR_KIND_GAMMAINV_M1] = &ops_gammainv_m1,
         [EXPR_KIND_LAMBERT_W] = &ops_lambert_w,
         [EXPR_KIND_LAMBERT_WN] = &ops_lambert_Wn,
         [EXPR_KIND_LAMBERT_W0] = &ops_lambert_W0,

@@ -953,7 +953,7 @@ spelling. The C constructor `expr_log` denotes the natural logarithm.
 | `tan`, `sec`, `cosec`, `cot` | Real non-zero-rate arguments encounter poles on the integration axis. |
 | `cosech`, `coth` | The unshifted function has a non-integrable origin; shifted cases require separate analysis. |
 | `gamma` | Super-exponential growth and a pole at zero. |
-| `digamma`, `trigamma`, `polygamma` | Non-integrable origin for the direct argument and admissible fixed derivative order. Translated functions can be integrable. |
+| `digamma`, `trigamma`, `tetragamma`, `polygamma` | Non-integrable origin for the direct argument and admissible fixed derivative order. Translated functions can be integrable. |
 | `zeta`, `zetap` | Pole at `t=1`. Source-independent parameters or other argument choices can change this conclusion. |
 
 The native evaluation note diagnoses the direct cases it can prove. A
@@ -975,13 +975,18 @@ additional special functions, parameter conditions or continuation machinery.
 | `arcversin`, `arcvercos`, `arccoversin`, `arccovercos`, `archaversin`, `archavercos`, `archacoversin`, `archacovercos` | Reduce to inverse circular functions, so their branch restrictions carry over. |
 | `hypot` | Polynomial reductions can work; the general transform needs further radical-function rules. |
 | `lgamma` | Logarithmic origin and `t*log(t)` growth allow a transform, but no general closed form is implemented. |
+| `lgammainv`, `lgammainv_m1`, `gammainv_m1`, `factorialinv`, `digammainv`, `trigammainv`, `tetragammainv` | No dedicated Laplace rules for the selected inverse branches. Their domains, endpoint behaviour and growth must be checked over the integration axis. |
 | `Li` | Its logarithmic singularity at `t=1` is integrable; a closed-form rule is not implemented. |
+| `invEi`, `invE1`, `invLi` | No dedicated Laplace rules for the selected exponential- and logarithmic-integral inverse branches. |
 | `erfinv`, `erfcinv`, `gammainv` | The full positive axis can leave a real inverse's domain; complex branches need separate definitions and growth checks. |
+| `normal_pdfinv`, `normal_logpdfinv`, `invsinc` | The selected real inverse domains do not cover the whole positive integration axis; unsupported transforms remain symbolic. |
 | `lambert_w`, `lambert_Wn`, `lambert_W0`, `lambert_Wm1` | Branch-specific transforms are not currently represented in closed form. |
 | `dilog`, `polylog1`, `polylog`, `legendre_chi` | Source on a branch cut needs explicit boundary-value conventions. Exponentially composed arguments are a separate potentially convergent family. |
+| `diloginv`, `polylog1inv`, `clausen2inv` | No dedicated Laplace rules for the selected branches; inverse domains and any complex continuation require explicit treatment. |
 | `qdigamma` | Depends on the base, poles and the source's position; a direct zero argument can be singular. |
 | `lambert_S` | No dedicated Laplace transform rule. Growth, cuts and poles depend on the parameters and argument placement; unsupported cases retain their symbolic transform. |
 | `zetah`, `zatahp` | Varying the order or the offset gives different convergence and pole conditions. |
+| `zetainv`, `zetapinv`, `invzetah_s`, `invzetah_a` | No dedicated inverse-zeta Laplace rules. The selected argument and branch determine domains and endpoint behaviour. |
 | `lerch_phi`, `lommel_S`, `appell_F1`, `appell_F2`, `appell_F3`, `appell_F4`, `lauricella_F`, `hypergeometric_pFq` | Parameter-dependent growth, cuts and singularities prevent a universal formula for arbitrary argument placement. |
 | `beta`, `logbeta`, `beta_pdf`, `logbeta_pdf`, `binomial`, `harmonic_poly` | Parameter positions matter. Polynomial specialisations may reduce to existing rules. The current beta-density constructor is an analytic expression, not an automatically compactly supported density. |
 | `chebyshev_Tn`, `chebyshev_Un`, `hermite_Hn` | Fixed non-negative integral degrees give polynomials with ordinary Laplace transforms. Direct named-polynomial Laplace rules are not yet implemented; their Fourier pairs are documented separately. |
@@ -3070,7 +3075,7 @@ placement and displacement data together, while retaining the aligned layout.
 - `expr_t *expr_erfinv(const expr_t *expr)` — inverse error function
 - `expr_t *expr_erfcinv(const expr_t *expr)` — inverse complementary error function
 - `expr_t *expr_gamma(const expr_t *expr)` — Γ(x)
-- `expr_t *expr_lgamma(const expr_t *expr)` — ln|Γ(x)|. Selected inverse: `expr_lgammainv(y)`.
+- `expr_t *expr_lgamma(const expr_t *expr)` — ln|Γ(x)|. Positive-branch inverses: `expr_lgammainv(y)` and `expr_lgammainv_m1(y)`.
 - `expr_t *expr_digamma(const expr_t *expr)` — ψ(x) = d/dx ln Γ(x). Selected inverse: `expr_digammainv(y)`.
 - `expr_t *expr_qdigamma(const expr_t *q, const expr_t *expr)` — q-digamma ψ_q(x), with formal
   partial derivatives in both arguments and a formal primitive when no elementary antiderivative is available
@@ -3081,7 +3086,9 @@ placement and displacement data together, while retaining the aligned layout.
 - `expr_t *expr_zetap(const expr_t *s)` — derivative ζ′(s). Selected inverse: `expr_zetapinv(y)`.
 - `expr_t *expr_zetah(const expr_t *s, const expr_t *a)` — Hurwitz zeta ζ(s, a)
 - `expr_t *expr_zatahp(const expr_t *s, const expr_t *a)` — partial derivative ∂ζ(s, a)/∂s
-- `expr_t *expr_gammainv(const expr_t *expr)` — selected Γ⁻¹(x), following `num_gammainv`'s branch restrictions
+- `expr_t *expr_gammainv(const expr_t *expr)` — Γ₀⁻¹(x), the increasing positive gamma inverse; `gammainv(1)` is 2
+- `expr_t *expr_gammainv_m1(const expr_t *expr)` — Γ₋₁⁻¹(x), the decreasing positive gamma inverse; `gammainv_m1(1)` is 1
+- `expr_t *expr_lgammainv_m1(const expr_t *expr)` — inverse lnΓ(x) on the decreasing positive branch
 - `expr_t *expr_gammainc_lower(const expr_t *s, const expr_t *x)` — lower incomplete gamma γ(s, x)
 - `expr_t *expr_gammainc_upper(const expr_t *s, const expr_t *x)` — upper incomplete gamma Γ(s, x)
 - `expr_t *expr_gammainc_P(const expr_t *s, const expr_t *x)` — regularised lower incomplete gamma P(s, x)
@@ -3162,7 +3169,7 @@ The following APIs share the [number module's selected inverse branches](number.
 | Family | APIs |
 | --- | --- |
 | Zeta | `expr_zetainv`, `expr_zetapinv`, `expr_invzetah_s`, `expr_invzetah_a` |
-| Gamma | `expr_digammainv`, `expr_trigammainv`, `expr_tetragammainv`, `expr_lgammainv`, `expr_factorialinv` |
+| Gamma | `expr_digammainv`, `expr_trigammainv`, `expr_tetragammainv`, `expr_gammainv`, `expr_gammainv_m1`, `expr_lgammainv`, `expr_lgammainv_m1`, `expr_factorialinv` |
 | Exponential integrals | `expr_invE1`, `expr_invEi`, `expr_invLi` |
 | Polylogarithms | `expr_diloginv`, `expr_polylog1inv`, `expr_clausen2inv` |
 | Density and signal | `expr_normal_pdfinv`, `expr_normal_logpdfinv`, `expr_invsinc` |
@@ -3173,11 +3180,21 @@ operands and return owned expressions, released with `expr_free()`; a missing
 operand or allocation failure returns NULL. Scalar domain failures evaluate to NaN.
 
 The parser recognises the canonical names above without their `expr_` prefix,
-along with `ζ⁻¹`, `ψ⁻¹`, `ψ⁽¹⁾⁻¹`, `ψ⁽²⁾⁻¹`, `Li₂⁻¹` and `Cl₂⁻¹`. Expression output uses these mathematical
+along with `Γ₀⁻¹`, `Γ₋₁⁻¹`, `lnΓ₀⁻¹`, `lnΓ₋₁⁻¹`, `ζ⁻¹`, `ψ⁻¹`, `ψ⁽¹⁾⁻¹`, `ψ⁽²⁾⁻¹`, `Li₂⁻¹` and `Cl₂⁻¹`. Expression output uses these mathematical
 spellings where available; Function output uses the canonical callable names. TeX preserves the corresponding
 function symbols and inverse notation. The generated
 perfect hash has no empty function slots. Run
 `make regenerate-expression-functions` after editing the shared function registry.
+
+`Γ⁻¹` also names the principal `gammainv` branch. The indexed gamma aliases
+render as $\Gamma_0^{-1}$ and $\Gamma_{-1}^{-1}$; the log-gamma aliases render
+as $(\ln\Gamma)_0^{-1}$ and $(\ln\Gamma)_{-1}^{-1}$, expressing the inverse of
+log gamma. They do not mean the logarithm of an inverse gamma value.
+The [gamma branch example](number.md#selected-special-function-inverses) shows
+both positive roots and their log-gamma counterparts. Derivatives preserve the
+selected branch: `gammainv_m1'(y) = 1/(y*digamma(gammainv_m1(y)))` and
+`lgammainv_m1'(y) = 1/digamma(lgammainv_m1(y))`. These derivatives are singular
+at the shared positive minimum.
 
 Forward and inverse operations share the same operator properties as the trigonometric family.
 Each operation has its own numerical evaluation callback; shared inverse calculus

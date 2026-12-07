@@ -34,6 +34,16 @@ INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
 ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
     table_name=excluded.table_name,operation=excluded.operation;
 INSERT INTO matrix_inverse_cases(name,operation,input,expected,precision) VALUES
+    ('gamma_lower_diagonal','18:0','0.5','ok',105),
+    ('gamma_lower_similarity','18:1','0.5','ok',105),
+    ('gamma_lower_jordan','18:2','0.5','ok',105),
+    ('gamma_lower_complex','18:1','0.5+0.125i','ok',50),
+    ('gamma_lower_nonsquare','18:3','0.5','NULL',50),
+    ('loggamma_lower_diagonal','19:0','0.5','ok',105),
+    ('loggamma_lower_similarity','19:1','0.5','ok',105),
+    ('loggamma_lower_jordan','19:2','0.5','ok',105),
+    ('loggamma_lower_complex','19:1','0.5+0.125i','ok',50),
+    ('loggamma_lower_nonsquare','19:3','0.5','NULL',50),
     ('zetainv_diagonal','0:0','2','ok',50),
     ('zetainv_similarity','0:1','2','ok',50),
     ('zetainv_nonsquare','0:3','2','NULL',50),

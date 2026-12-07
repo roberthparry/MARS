@@ -4,8 +4,9 @@
  *
  * Walks one dependency chain without changing the source equation or its bindings. Independent coefficients
  * are moved algebraically, while principal square-root, logarithm and inverse-hyperbolic ranges remain native
- * expression domains on the resulting formula. Remaining dependency chains delegate to the ordinary solver
- * pipeline, retaining all polynomial and constant-base exponential branches it supplies.
+ * expression domains on the resulting formula. Authored where conditions are carried through isolation,
+ * selecting both positive gamma branches when justified and rejecting roots outside the original domain.
+ * Remaining dependency chains delegate to the ordinary solver pipeline, retaining its polynomial branches.
  */
 #define MARS_EQUATION_INTERNAL_ACCESS
 #include "equation_internal.h"
@@ -236,13 +237,60 @@ static expr_t *isolate_step(const expr_t **dependent, const expr_t *target, cons
     return NULL;
 }
 
+/* Substitute only dependent restrictions and reconnect every remaining parameter to its original live node. */
+static expr_t *isolate_domain_at(const expr_t *domain, const expr_t *variable, const expr_t *root, bool substitute)
+{
+    if (!substitute)
+        return expr_retain_expr(domain);
+    expr_t *source = expr_with_domain_of(root, domain);
+    expr_t *substituted = source ? expr_substitute(domain, variable, root) : NULL;
+    expr_t *result = substituted ? expr_clone_linked_symbols(substituted, source) : NULL;
+    expr_free(substituted);
+    expr_free(source);
+    return result;
+}
+
+/* Substitute each candidate into the original restrictions without modifying any live coordinate binding. */
+static int isolate_restrict_solutions(equation_solutions_t *solutions, const expr_t *variable, const expr_t *domain,
+                                      bool substitute)
+{
+    size_t kept = 0;
+    for (size_t i = 0; i < solutions->count; ++i) {
+        equation_t *solution = solutions->solutions[i];
+        expr_t *at_root = isolate_domain_at(domain, variable, equ_rhs(solution), substitute);
+        expr_t *guarded = at_root ? expr_with_domain_of(equ_rhs(solution), at_root) : NULL;
+        expr_free(at_root);
+        guarded = guarded ? expr_simplify_owned(guarded) : NULL;
+        number_t value = NUM_NAN;
+        bool empty = guarded && expr_match_const_value(guarded, &value) && num_is_nan(value);
+        num_destroy(&value);
+        equation_t *replacement = guarded && !empty ? equ_new(equ_lhs(solution), guarded) : NULL;
+        expr_free(guarded);
+        if (!empty && !replacement) {
+            /* Preserve ownership of unprocessed rows so ordinary caller cleanup remains sufficient. */
+            for (size_t j = i; j < solutions->count; ++j)
+                solutions->solutions[kept++] = solutions->solutions[j];
+            solutions->count = kept;
+            return -1;
+        }
+        equ_free(solution);
+        if (replacement)
+            solutions->solutions[kept++] = replacement;
+    }
+    solutions->count = kept;
+    if (!kept && solutions->status != EQUATION_SOLVE_UNSOLVED)
+        solutions->status = EQUATION_SOLVE_NO_SOLUTIONS;
+    return 0;
+}
+
 /* Keep domain restrictions with the algebra rather than asking clients to repair an unsafe inverse. */
 int equ_try_solve_guarded_inverse(const equation_t *equation, const expr_t *variable, equation_solutions_t *solutions)
 {
-    const expr_t *dependent = equ_lhs(equation), *other = equ_rhs(equation);
+    const expr_t *lhs = equ_lhs(equation), *rhs = equ_rhs(equation);
+    const expr_t *dependent = expr_domain_body(lhs), *other = expr_domain_body(rhs);
     if (!isolate_uses(dependent, variable)) {
-        dependent = equ_rhs(equation);
-        other = equ_lhs(equation);
+        dependent = expr_domain_body(rhs);
+        other = expr_domain_body(lhs);
     }
     if (!isolate_uses(dependent, variable) || isolate_uses(other, variable))
         return 1;
@@ -253,6 +301,21 @@ int equ_try_solve_guarded_inverse(const equation_t *equation, const expr_t *vari
         return -1;
     }
     bool nonlinear = false;
+    const expr_t *sides[] = {lhs, rhs};
+    for (size_t i = 0; i < 2u && domain; ++i) {
+        if (expr_domain_body(sides[i]) == sides[i])
+            continue;
+        expr_t *next = expr_with_domain_of(domain, sides[i]);
+        expr_free(domain);
+        domain = next;
+        nonlinear = true;
+    }
+    if (!domain) {
+        expr_free(target);
+        return -1;
+    }
+    /* Generated inverse restrictions use only the independent target. Only authored guards can need substitution. */
+    bool substitute_domain = nonlinear && isolate_uses(domain, variable);
     for (unsigned depth = 0; target && domain && !expr_struct_eq(dependent, variable) && depth < 128u; ++depth) {
         if (!equ_computation_step("equation.isolate")) {
             expr_free(target);
@@ -276,27 +339,22 @@ int equ_try_solve_guarded_inverse(const equation_t *equation, const expr_t *vari
     }
     int status = 1;
     if (target && nonlinear && !expr_struct_eq(dependent, variable)) {
-        /* Polynomial and constant-base power inverses retain every branch from the ordinary native pipeline. */
-        equation_t *reduced = equ_reduction_new(equation, dependent, target);
-        status = reduced ? equ_solve_for_into(reduced, variable, solutions) : -1;
-        equ_free(reduced);
-        for (size_t i = 0; status == 0 && i < solutions->count; ++i) {
-            equation_t *solution = solutions->solutions[i];
-            expr_t *guarded = expr_with_domain_of(equ_rhs(solution), domain);
-            equation_t *replacement = guarded ? equ_new(equ_lhs(solution), guarded) : NULL;
-            expr_free(guarded);
-            if (!replacement)
-                status = -1;
-            else {
-                solutions->solutions[i] = replacement;
-                equ_free(solution);
-            }
+        status = equ_solve_positive_gamma(equation, dependent, target, variable, domain, solutions);
+        if (status == 1) {
+            /* Polynomial and constant-base power inverses retain every ordinary native branch. */
+            equation_t *reduced = equ_reduction_new(equation, dependent, target);
+            status = reduced ? equ_solve_for_into(reduced, variable, solutions) : -1;
+            equ_free(reduced);
         }
+        if (status == 0)
+            status = isolate_restrict_solutions(solutions, variable, domain, substitute_domain);
         if (status == 0 && !solutions->count && solutions->status == EQUATION_SOLVE_UNSOLVED)
             status = 1;
     }
     if (target && domain && nonlinear && expr_struct_eq(dependent, variable)) {
-        expr_t *guarded = expr_with_domain_of(target, domain);
+        expr_t *at_root = isolate_domain_at(domain, variable, target, substitute_domain);
+        expr_t *guarded = at_root ? expr_with_domain_of(target, at_root) : NULL;
+        expr_free(at_root);
         guarded = guarded ? expr_simplify_owned(guarded) : NULL;
         number_t constant = NUM_NAN;
         bool empty = guarded && expr_match_const_value(guarded, &constant) && num_is_nan(constant);

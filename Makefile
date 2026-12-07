@@ -491,7 +491,11 @@ uninstall:
 # Dependency tracking
 # ------------------------------------------------------------
 DEPFLAGS = -MT $@ -MMD -MP -MF $(dir $@).deps/$(subst /,_,$*).d
-DEPS     := $(shell find build tests/build tools/mars_lab/build -type f -name '*.d' 2>/dev/null)
+# Only the selected build graph owns these dependency files. Package staging,
+# archived verification trees and other build modes must not inject rules here.
+DEP_DIRS := $(sort $(dir $(OBJS) $(MARSCALC_OBJS) $(TEST_OBJS) $(TEST_HELPER_OBJS) \
+    $(TEST_COMMON_HELPER_OBJS) $(BENCH_OBJS) $(SCRATCH_OBJS) $(LAB_OBJS) $(LAB_TEST_OBJS)))
+DEPS := $(wildcard $(addsuffix .deps/*.d,$(DEP_DIRS)))
 -include $(DEPS)
 
 # ------------------------------------------------------------

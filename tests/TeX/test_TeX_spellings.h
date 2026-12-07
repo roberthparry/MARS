@@ -90,7 +90,7 @@ static const test_TeX_spelling_t test_TeX_spellings[] = {
     {"gammaincp", "\\operatorname{P}", 3},
     {"gammaincq", "\\operatorname{Q}", 3},
     {"gammaincupper", "\\Gamma", 3},
-    {"gammainv", "\\Gamma^{-1}", 3},
+    {"gammainv", "\\Gamma_0^{-1}", 3},
     {"gcd", "\\gcd", 3},
     {"hacovercos", "\\operatorname{hacovercos}", 3},
     {"hacoversin", "\\operatorname{hacoversin}", 3},

@@ -189,6 +189,10 @@ install missing data. Other examples, including the disposable globe-reader fixt
 need no installed configuration or desktop key store.
 Installed-data examples require access to the desktop D-Bus session; a restricted
 execution environment can block that connection even when the key store is unlocked.
+Repository discovery excludes build, vendor, third-party and dependency directories,
+including nested package staging trees. Their documentation is not a MARS README
+example. If preparation fails, the runner identifies the guide, settings step,
+application build log or results path that caused the failure.
 
 ```sh
 make test_qfloat

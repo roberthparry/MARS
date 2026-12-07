@@ -537,10 +537,7 @@ The **RPN and the stack** Help page includes an arithmetic lesson for `2+3*4`
 and a longer calculation combining complex values, powers, a square root,
 trigonometry and a logarithm:
 
-$$
-\frac{(2+3i)^2+\sqrt{5^2+12^2}\,\sin(30^\circ)}{(1-i)(2+i)}+\ln(e^2)
-=\frac54+\frac{15}4i=1.25+3.75i.
-$$
+$\quad\begin{array}{l}\displaystyle \frac{(2+3i)^2+\sqrt{5^2+12^2}\,\sin(30^\circ)}{(1-i)(2+i)}+\ln(e^2)=\frac54+\frac{15}4i=1.25+3.75i.\end{array}$
 
 That version applies when **DEG** is selected. In **RAD**, the guide replaces
 the sine argument with **π/6**, and its input sequence becomes
@@ -712,15 +709,7 @@ The final **−** gives **80**, without calculating `2+3` again.
 
 The final challenge in DEG is:
 
-$$
-\frac{
-    \dfrac{(2+3i)^3+(1-2i)^2}{(2-i)(1+i)}
-    +\ln\!\left(e^{\sqrt{9^2+40^2}}\right)
-}{
-    \dfrac{\sqrt{5^2+12^2}}{\sin(30^\circ)}+\log_{10}(1000)
-}
-=\frac{134}{145}+\frac{32}{145}i.
-$$
+$\quad\begin{array}{l}\displaystyle \frac{\dfrac{(2+3i)^3+(1-2i)^2}{(2-i)(1+i)}+\ln\!\left(e^{\sqrt{9^2+40^2}}\right)}{\dfrac{\sqrt{5^2+12^2}}{\sin(30^\circ)}+\log_{10}(1000)}=\frac{134}{145}+\frac{32}{145}i.\end{array}$
 
 Keep the first complex quotient, **−14.2+6.4i**, on the stack while building
 the logarithm above it. The logarithm is **41**, so their sum is **26.8+6.4i**.
@@ -931,7 +920,7 @@ magnitude.
 ### Selected special-function inverses
 
 The ƒ(x) menu includes `zetainv`, `digammainv`, `trigammainv`, `tetragammainv`,
-`invE1`, `invEi`, `invLi`, `diloginv`, `polylog1inv`, `lgammainv`,
+`invE1`, `invEi`, `invLi`, `diloginv`, `polylog1inv`, `lgammainv`, `gammainv_m1`, `lgammainv_m1`,
 `factorialinv`, `normal_pdfinv`, `normal_logpdfinv`, `invsinc`, `clausen2inv`
 and `zetapinv`. The two Hurwitz operations are `invzetah_s(target, shift)` and
 `invzetah_a(target, exponent)`. They are available in Infix input and through
@@ -943,6 +932,12 @@ For example, `factorialinv(120)` returns 5, `invsinc(0)` returns 1 and
 The normal-density inverse differs from `normal_inv`, which converts cumulative
 probability into a standard-normal quantile. Invalid real targets and unresolved
 complex continuations report an operation failure.
+
+For gamma, `gammainv` (alias **Γ₀⁻¹**) returns the increasing positive branch,
+while `gammainv_m1` (alias **Γ₋₁⁻¹**) returns the decreasing positive branch.
+At target 1 they return 2 and 1 respectively. To recover a small positive input,
+use **gamma**, then **gammainv_m1**. `lgammainv_m1` (alias **lnΓ₋₁⁻¹**) similarly
+inverts log gamma on that branch; it is not the logarithm of the gamma inverse.
 
 ## Percentages and fractions
 
@@ -959,10 +954,70 @@ exact internally. While entering a number, **a/b** inserts the fraction separato
 you can also use ordinary division. When an answer is displayed, the same key
 reads **Frac**. Press it to show an exact fraction in Ans, then **Dec** to restore its
 decimal presentation. Stack registers retain their decimal display. For example, evaluating `1/2+1/3` and pressing Frac shows
-**⅚**. For an approximate value, Frac tries continued fractions and repeating
+**⅚**. Improper fractions appear as mixed numbers: **5/3 → 1⅔**, **17/6 → 2⅚**,
+and **−17/6 → −2⅚**. An integral result stays a whole number. The same rule
+applies independently to complex components, for example **5/3 + (17/6)i → 1⅔ + 2⅚i**.
+For an approximate value, Frac tries continued fractions and repeating
 groups that continue through the selected precision. It accepts only convincing
 matches within one final displayed decimal digit. Real and imaginary components
 are considered separately; unsuitable components stay decimal.
+
+### Entering fractions and calculating with them
+
+Enter the numerator, press **a/b**, then enter the denominator. For example,
+**1 → a/b → 2** enters one half as a single exact operand. After the two fields,
+the key changes to **a b/c**, offering mixed-number entry. Its **a** remains
+full-sized while **b/c** is smaller. A completed answer uses **Frac** or **Dec**.
+**Ctrl+/** inserts the same fraction separator from the keyboard.
+
+These keypad sequences add one half and one third, then use the result in a
+further calculation. Frac changes the presentation; it does not round or
+replace the exact value used by the next operation.
+
+| Mode | Keypad sequence | Output |
+| --- | --- | --- |
+| RPN | AC, 1, a/b, 2, Enter↑, 1, a/b, 3, +, Frac | `⅚` |
+| RPN, continuing | 6, × | `5` |
+| Infix | AC, 1, a/b, 2, +, 1, a/b, 3, =, Frac | `⅚` |
+| Infix, continuing | ×, 6, = | `5` |
+
+In RPN, Enter↑ commits the first fraction. The addition commits the pending
+second fraction automatically, so another Enter↑ is unnecessary. In Infix,
+ordinary keyboard input `1/2+1/3`, followed by = and Frac, also produces **⅚**.
+
+For **one and two thirds**, enter **1 → a/b → 2 → a b/c → 3**. The entry shows
+**1⅔**. The second separator turns the first two fields into a whole part and
+numerator; Enter↑, = or the next operator finishes normally. No third a/b press
+is needed. An Infix operator resets the key to **a/b** for the next operand;
+RPN Enter↑ or a function commits the operand and resets its entry cue. Backspace,
+cursor movement and restored unfinished entries keep the cue consistent with
+the fraction being edited. Ctrl+/ follows the same rule. For a fraction without a single Unicode
+symbol, the display uses raised and lowered digits: **1 → a/b → 12 → a b/c → 35**
+shows **1¹²⁄₃₅**. Backspace removes one entered denominator digit, even from a
+single fraction symbol. An unfinished entry survives mode changes and reopening.
+
+| Mode | Keypad sequence | Output after Frac |
+| --- | --- | --- |
+| RPN | AC, 1, a/b, 2, a b/c, 3, Enter↑, Frac | `1⅔` |
+| Infix | AC, 1, a/b, 2, a b/c, 3, =, Frac | `1⅔` |
+
+The mixed-number input is exact, and Frac restores its mixed-number presentation.
+Pasting `1⅔` or explicitly calculating `1 + 2/3` also works.
+A space between ordinary digits is not a mixed-number separator.
+
+To calculate **1⅔ + 2⅓ = 4**, use these keypad sequences. Each whole-and-fraction
+combination is a single operand; no decimal conversion is needed.
+
+| Mode | Keypad sequence | Output |
+| --- | --- | --- |
+| RPN | AC, 1, a/b, 2, a b/c, 3, Enter↑, 2, a/b, 1, a b/c, 3, + | `4` |
+| Infix | AC, 1, a/b, 2, a b/c, 3, +, 2, a/b, 1, a b/c, 3, = | `4` |
+
+The offline Help's **Fractions, percentages and DMS** topic illustrates these
+sequences for the current entry mode. Searching Help for **mixed fractions**
+finds the instructions.
+
+### Fraction presentation and approximation
 
 Mixed exact/floating complex values use decimals normally. For example,
 `1/2+79.33737502024936792276359287711622819061324674312003087844i` at 58 digits displays as
@@ -977,7 +1032,7 @@ An inferred fraction's reduced denominator can have at most **two-thirds of the
 selected significant-digit count**, rounded down. Power-of-ten-style denominators
 from **10000** upwards are rejected, including their large reduced decimal forms.
 These limits govern approximation; explicitly
-stored exact fractions retain their existing exact presentation. Reconstruction
+stored exact fractions remain unrestricted and use mixed-number presentation where appropriate. Reconstruction
 uses bounded, cancellable work and may leave a difficult value decimal.
 
 For example, **24-digit precision** allows a 16-digit denominator, so
@@ -1052,6 +1107,18 @@ the display retains the selected precision, including any final-digit rounding.
 The **° ′ ″** button converts a real angle to degrees, minutes and seconds for
 display. In DEG, **12.5** displays as **12°30′00″**. In RAD, it first converts
 the angle to degrees: **pi/2** displays as **90°00′00″**.
+
+Fractions follow the same rule. The same stored **⅔** has these presentations;
+the RAD seconds below are rounded to six decimal places. The button normally
+uses the selected display precision for seconds.
+
+| Selected unit | Input | DMS output |
+| --- | --- | --- |
+| DEG | `⅔` | `0°40′00″` |
+| RAD | `⅔` | `38°11′49.870831″` |
+
+The exact fraction remains **2/3** in both cases. DMS converts a radian value
+to degrees for presentation; it never interprets **⅔ radians** as **⅔ degrees**.
 
 The Help page gives a keypad example for each entry mode:
 
@@ -1326,7 +1393,7 @@ the most recently selected skin.
 | Ctrl+C | Copies selected text; with no selection, performs the same complete-entry or exact-value copy as Copy. |
 | Stack | Keeps the RPN stack visible above the entry/result display; highlighted when enabled and saved between launches. |
 | Enter | Evaluates Infix input, or pushes/duplicates an RPN operand. |
-| Ctrl+/ | Enters a fraction separator. |
+| Ctrl+/ | Enters a fraction separator; use it twice to enter a mixed number. |
 | F1 | Opens the offline Help window. |
 | Escape | Closes a menu, dismisses an error to restore the preceding entry or answer, discards a pending entry, or cancels a running calculation. |
 
@@ -1543,3 +1610,24 @@ Set `CALC_SCREENSHOT_DIR` to write a separate screenshot set. The calculator's
 [design notes](design-notes/desktop-calculator.md) cover architecture and native
 controller details; [MARS Lab](mars-lab.md) provides the broader symbolic and
 graphical mathematics workspace.
+
+<style data-mars-formula-preview>
+/* Formula placement belongs to the preview container rather than TeX array columns. */
+body .katex-display {
+    margin: 1em 0;
+    padding-left: 1em;
+    text-align: left;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+body .katex-display > .katex {
+    text-align: left;
+    white-space: nowrap;
+}
+
+/* Inline formulae already include their TeX indentation; ordinary prose may wrap. */
+body p:has(> .katex) {
+    text-align: left;
+}
+</style>

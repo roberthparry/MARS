@@ -5,6 +5,8 @@
  * The opaque equation_t type represents two expressions joined by equality, with
  * optional symbol bindings. The API supports constructing and parsing equations,
  * inspecting their sides, formatting them and obtaining solution collections.
+ * Authored where restrictions filter symbolic branches without changing live bindings. Positive real gamma
+ * and log-gamma domains enumerate their decreasing and increasing inverse branches.
  * Separate bounded zeta-zero searches support interactive imaginary-height windows at the current precision
  * and exact negative-even real zeros without replacing an independently derived solution collection.
  *

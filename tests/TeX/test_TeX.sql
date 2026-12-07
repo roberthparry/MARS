@@ -7,6 +7,12 @@ CREATE TABLE IF NOT EXISTS TeX_cases (
 CREATE INDEX IF NOT EXISTS TeX_cases_operation ON TeX_cases(operation, name);
 
 INSERT INTO TeX_cases(name,operation,input,expected) VALUES
+    ('gammainv_notation','test_TeX_expression_style_cases','gammainv(x)','\Gamma_0^{-1}(x)'),
+    ('gammainv_m1_notation','test_TeX_expression_style_cases','gammainv_m1(x)','\Gamma_{-1}^{-1}(x)'),
+    ('gamma_zero_symbol_notation','test_TeX_expression_style_cases','Γ₀⁻¹(x)','\Gamma_0^{-1}(x)'),
+    ('gamma_lower_symbol_notation','test_TeX_expression_style_cases','Γ₋₁⁻¹(x)','\Gamma_{-1}^{-1}(x)'),
+    ('lgammainv_m1_notation','test_TeX_expression_style_cases','lgammainv_m1(x)','\left(\ln\Gamma\right)_{-1}^{-1}(x)'),
+    ('loggamma_lower_symbol_notation','test_TeX_expression_style_cases','lnΓ₋₁⁻¹(x)','\left(\ln\Gamma\right)_{-1}^{-1}(x)'),
     ('zetainv_notation','test_TeX_expression_style_cases','zetainv(x)','\zeta^{-1}(x)'),
     ('digammainv_notation','test_TeX_expression_style_cases','digammainv(x)','\psi^{-1}(x)'),
     ('trigammainv_notation','test_TeX_expression_style_cases','trigammainv(x)','\left(\psi^{(1)}\right)^{-1}(x)'),
@@ -16,7 +22,7 @@ INSERT INTO TeX_cases(name,operation,input,expected) VALUES
     ('invLi_notation','test_TeX_expression_style_cases','invLi(x)','\operatorname{Li}^{-1}(x)'),
     ('diloginv_notation','test_TeX_expression_style_cases','diloginv(x)','\operatorname{Li}_{2}^{-1}(x)'),
     ('polylog1inv_notation','test_TeX_expression_style_cases','polylog1inv(x)','\operatorname{Li}_{1}^{-1}(x)'),
-    ('lgammainv_notation','test_TeX_expression_style_cases','lgammainv(x)','\left(\ln\Gamma\right)^{-1}(x)'),
+    ('lgammainv_notation','test_TeX_expression_style_cases','lgammainv(x)','\left(\ln\Gamma\right)_0^{-1}(x)'),
     ('factorialinv_notation','test_TeX_expression_style_cases','factorialinv(x)','\operatorname{factorial}^{-1}(x)'),
     ('normal_pdfinv_notation','test_TeX_expression_style_cases','normal_pdfinv(x)','\operatorname{normal\_pdf}^{-1}(x)'),
     ('normal_logpdfinv_notation','test_TeX_expression_style_cases','normal_logpdfinv(x)','\operatorname{normal\_logpdf}^{-1}(x)'),

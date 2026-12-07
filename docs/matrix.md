@@ -1361,7 +1361,7 @@ For `MAT_TYPE_EXPR`, the story is different:
 | `mat_bessel_Y(A, order)` | Principal ordinary Bessel matrix function Y_order(A), including Y₀ and analytic Jordan terms |
 | `mat_struve_H(A, order)` | Principal ordinary Struve matrix function H_order(A), using its alternating matrix series |
 | `mat_struve_L(A, order)` | Principal modified Struve matrix function L_order(A), including Jordan blocks |
-| `mat_lgamma(A)` | Matrix log gamma function. Selected inverse: `mat_lgammainv(y)`. |
+| `mat_lgamma(A)` | Matrix log gamma function. Positive-branch inverses: `mat_lgammainv(y)` and `mat_lgammainv_m1(y)`. |
 | `mat_digamma(A)` | Matrix digamma function (psi). Selected inverse: `mat_digammainv(y)`. |
 | `mat_qdigamma(A, q)` | Matrix q-digamma function ψ_q(A), using the convergent Lambert matrix series and reciprocal-q continuation |
 | `mat_lambert_S(Z, a, q, r, s, N)` | MARS-defined Lambert function of square matrix `Z`, with five scalar `number_t` parameters. Uses Taylor or spectral functional calculus, including supported non-diagonal matrices, rather than entrywise evaluation. See [the scalar definition and limits](expression.md#mars-defined-lambert-sum). The result is owned; release it with `mat_free()`. |
@@ -1375,7 +1375,9 @@ For `MAT_TYPE_EXPR`, the story is different:
 | `mat_polylog1(A)` | Principal order-one matrix polylogarithm Li₁(A). Selected inverse: `mat_polylog1inv(y)`. |
 | `mat_harmonic_poly(A, degree)` | Finite harmonic matrix polynomial Hₙ(A) = Σₖ₌₁ⁿ Aᵏ/k |
 | `mat_lerch_phi(A, s, a)` | Lerch matrix function Φ(A,s,a), evaluated by its convergent matrix power series |
-| `mat_gammainv(A)` | Matrix inverse gamma function |
+| `mat_gammainv(A)` | Analytic inverse gamma matrix function on the increasing positive branch Γ₀⁻¹. |
+| `mat_gammainv_m1(A)` | Analytic inverse gamma matrix function on the decreasing positive branch Γ₋₁⁻¹. |
+| `mat_lgammainv_m1(A)` | Analytic inverse log-gamma matrix function on the decreasing positive branch. |
 | `mat_normal_pdf(A)` | Matrix normal probability density function. Selected inverse: `mat_normal_pdfinv(y)`. |
 | `mat_normal_cdf(A)` | Matrix normal cumulative distribution function |
 | `mat_normal_logpdf(A)` | Matrix normal log probability density function. Selected inverse: `mat_normal_logpdfinv(y)`. |
@@ -1399,7 +1401,7 @@ The following APIs share the [number module's selected inverse branches](number.
 | Family | APIs |
 | --- | --- |
 | Zeta | `mat_zetainv`, `mat_zetapinv`, `mat_invzetah_s`, `mat_invzetah_a` |
-| Gamma | `mat_digammainv`, `mat_trigammainv`, `mat_tetragammainv`, `mat_lgammainv`, `mat_factorialinv` |
+| Gamma | `mat_digammainv`, `mat_trigammainv`, `mat_tetragammainv`, `mat_gammainv`, `mat_gammainv_m1`, `mat_lgammainv`, `mat_lgammainv_m1`, `mat_factorialinv` |
 | Exponential integrals | `mat_invE1`, `mat_invEi`, `mat_invLi` |
 | Polylogarithms | `mat_diloginv`, `mat_polylog1inv`, `mat_clausen2inv` |
 | Density and signal | `mat_normal_pdfinv`, `mat_normal_logpdfinv`, `mat_invsinc` |

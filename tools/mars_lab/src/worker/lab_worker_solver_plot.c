@@ -4,7 +4,8 @@
  *
  * Parses equation graphs without browser-side rewriting. Both algebraic sides
  * share one viewport; explicit ODE solution branches are sampled independently.
- * Two-variable algebraic equations use real zero contours; explicit algebraic heights and PDE solutions use the
+ * Two-variable algebraic equations use direct curves for explicitly isolated ordinates, retaining real zero
+ * contours for implicit relations; explicit algebraic heights and PDE solutions use the
  * shared surface renderer. Unset authored parameters use labelled, plot-local slider choices before solving;
  * supplied values remain fixed, including a supplied coordinate selected as the first axis.
  * Native replies identify the remaining plotting coordinates for the controls.
@@ -26,7 +27,7 @@
 #define MARS_LAB_WORKER_INTERNAL_ACCESS
 #include "lab_worker_plot_prepared.h"
 
-static int plot_curves(const char *input, const char *title_text, const char *title, const char *axis,
+static int plot_curves(const char *input, const char *title_text, const char *title, const char *axis, const char *ordinate,
                        const expr_t *const *curves, string_t *const *labels, size_t count,
                        bool equation, bool family, char **argv, const diffequ_t *de)
 {
@@ -78,7 +79,7 @@ static int plot_curves(const char *input, const char *title_text, const char *ti
         for (size_t j = 0; j < 4; ++j)
             num_destroy(&candidate[j]);
     }
-    /* A pair of constants has no variation from which to infer a horizontal span. */
+    /* Constant graphs have no variation from which to infer a horizontal span. */
     if (ok && !ranged && constants && !*limits[0] && !*limits[1]) {
         bounds[0] = num_create_from_long(-1);
         bounds[1] = num_clone(NUM_ONE);
@@ -93,7 +94,7 @@ static int plot_curves(const char *input, const char *title_text, const char *ti
     }
     if (ok && ranged && family && !*limits[0] && !*limits[1])
         lab_worker_plot_frame(sources, count, axis, bounds);
-    bool feature_frame = ok && ranged && equation && !strcmp(argv[7], "auto") &&
+    bool feature_frame = ok && ranged && equation && count == 2 && !strcmp(argv[7], "auto") &&
                          lab_worker_plot_equation_frame(curves, sources, axis, !*argv[5] && !*argv[6], bounds);
     if (feature_frame) {
         ymin = num_clone(bounds[2]);
@@ -101,7 +102,7 @@ static int plot_curves(const char *input, const char *title_text, const char *ti
     }
     plot_options_t options = plot_options_default();
     options.x_label = axis;
-    options.y_label = "";
+    options.y_label = ordinate ? ordinate : "";
     options.title = "";
     options.axis_colour = 0x94b8b1;
     options.grid_colour = 0x82aaa3;
@@ -255,8 +256,15 @@ static int equation_plot(equation_t *equ, expr_t *variable, expr_t *second, expr
         }
         return lab_worker_equation_mesh(equ, variable, second, third, argv, title_text, title_TeX);
     }
-    if (second)
+    if (second) {
+        const expr_t *height = lab_worker_equation_height(equ, second);
+        if (height) {
+            const expr_t *graph[] = {height};
+            return plot_curves(argv[1], title_text, title_TeX, expr_symbol_name(variable), expr_symbol_name(second),
+                               graph, NULL, 1, true, false, argv, NULL);
+        }
         return lab_worker_equation_contour(equ, variable, second, argv, title_text, title_TeX);
+    }
     const char *axis = expr_symbol_name(variable);
     const expr_t *curves[] = {equ_lhs(equ), equ_rhs(equ)};
     lab_plot_prepared_t *prepared = lab_worker_plot_prepared_read(argc, argv);
@@ -271,7 +279,7 @@ static int equation_plot(equation_t *equ, expr_t *variable, expr_t *second, expr
     if (prepared && prepared->count == 2 && !prepared->family) {
         int rc = prepared->root_count
             ? lab_worker_plot_roots(prepared->roots, prepared->root_count, equ, axis, title_text, title_TeX, argv)
-            : plot_curves(argv[1], title_text, title_TeX, axis, (const expr_t *const *)prepared->curves,
+            : plot_curves(argv[1], title_text, title_TeX, axis, NULL, (const expr_t *const *)prepared->curves,
                             NULL, 2, true, false, argv, NULL);
         if (!rc)
             fputs(string_c_str(prepared->numeric), stdout);
@@ -289,7 +297,7 @@ static int equation_plot(equation_t *equ, expr_t *variable, expr_t *second, expr
                  ? lab_worker_plot_integer_families((const expr_t *const *)families, parameters, family_count,
                                                      axis, title_text, title_TeX, argv)
                  : root_count ? lab_worker_plot_roots(roots, root_count, equ, axis, title_text, title_TeX, argv)
-                       : plot_curves(argv[1], title_text, title_TeX, axis, curves, NULL, 2, true, false, argv, NULL);
+                       : plot_curves(argv[1], title_text, title_TeX, axis, NULL, curves, NULL, 2, true, false, argv, NULL);
     if (!rc && numeric) {
         fputs(string_c_str(numeric), stdout);
         lab_worker_plot_prepared_write(argc, argv, title_text, title_TeX,
@@ -418,7 +426,7 @@ int lab_worker_solver_plot(int argc, char **argv)
     lab_plot_prepared_t *prepared = dimensions == 1 ? lab_worker_plot_prepared_read(argc, argv) : NULL;
     if (prepared) {
         print_axis(axis);
-        int rc = plot_curves(argv[1], string_c_str(prepared->title), string_c_str(prepared->TeX), axis,
+        int rc = plot_curves(argv[1], string_c_str(prepared->title), string_c_str(prepared->TeX), axis, NULL,
                              (const expr_t *const *)prepared->curves, prepared->labels, prepared->count,
                              false, prepared->family, argv, de);
         lab_worker_plot_prepared_free(prepared);
@@ -487,7 +495,7 @@ int lab_worker_solver_plot(int argc, char **argv)
                      string_append_cstr(title_TeX, "\\quad\\text{representative real members}") >= 0;
         print_axis(axis);
         if (titled && expanded)
-            rc = plot_curves(argv[1], string_c_str(title_text), string_c_str(title_TeX), axis,
+            rc = plot_curves(argv[1], string_c_str(title_text), string_c_str(title_TeX), axis, NULL,
                               (const expr_t *const *)members, labels, member_count, false, family, argv, de);
         else if (!titled)
             printf("error Unable to format the solution plot title.\n");
