@@ -25088,6 +25088,13 @@
           "pi": true,
           "sqrt_infix": true,
           "sqrt_rpn": true
+        },
+        "budget": {
+          "enabled": true,
+          "partition_stack_reduce": true,
+          "partition_stack_increase": true,
+          "partition_infix_reduce": true,
+          "partition_infix_increase": true
         }
       },
       "test_replay_all_values": true,

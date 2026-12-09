@@ -1400,6 +1400,10 @@ It stays on the right, vertically centred within Ans, without moving or resizing
 the keypad when Enter is pressed. Cancellation is cooperative. Partition counting
 polls for cancellation throughout its recurrence or certified Rademacher series;
 large counts remain exact without constructing every preceding partition value.
+Precision changes and Undo/Redo receive a work allowance covering the retained
+replay instructions, rather than sharing one ordinary calculation's allowance
+across the whole session. Cancel remains available and the ten-second deadline
+still applies, including when an operation first applies a pending precision change.
 Errors preserve the previous committed
 values and report the
 problem in the main display, including factorial limits and non-finite results.

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <sodium.h>
 #include <string.h>
+#include <time.h>
 
 #include "computation-t.h"
 #include "file-t.h"
@@ -17,6 +18,8 @@
 #include "internal/number_storage_internal.h"
 #include "calc_engine.h"
 #include "calc_session.h"
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_core_internal.h"
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_annotations_internal.h"
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
@@ -397,6 +400,93 @@ static bool replay_cancelled(void *data)
     return calc_set_precision(data, 1024);
 }
 
+typedef struct {
+    calc_t *calculator;
+    const char *input, *action;
+    unsigned bits;
+} replay_budget_t;
+
+static bool replay_budget_execute(void *data)
+{
+    replay_budget_t *job = data;
+    if (job->input) return calc_enter(job->calculator, job->input);
+    if (job->action) return calc_action(job->calculator, job->action);
+    return calc_set_precision(job->calculator, job->bits);
+}
+
+static void test_replay_budget(const void *data)
+{
+    const test_database_case_t *row = data;
+    unsigned repeats = 0;
+    calc_t *calculator = calc_new();
+    bool infix = !strcmp(string_c_str(row->operation), "infix");
+    bool ok = calculator && fmt_scan(row->expected, "{repeats}", SCAN(repeats)) && repeats && repeats <= 64 &&
+              calc_set_mode(calculator, infix ? CALC_INFIX : CALC_RPN) && calc_set_precision(calculator, 320);
+    for (unsigned i = 0; ok && i < repeats; ++i) {
+        string_t *input = infix && i ? fmt_string("ans+({input})", FMT(input, row->input)) : string_clone(row->input);
+        replay_budget_t entry = {.calculator = calculator, .input = input ? string_c_str(input) : NULL};
+        computation_options_t options = {.work_limit = calc_work_limit(calculator, false), .timeout_ms = 10000};
+        computation_t *control = computation_new(&options);
+        ok = input && control && computation_run(control, replay_budget_execute, &entry) &&
+             computation_complete(control);
+        computation_free(control);
+        string_free(input);
+    }
+    ok = ok && calc_action(calculator, "ms");
+    ok = calc_work_limit(calculator, false) == CALC_OPERATION_WORK_LIMIT &&
+         calc_work_limit(NULL, true) == CALC_OPERATION_WORK_LIMIT && ok;
+    number_t before = calc_result(calculator);
+    size_t depth = calc_depth(calculator), instructions = calc_replay_count(calc_test_replay(calculator));
+    unsigned undo = calc_test_state(calculator).undo_count;
+    replay_budget_t job = {.calculator = calculator, .bits = row->precision};
+    computation_options_t options = {.work_limit = CALC_OPERATION_WORK_LIMIT, .timeout_ms = 10000};
+    computation_t *control = computation_new(&options);
+    ok = ok && control && !computation_run(control, replay_budget_execute, &job) &&
+         computation_status(control) == COMPUTATION_BUDGET_EXHAUSTED && calc_precision(calculator) == 320 &&
+         calc_depth(calculator) == depth && calc_test_state(calculator).undo_count == undo &&
+         calc_replay_count(calc_test_replay(calculator)) == instructions &&
+         replay_same(before, calc_test_state(calculator).result);
+    computation_free(control);
+    options.work_limit = calc_work_limit(calculator, true);
+    control = computation_new(&options);
+    ok = ok && control && computation_run(control, replay_budget_execute, &job) && computation_complete(control) &&
+         computation_work_used(control) > CALC_OPERATION_WORK_LIMIT && calc_precision(calculator) == row->precision &&
+         calc_depth(calculator) == depth && replay_same(before, calc_test_state(calculator).result) &&
+         replay_same(before, calc_test_state(calculator).memory);
+    test_detail_output("mode=%s; target=%u bits; work=%llu; replay allowance=%llu",
+                       string_c_str(row->operation), row->precision,
+                       (unsigned long long)computation_work_used(control), (unsigned long long)options.work_limit);
+    computation_free(control);
+    for (unsigned i = 0; ok && i < 2; ++i) {
+        job.action = i ? "redo" : "undo";
+        control = computation_new(&options);
+        ok = control && computation_run(control, replay_budget_execute, &job) && computation_complete(control) &&
+             replay_same(before, calc_test_state(calculator).result) && calc_depth(calculator) == depth;
+        computation_free(control);
+    }
+    job.action = NULL;
+    job.bits = row->precision == 640 ? 448 : 256;
+    control = computation_new(&options);
+    computation_cancel(control);
+    ok = ok && control && !computation_run(control, replay_budget_execute, &job) &&
+         computation_status(control) == COMPUTATION_CANCELLED && calc_precision(calculator) == row->precision &&
+         replay_same(before, calc_test_state(calculator).result);
+    computation_free(control);
+    options.timeout_ms = 1;
+    control = computation_new(&options);
+    struct timespec pause = {.tv_nsec = 3000000};
+    while (control && computation_status(control) == COMPUTATION_ACTIVE)
+        nanosleep(&pause, NULL);
+    ok = ok && control && !computation_run(control, replay_budget_execute, &job) &&
+         computation_status(control) == COMPUTATION_TIMED_OUT && calc_precision(calculator) == row->precision &&
+         replay_same(before, calc_test_state(calculator).result);
+    computation_free(control);
+    num_destroy(&before);
+    ok = calc_action(calculator, "clear") && calc_work_limit(calculator, true) == CALC_OPERATION_WORK_LIMIT && ok;
+    calc_free(calculator);
+    TEST_ASSERT_TRUE(ok, "accepted calculations replay together in both modes, preserving values, Cancel, deadline and history");
+}
+
 static void test_replay_cancellation(void)
 {
     NUM_SCOPE(scope);
@@ -589,6 +679,8 @@ static void test_replay_decode(void)
 /* Register numerical cases and then stateful replay fixtures before README examples. */
 void run_calc_replay_tests(void)
 {
+    test_run_database_cases(__FILE__, __LINE__, "calculator.replay_budget", "tests.run_calc_replay_tests.budget",
+                            test_replay_budget);
     test_run_database_cases(__FILE__, __LINE__, "calculator.replay_angles", "tests.run_calc_replay_tests.angles",
                             test_replay_angle);
     TEST_RUN_IN_GROUP(test_replay_angle_state, tests, "calculator,replay,angles,session,memory,undo");

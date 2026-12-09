@@ -1,4 +1,21 @@
 -- Numeric calculator inputs and independent expectations; executable checking and stateful ownership remain in C.
+CREATE TABLE IF NOT EXISTS calculator_replay_budget_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 448 CHECK (precision BETWEEN 53 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.replay_budget','tools/mars_calc/tests/test_calc_replay.c',
+     'tests.run_calc_replay_tests.budget','calculator_replay_budget_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_replay_budget_cases(name,operation,input,expected,precision) VALUES
+    ('partition_stack_reduce','rpn','partition(1000000)','4',192),
+    ('partition_stack_increase','rpn','partition(1000000)','4',640),
+    ('partition_infix_reduce','infix','partition(1000000)','4',192),
+    ('partition_infix_increase','infix','partition(1000000)','4',640)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+                               expected=excluded.expected,precision=excluded.precision;
+
 CREATE TABLE IF NOT EXISTS calculator_replay_angle_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
     precision INTEGER NOT NULL DEFAULT 320 CHECK (precision BETWEEN 53 AND 10000),
