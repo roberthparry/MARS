@@ -168,7 +168,7 @@ static void calc_window_busy_controls(calc_window_t *window)
 {
     GtkWidget *controls[] = {window->mode, window->angles, window->skin, window->precision, window->custom,
                             window->custom_units, window->custom_apply, window->mode_indicator, window->angle_indicator,
-                            calc_display_widget(window->display), window->keypad};
+                            calc_display_editor(window->display), window->keypad};
     for (size_t i = 0; i < sizeof controls / sizeof *controls; ++i)
         gtk_widget_set_sensitive(controls[i], !window->busy);
     gtk_widget_set_sensitive(window->precision_less, !window->busy && calc_precision(window->calculator) > 53);
@@ -2553,7 +2553,7 @@ static bool calc_smoke_display_layout(calc_window_t *window)
         window->failed = !hidden || window->failed;
         g_print("Calculator short operation: %s (Cancel initially hidden)\n", hidden ? "passed" : "failed");
     } else if (window->smoke_display_phase == 3 || window->smoke_display_phase == 4) {
-        graphene_rect_t bounds;
+        graphene_rect_t bounds = {0};
         bool ok = gtk_widget_compute_bounds(keypad, window->body, &bounds) &&
                   graphene_rect_equal(&bounds, &window->smoke_keypad_bounds) &&
                   gtk_widget_get_height(display) == window->smoke_display_height &&
@@ -2561,6 +2561,15 @@ static bool calc_smoke_display_layout(calc_window_t *window)
                   gtk_widget_get_visible(window->cancel) == window->busy &&
                   gtk_widget_is_sensitive(window->cancel) == window->busy;
         window->failed = !ok || window->failed;
+        if (!ok)
+            g_printerr("Cancel geometry: keypad=%g,%g %gx%g; expected=%g,%g %gx%g; display=%d/%d; "
+                        "busy=%d ready=%d footer=%d cancel=%d sensitive=%d\n",
+                        bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height,
+                        window->smoke_keypad_bounds.origin.x, window->smoke_keypad_bounds.origin.y,
+                        window->smoke_keypad_bounds.size.width, window->smoke_keypad_bounds.size.height,
+                        gtk_widget_get_height(display), window->smoke_display_height, window->busy,
+                        window->cancel_ready, gtk_widget_get_visible(window->footer),
+                        gtk_widget_get_visible(window->cancel), gtk_widget_is_sensitive(window->cancel));
         g_print("Calculator %s layout: %s (display and keypad keep their size and position)\n",
                 window->busy ? "busy" : "ready", ok ? "passed" : "failed");
         if (window->smoke_display_phase == 3) {
