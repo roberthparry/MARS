@@ -229,6 +229,57 @@ static void test_complex_display_precision(void)
     TEST_ASSERT_TRUE(ok, "increasing display precision reveals a retained approximate complex component");
 }
 
+static void test_large_integer_presentation(void)
+{
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    calc_t *calculator = calc_new();
+    bool ok = calculator && calc_set_mode(calculator, CALC_RPN) && calc_set_precision(calculator, 256) &&
+              calc_enter(calculator, "1000000") && calc_apply(calculator, "fibonacci", "");
+    number_t original = calc_result(calculator);
+    mpz_t expected;
+    mpz_init(expected);
+    mpz_fib_ui(expected, 1000000);
+    char *integer = mpz_get_str(NULL, 10, expected);
+    mpfr_t reference;
+    mpfr_init2(reference, mpz_sizeinbase(expected, 2));
+    mpfr_set_z(reference, expected, MPFR_RNDN);
+    const unsigned precisions[] = {256, 512, 79, 256};
+    for (size_t i = 0; i < sizeof precisions / sizeof *precisions; ++i) {
+        unsigned bits = precisions[i], line = 9;
+        ok = calc_set_precision(calculator, bits) && ok;
+        num_set_default_prec_bits(53);
+        char *rounded = NULL;
+        int bytes = mpfr_asprintf(&rounded, "%.*Rg", (int)mars_precision_digits(bits), reference);
+        string_t *answer = calc_result_text(calculator), *clipboard = calc_result_input_text(calculator);
+        string_t *fraction = calc_result_present(calculator, CALC_FRACTION);
+        number_t retained = calc_result(calculator), x = calc_stack_value(calculator, 0);
+        string_t *grid = calc_value_grid_text(x, bits, false, &line);
+        ok = bytes > 0 && answer && grid && fraction && clipboard && integer &&
+             !strcmp(string_c_str(answer), rounded) && !string_compare(answer, grid) &&
+             !string_compare(answer, fraction) &&
+             !strcmp(string_c_str(clipboard), integer) && strlen(integer) == 208988 &&
+             num_is_exact(retained) && num_eq(retained, original) && num_eq(x, original) && !line &&
+             num_get_default_prec_bits() == 53 && ok;
+        string_free(grid);
+        string_free(fraction);
+        string_free(clipboard);
+        string_free(answer);
+        mpfr_free_str(rounded);
+    }
+    /* Losing the low bits to a stored floating conversion would make this difference zero. */
+    ok = calc_action(calculator, "dup") && calc_enter(calculator, "1") && calc_apply(calculator, "+", "") &&
+         calc_action(calculator, "swap") && calc_apply(calculator, "-", "") && ok;
+    number_t difference = calc_result(calculator);
+    ok = num_is_exact(difference) && num_eq(difference, NUM_ONE) && ok;
+    free(integer);
+    mpfr_clear(reference);
+    mpz_clear(expected);
+    calc_free(calculator);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "large integers use selected-precision scientific display while retaining every bit in X and Copy");
+}
+
 /* Register ordinary accuracy checks before the suite's README examples. */
 void run_calc_precision_tests(void)
 {
@@ -237,4 +288,5 @@ void run_calc_precision_tests(void)
     test_run_database_cases(__FILE__, __LINE__, "calculator.complex_display", "tests.run_calc_precision_tests.display",
                             test_complex_display_case);
     RUN_TEST_CASE_TAGS(test_complex_display_precision, "calculator,precision,complex,display");
+    RUN_TEST_CASE_TAGS(test_large_integer_presentation, "calculator,precision,integer,display");
 }

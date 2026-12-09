@@ -3269,15 +3269,13 @@ static void calc_activate(GtkApplication *application, gpointer data)
     GtkWidget *footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     window->footer = footer;
     gtk_widget_set_halign(footer, GTK_ALIGN_END);
-    gtk_widget_set_valign(footer, GTK_ALIGN_END);
-    gtk_widget_set_margin_end(footer, 20);
-    gtk_widget_set_margin_bottom(footer, 8);
+    gtk_widget_set_valign(footer, GTK_ALIGN_CENTER);
+    gtk_widget_set_margin_end(footer, 12);
     window->cancel = gtk_button_new_with_label("Cancel");
     gtk_widget_set_tooltip_text(window->cancel, "Stop the current calculation (Escape)");
     gtk_widget_set_sensitive(window->cancel, false);
     gtk_box_append(GTK_BOX(footer), window->cancel);
-    gtk_overlay_add_overlay(GTK_OVERLAY(display_frame), footer);
-    gtk_overlay_set_measure_overlay(GTK_OVERLAY(display_frame), footer, false);
+    calc_display_add_answer_control(window->display, footer);
     GtkCssProvider *style = window->style = gtk_css_provider_new();
     string_t *css = fmt_string("{assets}/calculator.css", FMT(assets));
     gulong css_handler = g_signal_connect(style, "parsing-error", G_CALLBACK(calc_window_css_error), window);

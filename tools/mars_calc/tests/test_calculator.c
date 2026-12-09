@@ -953,6 +953,24 @@ static bool test_calculator_cancelled_entry(void *data)
     return calc_enter(data, "2+2");
 }
 
+typedef struct {
+    calc_t *calculator;
+    unsigned polls;
+} calculator_partition_cancel_t;
+
+static bool test_calculator_partition_stop(void *data)
+{
+    calculator_partition_cancel_t *test = data;
+    return ++test->polls >= 32;
+}
+
+static bool test_calculator_partition_work(void *data)
+{
+    calculator_partition_cancel_t *test = data;
+    return calc_mode(test->calculator) == CALC_INFIX ? calc_enter(test->calculator, "partition(1000000)") :
+           calc_apply(test->calculator, "partition", "1000000");
+}
+
 static void test_calculator_cancellation(void)
 {
     calc_t *calculator = calc_new();
@@ -964,6 +982,39 @@ static void test_calculator_cancellation(void)
     TEST_ASSERT_TRUE(ok && num_eq(value, nine), "cancelled work cannot replace the previous result");
     num_destroy(&nine);
     num_destroy(&value);
+    computation_free(control);
+    for (unsigned i = 0; i < 2; ++i) {
+        bool setup = calc_action(calculator, "clear") && calc_set_mode(calculator, CALC_RPN) &&
+                     calc_enter(calculator, "11") && calc_enter(calculator, "9") &&
+                     calc_set_mode(calculator, i ? CALC_INFIX : CALC_RPN);
+        number_t x = calc_stack_value(calculator, 0), y = calc_stack_value(calculator, 1);
+        calculator_partition_cancel_t test = {.calculator = calculator};
+        computation_options_t options = {.cancelled = test_calculator_partition_stop, .argument = &test};
+        control = computation_new(&options);
+        ok = setup && control && !computation_run(control, test_calculator_partition_work, &test) &&
+             computation_status(control) == COMPUTATION_CANCELLED && computation_work_used(control) > 0;
+        number_t after_x = calc_stack_value(calculator, 0), after_y = calc_stack_value(calculator, 1);
+        TEST_ASSERT_TRUE(ok && num_eq(x, after_x) && num_eq(y, after_y),
+                         "cancelling a running partition leaves both stack operands intact in either entry mode");
+        num_destroy(&after_y);
+        num_destroy(&after_x);
+        num_destroy(&y);
+        num_destroy(&x);
+        computation_free(control);
+    }
+    ok = calc_action(calculator, "clear") && calc_set_mode(calculator, CALC_RPN);
+    calculator_partition_cancel_t test = {.calculator = calculator};
+    computation_options_t options = {.work_limit = 10000000, .timeout_ms = 10000};
+    control = computation_new(&options);
+    ok = ok && control && computation_run(control, test_calculator_partition_work, &test);
+    number_t input = num_create_from_long(1000000), expected = num_partition(input);
+    value = calc_result(calculator);
+    TEST_ASSERT_TRUE(ok && num_is_exact(value) && num_eq(value, expected) &&
+                     computation_work_used(control) <= options.work_limit,
+                     "partition at one million completes exactly within the desktop calculation budget");
+    num_destroy(&value);
+    num_destroy(&expected);
+    num_destroy(&input);
     computation_free(control);
     calc_free(calculator);
 }

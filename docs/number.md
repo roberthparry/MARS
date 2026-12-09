@@ -1751,6 +1751,16 @@ L_0(1) = 0.7102431859378909
 | `num_shr(n, bits)` | Shifts right; a negative count delegates to a left shift. |
 | `num_isqrt(n)` | Returns `floor(sqrt(n))` exactly for a non-negative integer. |
 
+`num_partition()` uses Euler's pentagonal recurrence for small indices and a
+Hardy–Ramanujan–Rademacher series for larger individual counts. Directed rounding
+and a proved remainder bound must isolate one integer before the result is
+accepted; this is an exact computation, independent of the selected decimal
+precision. It uses the existing numerical libraries and retains no growing
+table between calls. Both paths poll the current `computation_t` for cancellation,
+work limits and deadlines, returning `NUM_NAN` after a stop without publishing a
+partial count. Negative exact integers return zero; non-integral and inexact
+arguments are rejected.
+
 The scalar integer operations are also exposed by the native expression parser
 and MARS Lab, including three-argument `powmod(a,e,m)`. No floating-point
 conversion is used for its operands. Multi-result routines use an explicit

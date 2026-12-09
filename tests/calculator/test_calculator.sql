@@ -244,6 +244,20 @@ INSERT INTO calculator_complex_display_cases(name,input,expected) VALUES
     ('rounded_unit_coefficient','1e-70+0.'||replace(printf('%80s',''),' ','9')||'i','i')
 ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
 -- Native Cartesian literals retain exact components independently of calculator expression evaluation.
+INSERT INTO calculator_complex_display_cases(name,operation,input,expected,precision) VALUES
+    ('integer_last_full_digit','native','99999999999999999','99999999999999999',53),
+    ('integer_first_exponent','native','100000000000000000','1e+17',53),
+    ('integer_round_down','native','123456789012345674','1.2345678901234567e+17',53),
+    ('integer_round_even','native','123456789012345675','1.2345678901234568e+17',53),
+    ('integer_negative','native','-123456789012345675','-1.2345678901234568e+17',53),
+    ('integer_distant_below_tie','native','123456789012345674'||replace(printf('%1000s',''),' ','9'),
+     '1.2345678901234567e+1017',53),
+    ('integer_distant_above_tie','native','123456789012345675'||replace(printf('%999s',''),' ','0')||'1',
+     '1.2345678901234568e+1017',53),
+    ('integer_complex_components','native','100000000000000000+200000000000000000i','1e+17 + 2e+17i',53),
+    ('integer_full_at_high_precision','native','123456789012345675','123456789012345675',256)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+                               expected=excluded.expected,precision=excluded.precision;
 INSERT INTO calculator_complex_display_cases(name,operation,input,expected) VALUES
     ('exact_small_real','native','1/1'||replace(printf('%80s',''),' ','0')||'+i','1e-80 + i'),
     ('exact_small_imaginary','native','1+1/1'||replace(printf('%80s',''),' ','0')||'i','1 + 1e-80i')

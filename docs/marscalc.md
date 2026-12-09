@@ -250,9 +250,10 @@ attachments. Nothing is committed, tagged, uploaded or published by the target.
 When refreshing an existing pre-release under the same version, replace all
 seven attachments together and use the regenerated `RELEASE-NOTES.txt` as the
 GitHub release description. `INSTALL.txt` uses `apt install --reinstall` so an
-existing installation with the same package version is replaced. The attached
-source archive identifies the refreshed build; GitHub's automatically generated
-source downloads continue to reflect the original release tag.
+existing installation with the same package version is replaced. Publish the
+matching calculator-only source snapshot to its repository and keep the
+pre-release tag aligned with that snapshot, so GitHub's automatically generated
+source downloads agree with the attached source archive and installers.
 
 The prepared Ubuntu roots must already contain their prerequisites. The target
 does not download operating systems, install host packages or run memory tools.
@@ -1242,6 +1243,11 @@ Stack values, memory, Undo and saved sessions retain those guard bits. Copy keep
 the complete stored value so copying and pasting can preserve the extra precision.
 Exact integers and fractions remain exact.
 
+Integers longer than the selected significant-digit budget appear in scientific
+notation in both Ans and the stack. The full integer remains exact for subsequent
+calculations, Copy, Undo and saved sessions. Increasing display precision reveals
+more digits; it does not turn the stored integer into an approximate value.
+
 Approximate complex components use the whole value's magnitude as their display
 reference. A component of `sgn(z) = z / |z|` smaller than `10^-d` is omitted,
 where `d` is the selected digit count. This applies equally near either axis
@@ -1378,8 +1384,11 @@ the most recently selected skin.
 half a second. Quick operations finish without flashing the button; **Escape**
 can cancel immediately, even before it appears. Completion or closing the window
 removes the pending reveal, so it cannot appear over a later result.
-It overlays the display without moving or resizing the keypad when Enter
-is pressed. Cancellation is cooperative. Errors preserve the previous committed
+It stays on the right, vertically centred within Ans, without moving or resizing
+the keypad when Enter is pressed. Cancellation is cooperative. Partition counting
+polls for cancellation throughout its recurrence or certified Rademacher series;
+large counts remain exact without constructing every preceding partition value.
+Errors preserve the previous committed
 values and report the
 problem in the main display, including factorial limits and non-finite results.
 Escape restores the preceding entry or answer; typing starts a fresh entry.

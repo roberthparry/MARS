@@ -9,7 +9,9 @@
  * run suites sequentially; this source is not part of the installed library.
  */
 
+#include <gmp.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "computation-t.h"
@@ -67,6 +69,107 @@ static void number_exact_rounding_row(const void *data)
     string_free(text);
     num_set_default_prec_bits(saved);
     TEST_ASSERT_TRUE(ok, "integer rounding preserves exact large rational bounds and the input value");
+}
+
+static void number_partition_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    bool ok = num_set_default_prec_digits(row->precision) == 0;
+    number_t input = num_create_from_text(row->input), before = num_clone(input);
+    number_t expected = num_create_from_text(row->expected), actual = num_partition(input);
+    ok = ok && num_eq(input, before) && num_get_default_prec_digits() == (size_t)row->precision;
+    ok = ok && (num_is_nan(expected) ? num_is_nan(actual) : num_is_exact(actual) && num_eq(actual, expected));
+    string_t *text = num_to_string(actual);
+    test_detail_output("actual = %s\n        expected = %s", text ? string_c_str(text) : "invalid",
+                       string_c_str(row->expected));
+    string_free(text);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "partition matches the independent exact fixture without changing input or precision");
+}
+
+typedef struct {
+    number_t input, result;
+    unsigned polls;
+} partition_control_case_t;
+
+static bool partition_under_control(void *argument)
+{
+    partition_control_case_t *test = argument;
+    test->result = num_partition(test->input);
+    return !num_is_nan(test->result);
+}
+
+static bool partition_stop_after_work(void *argument)
+{
+    partition_control_case_t *test = argument;
+    return ++test->polls >= 32;
+}
+
+static void run_number_partition_control_tests(void)
+{
+    const long inputs[] = {4095, 1000000};
+    for (size_t i = 0; i < sizeof(inputs) / sizeof(inputs[0]); ++i) {
+        NUM_SCOPE(scope);
+        partition_control_case_t test = {.input = num_create_from_long(inputs[i]), .result = NUM_NAN};
+        number_t before = num_clone(test.input);
+        computation_options_t options = {.cancelled = partition_stop_after_work, .argument = &test};
+        computation_t *control = computation_new(&options);
+        bool ok = control && !computation_run(control, partition_under_control, &test) &&
+                  computation_status(control) == COMPUTATION_CANCELLED && test.polls == 32 &&
+                  computation_work_used(control) > 0 && num_is_nan(test.result) && num_eq(test.input, before) &&
+                  computation_current() == NULL;
+        computation_free(control);
+        TEST_ASSERT_TRUE(ok, "both partition algorithms stop after work has started without publishing a partial count");
+
+        options = (computation_options_t){.work_limit = 8};
+        control = computation_new(&options);
+        ok = control && !computation_run(control, partition_under_control, &test) &&
+             computation_status(control) == COMPUTATION_BUDGET_EXHAUSTED && num_is_nan(test.result);
+        computation_free(control);
+        TEST_ASSERT_TRUE(ok, "partition respects the caller's work budget");
+
+        control = computation_new(NULL);
+        computation_cancel(control);
+        ok = control && !computation_run(control, partition_under_control, &test) && num_is_nan(test.result) &&
+             computation_work_used(control) == 0;
+        computation_free(control);
+        TEST_ASSERT_TRUE(ok, "already cancelled partition work never starts");
+    }
+}
+
+static void run_number_partition_reference_tests(void)
+{
+    /* Independent generating-function coefficients, rather than the implementation's pentagonal recurrence. */
+    enum { LIMIT = 4128 };
+    mpz_t *values = calloc(LIMIT + 1, sizeof(*values));
+    ASSERT_NOT_NULL(values);
+    if (!values)
+        return;
+    for (unsigned i = 0; i <= LIMIT; ++i)
+        mpz_init(values[i]);
+    mpz_set_ui(values[0], 1);
+    for (unsigned part = 1; part <= LIMIT; ++part)
+        for (unsigned total = part; total <= LIMIT; ++total)
+            mpz_add(values[total], values[total], values[total - part]);
+    bool ok = true;
+    for (unsigned n = 0; n <= LIMIT; ++n) {
+        if (n > 64 && n < 4064 && n % 127)
+            continue;
+        number_t input = num_create_from_long(n), result = num_partition(input);
+        char *expected = mpz_get_str(NULL, 10, values[n]);
+        string_t *actual = num_to_string(result);
+        ok = actual && expected && num_is_exact(result) && !strcmp(string_c_str(actual), expected) && ok;
+        free(expected);
+        string_free(actual);
+        num_destroy(&result);
+        num_destroy(&input);
+    }
+    for (unsigned i = 0; i <= LIMIT; ++i)
+        mpz_clear(values[i]);
+    free(values);
+    TEST_ASSERT_TRUE(ok, "partition agrees with independent generating coefficients on both sides of the algorithm boundary");
 }
 
 static void run_number_exact_integer_construction_tests(void)
@@ -542,6 +645,10 @@ void run_number_exact_backend_tests(void)
     run_number_exact_number_theory_tests();
     run_number_exact_bit_tests();
     run_number_factor_control_tests();
+    run_number_partition_reference_tests();
+    run_number_partition_control_tests();
+    test_run_database_cases(__FILE__, __LINE__, "number.partition", "tests.run_number_exact_backend_tests.partition",
+                            number_partition_row);
     test_run_database_cases(__FILE__, __LINE__, "number.exact_beta", "tests.run_number_exact_backend_tests",
                             number_exact_beta_row);
     test_run_database_cases(__FILE__, __LINE__, "number.exact_rounding", "tests.run_number_exact_backend_tests.rounding",
