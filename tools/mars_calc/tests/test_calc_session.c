@@ -8,6 +8,7 @@
  */
 #include <complex.h>
 #include <math.h>
+#include <mpfr.h>
 #include <sodium.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,7 +41,7 @@ static bool session_same_number(number_t first, number_t second)
     bool same = a && b && !string_compare(a, b) && num_eq(first, second) &&
                 num_get_prec_bits(first) == num_get_prec_bits(second);
     if (!same)
-        test_detail_output("numeric records: %s / %s; precision=%zu/%zu; equal=%d",
+        test_detail_output("numeric record prefixes: %.160s / %.160s; precision=%zu/%zu; equal=%d",
                             a ? string_c_str(a) : "unavailable", b ? string_c_str(b) : "unavailable",
                             num_get_prec_bits(first), num_get_prec_bits(second), num_eq(first, second));
     string_free(b);
@@ -72,12 +73,18 @@ static void test_session_numeric_case(const void *data)
     number_t value = NUM_NAN;
     bool encoded = !strcmp(operation, "encoded");
     bool constant = !strcmp(operation, "constant");
-    unsigned tag = constant ? 5 : encoded ? (unsigned)(string_c_str(row->input)[0] - '0') :
+    bool factorial = !strcmp(operation, "factorial");
+    unsigned tag = factorial ? 5 : constant ? 5 : encoded ? (unsigned)(string_c_str(row->input)[0] - '0') :
                                           (unsigned)(operation[0] - '0');
     calc_t *source = calc_new();
     bool ok = source && calc_set_precision(source, bits);
     if (encoded) {
         value = number_storage_decode(row->input);
+    } else if (factorial) {
+        ok = ok && calc_set_mode(source, CALC_RPN) && calc_enter(source, string_c_str(row->input)) &&
+             calc_apply(source, "factorial", "");
+        value = calc_result(source);
+        ok = num_is_finite(value) && !num_is_exact(value) && ok;
     } else if (tag == 5 || tag == 7) {
         ok = calc_enter(source, string_c_str(row->input)) && ok;
         value = calc_result(source);
@@ -142,6 +149,97 @@ static bool session_equal(calc_t *first, calc_t *second)
             return false;
     }
     return true;
+}
+
+static bool session_factorial_rounded(number_t value, unsigned long n, unsigned bits)
+{
+    mpfr_t expected;
+    mpfr_init2(expected, bits);
+    mpfr_fac_ui(expected, n, MPFR_RNDN);
+    mpfr_exp_t exponent;
+    char *digits = mpfr_get_str(NULL, &exponent, 10, 0, expected, MPFR_RNDN);
+    long shift = digits ? (long)exponent - (long)strlen(digits) : 0;
+    string_t *literal = digits ? fmt_string("{digits}e{shift}", FMT(digits), FMT(shift)) : NULL;
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_bits(bits);
+    number_t reference = literal ? num_create_from_text(literal) : NUM_NAN;
+    bool ok = num_is_finite(value) && !num_is_exact(value) && num_get_prec_bits(value) == bits && num_eq(value, reference);
+    num_destroy(&reference);
+    num_set_default_prec_bits(saved);
+    string_free(literal);
+    mpfr_free_str(digits);
+    mpfr_clear(expected);
+    return ok;
+}
+
+static void test_session_large_integer_rounding(void)
+{
+    file_t *root = session_test_root();
+    string_t *path = root ? fmt_string("{root}/session", FMT(root, file_path(root))) : NULL;
+    calc_t *first = calc_new(), *second = calc_new();
+    bool ok = path && first && second && calc_set_mode(first, CALC_RPN) && calc_set_precision(first, 320);
+    const char *inputs[] = {"fibonacci(1000000)", "factorial(10000)", "factorial(100000)", "factorial(1000000)"};
+    for (size_t i = 0; ok && i < sizeof inputs / sizeof *inputs; ++i)
+        ok = calc_enter(first, inputs[i]);
+    number_t answer = first ? calc_result(first) : NUM_NAN;
+    string_t *encoded = number_storage_encode(answer);
+    ok = ok && encoded && string_byte_length(encoded) < 2048 && session_factorial_rounded(answer, 1000000, 6656) &&
+         calc_action(first, "ms") && calc_action(first, "dup") && calc_action(first, "undo") &&
+         calc_set_mode(first, CALC_INFIX);
+    calc_session_view_t view = {.input = string_new_with("5/"), .editing = true, .stack = true,
+                                .presentation = CALC_DECIMAL, .cursor = 2, .anchor = 2};
+    calc_session_view_t restored = {0};
+    bool found = false;
+    ok = ok && calc_session_save(path, first, &view) &&
+         calc_session_load(path, &second, &restored, &found) && found && session_equal(first, second) &&
+         restored.editing && restored.stack && !string_compare(view.input, restored.input) &&
+         session_factorial_rounded(calc_test_state(second).result, 1000000, 6656);
+    string_t *before = NULL, *after = NULL;
+    ok = ok && calc_storage_read(path, 131072, &before) && before &&
+         calc_session_save(path, second, &restored) && calc_storage_read(path, 131072, &after) &&
+         after && !string_compare(before, after);
+    test_detail_output("maximum factorial: %zu-byte numeric record; %zu-byte session with stack, MS and Undo/Redo",
+                       encoded ? string_byte_length(encoded) : 0, before ? string_byte_length(before) : 0);
+    for (unsigned i = 0; ok && i < 2; ++i) {
+        const char *action = i ? "undo" : "redo";
+        ok = calc_action(first, action) && calc_action(second, action) && session_equal(first, second);
+    }
+    ok = ok && calc_set_mode(first, CALC_RPN) && calc_set_mode(second, CALC_RPN) &&
+         calc_action(first, "mr") && calc_action(second, "mr") && session_equal(first, second) &&
+         calc_set_precision(second, 640);
+    number_t refined = calc_result(second);
+    ok = ok && session_factorial_rounded(refined, 1000000, 6656) && calc_set_precision(second, 190);
+    num_destroy(&refined);
+    refined = calc_result(second);
+    ok = ok && session_factorial_rounded(refined, 1000000, 6656) && calc_set_precision(second, 8192);
+    num_destroy(&refined);
+    refined = calc_result(second);
+    ok = ok && session_factorial_rounded(refined, 1000000, 8192);
+    num_destroy(&refined);
+    calc_free(first);
+    first = calc_new();
+    number_t exact = num_factorial(100000);
+    ok = ok && calc_set_mode(first, CALC_RPN) && calc_set_precision(first, 320) &&
+         calc_test_seed_legacy(first, exact) && calc_session_save(path, first, &view) &&
+         calc_session_load(path, &second, &restored, &found) && found &&
+         session_factorial_rounded(calc_test_state(second).result, 100000, 6656);
+    num_destroy(&exact);
+    file_t *file = path ? file_new(path) : NULL;
+    if (file && file_exists(file))
+        ok = file_delete(file) && ok;
+    file_free(file);
+    ok = root && file_remove_directory(root) && ok;
+    file_free(root);
+    string_free(after);
+    string_free(before);
+    string_free(encoded);
+    num_destroy(&answer);
+    calc_session_view_clear(&restored);
+    calc_session_view_clear(&view);
+    calc_free(second);
+    calc_free(first);
+    string_free(path);
+    TEST_ASSERT_TRUE(ok, "large integers retain slider-maximum precision, save compactly and honour higher custom precision");
 }
 
 static void test_session_continuation(void)
@@ -346,5 +444,6 @@ void run_calc_session_tests(void)
     TEST_RUN_SUBTEST(test_session_legacy_versions, "calculator,session,legacy,undo,redo");
     TEST_RUN_SUBTEST(test_session_numeric_records, "calculator,session,precision,storage");
     TEST_RUN_SUBTEST(test_session_continuation, "calculator,session,stack,undo");
+    TEST_RUN_SUBTEST(test_session_large_integer_rounding, "calculator,session,factorial,precision,redo");
     TEST_RUN_SUBTEST(test_session_failure_atomicity, "calculator,session,storage,failure");
 }

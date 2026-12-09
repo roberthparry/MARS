@@ -726,6 +726,44 @@ static void test_calculator_factorial_precision(void)
     calc_free(calculator);
 }
 
+static void test_calculator_large_integer_precision(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    calc_t *calculator = calc_new();
+    bool ok = calculator && calc_set_precision(calculator, 320) && calc_enter(calculator, "2^65535");
+    number_t value = calc_result(calculator);
+    ok = num_is_exact(value) && ok;
+    num_destroy(&value);
+    ok = ok && calc_enter(calculator, "(2^40000)^2");
+    value = calc_result(calculator);
+    ok = !num_is_exact(value) && num_get_prec_bits(value) == 6656 && ok;
+    num_destroy(&value);
+    ok = ok && calc_enter(calculator, "2^65536") && calc_set_precision(calculator, 70000);
+    value = calc_result(calculator);
+    ok = num_is_exact(value) && ok;
+    num_destroy(&value);
+    string_t *literal = string_new_with("1");
+    for (unsigned i = 0; literal && i < 20000; ++i)
+        if (string_append_char(literal, '0') < 0) {
+            string_free(literal);
+            literal = NULL;
+        }
+    ok = ok && literal && string_append_char(literal, '7') >= 0 &&
+         calc_set_precision(calculator, 320) && calc_enter(calculator, string_c_str(literal));
+    value = calc_result(calculator);
+    ok = !num_is_exact(value) && num_get_prec_bits(value) == 6656 && ok;
+    num_destroy(&value);
+    ok = ok && calc_set_mode(calculator, CALC_RPN) && calc_set_precision(calculator, 70000);
+    number_t expected = literal ? num_create_from_text(literal) : NUM_NAN;
+    value = calc_result(calculator);
+    ok = num_is_exact(value) && num_eq(value, expected) && num_get_default_prec_bits() == saved && ok;
+    num_destroy(&value);
+    num_destroy(&expected);
+    string_free(literal);
+    calc_free(calculator);
+    TEST_ASSERT_TRUE(ok, "oversized integer arithmetic and literals round consistently, retaining sources for higher precision");
+}
+
 static void test_calculator_precision(void)
 {
     size_t saved = num_get_default_prec_bits();
@@ -1175,6 +1213,7 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_calculator_precision_rpn, tests, "calculator,precision,stack,undo");
     TEST_RUN_IN_GROUP(test_calculator_operation_precision, tests, "calculator,precision,operations,undo");
     TEST_RUN_IN_GROUP(test_calculator_factorial_precision, tests, "calculator,factorial,precision,state");
+    TEST_RUN_IN_GROUP(test_calculator_large_integer_precision, tests, "calculator,integer,precision,storage");
     TEST_RUN_IN_GROUP(test_calculator_constant_push, tests, "calculator,constants,state,precision");
     TEST_RUN_IN_GROUP(test_calculator_bounds, tests, "calculator,bounds");
     TEST_RUN_IN_GROUP(test_calculator_cancellation, tests, "calculator,cancel");

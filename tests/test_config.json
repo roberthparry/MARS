@@ -25175,8 +25175,12 @@
           "reject_trailing_data": true,
           "reject_unknown_tag": true,
           "reject_zero_denominator": true,
-          "reject_zero_precision": true
-        }
+          "reject_zero_precision": true,
+          "factorial_above_old_record_limit": true,
+          "factorial_below_old_record_limit": true,
+          "factorial_maximum_input": true
+        },
+        "test_session_large_integer_rounding": true
       }
     }
   },
@@ -26552,7 +26556,8 @@
       },
       "test_calculator_roll_state": true,
       "test_calculator_shortcut_catalogue": true,
-      "test_calculator_transactions": true
+      "test_calculator_transactions": true,
+      "test_calculator_large_integer_precision": true
     }
   },
   "tools/mars_checks/tests/test_checks_benchmarks.c": {

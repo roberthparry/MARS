@@ -851,6 +851,16 @@ gives **8**. **x²** squares a value, and **1/x** takes its reciprocal.
 
 For non-negative integers, **!** computes the exact factorial: `5!` gives `120`.
 The integer work limit is 1000000; larger integers report an error.
+Oversized integer results are then stored as 6656-bit floating-point values,
+matching the slider's maximum, so very large factorials remain manageable and can be saved.
+Only the chosen precision is displayed; the additional stored digits supply a
+guard margin. Arithmetic uses extra temporary guard bits and rounds back to the
+stored mantissa. A custom precision above 6656 bits retains that higher precision instead.
+The same rule applies to other calculator integer results and to each complex
+component: integers exceeding 65536 bits (roughly 19728 decimal digits), or the
+working precision when higher, become floating-point values. Excess integer
+digits are discarded and subsequent arithmetic uses that rounded value.
+The original input and operations remain available to recompute it when precision increases.
 **Only non-integer arguments** use the Gamma continuation, `x! = Γ(x + 1)`,
 at the chosen working precision. This includes negative non-integers and complex
 values. Negative integers are poles and report an error. `fact(x)` and
@@ -1235,18 +1245,20 @@ original bit precision.
 Entering a custom digit count preserves that count in the header and output:
 for example, **24 digits** selects **79 bits** and still displays **24 digits**.
 
-Calculations and approximate stored values retain **32 extra guard bits**, about
+Ordinary calculations and approximate stored values retain **32 extra guard bits**, about
 ten decimal digits beyond the selected precision. The header and result display
 show your selection; decimal, percentage and DMS output hide the extra working
 digits. For example, **320 bits / 97 digits** uses **352 bits** internally.
 Stack values, memory, Undo and saved sessions retain those guard bits. Copy keeps
 the complete stored value so copying and pasting can preserve the extra precision.
-Exact integers and fractions remain exact.
+Ordinary integers and exact fractions remain exact; oversized integers use the
+rounded-storage rule described under factorial above.
 
 Integers longer than the selected significant-digit budget appear in scientific
-notation in both Ans and the stack. The full integer remains exact for subsequent
-calculations, Copy, Undo and saved sessions. Increasing display precision reveals
-more digits; it does not turn the stored integer into an approximate value.
+notation in both Ans and the stack. Within the exact-storage limit, the full integer
+remains exact for subsequent calculations, Copy, Undo and saved sessions. Increasing
+display precision reveals more digits. Above that limit, the stored floating-point
+value supplies the digits, and precision replay can recompute the original calculation.
 
 Approximate complex components use the whole value's magnitude as their display
 reference. A component of `sgn(z) = z / |z|` smaller than `10^-d` is omitted,
@@ -1454,6 +1466,13 @@ saving on close fails, the window stays open and
 reports the problem. Closing during a calculation cancels that work and retains
 the last committed values and pending entry. Diagnostics are not restored as
 mathematical input.
+
+Large integer results retain a 6656-bit floating mantissa (or a higher custom precision)
+before entering the stack and its history, so
+saving does not require their complete integer expansions. Previously saved
+oversized exact caches are rounded on restoration too. Session format version 3
+and its size bounds are unchanged; reopening loads cached values without replaying
+the calculation. Raising precision still uses the existing replay list.
 
 A successful save syncs the private replacement file before its atomic rename,
 then syncs the containing directory. Newly created parent directories are also

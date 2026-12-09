@@ -240,13 +240,14 @@ static void test_large_integer_presentation(void)
     mpz_t expected;
     mpz_init(expected);
     mpz_fib_ui(expected, 1000000);
-    char *integer = mpz_get_str(NULL, 10, expected);
     mpfr_t reference;
-    mpfr_init2(reference, mpz_sizeinbase(expected, 2));
-    mpfr_set_z(reference, expected, MPFR_RNDN);
+    mpfr_init2(reference, 6656);
     const unsigned precisions[] = {256, 512, 79, 256};
     for (size_t i = 0; i < sizeof precisions / sizeof *precisions; ++i) {
         unsigned bits = precisions[i], line = 9;
+        unsigned working = 6656;
+        mpfr_set_prec(reference, working);
+        mpfr_set_z(reference, expected, MPFR_RNDN);
         ok = calc_set_precision(calculator, bits) && ok;
         num_set_default_prec_bits(53);
         char *rounded = NULL;
@@ -255,29 +256,49 @@ static void test_large_integer_presentation(void)
         string_t *fraction = calc_result_present(calculator, CALC_FRACTION);
         number_t retained = calc_result(calculator), x = calc_stack_value(calculator, 0);
         string_t *grid = calc_value_grid_text(x, bits, false, &line);
-        ok = bytes > 0 && answer && grid && fraction && clipboard && integer &&
+        mpfr_exp_t exponent;
+        char *digits = mpfr_get_str(NULL, &exponent, 10, 0, reference, MPFR_RNDN);
+        long shift = digits ? (long)exponent - (long)strlen(digits) : 0;
+        string_t *literal = digits ? fmt_string("{digits}e{shift}", FMT(digits), FMT(shift)) : NULL;
+        num_set_default_prec_bits(working);
+        number_t rounded_reference = literal ? num_create_from_text(literal) : NUM_NAN;
+        number_t copied = clipboard ? num_create_from_text(clipboard) : NUM_NAN;
+        num_set_default_prec_bits(53);
+        test_detail_output("large integer: selected=%u; stored=%zu; clipboard=%zu; display=%d; grid=%d; "
+                           "fraction=%d; reference=%d; copied=%d", bits, num_get_prec_bits(retained),
+                           clipboard ? string_byte_length(clipboard) : 0,
+                           answer && rounded && !strcmp(string_c_str(answer), rounded),
+                           answer && grid && !string_compare(answer, grid),
+                           answer && fraction && !string_compare(answer, fraction),
+                           num_eq(retained, rounded_reference), num_eq(copied, retained));
+        ok = bytes > 0 && answer && grid && fraction && clipboard && string_byte_length(clipboard) < 2200 &&
              !strcmp(string_c_str(answer), rounded) && !string_compare(answer, grid) &&
              !string_compare(answer, fraction) &&
-             !strcmp(string_c_str(clipboard), integer) && strlen(integer) == 208988 &&
-             num_is_exact(retained) && num_eq(retained, original) && num_eq(x, original) && !line &&
+             !num_is_exact(retained) && num_get_prec_bits(retained) == working &&
+             num_eq(retained, rounded_reference) && num_eq(x, rounded_reference) && num_eq(copied, retained) && !line &&
              num_get_default_prec_bits() == 53 && ok;
+        if (bits == 256)
+            ok = num_eq(retained, original) && ok;
+        num_destroy(&copied);
+        num_destroy(&rounded_reference);
+        string_free(literal);
+        mpfr_free_str(digits);
         string_free(grid);
         string_free(fraction);
         string_free(clipboard);
         string_free(answer);
         mpfr_free_str(rounded);
     }
-    /* Losing the low bits to a stored floating conversion would make this difference zero. */
+    /* Once excess integer digits are discarded, adding one below the retained precision has no effect. */
     ok = calc_action(calculator, "dup") && calc_enter(calculator, "1") && calc_apply(calculator, "+", "") &&
          calc_action(calculator, "swap") && calc_apply(calculator, "-", "") && ok;
     number_t difference = calc_result(calculator);
-    ok = num_is_exact(difference) && num_eq(difference, NUM_ONE) && ok;
-    free(integer);
+    ok = num_is_zero(difference) && num_display_kind(difference) == NUM_DISPLAY_FLOATING && ok;
     mpfr_clear(reference);
     mpz_clear(expected);
     calc_free(calculator);
     num_set_default_prec_bits(saved);
-    TEST_ASSERT_TRUE(ok, "large integers use selected-precision scientific display while retaining every bit in X and Copy");
+    TEST_ASSERT_TRUE(ok, "large integer results retain 6656 stored bits in X and Copy while display uses selected precision");
 }
 
 /* Register ordinary accuracy checks before the suite's README examples. */
