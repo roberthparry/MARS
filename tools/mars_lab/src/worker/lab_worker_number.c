@@ -6,19 +6,45 @@
  * notation where practical, and writes small magnitudes with Unicode powers of
  * ten. Real and imaginary components are formatted independently; no nonzero
  * component is discarded. This presentation helper does not alter stored values
- * or the machine-readable number and Function output formats. Numerical error
+ * or original calculation sources. Exceptionally large integer records use the
+ * native bounded scientific formatter before transport. Numerical error
  * visibility uses the requested absolute/relative accuracy, with three significant
  * digits for a visible estimate, without changing the estimate itself.
  */
 
 #include "number-t.h"
 #include "string-t.h"
+#define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
+#include "internal/number_format_internal.h"
+#define MARS_SHARED_EXPR_INTERNAL_ACCESS
+#include "internal/expr_internal.h"
 #define MARS_LAB_WORKER_INTERNAL_ACCESS
 #include "lab_worker_internal.h"
 
+/* Keep guarded arithmetic and every native numeric renderer on the same selected precision. */
+void lab_worker_set_precision(int digits)
+{
+    if (digits <= 0)
+        return;
+    num_set_default_prec_digits((size_t)digits + 8u);
+    expr_set_large_integer_precision_local(digits);
+}
+
+/* Keep source records bounded before any mode-specific layout or transport encoding. */
+string_t *lab_worker_number_source_text(number_t value)
+{
+    int digits = expr_get_large_integer_precision_local();
+    if (digits <= 0)
+        digits = (int)num_get_default_prec_digits();
+    return num_is_real(value) && num_is_exact(value) && num_is_integer(value)
+               ? numi_format_integer_display_text(value, digits) : num_to_string(value);
+}
+
 static string_t *lab_worker_number_real(number_t value, int precision, bool expand_positive)
 {
-    string_t *raw = num_sprintf_text("%.*n", precision, value);
+    string_t *raw = num_is_exact(value) && num_is_integer(value)
+                        ? numi_format_integer_display_text(value, precision)
+                        : num_sprintf_text("%.*n", precision, value);
     string_view_t view = string_view_all(raw);
     size_t length = string_view_length(view), marker = 0u;
     unsigned char byte = 0u;

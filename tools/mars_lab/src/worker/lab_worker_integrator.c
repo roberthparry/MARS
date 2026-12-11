@@ -297,7 +297,7 @@ static expr_t *make_unevaluated_antiderivative(const expr_t *integrand, const ex
 
 static char *number_text(number_t value)
 {
-    string_t *text = num_to_string(value);
+    string_t *text = lab_worker_number_source_text(value);
     char *copy = text ? strdup(string_c_str(text)) : NULL;
 
     string_free(text);
@@ -773,7 +773,7 @@ int lab_worker_integrator(int argc, char **argv)
     }
 
     if (precision > 0)
-        num_set_default_prec_digits((size_t)precision + 8u);
+        lab_worker_set_precision(precision);
 
     wrapped_input = wrap_expression(raw_input);
     if (wrapped_input)

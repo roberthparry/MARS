@@ -497,6 +497,23 @@ int lab_worker_plot(const char *source, const expr_t *expression, const expr_t *
 string_t *lab_worker_number_text(number_t value, int precision);
 
 /**
+ * @brief Configure guarded arithmetic and bounded integer rendering in an isolated calculation worker.
+ * @param digits Positive selected significant decimal digits; non-positive values leave the settings unchanged.
+ * @return Nothing. Native arithmetic retains eight guard digits; oversized integer atoms display only digits.
+ * No operands are retained or modified. The dispatch owner restores the rendering scope before returning;
+ * this entry is used only by isolated mathematical workers, not persistent server request handlers.
+ */
+void lab_worker_set_precision(int digits);
+
+/**
+ * @brief Render a borrowed numerical record with bounded large-integer presentation.
+ * @param value Borrowed number, neither retained nor changed; non-integer spelling follows num_to_string().
+ * @return Owned text released with string_free(), or NULL on conversion/allocation failure.
+ * Uses the worker's selected display precision, with ordinary native precision as the fallback outside a scope.
+ */
+string_t *lab_worker_number_source_text(number_t value);
+
+/**
  * @brief Decide whether a numerical error estimate is significant at the requested display accuracy.
  * @param value Borrowed real or complex result; ownership and numerical value are unchanged.
  * @param error Borrowed absolute error estimate; negative, non-real or non-finite estimates remain visible.

@@ -6,6 +6,7 @@
  * selection together. Calculation entry points are invoked only by the executable's
  * early --worker branch, not directly by persistent request handlers. Successful
  * mathematical calls include monotonic elapsed-time metadata without repeating work.
+ * Each invocation also owns and restores its bounded integer rendering scope.
  */
 #include <stdio.h>
 #include <stdint.h>
@@ -14,6 +15,8 @@
 #include <time.h>
 
 #include "lab_worker.h"
+#define MARS_SHARED_EXPR_INTERNAL_ACCESS
+#include "internal/expr_internal.h"
 #define MARS_LAB_WORKER_INTERNAL_ACCESS
 #include "lab_worker_internal.h"
 
@@ -66,7 +69,9 @@ int lab_worker_dispatch(int argc, char **argv)
     struct timespec started, finished;
     bool plot = argc > 4 && !strcmp(argv[4], "plot");
     bool timed = entry->timed && !plot && clock_gettime(CLOCK_MONOTONIC, &started) == 0;
+    int integer_precision = expr_set_large_integer_precision_local(-1);
     int result = entry->run(argc, argv);
+    expr_set_large_integer_precision_local(integer_precision);
     if (!result && timed && clock_gettime(CLOCK_MONOTONIC, &finished) == 0) {
         int64_t elapsed = (int64_t)(finished.tv_sec - started.tv_sec) * INT64_C(1000000000) +
                           finished.tv_nsec - started.tv_nsec;

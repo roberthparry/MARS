@@ -1170,7 +1170,7 @@ int lab_worker_ophelia(int argc, char **argv)
         free(runtime.source);
         return 2;
     }
-    num_set_default_prec_digits(runtime.precision + 8u);
+    lab_worker_set_precision((int)runtime.precision);
     if (!scope_init(&global)) {
         free(runtime.source);
         return 2;

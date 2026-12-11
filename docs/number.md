@@ -681,6 +681,12 @@ spreadsheet cell format masks and appending with `fmt_append()`.
 - `num_vsprintf(...)`
 - `num_to_string(...)`
 
+Native applications such as [MARS Lab](mars-lab.md#result-card-conventions) can
+request bounded scientific presentation of exceptionally large integers through
+the controlled formatting interface. That path uses a temporary rounded real
+value and leaves the exact operand intact. The ordinary conversions below retain
+their existing exact-integer behaviour.
+
 Return conventions:
 
 - `num_to_string(...)` returns a newly allocated `string_t *` that must be

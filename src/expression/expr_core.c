@@ -194,7 +194,19 @@ static expr_t *expr_build_dx(expr_t *expr)
     return dx; /* borrowed */
 }
 
-/* Argument-list nodes only store operands; check their values under the owning operation's calculus rule. */
+/* Structural constants remain fixed even when their operations have no variable-dependent calculus rule. */
+static bool expr_calculus_constant_subtree(const expr_t *expr)
+{
+    if (!expr)
+        return true;
+    if (!expr_computation_step("expression.derivative") || !expr->ops || expr_is_var(expr))
+        return false;
+    if (expr->ops->arity == EXPR_OP_ATOM)
+        return expr_is_const(expr);
+    return expr_calculus_constant_subtree(expr->a) && expr_calculus_constant_subtree(expr->b);
+}
+
+/* Argument storage and fixed value-only coefficients do not require their own scalar calculus rule. */
 static bool expr_arguments_are_differentiable(const expr_t *expr)
 {
     if (expr && expr->ops && expr->ops->kind == EXPR_KIND_ARGUMENT_LIST) {
@@ -202,6 +214,8 @@ static bool expr_arguments_are_differentiable(const expr_t *expr)
             return false;
         return expr_arguments_are_differentiable(expr->a) && expr_arguments_are_differentiable(expr->b);
     }
+    if (expr && expr->ops && expr->ops->diff_kind == EXPR_DIFF_NONE)
+        return expr_calculus_constant_subtree(expr);
     return expr_is_differentiable(expr);
 }
 
@@ -217,13 +231,13 @@ bool expr_is_differentiable(const expr_t *expr)
     if (expr_is_integral_transform(expr) || expr->ops == &ops_real_domain)
         return true;
     if (expr->ops == &ops_convolution || expr->ops == &ops_causal_convolution)
-        return expr_is_differentiable(expr->a->a) && expr_is_differentiable(expr->a->b);
+        return expr_arguments_are_differentiable(expr->a->a) && expr_arguments_are_differentiable(expr->a->b);
     if (expr->ops == &ops_summation || expr->ops == &ops_product)
-        return expr_is_differentiable(expr->a);
+        return expr_arguments_are_differentiable(expr->a);
     if (expr->ops == &ops_pow_d)
-        return expr_is_differentiable(expr->a);
+        return expr_arguments_are_differentiable(expr->a);
     if (expr->ops == &ops_polygamma)
-        return expr_is_differentiable(expr->b);
+        return expr_arguments_are_differentiable(expr->b);
     if (expr->ops && expr->ops->arity != EXPR_OP_ATOM && !expr_arguments_are_differentiable(expr->a))
         return false;
     if (expr->ops && expr->ops->arity == EXPR_OP_BINARY && !expr_arguments_are_differentiable(expr->b))

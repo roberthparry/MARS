@@ -384,6 +384,13 @@ typesets it as a product with a power of ten and preserves the grouping of any e
 Every decimal digit is exact: display selection neither rounds the rational nor changes the stored value,
 and a long numerical coefficient is never approximated by a nearby simple fraction. Rational exponents
 still retain their mathematical role when root notation is appropriate.
+
+Native applications can opt into bounded rendering of exceptionally large integer
+atoms, as [MARS Lab](mars-lab.md#result-card-conventions) does. All output styles
+then share the selected significant precision for those atoms, while the expression
+graph, arithmetic and original input remain exact. Ordinary expression rendering
+keeps its complete integer spelling unless that presentation scope is enabled.
+
 Editable binding output retains authored decimal literals and symbolic arithmetic rather than replacing
 them with an evaluated fraction or decimal approximation. Native applications can display these values
 independently of numerical evaluation; this does not change their exact stored algebra.
@@ -3261,7 +3268,10 @@ they are not differentiable. Front-ends can call `expr_is_differentiable(...)` t
 decide whether derivative controls should be shown. This check follows the actual
 arguments of supported multi-argument functions, including `lambert_S`, Lerch Φ
 and Appell F₁–F₄. Internal argument storage does not disable calculus controls;
-a value-only operation nested in an argument still does.
+a value-only operation nested in an argument disables them only when it depends
+on a variable. Fixed coefficients such as `factorial(1000)` in
+`x*factorial(1000)` retain calculus support. Supplying a numerical value for a
+variable does not make a discrete operation differentiable.
 
 - `expr_t *expr_factorial(const expr_t *n)` — exact factorial; parser shorthand `n!` lowers to `gamma(n + 1)` for differentiable symbolic inputs
 - `expr_t *expr_fibonacci(const expr_t *n)` — exact Fibonacci number

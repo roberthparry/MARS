@@ -2278,17 +2278,21 @@ expr_t *expr_E1(const expr_t *expr);
 expr_t *expr_invE1(const expr_t *y);
 
 /**
- * @brief Return true when every operation in @p expr is differentiable.
+ * @brief Report native calculus support, allowing fixed value-only subexpressions.
  *
  * This is intended for front-ends such as MARS Lab, so they can hide
  * derivative controls for value-only functions such as gcd(), partition(),
  * factorial(), and primality helpers.
  * Internal argument lists are traversed as operand storage, so supported
  * multi-argument functions retain their calculus controls. Value-only operations
- * nested inside those arguments still make the complete expression unsupported.
+ * nested inside those arguments make the complete expression unsupported when
+ * they depend on a variable. Fixed value-only subexpressions, such as factorial(1000)
+ * in x*factorial(1000), do not disable the surrounding calculus. Numerically bound
+ * variables remain variables; this structural check does not evaluate their values.
  *
  * @param expr Borrowed input expression; not consumed. Its evaluation caches may be updated.
- * @return True when the expression consists of supported differentiable operations; false otherwise.
+ * @return True for a supported outer operation whose variable-dependent arguments support differentiation;
+ * false for NULL or unsupported operations. Fixed value-only operands do not require their own calculus rule.
  */
 bool expr_is_differentiable(const expr_t *expr);
 

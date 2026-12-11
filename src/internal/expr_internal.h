@@ -231,6 +231,22 @@ bool expr_set_number_scientific_local(bool scientific);
 int expr_set_number_precision_local(int precision);
 
 /**
+ * @brief Select bounded scientific presentation for exceptionally large integer atoms in this thread.
+ * @param digits Positive significant decimal digits, or -1 to retain ordinary exact rendering.
+ * @return Previous setting, which the caller must restore after its rendering scope, including failures.
+ * The number module applies its integer-size budget; expression values and bindings remain exact.
+ * This affects all native output styles and semantic notation consistently, without retaining any operands.
+ */
+int expr_set_large_integer_precision_local(int digits);
+
+/**
+ * @brief Read the calling thread's bounded integer presentation precision.
+ * @return Positive selected significant digits, or -1 when ordinary exact rendering is active.
+ * No state is changed or retained; the rendering scope owner controls its lifetime.
+ */
+int expr_get_large_integer_precision_local(void);
+
+/**
  * @brief Prefer exact fractions while rendering coefficients in the calling thread.
  * @param[in] fractional True suppresses lossless decimal alternatives to exact rational numbers.
  * @return Previous thread-local setting; restore it after the rendering scope, including failure paths.

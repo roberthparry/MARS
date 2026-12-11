@@ -21,6 +21,8 @@
 
 #define MARS_SHARED_EXPR_INTERNAL_ACCESS
 #include "internal/expr_internal.h"
+#define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
+#include "internal/number_format_internal.h"
 #define MARS_LAB_WORKER_INTERNAL_ACCESS
 #include "lab_worker_internal.h"
 
@@ -804,7 +806,7 @@ static char *owned_number_text(number_t value, int precision)
     } else if (num_is_inf(value)) {
         text = xstrdup_local(num_get_sign(value) < 0 ? "-∞" : "∞");
     } else if (num_is_real(value) && num_is_exact(value) && num_is_integer(value)) {
-        string_t *integer = num_to_string(value);
+        string_t *integer = numi_format_integer_display_text(value, display_precision);
         text = integer ? xstrdup_local(string_c_str(integer)) : NULL;
         string_free(integer);
     } else {
@@ -1869,7 +1871,7 @@ static int parse_number_expression(const char *text, int precision, number_t *ou
         return 1;
 
     if (precision > 0)
-        num_set_default_prec_digits((size_t)precision + 8u);
+        lab_worker_set_precision(precision);
 
     expr = expr_from_string(text, NULL);
     if (!expr) {
@@ -1955,7 +1957,7 @@ static int run_goal_seek(int argc, char **argv)
     precision = atoi(argv[4]);
 
     if (precision > 0)
-        num_set_default_prec_digits((size_t)precision + 8u);
+        lab_worker_set_precision(precision);
 
     expr = expr_from_string(raw_input, &bindings);
     if (!expr) {
@@ -2064,7 +2066,7 @@ int lab_worker_expression(int argc, char **argv)
         return run_goal_seek(argc, argv);
 
     if (precision > 0)
-        num_set_default_prec_digits((size_t)precision + 8u);
+        lab_worker_set_precision(precision);
 
     if (!strcmp(action, "plot") && argc > 18 && !strcmp(argv[18], "integrator"))
         return lab_worker_integrand_plot(argc, argv);

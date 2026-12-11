@@ -53,7 +53,7 @@ static char *expr_text_dup(const expr_t *expr, style_t style)
 
 static char *number_text_dup(number_t value)
 {
-    string_t *text = num_to_string(value);
+    string_t *text = lab_worker_number_source_text(value);
     char *copy = text ? dup_string(string_c_str(text)) : NULL;
 
     string_free(text);
@@ -1361,7 +1361,7 @@ int lab_worker_equation(int argc, char **argv)
     int rc = 0;
 
     if (precision > 0)
-        num_set_default_prec_digits((size_t)precision + 8u);
+        lab_worker_set_precision(precision);
 
     equation = equ_from_string(input);
     if (!equation) {

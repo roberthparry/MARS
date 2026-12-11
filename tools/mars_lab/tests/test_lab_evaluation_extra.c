@@ -14,12 +14,15 @@
 #include <string.h>
 #include <time.h>
 
+#include "array-t.h"
 #include "format-t.h"
 #include "expression-t.h"
 #include "diffequation-t.h"
 #include "xml-t.h"
 #include "lab_presentation.h"
 #include "lab_wire.h"
+#define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
+#include "internal/number_format_internal.h"
 #define MARS_SHARED_EXPR_INTERNAL_ACCESS
 #include "internal/expr_internal.h"
 #define MARS_SHARED_LAB_CALENDAR_INTERNAL_ACCESS
@@ -2606,6 +2609,91 @@ static void test_lab_extra_factorisation(void)
     }
 }
 
+static void large_integer_display_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    unsigned status = 0;
+    json_t *expected = test_lab_json(string_c_str(row->expected));
+    const char *route = test_lab_text(expected, "route");
+    json_t *response = request(*route ? route : "/eval", string_c_str(row->input), &status);
+    const char *value = test_lab_text(response, "value");
+    const char *exponent = test_lab_text(expected, "exponent");
+    bool ok = status == 200 && test_lab_ok(response, true) && expected &&
+              strstr(value, test_lab_text(expected, "prefix"));
+    size_t maximum = strtoul(test_lab_text(expected, "maximum"), NULL, 10);
+    const char *keys[] = {"expression", "function", "tex", "value"};
+    for (size_t i = 0; ok && i < sizeof(keys) / sizeof(*keys); ++i) {
+        const char *text = test_lab_text(response, keys[i]);
+        ok = *text && strlen(text) <= maximum && !strstr(text, "NAN");
+    }
+    if (*exponent) {
+        const char *marker = strchr(value, 'E');
+        if (!marker) marker = strchr(value, 'e');
+        size_t digits = 0;
+        for (const char *p = value; marker && p < marker; ++p)
+            digits += *p >= '0' && *p <= '9';
+        bool is_complex = !strcmp(test_lab_text(expected, "complex"), "yes");
+        const char *count = test_lab_text(expected, "digits");
+        size_t expected_digits = *count ? strtoul(count, NULL, 10) : (size_t)row->precision;
+        ok = ok && marker && (is_complex ? !strncmp(marker + 1, exponent, strlen(exponent)) :
+                                          !strcmp(marker + 1, exponent)) && digits == expected_digits;
+        if (is_complex)
+            ok = ok && strstr(value, " + ") && value[strlen(value) - 1] == 'i';
+    } else {
+        ok = ok && !strcmp(value, test_lab_text(expected, "prefix"));
+    }
+    ok = ok && strlen(test_lab_text(response, "unbound")) <= maximum;
+    array_t *encoded = response ? lab_wire_encode(response) : NULL;
+    ok = ok && encoded && array_size(encoded) < 1024u * 1024u;
+    if (!ok) show_failure(response);
+    array_destroy(encoded);
+    json_free(expected);
+    json_free(response);
+    TEST_ASSERT_TRUE(ok, "large integers use bounded native scientific cards at selected precision and fit transport");
+}
+
+static void test_lab_extra_large_integer_display(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "mars_lab.large_integer_display", NULL, large_integer_display_row);
+}
+
+static void test_lab_extra_integer_display_scope(void)
+{
+    size_t previous_bits = num_get_default_prec_bits();
+    int previous_display = expr_set_large_integer_precision_local(-1);
+    num_set_default_prec_bits(192);
+    number_t exponent = num_create_from_long(25000), value = num_pow(NUM_TEN, exponent);
+    expr_t *constant = expr_new_const(value);
+    string_t *exact = num_to_string(value);
+    bool ok = constant && exact && string_byte_length(exact) == 25001 && num_is_exact(value);
+    expr_set_large_integer_precision_local(17);
+    const style_t styles[] = {style_UNBOUND, style_EXPRESSION, style_FUNCTION, style_LATEX};
+    for (size_t i = 0; ok && i < sizeof(styles) / sizeof(*styles); ++i) {
+        string_t *text = expr_to_text(constant, styles[i]);
+        ok = text && string_byte_length(text) < 1024;
+        string_free(text);
+    }
+    number_t raised = num_add(value, NUM_ONE), difference = num_sub(raised, value);
+    ok = ok && num_is_exact(value) && num_is_exact(difference) && num_is_one(difference);
+    num_destroy(&difference);
+    num_destroy(&raised);
+    expr_set_large_integer_precision_local(-1);
+    string_t *ordinary = expr_to_text(constant, style_UNBOUND);
+    ok = ok && ordinary && string_byte_length(ordinary) == string_byte_length(exact);
+    string_free(ordinary);
+    num_set_default_prec_bits(90000);
+    string_t *custom = numi_format_integer_display_text(value, 17);
+    ok = ok && custom && !string_compare(custom, exact);
+    string_free(custom);
+    string_free(exact);
+    expr_free(constant);
+    num_destroy(&value);
+    num_destroy(&exponent);
+    expr_set_large_integer_precision_local(previous_display);
+    num_set_default_prec_bits(previous_bits);
+    TEST_ASSERT_TRUE(ok, "bounded rendering is scoped, honours larger working precision and preserves exact arithmetic");
+}
+
 static void test_lab_extra_bindings(void)
 {
     expect_response("/eval", "{\"expression\":\"{x+c | x=?; c=2}\",\"action\":\"bindings\"}", 200u, "bindings",
@@ -3856,6 +3944,8 @@ void test_lab_evaluation_extra_cases(void)
     TEST_RUN_IN_GROUP(test_lab_extra_help_examples, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_extra_constant_identity, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_extra_factorisation, tests, NULL);
+    TEST_RUN_IN_GROUP(test_lab_extra_large_integer_display, tests, NULL);
+    TEST_RUN_IN_GROUP(test_lab_extra_integer_display_scope, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_extra_plot_availability, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_extra_bindings, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_extra_binding_edit, tests, NULL);

@@ -62,7 +62,7 @@ int lab_worker_equation_pages(int argc, char **argv)
     int precision = atoi(argv[2]);
     if (precision < 17 || precision > 78914)
         return 1;
-    num_set_default_prec_digits((size_t)precision + 8);
+    lab_worker_set_precision(precision);
     number_t cursor = num_create_from_string(argv[4]);
     double start = num_to_double(cursor);
     bool first = num_is_zero(cursor);

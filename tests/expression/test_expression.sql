@@ -276,7 +276,15 @@ INSERT INTO expression_cases(name, operation, input, expected) VALUES
     ('differentiability_appell_f4', 'differentiability', 'appell_F4(1,2,3,4,x,y)', 'yes'),
     ('differentiability_nested_value_only', 'differentiability', 'lambert_S(-1,exp(2i*x),gcd(x,2),1,-1,4)', 'no'),
     ('differentiability_nested_pack_value_only', 'differentiability', 'appell_F1(1,gcd(x,2),3,4,x,y)', 'no'),
-    ('differentiability_gcd', 'differentiability', 'gcd(x,2)', 'no')
+    ('differentiability_gcd', 'differentiability', 'gcd(x,2)', 'no'),
+    ('differentiability_constant_factorial', 'differentiability', 'x*factorial(1000)', 'yes'),
+    ('differentiability_constant_factorial_nested', 'differentiability',
+     'atan(gamma(sin(x*log((-1000!)^sqrt(-11113+11513i)))))', 'yes'),
+    ('differentiability_constant_discrete_pack', 'differentiability', 'appell_F1(1,gcd(6,4),3,4,x,y)', 'yes'),
+    ('differentiability_constant_discrete_nested', 'differentiability', 'sin(x*partition(gcd(6,4)))', 'yes'),
+    ('differentiability_bound_discrete_variable', 'differentiability', '{sin(x*gcd(y,2))|x=?,y=4}', 'no'),
+    ('differentiability_named_discrete_constant', 'differentiability', '{sin(x*gcd(c,2))|x=?;c=4}', 'yes'),
+    ('differentiability_standalone_discrete_constant', 'differentiability', 'factorial(1000)', 'yes')
 ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
 
 INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES (
@@ -1937,4 +1945,11 @@ INSERT INTO expression_display_cases(name,operation,input,expected) VALUES
     ('floating_cosine_power','floating','cos(0)^3','1'),
     ('exact_complex','exact','1/2+i/3','1/2+1/3i'),
     ('mixed_complex','mixed','1/2+79.25i','1/2+79.25i')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
+-- Fixed discrete coefficients retain the surrounding native derivative and primitive.
+INSERT INTO expression_cases(name,operation,input,expected) VALUES
+    ('calculus_fixed_factorial_derivative','numeric_callable','{Dx(x*factorial(6))|x=2}','720'),
+    ('calculus_fixed_gcd_derivative','numeric_callable','{Dx(sin(x*gcd(6,4)))|x=0}','2'),
+    ('calculus_fixed_factorial_integral','numeric_callable','@S_0^2 (x*factorial(6))dx','1440')
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;

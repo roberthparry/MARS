@@ -1,9 +1,10 @@
 /**
  * @file test_lab_expression_values.c
- * @brief Expression-worksheet inverse-image samples and scalar-domain isolation checks.
+ * @brief Expression-worksheet inverse-image samples and native calculus-capability checks.
  *
  * Database cases exercise native endpoint evaluation, aliases, supplied bindings, precision and unsupported
  * scalar compositions. Returned numerical samples are checked independently against zeta and conjugation.
+ * Calculus regressions distinguish fixed discrete coefficients from variable-dependent discrete operations.
  * A runnable README transcript is registered separately and runs after ordinary native Lab tests.
  */
 #include <stdio.h>
@@ -128,6 +129,45 @@ static void test_lab_expression_zero_values(void)
     test_run_database_cases(__FILE__, __LINE__, "mars_lab.expression_zero_values", NULL, zero_values_row);
 }
 
+static void calculus_controls_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    unsigned status = 0;
+    bool action = string_starts_with(row->expected, "{");
+    json_t *expected = action ? json_from_text(row->expected) : NULL;
+    json_t *payload = action ? json_from_text(row->input) : NULL;
+    string_t *route = action ? string_new_with("/eval") : NULL;
+    json_t *response = action ? lab_eval_request(route, payload, &status) :
+                               zero_values_request(row->input, row->precision, &status);
+    const char *flag = expected ? test_lab_text(expected, "differentiable") : string_c_str(row->expected);
+    bool ok = response && status == 200 && test_lab_ok(response, true) &&
+              !strcmp(test_lab_text(response, "differentiable"), flag);
+    if (action) {
+        const char *kind = test_lab_text(expected, "card");
+        ok = ok && lab_presentation_adapt(response);
+        const json_t *cards = test_lab_member(test_lab_member(response, "presentation"), "calculus");
+        const char *expression = test_lab_text(test_lab_member(cards, kind), "expression");
+        ok = ok && expected && *expression && strcmp(expression, "NAN") && strcmp(expression, "(null)");
+        if (*test_lab_text(expected, "value"))
+            ok = ok && !strcmp(test_lab_text(response, "derivative_value"), test_lab_text(expected, "value"));
+    }
+    if (!ok) {
+        string_t *text = response ? json_to_string(response) : NULL;
+        fmt_print("{name}: {text}\n", FMT(name, row->name), FMT(text));
+        string_free(text);
+    }
+    json_free(response);
+    string_free(route);
+    json_free(payload);
+    json_free(expected);
+    TEST_ASSERT_TRUE(ok, "native calculus controls retain fixed discrete coefficients without accepting discrete variables");
+}
+
+static void test_lab_expression_calculus_controls(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "mars_lab.expression_calculus_controls", NULL, calculus_controls_row);
+}
+
 static void readme_expression_zeta_zero(void)
 {
     NUM_SCOPE(scope);
@@ -152,6 +192,7 @@ static void readme_expression_zeta_zero(void)
 void test_lab_expression_value_cases(void)
 {
     TEST_RUN_IN_GROUP(test_lab_expression_zero_values, tests, "expression,inverse,values");
+    TEST_RUN_IN_GROUP(test_lab_expression_calculus_controls, tests, "expression,calculus,controls");
 }
 
 /* Run the documented worksheet transcript after ordinary tests. */

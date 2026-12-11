@@ -4,6 +4,8 @@
  *
  * Formats constants and evaluated numeric values and removes display artefacts where appropriate. It keeps numeric
  * spelling consistent across renderers without changing the underlying value.
+ * An optional thread-local presentation scope bounds exceptionally large integer
+ * atoms through the number formatter, retaining exact arithmetic and stored bindings.
  *
  * This is part of the expr_t implementation. Preserve expression ownership, symbol identity and mathematical
  * domain restrictions when extending these operations.
@@ -18,8 +20,12 @@
 
 #include "expression-t.h"
 #include "string-t.h"
+#define MARS_SHARED_EXPR_INTERNAL_ACCESS
+#include "internal/expr_internal.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "internal/number_internal.h"
+#define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
+#include "internal/number_format_internal.h"
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_bindings.h"
 #define MARS_EXPR_INTERNAL_ACCESS
@@ -32,8 +38,21 @@
 
 static bool expr_number_scientific_local = false;
 static int expr_number_precision_local = -1;
+static _Thread_local int expr_large_integer_precision_local = -1;
 
 static string_t *expr_trim_decimal_display_artifacts_text_local(const string_t *text);
+
+int expr_set_large_integer_precision_local(int digits)
+{
+    int previous = expr_large_integer_precision_local;
+    expr_large_integer_precision_local = digits > 0 ? digits : -1;
+    return previous;
+}
+
+int expr_get_large_integer_precision_local(void)
+{
+    return expr_large_integer_precision_local;
+}
 
 bool expr_set_number_scientific_local(bool scientific)
 {
@@ -54,6 +73,8 @@ int expr_set_number_precision_local(int precision)
 /* Semantic notation and native formatting share the same explicit display-rounding policy. */
 string_t *expr_number_format_text_local(number_t value)
 {
+    if (expr_large_integer_precision_local > 0 && num_is_exact(value) && num_is_real(value) && num_is_integer(value))
+        return numi_format_integer_display_text(value, expr_large_integer_precision_local);
     string_t *decimal = expr_number_preferred_decimal_local(value);
     if (decimal)
         return decimal;
@@ -322,8 +343,9 @@ char *expr_number_to_string_local(number_t value)
         return expr_tostring_xstrdup(constant_name);
     }
 
-    if (!scientific && ((!num_is_inexact_real_backend(value) && !num_is_complex_backend(value)) ||
-                        num_is_exact(value) || !num_is_finite(value))) {
+    if ((expr_large_integer_precision_local > 0 && num_is_exact(value) && num_is_integer(value)) ||
+        (!scientific && ((!num_is_inexact_real_backend(value) && !num_is_complex_backend(value)) ||
+                         num_is_exact(value) || !num_is_finite(value)))) {
         text_obj = expr_number_format_text_local(value);
         text = num_is_exact(value) ? expr_take_text_object_as_c_string_local(text_obj)
                                   : expr_take_clean_decimal_text_object_as_c_string_local(text_obj);

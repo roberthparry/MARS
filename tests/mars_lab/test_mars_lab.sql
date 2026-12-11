@@ -936,6 +936,35 @@ ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected
 
 -- Expression-mode inverse images keep the scalar inverse's domain and original symbolic cards.
 INSERT INTO mars_lab_cases(name,operation,input,expected,precision) VALUES
+    ('calculus_controls_large_fixed_factorial','expression_calculus_controls',
+     'atan(gamma(sin(x*log((-1000!)^sqrt(-11113+11513i)))))','yes',58),
+    ('calculus_controls_fixed_factorial','expression_calculus_controls','x*factorial(1000)','yes',32),
+    ('calculus_controls_fixed_discrete_nested','expression_calculus_controls','sin(x*partition(gcd(6,4)))','yes',32),
+    ('calculus_controls_discrete_variable','expression_calculus_controls','sin(x*gcd(y,2))','no',32),
+    ('calculus_controls_discrete_bound_variable','expression_calculus_controls','{sin(x*gcd(y,2))|x=?,y=4}','no',32),
+    ('calculus_controls_discrete_named_constant','expression_calculus_controls','{sin(x*gcd(c,2))|x=?;c=4}','yes',32),
+    ('calculus_controls_fixed_derivative_action','expression_calculus_controls',
+     '{"expression":"{x*factorial(6)|x=2}","action":"derivative","wrt":"x"}',
+     '{"differentiable":"yes","card":"derivative","value":"720"}',32),
+    ('calculus_controls_fixed_integral_action','expression_calculus_controls',
+     '{"expression":"{x*factorial(6)|x=?}","action":"integral","wrt":"x"}',
+     '{"differentiable":"yes","card":"integral"}',32),
+    ('calculus_controls_nested_derivative_action','expression_calculus_controls',
+     '{"expression":"atan(gamma(sin(x*log((-1000!)^sqrt(-11113+11513i)))))","action":"derivative","wrt":"x","precision":58}',
+     '{"differentiable":"yes","card":"derivative"}',58),
+    ('calculus_controls_nested_integral_action','expression_calculus_controls',
+     '{"expression":"atan(gamma(sin(x*log((-1000!)^sqrt(-11113+11513i)))))","action":"integral","wrt":"x","precision":58}',
+     '{"differentiable":"yes","card":"integral"}',58)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+                               expected=excluded.expected,precision=excluded.precision;
+
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES (
+    'mars_lab.expression_calculus_controls', 'tools/mars_lab/tests/test_lab_expression_values.c',
+    'tests.test_lab_expression_calculus_controls', 'mars_lab_cases', 'expression_calculus_controls')
+ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
+                                  table_name=excluded.table_name,operation=excluded.operation;
+
+INSERT INTO mars_lab_cases(name,operation,input,expected,precision) VALUES
     ('expression_zero_literal','expression_zero_values','zetainv(0)','sample',32),
     ('expression_zero_alias','expression_zero_values','ζ⁻¹(0)','sample',32),
     ('expression_zero_arithmetic','expression_zero_values','zetainv(1-1)','sample',17),
@@ -974,3 +1003,40 @@ INSERT INTO mars_lab_cases(name, operation, input, expected) VALUES
      '{"equation":"0 = lgamma(x) where (x > 0)","precision":78}',
      '{"route":"/equation-eval","status":"200","parameters":{},"solutions_fragments":["lnΓ₋₁⁻¹(0)","lnΓ₀⁻¹(0)"],"bindings":{"x":"variable"}}')
 ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
+
+-- Oversized integers retain exact arithmetic but use bounded scientific result-card text.
+INSERT INTO mars_lab_cases(name, operation, input, expected, precision) VALUES
+    ('large_integer_factorial_million_58', 'large_integer_display',
+     '{"expression":"1000000!","action":"evaluate","precision":58}',
+     '{"prefix":"8.263931688331","exponent":"+5565708","maximum":"4096"}', 58),
+    ('large_integer_factorial_million_17', 'large_integer_display',
+     '{"expression":"1000000!","action":"evaluate","precision":17}',
+     '{"prefix":"8.263931688331","exponent":"+5565708","maximum":"4096"}', 17),
+    ('large_integer_power_positive', 'large_integer_display',
+     '{"expression":"10^25000","action":"evaluate","precision":32}',
+     '{"prefix":"1.","exponent":"+25000","maximum":"4096"}', 32),
+    ('large_integer_power_negative', 'large_integer_display',
+     '{"expression":"-(10^25000)","action":"evaluate","precision":32}',
+     '{"prefix":"-1.","exponent":"+25000","maximum":"4096"}', 32),
+    ('large_integer_exact_cancellation', 'large_integer_display',
+     '{"expression":"(100000!+1)-100000!","action":"evaluate","precision":17}',
+     '{"prefix":"1","exponent":"","maximum":"4096"}', 17),
+    ('large_integer_ordinary_exact', 'large_integer_display',
+     '{"expression":"30!","action":"evaluate","precision":17}',
+     '{"prefix":"265252859812191058636308480000000","exponent":"","maximum":"4096"}', 17)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation, input=excluded.input,
+    expected=excluded.expected, precision=excluded.precision;
+INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES
+    ('mars_lab.large_integer_display', 'tools/mars_lab/tests/test_lab_evaluation_extra.c',
+     'tests.test_lab_extra_large_integer_display', 'mars_lab_cases', 'large_integer_display')
+ON CONFLICT(module) DO UPDATE SET source=excluded.source, parent=excluded.parent,
+    table_name=excluded.table_name, operation=excluded.operation;
+INSERT INTO mars_lab_cases(name, operation, input, expected, precision) VALUES
+    ('large_integer_matrix_trace', 'large_integer_display',
+     '{"matrix":"trace(10^25000,0;0,0)","operation":"eval","precision":32}',
+     '{"route":"/matrix-eval","prefix":"1","digits":"1","exponent":"+25000","maximum":"4096"}', 32),
+    ('large_integer_complex_components', 'large_integer_display',
+     '{"expression":"1000000!+1000000!*i","action":"evaluate","precision":32}',
+     '{"prefix":"8.263931688331","exponent":"+5565708","complex":"yes","maximum":"4096"}', 32)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation, input=excluded.input,
+    expected=excluded.expected, precision=excluded.precision;

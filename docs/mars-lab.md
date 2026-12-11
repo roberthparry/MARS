@@ -3143,6 +3143,15 @@ with an error instead of launching a competing instance.
 
 ### Result-card conventions
 
+Exceptionally large integers use scientific notation at the selected significant
+decimal precision, consistently across the native result cards. The cutoff is
+65,536 bits, or the working precision when that is higher. A million factorial
+therefore displays a short mantissa and an exponent rather than millions of
+decimal digits. This is a presentation rule: the calculation remains exact,
+and the original input is retained for recalculation when precision changes.
+The native formatter applies the limit before creating the response, keeping
+large integers within the transport budget.
+
 **Help** opens mode-specific guidance across the full workspace width, temporarily
 hiding the editor and result cards. **Return to worksheet** restores them without
 changing the input and returns keyboard focus to the Help button. The mode tabs
@@ -3240,6 +3249,11 @@ Angles are in radians. Lab's Help includes this distinction; the
 [expression guide](expression.md#clausen-functions) lists all accepted aliases.
 
 ### Native function plots
+
+Fixed value-only subexpressions, including large factorials and integer helpers,
+do not hide derivative and integral actions for the surrounding expression.
+Variable-dependent discrete operations still have no calculus controls; numerical
+bindings do not change that distinction.
 
 Derivative and antiderivative actions automatically plot the displayed native result
 without replacing the input editor. An indefinite integral omits its plot when the
