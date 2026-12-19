@@ -16,7 +16,7 @@
 static expr_t *inverse_expression_forward(const expr_t *inverse, const expr_t *x, const expr_t *parameter)
 {
     const expr_ops_t *ops = inverse->ops, *forward = ops->inverse_of;
-    if (ops->arity == EXPR_OP_UNARY) return ops->inverse_unary ? ops->inverse_unary(x) : NULL;
+    if (ops->inverse_unary) return ops->inverse_unary(x);
     if (!forward || !forward->apply_binary) return NULL;
     return ops->inverse_argument ? forward->apply_binary(parameter, x) : forward->apply_binary(x, parameter);
 }

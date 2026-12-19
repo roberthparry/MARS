@@ -5631,11 +5631,38 @@ static number_t eval_zetainv(expr_t *expr)
     return num_zetainv(expr_eval_num_internal(expr->a));
 }
 
+static expr_t *deriv_zetainv(expr_t *expr)
+{
+    expr_t *body = deriv_selected_inverse(expr);
+    expr_t *reduced = body ? expr_simplify(body) : NULL;
+    bool zero = reduced && expr_is_const(reduced) && num_is_zero(reduced->c);
+    expr_free(reduced);
+    if (zero) return body;
+    /* Height ordering is discontinuous at target one, even though each finite root is simple. */
+    expr_t *difference = expr_sub(expr->a, EXPR_ONE);
+    expr_t *distance = difference ? expr_abs(difference) : NULL;
+    expr_t *origin = expr_new_const(NUM_ZERO);
+    expr_t *arguments[] = {body, distance, origin};
+    expr_t *out = body && distance && origin ? expr_real_domain_from_args(3u, arguments) : NULL;
+    expr_free(origin);
+    expr_free(distance); expr_free(difference); expr_free(body);
+    return out;
+}
+
+static void reverse_zetainv(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar)
+{
+    NUM_SCOPE(scope);
+    number_t target = expr_eval_num_internal(expr->a);
+    number_t value = expr_eval_num_internal(expr);
+    *a_bar = num_eq(target, NUM_ONE) ? NUM_NAN : num_scope_detach(num_div(*out_bar, num_zetap(value)));
+    *b_bar = expr->ops->arity == EXPR_OP_BINARY ? NUM_NAN : NUM_ZERO;
+}
+
 const expr_ops_t ops_zetainv = {
     .result_display = NUM_DISPLAY_FLOATING,
     .eval = eval_zetainv,
-    .deriv = deriv_selected_inverse,
-    .reverse = reverse_selected_inverse,
+    .deriv = deriv_zetainv,
+    .reverse = reverse_zetainv,
     .kind = EXPR_KIND_ZETAINV,
     .arity = EXPR_OP_UNARY,
     .expression_name = "ζ⁻¹",
@@ -5653,6 +5680,43 @@ const expr_ops_t ops_zetainv = {
 expr_t *expr_zetainv(const expr_t *y)
 {
     return expr_math_wrap_unary(&ops_zetainv, y);
+}
+
+static number_t eval_zetainvn(expr_t *expr)
+{
+    return num_zetainvn(expr_eval_num_internal(expr->a), expr_eval_num_internal(expr->b));
+}
+
+static expr_t *deriv_zetainvn(expr_t *expr)
+{
+    expr_t *dn = expr_get_dx_internal(expr->b);
+    expr_t *simple = dn ? expr_simplify(dn) : NULL;
+    bool fixed = simple && expr_is_const(simple) && num_is_zero(simple->c);
+    expr_free(simple); expr_free(dn);
+    return fixed ? deriv_zetainv(expr) : expr_new_const(NUM_NAN);
+}
+
+const expr_ops_t ops_zetainvn = {
+    .result_display = NUM_DISPLAY_FLOATING,
+    .eval = eval_zetainvn,
+    .deriv = deriv_zetainvn,
+    .reverse = reverse_zetainv,
+    .kind = EXPR_KIND_ZETAINVN,
+    .arity = EXPR_OP_BINARY,
+    .expression_name = "ζₙ⁻¹",
+    .function_name = "zetainvn",
+    .inverse_unary = expr_zeta,
+    .inverse_of = &ops_zeta,
+    .inverse_integral_anchor = 2,
+    .apply_binary = expr_zetainvn,
+    .integrate = integrate_selected_inverse,
+    .simplify = expr_simplify_binary_operator,
+};
+
+/* Retain both the target and its discrete height ordinal in the expression graph. */
+expr_t *expr_zetainvn(const expr_t *y, const expr_t *n)
+{
+    return expr_math_wrap_binary(&ops_zetainvn, y, n);
 }
 
 const expr_ops_t ops_zetap = {
@@ -7044,6 +7108,7 @@ expr_t *expr_apply_unary_kind(expr_op_kind_t kind, const expr_t *arg)
         [EXPR_KIND_TETRAGAMMAINV] = &ops_tetragammainv,
         [EXPR_KIND_ZETA] = &ops_zeta,
         [EXPR_KIND_ZETAINV] = &ops_zetainv,
+        [EXPR_KIND_ZETAINVN] = &ops_zetainvn,
         [EXPR_KIND_ZETAP] = &ops_zetap,
         [EXPR_KIND_ZETAPINV] = &ops_zetapinv,
 
@@ -8094,6 +8159,7 @@ expr_t *expr_beta_pdf(const expr_t *x, const expr_t *a, const expr_t *b)
     return out;
 }
 
+/* Evaluate constant coefficients natively; retain the gamma representation for symbolic arguments. */
 expr_t *expr_binomial(const expr_t *n, const expr_t *k)
 {
     expr_t *one;
@@ -8109,6 +8175,13 @@ expr_t *expr_binomial(const expr_t *n, const expr_t *k)
 
     if (!n || !k)
         return NULL;
+
+    if (expr_is_const(n) && expr_is_const(k)) {
+        number_t coefficient = num_binomial(n->c, k->c);
+        out = expr_new_const(coefficient);
+        num_destroy(&coefficient);
+        return out;
+    }
 
     one = expr_new_const(NUM_ONE);
     n_plus_one = expr_add(n, one);

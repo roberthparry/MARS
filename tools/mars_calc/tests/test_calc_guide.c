@@ -106,6 +106,26 @@ static void readme_calculator_user_guide(void)
     num_destroy(&factorial);
     ok = calc_enter(calculator, "binomial(5,2)") && ok;
     ok = guide_result("Binomial", calc_result_text(calculator), "10") && ok;
+    ok = calc_enter(calculator, "binomial(1/2,2)") && ok;
+    ok = guide_result("Fractional binomial", calc_result_text(calculator), "-0.125") && ok;
+    ok = guide_result("Fractional binomial Frac", calc_result_present(calculator, CALC_FRACTION), "-⅛") && ok;
+    ok = calc_enter(calculator, "binomial(pi,3)") && ok;
+    number_t pi_binomial = calc_result(calculator);
+    ok = guide_result("Pi binomial", fmt_string("≈{pi_binomial:0.0(12)}", FMT(pi_binomial)),
+                      "≈1.280108130702") && ok;
+    num_destroy(&pi_binomial);
+    calc_t *rpn_binomial = calc_new();
+    ok = rpn_binomial && calc_set_mode(rpn_binomial, CALC_RPN) && calc_enter(rpn_binomial, "1/2") &&
+         calc_enter(rpn_binomial, "2") && calc_apply(rpn_binomial, "binomial", "") && ok;
+    ok = guide_result("RPN fractional binomial", calc_result_text(rpn_binomial), "-0.125") && ok;
+    ok = guide_result("RPN fractional binomial Frac", calc_result_present(rpn_binomial, CALC_FRACTION), "-⅛") && ok;
+    ok = calc_enter(rpn_binomial, "pi") && calc_enter(rpn_binomial, "3") &&
+         calc_apply(rpn_binomial, "binomial", "") && ok;
+    pi_binomial = calc_result(rpn_binomial);
+    ok = guide_result("RPN pi binomial", fmt_string("≈{pi_binomial:0.0(12)}", FMT(pi_binomial)),
+                      "≈1.280108130702") && ok;
+    num_destroy(&pi_binomial);
+    calc_free(rpn_binomial);
     ok = calc_enter(calculator, "abs(3+4i)") && ok;
     ok = guide_result("Complex magnitude", calc_result_text(calculator), "5.0") && ok;
     ok = calc_enter(calculator, "sgn(3+4i)") && ok;

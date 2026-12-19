@@ -1,5 +1,42 @@
 -- Precision regressions for previously failing or timed-out benchmark functions.
 
+CREATE TABLE IF NOT EXISTS number_indexed_zeta_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 50 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('number.indexed_zeta','tests/number/test_number_inverse.c','tests.run_number_inverse_tests',
+     'number_indexed_zeta_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
+    table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO number_indexed_zeta_cases(name,operation,input,expected,precision) VALUES
+    ('first_zero','1:0','0','0.5+14.134725141734694i',50),
+    ('second_zero','2:0','0','0.5+21.022039638771555i',105),
+    ('third_zero','3:0','0','0.5+25.010857580145689i',50),
+    ('lower_first','-1:0','0','0.5-14.134725141734694i',50),
+    ('lower_second','-2:0','0','0.5-21.022039638771555i',50),
+    ('lower_third','-3:0','0','0.5-25.010857580145689i',50),
+    ('fallback_zero','1:3','0','0.5+14.134725141734694i',105),
+    ('unit_target','1:0','1','1.407788040652887+23.327987754559104i',50),
+    ('complex_near_real_upper','1:0','2-0.25i','germ',50),
+    ('complex_near_real_lower','-1:0','2+0.25i','germ',50),
+    ('qcomplex_first','1:1','0','0.5+14.134725141734694i',50),
+    ('qcomplex_zero_index','0:1','0','NAN',50),
+    ('qfloat_nonreal','1:2','0','NAN',34),
+    ('zero_index','0:0','0','NAN',50),
+    ('index_limit','513:0','0','NAN',50),
+    ('nonfinite_target','1:0','INF','NAN',50)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+INSERT INTO number_indexed_zeta_cases(name,operation,input,expected,precision) VALUES
+    ('maximum_precision','1:0:6656','0','0.5+14.134725141734694i',2000),
+    ('near_one_exclusion','1:0',
+     '100000000000000000000000000000000000000000000000001/100000000000000000000000000000000000000000000000000','NAN',50),
+    ('left_boundary_root','1:0','-0.5','NAN',50)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
 -- Complex Lambert branches must retain MPFR/MPC precision rather than falling back to double-double.
 CREATE TABLE IF NOT EXISTS number_lambert_w_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
@@ -137,7 +174,7 @@ backends(backend) AS (VALUES (0),(1),(2),(3),(4))
 SELECT label||'_real_'||digits||'_'||backend,i||':'||backend||':0',x,x,digits
 FROM functions CROSS JOIN precisions CROSS JOIN backends
 WHERE true
-ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,precision=excluded.precision;
 
 INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
 WITH functions(i,label,x) AS (VALUES
@@ -161,7 +198,7 @@ precisions(digits) AS (VALUES (34),(80)),backends(backend) AS (VALUES (0),(3),(4
 SELECT label||'_complex_'||digits||'_'||backend,i||':'||backend||':0',x||'+0.125i',x||'+0.125i',digits
 FROM functions CROSS JOIN precisions CROSS JOIN backends
 WHERE true
-ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,precision=excluded.precision;
 
 INSERT INTO number_inverse_cases(name,operation,input,expected,precision) VALUES
     ('hurwitz_s_real','16:0:0','2.5;1.5','2.5',80),
@@ -172,8 +209,8 @@ INSERT INTO number_inverse_cases(name,operation,input,expected,precision) VALUES
     ('hurwitz_a_qfloat','17:2:0','1.5;2.5','1.5',34),
     ('hurwitz_s_qcomplex','16:3:0','2.5+0.125i;1.5','2.5+0.125i',34),
     ('hurwitz_a_qcomplex','17:3:0','1.5+0.125i;2.5','1.5+0.125i',34),
-    ('zeta_one_invalid','0:0:1','1','NAN',80),
-    ('zeta_negative_invalid','0:0:1','-2','NAN',80),
+    ('zeta_one_invalid','0:0:3','1','1',80),
+    ('zeta_negative_invalid','0:0:3','-2','-2',80),
     ('zeta_nan','0:0:1','NAN','NAN',80),
     ('trigamma_zero_invalid','2:0:1','0','NAN',80),
     ('trigamma_negative_invalid','2:0:1','-1','NAN',80),
@@ -213,7 +250,7 @@ INSERT INTO number_inverse_cases(name,operation,input,expected,precision) VALUES
     ('tetragamma_large','3:0:0','1e100','1e100',80),
     ('ei_small','5:0:0','1e-100','1e-100',80),
     ('e1_small','4:0:0','1e-100','1e-100',80)
-ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,precision=excluded.precision;
 -- Independent 2048-bit MPFR constants from closed identities, eint, and a centred zeta difference
 -- with step 2^-800. These targets do not call any MARS forward or inverse special-function implementation.
 INSERT INTO number_inverse_cases(name,operation,input,expected,precision) VALUES
@@ -229,7 +266,7 @@ INSERT INTO number_inverse_cases(name,operation,input,expected,precision) VALUES
     ('ei_one_independent','5:0:1','1.895117816355936755466520934331634269017060581732707591646228431882513834533804153548900710126138956971811095317944653742588149164163064688088186682538828669632338545095227555258481392212166459936359948543306285455761625228166868118802856637846665687','1',150),
     ('li_two_independent','6:0:1','1.045163780117492784844588889194613136522615578151201575832909144075013205210359530172717405626383356306020829768874746622285239785219650279021082334557845405515905300322263274828454390514853496622863305476199330304419170943406418354714966728596717017','2',150),
     ('zetap_two_independent','15:0:1','-0.9375482543158437537025740945678649778978602886148299258854334803604438113127075227936894151411515174931138211624163853505940417159617332471971851749124026882144437001639310150451071603735748731352956057133552593318050514872534799984717397570317550303','2',150)
-ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,precision=excluded.precision;
 
 -- Non-real Gaussian targets exercise both sides of the logarithm cut and the density peak.
 INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
@@ -480,7 +517,7 @@ WITH precisions(digits) AS (VALUES(80),(160),(300)), cases(name,input,expected) 
     ('zero','0','0'))
 INSERT INTO number_cases(name,operation,input,expected,precision)
 SELECT 'sgn_' || name || '_' || digits, 'sgn', input, expected, digits FROM cases CROSS JOIN precisions WHERE true
-ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,precision=excluded.precision;
 
 -- Full-width defining-series references exercise product trees and both precision crossovers.
 WITH precisions(digits) AS (VALUES(80),(300),(900),(1234)),
@@ -1146,6 +1183,9 @@ INSERT OR IGNORE INTO number_parse_cases(name, operation, input, expected) VALUE
     ('signed_ascii_fraction', 'parse_rational', '+1/3', '⅓'),
     ('signed_unicode_fraction', 'parse_rational', '+⅓', '⅓'),
     ('signed_stacked_fraction', 'parse_rational', '+³⁵⁵⁄₁₁₃', '³⁵⁵⁄₁₁₃'),
+    ('stacked_ascii_slash_fraction', 'parse_rational', '³⁵⁵/₁₁₃', '³⁵⁵⁄₁₁₃'),
+    ('negative_stacked_ascii_slash_fraction', 'parse_rational', '-¹⁷/₆', '-¹⁷⁄₆'),
+    ('zero_vulgar_fraction', 'parse_rational', '↉', '0'),
     ('signed_complex_fraction', 'parse_rational', '1/3+2/5i', '⅓ + ⅖i'),
     ('negative_complex_fraction', 'parse_rational', '1/3-2/5i', '⅓ - ⅖i'),
     ('negative_ascii_fraction', 'parse_rational', '-1/3', '-⅓'),
@@ -1368,4 +1408,44 @@ WITH precisions(digits) AS (VALUES(17),(80),(300)), arguments(name,input,expecte
     ('too_wide','18446744073709551616','nan'))
 INSERT INTO number_partition_cases(name,input,expected,precision)
 SELECT name||'_'||digits,input,expected,digits FROM arguments CROSS JOIN precisions WHERE true
-ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+
+-- Generalised binomial references: exact falling polynomials and independent 4096-bit MPFR gamma references.
+CREATE TABLE IF NOT EXISTS number_binomial_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 80 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('number.binomial','tests/number/test_number_exact.c','tests.run_number_exact_backend_tests.binomial',
+     'number_binomial_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+WITH arguments(name,input,expected) AS (VALUES
+    ('half_two','1/2;2','-1/8'),
+    ('half_three','1/2;3','1/16'),
+    ('negative_half_three','-1/2;3','-5/16'),
+    ('negative_integer_three','-4;3','-20'),
+    ('zero_order','1/2;0','1'),
+    ('zero_coefficient','2;3','0'),
+    ('negative_order','1/2;-2','0'),
+    ('wide_upper','18446744073709551616;2','170141183460469231722463931679029329920')),
+backends(operation) AS (VALUES('exact'),('double'),('qfloat'),('qcomplex'))
+INSERT INTO number_binomial_cases(name,operation,input,expected)
+SELECT name||'_'||operation,operation,input,expected FROM arguments CROSS JOIN backends
+WHERE name != 'wide_upper' OR operation='exact'
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+INSERT INTO number_binomial_cases(name,operation,input,expected) VALUES
+    ('complex_two','native','1+2i;2','-2+i'),
+    ('complex_two_qcomplex','qcomplex','1+2i;2','-2+i'),
+    ('complex_three','native','1+2i;3','-5/3i'),
+    ('complex_three_qcomplex','qcomplex','1+2i;3','-5/3i')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('pi3_native','native','pi;3','1.28010813070188846598302147233865792744642152381882457614239652662698221046341805096957507868857727225372339887947196723934537708422511616903004332278779291766050606072363546502860494959677063109347242820223917914802662343742462909311780805935593583288604778681218295660306460255641897819730690150322516608483551283621412268887880681187608048514873127088212597',80) ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('pi3_double','double','pi;3','1.28010813070188846598302147233865792744642152381882457614239652662698221046341805096957507868857727225372339887947196723934537708422511616903004332278779291766050606072363546502860494959677063109347242820223917914802662343742462909311780805935593583288604778681218295660306460255641897819730690150322516608483551283621412268887880681187608048514873127088212597',80) ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('pi3_qfloat','qfloat','pi;3','1.28010813070188846598302147233865792744642152381882457614239652662698221046341805096957507868857727225372339887947196723934537708422511616903004332278779291766050606072363546502860494959677063109347242820223917914802662343742462909311780805935593583288604778681218295660306460255641897819730690150322516608483551283621412268887880681187608048514873127088212597',80) ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('pi3_qcomplex','qcomplex','pi;3','1.28010813070188846598302147233865792744642152381882457614239652662698221046341805096957507868857727225372339887947196723934537708422511616903004332278779291766050606072363546502860494959677063109347242820223917914802662343742462909311780805935593583288604778681218295660306460255641897819730690150322516608483551283621412268887880681187608048514873127088212597',80) ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('pi3_native_300','native','pi;3','1.28010813070188846598302147233865792744642152381882457614239652662698221046341805096957507868857727225372339887947196723934537708422511616903004332278779291766050606072363546502860494959677063109347242820223917914802662343742462909311780805935593583288604778681218295660306460255641897819730690150322516608483551283621412268887880681187608048514873127088212597',300) ON CONFLICT(name) DO UPDATE SET expected=excluded.expected;
+INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('half225_native','native','1/2;9/4','-0.0719136801584505808890580963140736977021158620590720173786595509151843984648687577087456182970045028630086675591291689994942488244803583397639274289141047901861379909694468131770016237765378020044898689696668927605814690020170201699325647347515018778826717720452752872170816547913489884653288684227935132470233705206989596451387499970667137849870807144432913519',80) ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('half225_double','double','1/2;9/4','-0.0719136801584505808890580963140736977021158620590720173786595509151843984648687577087456182970045028630086675591291689994942488244803583397639274289141047901861379909694468131770016237765378020044898689696668927605814690020170201699325647347515018778826717720452752872170816547913489884653288684227935132470233705206989596451387499970667137849870807144432913519',80) ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('half225_qfloat','qfloat','1/2;9/4','-0.0719136801584505808890580963140736977021158620590720173786595509151843984648687577087456182970045028630086675591291689994942488244803583397639274289141047901861379909694468131770016237765378020044898689696668927605814690020170201699325647347515018778826717720452752872170816547913489884653288684227935132470233705206989596451387499970667137849870807144432913519',80) ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('half225_qcomplex','qcomplex','1/2;9/4','-0.0719136801584505808890580963140736977021158620590720173786595509151843984648687577087456182970045028630086675591291689994942488244803583397639274289141047901861379909694468131770016237765378020044898689696668927605814690020170201699325647347515018778826717720452752872170816547913489884653288684227935132470233705206989596451387499970667137849870807144432913519',80) ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;

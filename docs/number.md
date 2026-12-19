@@ -669,6 +669,13 @@ cos(0): exact storage=true, floating display=true
 
 ## Formatting
 
+The same owning header registers numerical input for `fmt_scan()` and `SCAN(value)`.
+It accepts finite native numerical literals, including exact ASCII fractions,
+single Unicode fraction glyphs and superscript/subscript fraction notation.
+Every destination remains unchanged if any field fails. See the
+[exact fraction input example](format.md#scanning-structured-text) for parsing,
+arithmetic, output and ownership in one programme.
+
 The README examples use `fmt_print()` with `FMT(number)`. The `{}` or `{:n}`
 presentation keeps the native human-readable form; `{:N}` selects scientific
 output for inexact values. See the [format guide](format.md) for named fields,
@@ -936,7 +943,7 @@ their existing backend-specific precision and representation.
 | `num_productlog(x)` | Evaluates the principal product logarithm, an alias of principal Lambert W. |
 | `num_beta(a, b)` | Evaluates Euler's beta function `B(a, b)`; positive exact integer arguments retain exact fractions within the rational-size budget. |
 | `num_logbeta(a, b)` | Evaluates the principal logarithm of `B(a, b)`. |
-| `num_binomial(n, k)` | Evaluates the generalised binomial coefficient. |
+| `num_binomial(n, k)` | Generalised coefficient; fractional, negative and complex upper arguments are supported. |
 | `num_beta_pdf(x, a, b)` | Evaluates the beta-distribution probability density at `x`. |
 | `num_logbeta_pdf(x, a, b)` | Evaluates the natural logarithm of the beta density. |
 | `num_normal_pdf(x)` | Evaluates the standard normal probability density. Selected inverse: `num_normal_pdfinv(y)`. |
@@ -1038,6 +1045,8 @@ for measured real and complex comparisons.
 | API | Real target | Returned branch |
 | --- | --- | --- |
 | `num_zetainv(y)` | y > 1 | x > 1 |
+| `num_zetainv(y)` | finite real y ≤ 1 | first upper non-real preimage with Re(x) > 0 |
+| `num_zetainvn(y, n)` | finite real or complex y; non-zero integer n | height-ordered non-real preimage |
 | `num_digammainv(y)` | any finite real y | x > 0 |
 | `num_trigammainv(y)` | y > 0 | x > 0 |
 | `num_tetragammainv(y)` | y < 0 | x > 0 |
@@ -1096,7 +1105,22 @@ refinement. The real-domain and rounded-peak rules above still apply.
 This selects a continuation branch; it does not enumerate every complex
 root or assert that all the forward functions are globally one-to-one.
 Hurwitz parameters remain real in the domains above. Purely real targets outside
-the specified real domain are rejected.
+the specified real domain are rejected, except that inverse zeta selects its first upper non-real preimage.
+
+`num_zetainvn(y, n)` orders non-real solutions of ζ(s) = y with Re(s) > 0 at the supplied target.
+Positive n counts upwards in the upper half-plane; negative n counts downwards in the lower half-plane.
+Real preimages and trivial preimages with Re(s) ≤ 0 are excluded. For nonzero targets, qualifying
+preimages can have Re(s) > 1. Complex targets have independently ordered upper and lower solutions;
+the negative index is not generally the conjugate of the positive-index result at the same complex target.
+This is height ordering, not continuation of numbered zeroes as the target varies.
+
+Native contours establish the ordinal before guarded arbitrary-precision refinement. Current finite
+resources limit indices and imaginary heights to 512, the right search boundary to 64, target precision
+to 65536 bits, and contour observations to two million. Unresolved boundary roots (including the target −1/2 at s = 0), height ties,
+cancellation or failed refinement return NaN rather than another branch. Native elementary error
+allowances and agreement at increasing precision remain experimental, not a universal rounding proof.
+The target's precision selects the result precision; exact targets use the current default and the
+index does not increase it. `num_zetainv(0)` therefore returns the first upper nontrivial zero.
 
 Native multiprecision work supports operands up to 32768 bits. Fixed double and
 double-double operands retain their representation. Safeguarded iterations check
@@ -1117,6 +1141,8 @@ int main(void)
     number_t pi = num_const(NUM_PI);
     number_t zeta_two = num_div(num_sqr(pi), num_create_from_long(6));
     number_t exponent = num_zetainv(zeta_two);
+    number_t zero = num_zetainvn(NUM_ZERO, NUM_ONE);
+    number_t zero_real = num_real_part(zero), zero_imaginary = num_imag_part(zero);
     number_t shift = num_create_from_frac(3, 2);
     number_t target = num_zetah(NUM_TWO, shift);
     number_t recovered_s = num_invzetah_s(target, shift);
@@ -1124,11 +1150,12 @@ int main(void)
     number_t upper = num_gammainv(NUM_ONE), lower = num_gammainv_m1(NUM_ONE);
     number_t log_upper = num_lgammainv(NUM_ZERO), log_lower = num_lgammainv_m1(NUM_ZERO);
     int bytes = fmt_print("zeta inverse: {exponent:0.0(12)}\n"
+                          "First upper zeta zero: {zero_real:0.0(12)} + {zero_imaginary:0.0(12)}i\n"
                           "Hurwitz exponent: {recovered_s:0.0(12)}\n"
                           "Hurwitz shift: {recovered_a:0.0(12)}\n"
                           "Gamma branches: {upper:0.0(12)}, {lower:0.0(12)}\n"
                           "Log-gamma branches: {log_upper:0.0(12)}, {log_lower:0.0(12)}\n",
-                          FMT(exponent), FMT(recovered_s), FMT(recovered_a), FMT(upper), FMT(lower),
+                          FMT(exponent), FMT(zero_real), FMT(zero_imaginary), FMT(recovered_s), FMT(recovered_a), FMT(upper), FMT(lower),
                           FMT(log_upper), FMT(log_lower));
     return bytes < 0;
 }
@@ -1138,6 +1165,7 @@ Output:
 
 ```text
 zeta inverse: 2.000000000000
+First upper zeta zero: 0.500000000000 + 14.134725141735i
 Hurwitz exponent: 2.000000000000
 Hurwitz shift: 1.500000000000
 Gamma branches: 2.000000000000, 1.000000000000
@@ -1974,6 +2002,12 @@ int main(void)
 ```
 
 ### Exact Combinatorics
+
+The upper argument of `num_binomial(n, k)` may be fractional, negative, irrational or complex. For bounded
+non-negative integer orders, the falling product `n(n−1)…(n−k+1)/k!` avoids gamma poles and retains exact rational
+coefficients within the usual precision budget. Thus C(1/2, 2) = −1/8 and C(−4, 3) = −20. Inexact operands,
+including π, keep their working precision; C(π, 3) is approximately 1.280108130702. Other lower arguments use
+the supported gamma continuation, retaining the signs of real gamma factors.
 
 ```c
 #include <stdio.h>

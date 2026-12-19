@@ -14,6 +14,10 @@ intermediate exponents before converting back to double-double precision.
 
 ## Implementation organisation
 
+`src/qfloat/qfloat_basic.c` contains construction from `double`, equality, error-free transforms
+and the four basic arithmetic operations. These primitives depend on binary64 arithmetic, `libm`
+and immutable qfloat constants; they can be reused without linking the general number engine.
+Powers, roots and decimal rounding retain their existing implementation families and policies.
 
 The implementation groups Bessel I/K/Y and Struve H/L adapters in
 `src/qfloat/qfloat_cylindrical.c`, polynomial and signal functions in
@@ -568,7 +572,9 @@ Y_0(1) = 0.088256964215677
 
 - `qfloat_t qf_beta(qfloat_t a, qfloat_t b)` — B(a, b)
 - `qfloat_t qf_logbeta(qfloat_t a, qfloat_t b)` — ln B(a, b)
-- `qfloat_t qf_binomial(qfloat_t a, qfloat_t b)` — generalised binomial coefficient
+- `qfloat_t qf_binomial(qfloat_t a, qfloat_t b)` — generalised binomial coefficient.
+  Bounded non-negative integer lower arguments use the falling product, including fractional and negative upper
+  arguments: C(0.5, 2) = −0.125. Non-integral lower arguments use signed log-gamma continuation.
 - `qfloat_t qf_beta_pdf(qfloat_t x, qfloat_t a, qfloat_t b)` — beta distribution PDF
 - `qfloat_t qf_logbeta_pdf(qfloat_t x, qfloat_t a, qfloat_t b)` — log beta distribution PDF
 
@@ -671,6 +677,7 @@ The following APIs share the [number module's selected inverse branches](number.
 | Family | APIs |
 | --- | --- |
 | Zeta | `qf_zetainv`, `qf_zetapinv`, `qf_invzetah_s`, `qf_invzetah_a` |
+| Indexed zeta | `qf_zetainvn(y, n)` returns NaN: its non-real result requires `qc_zetainvn` or `num_zetainvn`. |
 | Gamma | `qf_digammainv`, `qf_trigammainv`, `qf_tetragammainv`, `qf_gammainv`, `qf_gammainv_m1`, `qf_lgammainv`, `qf_lgammainv_m1`, `qf_factorialinv` |
 | Exponential integrals | `qf_invE1`, `qf_invEi`, `qf_invLi` |
 | Polylogarithms | `qf_diloginv`, `qf_polylog1inv`, `qf_clausen2inv` |

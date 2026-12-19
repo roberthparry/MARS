@@ -36,6 +36,10 @@ recovered coordinate: s or a. The dictionary has one occupied hash slot per name
 `make regenerate-TeX-functions` rebuilds it after editing the maintained C spelling
 rows. This changes presentation without evaluating the selected inverse branch.
 
+For the indexed inverse-zeta expression, the native provider puts the supplied height index beneath
+ζ⁻¹ and applies it to the target. The callable argument order remains target, then index. Parser aliases
+and branch semantics are documented in the [expression guide](expression.md#selected-special-function-inverses).
+
 The gamma branches are indexed explicitly: `gammainv` and `gammainv_m1` render
 as $\Gamma_0^{-1}$ and $\Gamma_{-1}^{-1}$. Their parser aliases are `Γ₀⁻¹` and
 `Γ₋₁⁻¹`. Similarly, `lgammainv` and `lgammainv_m1` render as

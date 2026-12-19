@@ -980,6 +980,46 @@ static void test_binding_colours_reuse(void)
     datetime_dealloc(dt);
 }
 
+static string_t *test_ratio_words_render(const void *data, const fmt_options_t *options, fmt_error_t *error)
+{
+    const uint64_t *words;
+    memcpy(&words, data, sizeof(words));
+    return fmt_mask_ratio_words(options, words, 2, words + 2, 2, false, error);
+}
+
+static void test_ratio_adapter(void)
+{
+    static const fmt_adapter_t adapter = {.render = test_ratio_words_render, .numeric = true};
+    uint64_t words[] = {17, 0, 6, 0};
+    const uint64_t *pointer = words;
+    fmt_arg_t argument = fmt_named("value", fmt_arg_adapter(&adapter, &pointer, sizeof(pointer)));
+    fmt_t *format = fmt_compile("{value:# ?/?}", &argument, 1, NULL);
+    string_t *out = fmt_render(format, &argument, 1, NULL);
+    test_format_text(__func__, out);
+    TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "2 5/6"), "native ratio words preserve exact fraction masks");
+    string_free(out);
+    words[0] = 34;
+    words[2] = 12;
+    out = fmt_render(format, &argument, 1, NULL);
+    TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "2 5/6") && words[0] == 34 && words[2] == 12,
+                     "unreduced borrowed ratio words remain unchanged");
+    string_free(out);
+    words[2] = 0;
+    out = fmt_render(format, &argument, 1, NULL);
+    TEST_ASSERT_TRUE(!out && fmt_last_error()->code == FMT_ERROR_ARGUMENT,
+                     "a zero ratio denominator reports an argument error");
+    string_free(out);
+    fmt_free(format);
+    out = fmt_fraction_text("5", "6", false);
+    TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "⅚"), "native ratio typography prefers a vulgar glyph");
+    string_free(out);
+    out = fmt_fraction_text("17", "6", true);
+    TEST_ASSERT_TRUE(out && !strcmp(string_c_str(out), "-¹⁷⁄₆"), "other ratios retain exact scripted digits");
+    string_free(out);
+    TEST_ASSERT_TRUE(!fmt_fraction_text("5", "0", false) && !fmt_fraction_text("5x", "6", false),
+                     "fraction typography rejects invalid decimal components");
+}
+
 static void test_mask_compiled(void)
 {
     string_t *pattern = string_new_with("{value:[Green]+0.00;[Red](0.00);[Blue]\"zero\"}");
@@ -1060,6 +1100,7 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_format_streams, tests, "format,streams,database");
     TEST_RUN_IN_GROUP(test_format_stream_errors, tests, "format,streams,database,errors");
     TEST_RUN_IN_GROUP(test_mask_compiled, tests, "format,mask,compiled,lifetime");
+    TEST_RUN_IN_GROUP(test_ratio_adapter, tests, "format,mask,rational,adapters,lifetime");
     TEST_RUN_IN_GROUP(test_mask_count_reuse, tests, "format,mask,counts,precision,cache");
     TEST_RUN_IN_GROUP(test_binding_colours_reuse, tests, "format,colours,bindings,compiled,cache");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_named, readme_examples, "format,readme,output");
@@ -1088,5 +1129,6 @@ int tests_main(void)
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_styles, readme_examples, "format,readme,styles,colours,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_binding_colours, readme_examples, "format,readme,colours,bindings,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_scan, readme_examples, "format,readme,scan,output");
+    TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_format_scan_fractions, readme_examples, "format,readme,scan,fractions,output");
     return TESTS_EXIT_CODE();
 }

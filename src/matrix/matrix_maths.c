@@ -3981,6 +3981,12 @@ matrix_t *mat_invzetah_a(const matrix_t *y, number_t s)
 {
     return mat_apply_parameter_unary(y, s, num_invzetah_a, expr_invzetah_a);
 }
+
+/* Hold the discrete ordinal fixed while applying the local scalar inverse to the spectrum. */
+matrix_t *mat_zetainvn(const matrix_t *y, number_t n)
+{
+    return mat_apply_parameter_unary(y, n, num_zetainvn, expr_zetainvn);
+}
 /* Apply the scalar Riemann zeta derivative through matrix functional calculus. */
 /* Apply zetap through the ordinary analytic matrix function dispatch. */
 matrix_t *mat_zetap(const matrix_t *A)

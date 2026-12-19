@@ -167,6 +167,13 @@ static bool inverse_controlled(void *data)
     return num_is_finite(*result);
 }
 
+static bool indexed_inverse_controlled(void *data)
+{
+    number_t *result = data;
+    *result = num_zetainvn(NUM_ZERO, NUM_ONE);
+    return num_is_finite(*result);
+}
+
 static void number_inverse_control(void)
 {
     NUM_SCOPE(scope);
@@ -176,6 +183,10 @@ static void number_inverse_control(void)
     number_t result = NUM_NAN;
     bool ok = control && !computation_run(control, inverse_controlled, &result) && num_is_nan(result) &&
               computation_status(control) == COMPUTATION_BUDGET_EXHAUSTED && computation_current() == NULL;
+    computation_free(control);
+    control = computation_new(&options);
+    ok = control && !computation_run(control, indexed_inverse_controlled, &result) && num_is_nan(result) &&
+         computation_status(control) == COMPUTATION_BUDGET_EXHAUSTED && computation_current() == NULL && ok;
     computation_free(control);
     control = computation_new(NULL);
     computation_cancel(control);
@@ -219,12 +230,60 @@ static void number_inverse_mixed_precision(void)
     TEST_ASSERT_TRUE(ok, "forward and inverse Hurwitz functions share widest-operand dispatch without mutating inputs");
 }
 
+static void indexed_zeta_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_digits(row->precision);
+    size_t precision = num_get_default_prec_bits();
+    int index = 0;
+    unsigned backend = 0;
+    unsigned explicit_bits = 0;
+    bool ok = fmt_scan(row->operation, "{index}:{backend}:{explicit_bits}",
+                       SCAN(index), SCAN(backend), SCAN(explicit_bits)) ||
+        fmt_scan(row->operation, "{index}:{backend}", SCAN(index), SCAN(backend));
+    if (explicit_bits) {
+        ok = num_set_default_prec_bits(explicit_bits) == 0 && ok;
+        precision = num_get_default_prec_bits();
+    }
+    number_t target = num_create_from_text(row->input), original = num_clone(target);
+    number_t ordinal = num_create_from_long(index), result = NUM_NAN;
+    if (ok && backend == 0) result = num_zetainvn(target, ordinal);
+    if (ok && backend == 1)
+        result = num_create_from_qcomplex(qc_zetainvn(inverse_fixture_complex(target), inverse_fixture_complex(ordinal)));
+    if (ok && backend == 2) result = num_create_from_qfloat(qf_zetainvn(num_to_qfloat(target), num_to_qfloat(ordinal)));
+    if (ok && backend == 3) result = num_zetainv(target);
+    bool reject = !strcmp(string_c_str(row->expected), "NAN");
+    if (reject) ok = ok && num_is_nan(result);
+    else {
+        number_t reference = !strcmp(string_c_str(row->expected), "germ") ?
+            num_zetainv(target) : num_create_from_text(row->expected);
+        number_t residual = num_sub(num_zeta(result), target);
+        unsigned bits = backend == 1 ? 100 : (unsigned)precision;
+        number_t tolerance = num_mul(num_add(NUM_ONE, num_abs(target)), num_ldexp(NUM_ONE, 12 - (int)bits));
+        ok = ok && num_is_finite(result) && num_gt(num_real_part(result), NUM_ZERO) &&
+            num_le(num_abs(num_sub(result, reference)), num_create_from_string("1e-12")) &&
+            num_le(num_abs(residual), tolerance) &&
+            (backend == 1 || num_get_prec_bits(result) == precision);
+    }
+    ok = ok && (num_is_nan(original) ? num_is_nan(target) : num_eq(original, target)) &&
+        num_get_default_prec_bits() == precision;
+    string_t *actual = num_to_string(result);
+    test_detail_output("actual = %s\n        expected = %s", actual ? string_c_str(actual) : "missing",
+                       string_c_str(row->expected));
+    string_free(actual);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "indexed zeta preimages retain their ordinal, precision, residual and input ownership");
+}
+
 /* Run the database's selected inverse fixtures sequentially. */
 void run_number_inverse_tests(void)
 {
     test_run_database_cases(__FILE__, __LINE__, "number.inverse", "tests.run_number_inverse_tests", number_inverse_row);
     number_inverse_control();
     number_inverse_mixed_precision();
+    test_run_database_cases(__FILE__, __LINE__, "number.indexed_zeta", "tests.run_number_inverse_tests", indexed_zeta_row);
 }
 
 /* README example: recover zeta parameters and select both positive gamma branches. */
@@ -234,6 +293,8 @@ void example_number_inverse(void)
     number_t pi = num_const(NUM_PI);
     number_t zeta_two = num_div(num_sqr(pi), num_create_from_long(6));
     number_t exponent = num_zetainv(zeta_two);
+    number_t zero = num_zetainvn(NUM_ZERO, NUM_ONE);
+    number_t zero_real = num_real_part(zero), zero_imaginary = num_imag_part(zero);
     number_t shift = num_create_from_frac(3, 2);
     number_t target = num_zetah(NUM_TWO, shift);
     number_t recovered_s = num_invzetah_s(target, shift);
@@ -241,14 +302,17 @@ void example_number_inverse(void)
     number_t upper = num_gammainv(NUM_ONE), lower = num_gammainv_m1(NUM_ONE);
     number_t log_upper = num_lgammainv(NUM_ZERO), log_lower = num_lgammainv_m1(NUM_ZERO);
     string_t *output = fmt_string("zeta inverse: {exponent:0.0(12)}\n"
+                                  "First upper zeta zero: {zero_real:0.0(12)} + {zero_imaginary:0.0(12)}i\n"
                                   "Hurwitz exponent: {recovered_s:0.0(12)}\n"
                                   "Hurwitz shift: {recovered_a:0.0(12)}\n"
                                   "Gamma branches: {upper:0.0(12)}, {lower:0.0(12)}\n"
                                   "Log-gamma branches: {log_upper:0.0(12)}, {log_lower:0.0(12)}\n",
-                                  FMT(exponent), FMT(recovered_s), FMT(recovered_a), FMT(upper), FMT(lower),
+                                  FMT(exponent), FMT(zero_real), FMT(zero_imaginary), FMT(recovered_s), FMT(recovered_a),
+                                  FMT(upper), FMT(lower),
                                   FMT(log_upper), FMT(log_lower));
     if (output) fmt_print("{output}", FMT(output));
     bool ok = output && !strcmp(string_c_str(output), "zeta inverse: 2.000000000000\n"
+                                                    "First upper zeta zero: 0.500000000000 + 14.134725141735i\n"
                                                     "Hurwitz exponent: 2.000000000000\n"
                                                     "Hurwitz shift: 1.500000000000\n"
                                                     "Gamma branches: 2.000000000000, 1.000000000000\n"

@@ -1455,12 +1455,23 @@ expr_t *expr_polygamma(unsigned int order, const expr_t *expr);
 expr_t *expr_zeta(const expr_t *expr);
 
 /**
- * @brief Evaluate the selected inverse of zeta: y > 1; returns x > 1.
+ * @brief Construct inverse zeta, with its real branch and first-upper non-real fallback.
  * @param[in] y Borrowed target expression; retained by the result, never consumed.
  * @return Owned expr_t, released with expr_free(), or NULL on allocation or missing operand failure.
  * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
  */
 expr_t *expr_zetainv(const expr_t *y);
+
+/**
+ * @brief Construct a height-indexed non-real inverse-zeta expression.
+ * @param y Borrowed target expression, retained and never consumed.
+ * @param n Borrowed non-zero integral ordinal expression, retained and never consumed.
+ * @return Owned node, released with expr_free(), or NULL for missing operands/allocation failure.
+ * Numerical evaluation follows num_zetainvn(). Calculus requires a locally constant ordinal and a
+ * simple preimage on an interval without an ordering change; unsupported numerical cases produce NaN.
+ * Independent graphs may be used concurrently; mutations of shared bindings require synchronisation.
+ */
+expr_t *expr_zetainvn(const expr_t *y, const expr_t *n);
 
 /**
  * @brief Construct a Hurwitz zeta function expression.

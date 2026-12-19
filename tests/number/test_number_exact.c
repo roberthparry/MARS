@@ -18,6 +18,47 @@
 #include "test_database.h"
 #include "test_number.h"
 
+static void number_binomial_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits(), count = 0;
+    bool ok = num_set_default_prec_digits(row->precision) == 0;
+    string_t **inputs = string_split(row->input, ";", &count);
+    ok = ok && inputs && count == 2;
+    number_t a = ok ? (!strcmp(string_c_str(inputs[0]), "pi") ? num_const(NUM_PI) :
+                      num_create_from_text(inputs[0])) : NUM_NAN;
+    number_t b = ok ? num_create_from_text(inputs[1]) : NUM_NAN;
+    number_t expected = num_create_from_text(row->expected), actual = NUM_NAN;
+    const char *operation = string_c_str(row->operation);
+    const char *tolerance_text = "1e-28";
+    if (!strcmp(operation, "double")) {
+        actual = num_binomial(num_create_from_double(num_to_double(a)), num_create_from_double(num_to_double(b)));
+        tolerance_text = "1e-13";
+    } else if (!strcmp(operation, "qfloat")) {
+        actual = num_create_from_qfloat(qf_binomial(num_to_qfloat(a), num_to_qfloat(b)));
+    } else if (!strcmp(operation, "qcomplex")) {
+        qcomplex_t left = qc_make(num_to_qfloat(num_real_part(a)), num_to_qfloat(num_imag_part(a)));
+        qcomplex_t right = qc_make(num_to_qfloat(num_real_part(b)), num_to_qfloat(num_imag_part(b)));
+        actual = num_create_from_qcomplex(qc_binomial(left, right));
+    } else {
+        actual = num_binomial(a, b);
+        number_t tolerance = num_pow(num_create_from_long(10), num_create_from_long(4 - (long)row->precision));
+        ok = ok && num_is_finite(actual) && num_le(num_abs(num_sub(actual, expected)), tolerance);
+        if (!strcmp(operation, "exact"))
+            ok = ok && num_is_exact(actual) && num_eq(actual, expected);
+    }
+    number_t tolerance = num_create_from_string(tolerance_text);
+    ok = ok && num_is_finite(actual) && num_le(num_abs(num_sub(actual, expected)), tolerance);
+    string_t *shown = num_to_string(actual);
+    test_detail_output("actual = %s\n        expected = %s", shown ? string_c_str(shown) : "invalid",
+                       string_c_str(row->expected));
+    string_free(shown);
+    string_split_free(inputs, count);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "generalised binomial preserves signs, exact fractions and backend precision");
+}
+
 static void number_exact_beta_row(const void *data)
 {
     const test_database_case_t *row = data;
@@ -651,6 +692,8 @@ void run_number_exact_backend_tests(void)
                             number_partition_row);
     test_run_database_cases(__FILE__, __LINE__, "number.exact_beta", "tests.run_number_exact_backend_tests",
                             number_exact_beta_row);
+    test_run_database_cases(__FILE__, __LINE__, "number.binomial", "tests.run_number_exact_backend_tests.binomial",
+                            number_binomial_row);
     test_run_database_cases(__FILE__, __LINE__, "number.exact_rounding", "tests.run_number_exact_backend_tests.rounding",
                             number_exact_rounding_row);
 

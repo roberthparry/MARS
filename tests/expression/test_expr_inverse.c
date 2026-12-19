@@ -53,7 +53,8 @@ static void expression_inverse_row(const void *data)
         const expr_t *variables[] = {variable};
         number_t value = NUM_NAN, gradient = NUM_NAN;
         ok = expr_eval_derivatives(expression, 1, variables, &value, &gradient) == 0 &&
-             num_is_finite(gradient) && num_le(num_abs(num_sub(gradient, expected)), tolerance) && ok;
+             (num_is_nan(expected) ? num_is_nan(gradient) : num_is_finite(gradient) &&
+              num_le(num_abs(num_sub(gradient, expected)), tolerance)) && ok;
     }
     if (render) {
         string_t *native = expr_to_text(expression, style_EXPRESSION);

@@ -35,7 +35,18 @@ INSERT INTO expression_inverse_cases(name,operation,input,expected) VALUES
     ('zetainv_complex','value','zetainv(zeta((2+0.125i)))','2+0.125i'),
     ('zetainv_render','render','{zetainv(x) | x=zeta(2)}','2'),
     ('zetainv_derivative','derivative','{zetainv(x) | x=zeta(2)}','1/(zetap(2))'),
+    ('zetainv_discontinuous_derivative','derivative','{zetainv(x) | x=1}','NAN'),
     ('zetainv_primitive','primitive','{zetainv(x) | x=zeta(2)}','2'),
+    ('zetainvn_zero_residual','value','zeta(zetainvn(0,1))','0'),
+    ('zetainvn_alias','value','zetainv_n(0,-1)','conj(zetainvn(0,1))'),
+    ('zetainvn_symbol','render','{ζₙ⁻¹(x,1) | x=0}','zetainvn(0,1)'),
+    ('zetainvn_derivative','derivative','{zetainvn(x,1) | x=0}','1/zetap(zetainvn(0,1))'),
+    ('zetainvn_discontinuous_derivative','derivative','{zetainvn(x,1) | x=1}','NAN'),
+    ('zetainvn_primitive','primitive','{zetainvn(x,1) | x=0}','zetainvn(0,1)'),
+    ('zetainvn_sum','value','sum(k,1,2,zetainvn(0,k))','zetainvn(0,1)+zetainvn(0,2)'),
+    ('zetainvn_invalid_fraction','value','zetainvn(0,1/2)','NAN'),
+    ('zetainvn_invalid_zero','value','zetainvn(0,0)','NAN'),
+    ('zetainvn_invalid_complex_index','value','zetainvn(0,1+i)','NAN'),
     ('digammainv_value','value','digammainv(digamma(2))','2'),
     ('digammainv_complex','value','digammainv(digamma((2+0.125i)))','2+0.125i'),
     ('digammainv_render','render','{digammainv(x) | x=digamma(2)}','2'),
@@ -121,7 +132,7 @@ INSERT INTO expression_inverse_cases(name,operation,input,expected) VALUES
     ('hurwitz_a_parameter_derivative','derivative','{invzetah_a(zetah(2,1.5),x) | x=2}','zatahp(2,1.5)/(2*zetah(3,1.5))'),
     ('hurwitz_s_primitive','primitive','{invzetah_s(x,1.5) | x=zetah(2,1.5)}','2'),
     ('hurwitz_a_primitive','primitive','{invzetah_a(x,2) | x=zetah(2,1.5)}','1.5'),
-    ('zeta_no_unrestricted_cancel','value','zetainv(zeta(-2))','NAN'),
+    ('zeta_no_unrestricted_cancel','value','zetainv(zeta(-2))','zetainvn(0,1)'),
     ('sinc_branch_select','value','invsinc(sinc(-0.5))','0.5'),
     ('pdf_branch_select','value','normal_pdfinv(normal_pdf(-2))','2'),
     ('inverse_finite_sum','value','sum(k,1,3,digammainv(digamma(k)))','6'),
@@ -153,9 +164,9 @@ INSERT INTO expression_inverse_cases(name,operation,input,expected) VALUES
     -- Independent 256-bit MPFR bisection on both sides of the minimum in (-4,-3).
     ('gamma_negative_real_left','value','gamma(-3.69163761715784175471957155824173817793540778382391986672467142)','0.25'),
     ('gamma_negative_real_right','value','gamma(-3.57568666923721039642434748172451415286078950424110971539082165)','0.25'),
-    ('forward_inverse_reject','value','zeta(zetainv(0))','NAN'),
-    ('bound_forward_inverse_reject','value','{zeta(zetainv(x)) | x=0}','NAN'),
-    ('bound_backward_inverse_reject','value','{zetainv(zeta(x)) | x=-2}','NAN'),
+    ('forward_inverse_reject','value','zeta(zetainv(0))','0'),
+    ('bound_forward_inverse_reject','value','{zeta(zetainv(x)) | x=0}','0'),
+    ('bound_backward_inverse_reject','value','{zetainv(zeta(x)) | x=-2}','zetainvn(0,1)'),
     ('bound_pdf_selected_branch','value','{normal_pdfinv(normal_pdf(x)) | x=-2}','2'),
     ('forward_pdf_inverse_reject','value','normal_pdf(normal_pdfinv(0.5))','NAN'),
     ('polylog_inverse_wrong_sheet','value','polylog1inv(10i)','NAN'),
@@ -1952,4 +1963,13 @@ INSERT INTO expression_cases(name,operation,input,expected) VALUES
     ('calculus_fixed_factorial_derivative','numeric_callable','{Dx(x*factorial(6))|x=2}','720'),
     ('calculus_fixed_gcd_derivative','numeric_callable','{Dx(sin(x*gcd(6,4)))|x=0}','2'),
     ('calculus_fixed_factorial_integral','numeric_callable','@S_0^2 (x*factorial(6))dx','1440')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
+-- Constant generalised coefficients use the shared exact numerical operation before symbolic gamma expansion.
+INSERT INTO expression_cases(name,operation,input,expected) VALUES
+    ('binomial_fraction_two','numeric_callable','binomial(1/2,2)','-1/8'),
+    ('binomial_fraction_three','numeric_callable','binomial(1/2,3)','1/16'),
+    ('binomial_negative_upper','numeric_callable','binomial(-4,3)','-20'),
+    ('binomial_complex_upper','numeric_callable','binomial(1+2i,2)','-2+i'),
+    ('binomial_constant_derivative','numeric_callable','d/dx(binomial(1/2,2)*x)','-1/8')
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;

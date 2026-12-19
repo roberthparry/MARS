@@ -907,12 +907,18 @@ magnitude.
 
 ### Selected special-function inverses
 
-The ƒ(x) menu includes `zetainv`, `digammainv`, `trigammainv`, `tetragammainv`,
+The ƒ(x) menu includes `zetainv`, `zetainvn`, `digammainv`, `trigammainv`, `tetragammainv`,
 `invE1`, `invEi`, `invLi`, `diloginv`, `polylog1inv`, `lgammainv`, `gammainv_m1`, `lgammainv_m1`,
 `factorialinv`, `normal_pdfinv`, `normal_logpdfinv`, `invsinc`, `clausen2inv`
 and `zetapinv`. The two Hurwitz operations are `invzetah_s(target, shift)` and
 `invzetah_a(target, exponent)`. They are available in Infix input and through
 RPN function application, and remain replayable when precision changes.
+
+`zetainvn(target, n)` (aliases `zetainv_n` and `ζₙ⁻¹`) selects a non-real inverse-zeta result by imaginary height,
+with positive real part. Positive indices count upper solutions, negative indices lower solutions;
+zero is invalid. In RPN, enter the target, then the index, then apply the function.
+`zetainv` keeps the real branch for targets greater than one; finite real targets at or below one
+select index +1. The offline function reference includes these argument sequences and branch rules.
 
 Each selects an explicit branch; see the [inverse branch table](number.md#selected-special-function-inverses).
 For example, `factorialinv(120)` returns 5, `invsinc(0)` returns 1 and
@@ -1149,6 +1155,10 @@ answers or explicitly selected presentations.
 | RPN | `1`, Enter, `2`, Enter, `3`, Enter, Roll ↑ | `1`; stack `[2, 3, 1]`, bottom to top |
 | Infix | `0.5!`, Enter | `≈0.886226925453` |
 | Infix | `binomial(5,2)`, Enter | `10` |
+| Infix | `binomial(1/2,2)`, Enter | `-0.125`; Frac shows `-⅛` |
+| RPN | `1/2`, Enter, `2`, nCr | `-0.125`; Frac shows `-⅛` |
+| Infix | `binomial(pi,3)`, Enter | `≈1.280108130702` |
+| RPN | π, `3`, nCr | `≈1.280108130702` |
 | Infix | `abs(3+4i)`, Enter | `5.0` |
 | Infix | `sgn(3+4i)`, Enter | `0.6 + 0.8i` |
 | Infix | `pow10(0.5)`, Enter | `≈3.162277660168` |

@@ -261,6 +261,15 @@ const TeX_model_node_t *expr_notation_operation(notation_build_t *build, const e
         const TeX_model_node_t *parts[] = {notation_build_literal(build, TeX_NODE_IDENTIFIER, "ψ"), left, right};
         return notation_build_node(build, (TeX_node_view_t){.kind = TeX_NODE_FUNCTION_ORDER, .child_count = 3u}, parts);
     }
+    if (kind == EXPR_KIND_ZETAINVN) {
+        const TeX_model_node_t *symbol[] = {
+            notation_build_literal(build, TeX_NODE_FUNCTION_NAME, operation->function_name), right
+        };
+        children[0] = notation_build_node(build,
+            (TeX_node_view_t){.kind = TeX_NODE_SUBSCRIPT, .child_count = 2u}, symbol);
+        children[1] = left;
+        return notation_build_node(build, (TeX_node_view_t){.kind = TeX_NODE_APPLY, .child_count = 2u}, children);
+    }
     static const bool indexed[EXPR_KIND_COUNT] = {
         [EXPR_KIND_QDIGAMMA]      = true,
         [EXPR_KIND_POLYLOG]       = true,

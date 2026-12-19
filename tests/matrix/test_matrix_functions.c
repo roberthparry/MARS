@@ -97,6 +97,41 @@ static matrix_t *matrix_pair_inverse(unsigned index, const matrix_t *y, number_t
            matrix_function_pairs[index].inverse(y);
 }
 
+static void matrix_indexed_zeta_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_digits(row->precision);
+    number_t ordinal = num_create_from_string(string_c_str(row->operation));
+    number_t target = num_create_from_text(row->input);
+    number_t root = num_zetainvn(target, ordinal);
+    bool jordan = !strcmp(string_c_str(row->expected), "jordan");
+    number_t off_diagonal = jordan ? num_inv(num_zetap(root)) : NUM_ZERO;
+    number_t entries[] = {target, jordan ? NUM_ONE : NUM_ZERO, NUM_ZERO, target};
+    matrix_t *input = mat_create(2, 2, entries);
+    matrix_t *result = input ? mat_zetainvn(input, ordinal) : NULL;
+    bool ok = input && result && num_is_finite(root);
+    for (size_t i = 0; ok && i < 4; ++i) {
+        number_t actual = mat_get_num(result, i / 2, i % 2);
+        number_t expected = i == 0 || i == 3 ? root : i == 1 ? off_diagonal : NUM_ZERO;
+        number_t tolerance = num_ldexp(NUM_ONE, 16 - (int)num_get_default_prec_bits());
+        ok = num_le(num_abs(num_sub(actual, expected)), tolerance);
+    }
+    mat_free(result); mat_free(input);
+    expr_t *constant = expr_new_const(target), *zero = expr_new_const(NUM_ZERO);
+    expr_t *one = expr_new_const(NUM_ONE);
+    expr_t *symbolic_entries[] = {constant, jordan ? one : zero, zero, constant};
+    input = mat_create_expr(2, 2, symbolic_entries);
+    result = input ? mat_zetainvn(input, ordinal) : NULL;
+    expr_t *entry = NULL;
+    if (result) mat_get(result, 0, 0, &entry);
+    ok = ok && entry && num_eq(expr_eval(entry), root);
+    mat_free(result); mat_free(input); expr_free(one); expr_free(zero); expr_free(constant);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "indexed inverse zeta shares numerical and symbolic matrix functional calculus");
+}
+
 static void matrix_function_pair_row(const void *data)
 {
     const test_database_case_t *row = data;
@@ -4481,6 +4516,8 @@ static void test_mat_special_unary_extensions(void)
 
     test_run_database_cases(__FILE__, __LINE__, "matrix.inverse", "test_mat_special_unary_extensions",
                             matrix_function_pair_row);
+    test_run_database_cases(__FILE__, __LINE__, "matrix.indexed_zeta", "test_mat_special_unary_extensions",
+                            matrix_indexed_zeta_row);
     matrix_function_pairs_symbolic();
 }
 

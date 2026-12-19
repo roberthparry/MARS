@@ -53,6 +53,12 @@ void example_format_fraction_masks(void);
 void example_format_scan(void);
 
 /**
+ * @brief Run the guide's exact Unicode fraction input and addition example after ordinary checks.
+ * @return Nothing; prints the documented result, checks exact arithmetic and releases every numerical owner.
+ */
+void example_format_scan_fractions(void);
+
+/**
  * @brief Run the monetary snapshot, default jurisdiction and stream refresh regression.
  * @note Takes no parameters or ownership. Saves and restores its fixture settings, asserts metadata lifetimes,
  * checks missing-catalogue failure and exercises stream cache clearing. Runs sequentially before README examples.

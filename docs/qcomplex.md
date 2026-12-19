@@ -390,7 +390,7 @@ components remain present. See [the shared numerical description](expression.md#
 | `qc_lgammainv_m1(z)` | Decreasing positive inverse of lnΓ(x) and its checked complex continuation; distinct from ln(gammainv_m1(z)). |
 | `qc_beta(a, b)` | B(a,b) = Γ(a)Γ(b)/Γ(a+b) |
 | `qc_logbeta(a, b)` | ln B(a,b) |
-| `qc_binomial(a, b)` | generalised binomial coefficient Γ(a+1)/(Γ(b+1)Γ(a−b+1)) |
+| `qc_binomial(a, b)` | generalised binomial coefficient; bounded non-negative integer b uses a(a−1)…(a−b+1)/b!, avoiding gamma poles |
 | `qc_beta_pdf(x, a, b)` | beta distribution PDF |
 | `qc_logbeta_pdf(x, a, b)` | log beta distribution PDF |
 | `qc_normal_pdf(z)` | standard normal PDF φ(z). Selected inverse: `qc_normal_pdfinv(y)`. |
@@ -448,10 +448,16 @@ shows both branch choices and their output.
 | Family | APIs |
 | --- | --- |
 | Zeta | `qc_zetainv`, `qc_zetapinv`, `qc_invzetah_s`, `qc_invzetah_a` |
+| Indexed zeta | `qc_zetainvn(y, n)` selects the non-real positive-real-part preimage at height index n. |
 | Gamma | `qc_digammainv`, `qc_trigammainv`, `qc_tetragammainv`, `qc_gammainv`, `qc_gammainv_m1`, `qc_lgammainv`, `qc_lgammainv_m1`, `qc_factorialinv` |
 | Exponential integrals | `qc_invE1`, `qc_invEi`, `qc_invLi` |
 | Polylogarithms | `qc_diloginv`, `qc_polylog1inv`, `qc_clausen2inv` |
 | Density and signal | `qc_normal_pdfinv`, `qc_normal_logpdfinv`, `qc_invsinc` |
+
+`qc_zetainvn` uses a non-zero real integral index: positive above the real axis, negative below it.
+It follows the [Number ordering and finite-resource limits](number.md#selected-special-function-inverses),
+then rounds the real and imaginary components to double-double precision. `qc_zetainv` retains its
+real branch for real targets greater than one; finite real targets at or below one select index +1.
 
 Each unary function accepts and returns `qcomplex_t`; the Hurwitz functions take
 the target followed by a fixed parameter whose imaginary component must be zero.
@@ -461,7 +467,7 @@ do not enumerate all roots or promise a globally single-valued inverse.
 The decreasing gamma inverse continues through log gamma after taking the
 principal `Log(y)`; its path lies in that log-target plane. The principal gamma
 inverse uses its dedicated guarded complex Newton refinement.
-Real targets retain the documented real-domain restrictions. Results have
+Other real targets retain the documented real-domain restrictions. Results have
 fixed double-double components and the caller's precision remains unchanged.
 The density inverses use the closed forms
 `sqrt(-2*Log(y)-log(2*pi))` and `sqrt(-2*y-log(2*pi))`, with the principal

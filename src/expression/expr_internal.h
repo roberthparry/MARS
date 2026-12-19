@@ -264,6 +264,7 @@ typedef enum {
     EXPR_KIND_ZATAHP,                       /**< Native zatahp expression operation. */
     EXPR_KIND_ZETA,                         /**< Native zeta expression operation. */
     EXPR_KIND_ZETAINV,                     /**< Native zetainv expression operation. */
+    EXPR_KIND_ZETAINVN,                    /**< Height-indexed non-real inverse zeta. */
     EXPR_KIND_ZETAH,                        /**< Native zetah expression operation. */
     EXPR_KIND_ZETAP,                        /**< Native zetap expression operation. */
     EXPR_KIND_ZETAPINV,                    /**< Native zetapinv expression operation. */
@@ -803,6 +804,9 @@ extern const expr_ops_t ops_zeta;
 
 /** @brief Selected zetainv inverse operation with native calculus callbacks. */
 extern const expr_ops_t ops_zetainv;
+
+/** @brief Borrow the indexed inverse-zeta operator; immutable metadata remains library-owned. */
+extern const expr_ops_t ops_zetainvn;
 
 extern const expr_ops_t ops_zetap;
 

@@ -1,5 +1,19 @@
 -- matrix regression inputs and expectations. Checking logic remains in the module's C tests.
 
+CREATE TABLE IF NOT EXISTS matrix_indexed_zeta_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 50 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('matrix.indexed_zeta','tests/matrix/test_matrix_functions.c','test_mat_special_unary_extensions',
+     'matrix_indexed_zeta_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO matrix_indexed_zeta_cases(name,operation,input,expected,precision) VALUES
+    ('first_zero','1','0','ok',50), ('lower_zero','-1','0','ok',50), ('zero_jordan','1','0','jordan',50)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
 CREATE TABLE IF NOT EXISTS matrix_inverse_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
     precision INTEGER NOT NULL DEFAULT 50 CHECK (precision BETWEEN 1 AND 10000),

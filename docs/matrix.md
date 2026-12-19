@@ -1401,15 +1401,20 @@ The following APIs share the [number module's selected inverse branches](number.
 | Family | APIs |
 | --- | --- |
 | Zeta | `mat_zetainv`, `mat_zetapinv`, `mat_invzetah_s`, `mat_invzetah_a` |
+| Indexed zeta | `mat_zetainvn(y, n)` holds the scalar integer height index fixed over the spectrum. |
 | Gamma | `mat_digammainv`, `mat_trigammainv`, `mat_tetragammainv`, `mat_gammainv`, `mat_gammainv_m1`, `mat_lgammainv`, `mat_lgammainv_m1`, `mat_factorialinv` |
 | Exponential integrals | `mat_invE1`, `mat_invEi`, `mat_invLi` |
 | Polylogarithms | `mat_diloginv`, `mat_polylog1inv`, `mat_clausen2inv` |
 | Density and signal | `mat_normal_pdfinv`, `mat_normal_logpdfinv`, `mat_invsinc` |
 
+Indexed inverse zeta uses the [Number definition and limits](number.md#selected-special-function-inverses).
+It applies functional calculus to numerical and symbolic matrices; the spectrum must remain on a simple
+local inverse sheet without a height-order change.
+
 Each unary function accepts a borrowed square matrix and returns an owned matrix,
 released with `mat_free()`. `mat_invzetah_s(y, a)` and
 `mat_invzetah_a(y, s)` take a matrix target and a fixed scalar `number_t` parameter.
-The scalar branches and their Hurwitz parameter restrictions are unchanged.
+Matrix evaluation retains each scalar function's branch rules and the Hurwitz parameter restrictions.
 Missing or non-square inputs, allocation failures and unsupported matrix cases
 return NULL. Invalid scalar branches can produce NaN entries.
 

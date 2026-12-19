@@ -965,16 +965,16 @@ ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
                                   table_name=excluded.table_name,operation=excluded.operation;
 
 INSERT INTO mars_lab_cases(name,operation,input,expected,precision) VALUES
-    ('expression_zero_literal','expression_zero_values','zetainv(0)','sample',32),
-    ('expression_zero_alias','expression_zero_values','ζ⁻¹(0)','sample',32),
-    ('expression_zero_arithmetic','expression_zero_values','zetainv(1-1)','sample',17),
-    ('expression_zero_bound','expression_zero_values','{zetainv(y) | y=0}','sample',40),
-    ('expression_zero_negative_zero','expression_zero_values','zetainv(-0.0)','sample',32),
-    ('expression_zero_precise','expression_zero_values','zetainv(0)','sample',135),
-    ('expression_inverse_one','expression_zero_values','zetainv(1)','empty',32),
-    ('expression_inverse_negative','expression_zero_values','zetainv(-1)','empty',32),
+    ('expression_zero_literal','expression_zero_values','zetainv(0)','scalar',32),
+    ('expression_zero_alias','expression_zero_values','ζ⁻¹(0)','scalar',32),
+    ('expression_zero_arithmetic','expression_zero_values','zetainv(1-1)','scalar',17),
+    ('expression_zero_bound','expression_zero_values','{zetainv(y) | y=0}','scalar',40),
+    ('expression_zero_negative_zero','expression_zero_values','zetainv(-0.0)','scalar',32),
+    ('expression_zero_precise','expression_zero_values','zetainv(0)','scalar',135),
+    ('expression_inverse_one','expression_zero_values','zetainv(1)','scalar',32),
+    ('expression_inverse_negative','expression_zero_values','zetainv(-1)','scalar',32),
     ('expression_inverse_scalar','expression_zero_values','zetainv(2)','scalar',32),
-    ('expression_inverse_nested','expression_zero_values','1+zetainv(0)','empty',32),
+    ('expression_inverse_nested','expression_zero_values','1+zetainv(0)','scalar',32),
     ('expression_inverse_unset','expression_zero_values','zetainv(y)','empty',32),
     ('expression_zeta_zero_argument','expression_zero_values','zeta(0)','scalar',32)
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
@@ -987,8 +987,8 @@ ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
                                   table_name=excluded.table_name,operation=excluded.operation;
 
 INSERT INTO mars_lab_cases(name,operation,input,expected,precision) VALUES
-    ('expression_inverse_tiny_target','expression_zero_values','zetainv(1e-100)','empty',32),
-    ('expression_zero_complex_target','expression_zero_values','zetainv(0+0i)','sample',32)
+    ('expression_inverse_tiny_target','expression_zero_values','zetainv(1e-100)','scalar',32),
+    ('expression_zero_complex_target','expression_zero_values','zetainv(0+0i)','scalar',32)
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
                                expected=excluded.expected,precision=excluded.precision;
 

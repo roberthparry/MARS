@@ -3463,7 +3463,8 @@
       "example_format_styles": true,
       "example_format_symbolic": true,
       "example_format_timeseries": true,
-      "example_format_weekday_names": true
+      "example_format_weekday_names": true,
+      "example_format_scan_fractions": true
     },
     "tests": {
       "enabled": true,
@@ -6033,7 +6034,8 @@
       "test_stream_plan_reuse": true,
       "test_stream_recursive_callbacks": true,
       "test_stream_storage_boundaries": true,
-      "test_thread_local_diagnostics": true
+      "test_thread_local_diagnostics": true,
+      "test_ratio_adapter": true
     }
   },
   "tests/format/test_format_interval.c": {
@@ -6106,7 +6108,9 @@
         "unused_destination": true,
         "whole_final_text": true
       }
-    }
+    },
+    "test_scan_adapter_transactions": true,
+    "test_scan_native_numbers": true
   },
   "tests/http/test_http.c": {
     "readme_examples": {
@@ -8508,7 +8512,10 @@
         "signed_ascii_fraction": true,
         "signed_complex_fraction": true,
         "signed_stacked_fraction": true,
-        "signed_unicode_fraction": true
+        "signed_unicode_fraction": true,
+        "negative_stacked_ascii_slash_fraction": true,
+        "stacked_ascii_slash_fraction": true,
+        "zero_vulgar_fraction": true
       }
     }
   },

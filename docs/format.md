@@ -69,8 +69,9 @@ is skipped and matching does not backtrack. Text uses the first complete followi
 literal as its delimiter, or the remaining input for a final field. Empty text
 is accepted. Variable-length fields need literal separators.
 
-The initial input types are native signed and unsigned integers, booleans, one
-ASCII `char`, bounded character arrays and owned `string_t *` destinations.
+Input types include native signed and unsigned integers, booleans, one
+ASCII `char`, bounded character arrays, owned `string_t *` destinations and
+module-registered numerical objects.
 Integer fields default to decimal; `:d`, `:b`, `:o`, `:x` and `:X` select their
 base. Explicit `0b`, `0o` and `0x` prefixes are accepted with the corresponding
 base. Negative unsigned values and overflows fail. Booleans accept `true`,
@@ -95,11 +96,44 @@ must be referenced exactly once.
 same explicit-array interface for C strings. Embedded NUL bytes in native input
 are rejected, preserving complete-input matching.
 
-Input scanning supports integer and text presentations. Floating-point values,
-native mathematical objects, output padding, colours, masks and scanf percent
-conversions are outside this initial input API. The implementation shares the
-existing compiled field/name resolver, uses native type dispatch tables in C
-source files, and commits through checked typed conversions.
+Including `number-t.h` enables `SCAN()` for finite `number_t` values. Fractions
+can be entered as `2/3`, a single glyph such as `⅔`, or superscript numerator
+and subscript denominator, such as `¹⁷/₆` or `¹⁷⁄₆`. Numerical fields use their native
+literal syntax with the default presentation or `:n`/`:N`; exact fractions stay
+exact. Numerical destinations must initially be zero-initialised or uniquely
+owned live values. A successful scan releases each preceding value; a failed
+scan preserves all numerical values, strings and ordinary scalars together.
+
+```c
+#include "format-t.h"
+#include "number-t.h"
+
+int main(void)
+{
+    number_t first = {0}, second = {0};
+    bool ok = fmt_scan("⅔ + ¹⁷⁄₆", "{first} + {second}", SCAN(first), SCAN(second));
+    number_t sum = ok ? num_add(first, second) : NUM_NAN;
+    int bytes = ok ? fmt_print("{first} + {second} = {sum}\n", FMT(first), FMT(second), FMT(sum)) : -1;
+    num_destroy(&first);
+    num_destroy(&second);
+    num_destroy(&sum);
+    return bytes < 0;
+}
+```
+
+Output:
+
+```text
+⅔ + ¹⁷⁄₆ = ⁷⁄₂
+```
+
+Other modules can register immutable `fmt_scan_adapter_t` callbacks and use
+`fmt_scan_adapted_target()` for explicit capture. The scanner owns each adapter's
+prepared state until the entire input matches; commit callbacks cannot allocate
+or fail, and release callbacks clean up both failed and successful stages.
+This keeps the format engine independent of the objects it reads. Output
+padding, colours, masks and scanf percent conversions are not input
+presentations; unregistered C floating-point destinations are rejected.
 
 ## Migrating stdout formatting
 
@@ -1007,6 +1041,14 @@ Mixed: 2 5/6
 
 Adapter authors can use `fmt_mask_decimal()` with unsigned coefficient digits,
 a decimal point position and a sign bit; this never parses a numeric value.
+`fmt_mask_ratio_words()` accepts an exact numerator and denominator as borrowed,
+least-significant-first 64-bit word spans. It preserves the ratio through decimal
+rounding, section selection and mixed or improper fraction masks, without an
+intermediate floating-point conversion. The denominator must be non-zero; the
+spans need not already be reduced.
+`fmt_fraction_text()` produces native Unicode fraction typography from unsigned
+decimal numerator and denominator text, preferring a single fraction glyph where
+one exists. It performs presentation only, without reducing or parsing a value.
 `fmt_mask_real()` decomposes a C real directly, while `fmt_mask_datetime()`
 accepts civil components. `fmt_mask_precision()` supplies a conversion budget
 for non-terminating rational coefficients. All helpers borrow the compiled plan

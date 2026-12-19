@@ -1725,12 +1725,22 @@ matrix_t *mat_invzetah_a(const matrix_t *y, number_t s);
 matrix_t *mat_invzetah_s(const matrix_t *y, number_t a);
 
 /**
- * @brief Evaluate the selected inverse of zeta: y > 1; returns x > 1.
+ * @brief Apply inverse zeta on a locally analytic selected scalar sheet.
  * @param[in] y Borrowed square matrix; eigenvalues must lie on the selected scalar branch.
  * @return Owned matrix_t, released with mat_free(), or NULL on allocation or unsupported matrix failure.
  * Scalar domain or convergence failures evaluate to NaN. No caller-owned input is changed.
  */
 matrix_t *mat_zetainv(const matrix_t *y);
+
+/**
+ * @brief Apply a fixed height-indexed inverse zeta through analytic matrix functional calculus.
+ * @param y Borrowed square numerical or symbolic matrix, unchanged and never consumed.
+ * @param n Borrowed non-zero integral scalar ordinal, constant over the matrix spectrum.
+ * @return Owned matrix, released with mat_free(), or NULL on allocation/unsupported matrix failure.
+ * Scalar failures produce NaN. Eigenvalues must lie on one simple locally analytic sheet, away from
+ * height-order changes; see num_zetainvn(). Scratch state is thread-local and nested calls restore it.
+ */
+matrix_t *mat_zetainvn(const matrix_t *y, number_t n);
 
 /** @brief Return the derivative of the Riemann zeta matrix function. */
 matrix_t *mat_zetap(const matrix_t *A);

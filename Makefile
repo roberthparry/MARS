@@ -511,6 +511,8 @@ $(TEST_BUILD_DIR)/number/%.o: private INCLUDES += -Isrc/internal
 # Exact-rational format adapters share a declaration-only facade rather than private module headers.
 $(BUILD_DIR)/format/format_mask_fraction.o $(BUILD_DIR)/number/number_format_adapter.o: private INCLUDES += -Isrc/internal
 
+$(BUILD_DIR)/number/number_zeta_index.o $(BUILD_DIR)/number/number_zeta_inverse.o: private INCLUDES += -Isrc/internal
+
 $(TEST_BUILD_DIR)/%.o: tests/%.c Makefile $(TEST_SHARED_HEADERS) $(TEST_SUITE_HEADERS) | build-temporary
 	@mkdir -p $(dir $@) $(dir $@).deps
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -c $< -o $@

@@ -631,6 +631,13 @@ INSERT INTO calculator_cases(name,operation,input,expected) VALUES
     ('loggamma_lower_alias_rpn','rpn','=0 lnΓ₋₁⁻¹','1'),
     ('zetainv_infix','infix','zetainv(zeta(2))','2'),
     ('zetainv_rpn','rpn','=zeta(2) zetainv','2'),
+    ('zetainv_zero_fallback','infix','zeta(zetainv(0))','0'),
+    ('zetainvn_infix','infix','zeta(zetainvn(0,1))','0'),
+    ('zetainvn_rpn','rpn','=0 =1 zetainvn zeta','0'),
+    ('zetainvn_alias','infix','zeta(zetainv_n(0,-1))','0'),
+    ('zetainvn_symbol','infix','zeta(ζₙ⁻¹(0,1))','0'),
+    ('zetainvn_zero_index','reject','zetainvn(0,0)','NAN'),
+    ('zetainvn_fractional_index','reject','zetainvn(0,1/2)','NAN'),
     ('digammainv_infix','infix','digammainv(digamma(2))','2'),
     ('digammainv_rpn','rpn','=digamma(2) digammainv','2'),
     ('trigammainv_infix','infix','trigammainv(trigamma(2))','2'),
@@ -1408,3 +1415,12 @@ INSERT INTO calculator_cases(name,operation,input,expected,precision) VALUES
     ('sgn_complex_small','infix','sgn(3e-10000+4e-10000i)','0.6+0.8i',77)
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,
     precision=excluded.precision;
+
+INSERT INTO calculator_cases(name,operation,input,expected) VALUES
+    ('binomial_half_two_infix','exact','binomial(1/2,2)','-1/8'),
+    ('binomial_half_two_rpn','rpn_exact','=1/2 =2 binomial','-1/8'),
+    ('binomial_negative_half','exact','binomial(-1/2,3)','-5/16'),
+    ('binomial_negative_integer','exact','binomial(-4,3)','-20'),
+    ('binomial_complex','infix','binomial(1+2i,2)','-2+i')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+INSERT INTO calculator_cases(name,operation,input,expected) VALUES ('binomial_pi_infix','infix','binomial(pi,3)','1.28010813070188846598302147233865792744642152381882457614239652662698221046341805096957507868857727225372339887947196723934537708422511616903004332278779291766050606072363546502860494959677063109347242820223917914802662343742462909311780805935593583288604778681218295660306460255641897819730690150322516608483551283621412268887880681187608048514873127088212597'),('binomial_pi_rpn','rpn','=pi =3 binomial','1.28010813070188846598302147233865792744642152381882457614239652662698221046341805096957507868857727225372339887947196723934537708422511616903004332278779291766050606072363546502860494959677063109347242820223917914802662343742462909311780805935593583288604778681218295660306460255641897819730690150322516608483551283621412268887880681187608048514873127088212597') ON CONFLICT(name) DO UPDATE SET expected=excluded.expected;

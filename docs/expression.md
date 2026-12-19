@@ -3176,10 +3176,20 @@ The following APIs share the [number module's selected inverse branches](number.
 | Family | APIs |
 | --- | --- |
 | Zeta | `expr_zetainv`, `expr_zetapinv`, `expr_invzetah_s`, `expr_invzetah_a` |
+| Indexed zeta | `expr_zetainvn(y, n)`; parser aliases `zetainvn`, `zetainv_n` and `ζₙ⁻¹`. |
 | Gamma | `expr_digammainv`, `expr_trigammainv`, `expr_tetragammainv`, `expr_gammainv`, `expr_gammainv_m1`, `expr_lgammainv`, `expr_lgammainv_m1`, `expr_factorialinv` |
 | Exponential integrals | `expr_invE1`, `expr_invEi`, `expr_invLi` |
 | Polylogarithms | `expr_diloginv`, `expr_polylog1inv`, `expr_clausen2inv` |
 | Density and signal | `expr_normal_pdfinv`, `expr_normal_logpdfinv`, `expr_invsinc` |
+
+The indexed inverse follows [Number's height ordering and limits](number.md#selected-special-function-inverses).
+Its two arguments are target first, non-zero integral index second. TeX puts the actual index beneath ζ⁻¹;
+Expression output uses the symbolic alias and Function output uses `zetainvn`.
+With a fixed index and a simple root on a region without an ordering change, its target derivative is
+the reciprocal of ζ′ at that root. The derivative excludes target 1: its pointwise height ordering is
+discontinuous there because other preimages escape to arbitrarily large positive real parts.
+Inverse integration by parts retains the same index; finite sums use
+the ordinary native term evaluator. Differentiating a variable-dependent discrete index is undefined.
 
 Unary constructors accept a borrowed `const expr_t *` target. The two Hurwitz
 constructors accept target and fixed-parameter expressions. They retain their
@@ -3220,7 +3230,7 @@ primitive; a forward integral remains explicit when no supported closed form
 exists. Higher derivatives of zeta can remain formal. These operations do not
 cancel restricted forward/inverse compositions unconditionally.
 For example, `zetainv(zeta(2))` evaluates to 2;
-`zetainv(zeta(-2))` evaluates to NaN rather than −2. Likewise,
+`zetainv(zeta(-2))` selects the first upper nontrivial zero rather than −2. Likewise,
 `normal_pdfinv(normal_pdf(-2))` returns the selected root +2.
 
 #### Clausen functions
