@@ -147,8 +147,8 @@ MARSCALC_OBJS := $(filter-out $(BUILD_DIR)/format/format_numeric_style.o,$(MARSC
 MARSCALC_LDLIBS := $(if $(filter 1,$(ENABLE_UNISTRING)),$(if $(strip $(UNISTRING_LIBS)),$(UNISTRING_LIBS),-lunistring)) \
     -lm -pthread -lmpfr -lmpc -lgmp $(if $(strip $(SODIUM_LIBS)),$(SODIUM_LIBS),-lsodium)
 
-TEST_ALL_SRCS     := $(shell find tests -name 'test_*.c' ! -path 'tests/test_harness/*' | sort)
-TEST_SRCS         := $(shell find tests -name 'test_*.c' ! -path 'tests/test_harness/*' | \
+TEST_ALL_SRCS     := $(shell find tests -name 'test_*.c' ! -path 'tests/test_harness/*' ! -path 'tests/number/native/*' | sort)
+TEST_SRCS         := $(shell find tests -name 'test_*.c' ! -path 'tests/test_harness/*' ! -path 'tests/number/native/*' | \
     awk -F/ '{d=$$(NF-1); b=$$NF; if (b == "test_" d ".c" || b == d ".c") print}' | sort)
 TEST_SRCS += tests/test_test_harness/test_harness_bootstrap.c
 TEST_CORE_SRCS := tests/test_harness/test_harness_runtime.c tests/test_harness/test_harness_text.c \
@@ -168,7 +168,7 @@ TEST_DATABASE_OBJS := $(filter %/test_database_store.o %/test_database_profile.o
     %/test_database_command.o %/test_database_stats.o %/test_database_seed.o %/test_database_history.o %/test_database_timing.o \
     %/test_database_migrate.o %/test_database_relocate.o %/test_database_checkpoint.o,\
     $(TEST_COMMON_HELPER_OBJS))
-BENCH_SRCS        := $(shell find bench -name 'bench_*.c' 2>/dev/null | sort)
+BENCH_SRCS        := $(shell find bench -name 'bench_*.c' ! -path 'bench/number/native/*' 2>/dev/null | sort)
 BENCH_OBJS        := $(BENCH_SRCS:bench/%.c=$(BUILD_DIR)/bench/%.o)
 BENCH_BINS        := $(patsubst bench/%.c,$(BUILD_DIR)/bench/%,$(BENCH_SRCS))
 SCRATCH_SRCS      := $(shell find scratch -name '*.c' 2>/dev/null | sort)
@@ -250,7 +250,7 @@ marscalc-libs: $(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB)
 # Keep the independent implementation buildable during the numerical cutover.
 .PHONY: number2-stage
 number2-stage:
-	$(MAKE) -C number2 BUILD_DIR="$(abspath $(BUILD_DIR)/number2-stage)" "$(abspath $(BUILD_DIR)/number2-stage/libnumber2.a)"
+	$(MAKE) -f src/number2/module.mk BUILD_DIR="$(abspath $(BUILD_DIR)/number2-stage)" "$(abspath $(BUILD_DIR)/number2-stage/libnumber2.a)"
 
 debug:
 	$(MAKE) DEBUG=1 all

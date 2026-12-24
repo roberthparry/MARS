@@ -4,6 +4,14 @@ The project provides per-module test targets. `make -j1 test_format`, `make -j1 
 `test_<module>` targets run every selected case afresh and show its detailed output, including diagnostics and
 module README examples. The aggregate `make -j1 test` uses shortened progress for its module suites.
 
+The numerical migration preserves the established `tests/number` groups, authored SQL cases and
+expectations. Additional native-backend cases live under `tests/number/native`; their fixtures are
+explicitly synchronised into the same `tests/tests.db`, preserving existing case identities, selections,
+results and timing history. Reference programmes and numerical benchmark support live under
+`bench/number/native`. During the staged cutover, `src/number2/module.mk` builds those independent
+programmes without replacing or suppressing the established number suite. Run ordinary programmes
+sequentially and run their README examples afterwards.
+
 The format suite prints the actual result of every rendering check, including successful string, stream,
 compiled-template and append cases. Database-backed cases show their inputs; error cases show the actual
 diagnostic and expected category. ANSI colours are preserved, empty output is marked explicitly, and embedded
@@ -72,6 +80,12 @@ The read/write operations accept an optional passing-test count. A lookup reques
 the count treats an older checkpoint without that count as a miss.
 
 ## Test Reports
+
+A suite with existing command-line selectors can define `test_program_arguments(int *argc, char **argv)`.
+This hook runs before common runner option handling. It removes only the arguments it handles, preserves
+the remaining order and executable name, updates the count, and leaves a NULL terminator. Returning zero
+continues the runner, one completes a handled help request, and minus one reports invalid suite arguments.
+The default leaves all arguments unchanged. Suite registration remains in `tests_main()`.
 
 The native harness prints individual case results, group totals, a final
 summary and the slowest cases to the terminal. It does not currently emit

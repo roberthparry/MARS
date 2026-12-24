@@ -1606,6 +1606,14 @@ __attribute__((weak)) void test_program_setup(void)
 {
 }
 
+/* Suites may remove their own selectors before optional services parse common runner options. */
+__attribute__((weak)) int test_program_arguments(int *argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    return 0;
+}
+
 /* A plain core executable needs no configuration files, library or database. */
 __attribute__((weak)) const test_harness_adapter_t *test_harness_adapter(void)
 {
@@ -1655,7 +1663,9 @@ int main(int argc, char **argv)
     const char *details = getenv("MARS_TEST_DETAILS");
     test_diagnostics_configure(!details || strcmp(details, "0"));
     test_runtime.adapter = test_harness_adapter();
-    int arguments = test_runtime_arguments(argc, argv);
+    int arguments = test_program_arguments(&argc, argv);
+    if (!arguments)
+        arguments = test_runtime_arguments(argc, argv);
     if (arguments) {
         test_runtime_release();
         return arguments > 0 ? 0 : 2;

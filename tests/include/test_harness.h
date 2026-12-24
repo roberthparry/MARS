@@ -247,6 +247,20 @@ extern test_post_summary_fn test_post_summary_hook;
 void test_program_setup(void);
 
 /**
+ * @brief Process suite-specific command-line selectors before common test-runner options.
+ * @param[in,out] argc Required address of the process argument count, at least one on entry. Remove
+ * handled arguments by reducing this count; retain the executable argument at index zero.
+ * @param[in,out] argv Borrowed writable argument-pointer array with its original capacity. Compact
+ * unhandled arguments in order and leave a NULL terminator at argv[*argc]. Do not free or alter
+ * argument strings or retain caller-owned addresses beyond process exit.
+ * @return Zero continues common option handling, one completes a handled help request successfully,
+ * or minus one reports invalid suite arguments. The default leaves the argument list unchanged.
+ * A suite may supply one definition. Perform only sequential startup work; release any resources
+ * acquired before returning. No tests or reporting storage have been started at this point.
+ */
+int test_program_arguments(int *argc, char **argv);
+
+/**
  * @brief Print a labelled section heading in test output.
  * @param[in] title Caller-owned NUL-terminated heading, copied during this call.
  * @return No value; failures are recorded or reported by the sequential harness.

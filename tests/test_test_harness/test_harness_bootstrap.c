@@ -38,6 +38,13 @@ static const test_validity_contract_t independent_contract = {
 static void test_core_assertions(void)
 {
     TEST_ASSERT_NULL(test_harness_adapter());
+    int argc = 2;
+    char executable[] = "native-test", option[] = "--test-plan";
+    char *argv[] = {executable, option, NULL};
+    TEST_ASSERT_INT_EQ(test_program_arguments(&argc, argv), 0);
+    TEST_ASSERT_INT_EQ(argc, 2);
+    TEST_ASSERT_TRUE(argv[0] == executable && argv[1] == option && argv[2] == NULL,
+            "default suite argument hook preserves common options and caller-owned pointers");
     TEST_ASSERT_INT_EQ(42, 42);
     TEST_ASSERT_LONG_EQ(123456L, 123456L);
     TEST_ASSERT_DOUBLE_EQ(0.125, 1.0 / 8.0, 1e-12);
