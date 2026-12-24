@@ -1,0 +1,532 @@
+/**
+ * @file numf_explog.c
+ * @brief Independent exponential and logarithmic families with cancellation-aware series.
+ *
+ * Exponentials reduce by exact binary scaling before a Taylor series and repeated squaring. Logarithms
+ * use an atanh series after binary normalisation and a directly indexed, precision-growing dyadic
+ * logarithm grid. Wide logarithms away from one use a scaled arithmetic-geometric mean instead of
+ * hundreds of full-width series terms. Log1p/expm1 retain tiny arguments directly, including arguments
+ * far below the output precision relative to one. All arithmetic remains in native numf/numz.
+ */
+#include <errno.h>
+#include <limits.h>
+
+#define MARS_NUMF_ARITHMETIC_INTERNAL_ACCESS
+#include "numf_arithmetic.h"
+#define MARS_NUMF_MATHS_INTERNAL_ACCESS
+#include "numf_maths.h"
+
+static numf_t *exponential_series(const numf_t *x, size_t p, bool minus_one)
+{
+    if (numf_top(x) >= -16)
+        return numf_series_work(minus_one ? NUMF_SERIES_EXPM1 : NUMF_SERIES_EXP, x, p);
+    numf_t *v[3] = {numf_small(1, p), minus_one ? numf_scaled(x, 0, false, p) : numf_small(1, p), NULL};
+    numf_t *result = NULL;
+    if (!v[0] || !v[1])
+        goto finish;
+    for (long n = 1; n < LONG_MAX; ++n) {
+        if (!numf_replace(&v[0], numf_binary(v[0], x, NUMF_MULTIPLY, p)) ||
+            !numf_replace(&v[0], numf_with_long(v[0], n, NUMF_DIVIDE, p)))
+            goto finish;
+        if (!(minus_one && n == 1) && !numf_replace(&v[1], numf_binary(v[1], v[0], NUMF_ADD, p)))
+            goto finish;
+        if (numf_term_done(v[0], v[1], p)) {
+            result = v[1];
+            v[1] = NULL;
+            break;
+        }
+    }
+finish:
+    numf_clear(v, 3);
+    return result;
+}
+
+/* Scalar exponentials compose one value per dyadic seed; paired hyperbolic work remains available.
+ * The shared factorial/bit-burst pair avoids the scalar exponential's full-width power recurrence.
+ * For |x|<1, sinh(x)+cosh(x) has cancellation factor below exp(2)<8. Expm1 instead uses
+ * 2*sinh(x/2)*(sinh(x/2)+cosh(x/2)), retaining tiny differences without subtracting a rounded one. */
+static numf_t *paired_exponential(const numf_t *x, size_t p, bool minus_one)
+{
+    if (!minus_one) {
+        numf_t *value = NULL;
+        int status = numf_series_binary_exponential(x, p, &value);
+        if (status) return value;
+    }
+    numf_t *reduced = minus_one ? numf_scaled(x, -1, false, p) : NULL;
+    const numf_t *argument = minus_one ? reduced : x;
+    numf_t *s = NULL, *c = NULL, *result = NULL;
+    if (argument && numf_series_pair(argument, p, true, &s, &c)) {
+        result = numf_binary(s, c, NUMF_ADD, p);
+        if (minus_one) {
+            numf_t *product = result ? numf_binary(s, result, NUMF_MULTIPLY, p) : NULL;
+            numf_free(result);
+            result = numf_scaled_take(product, 1, false);
+        }
+    }
+    numf_free(reduced);
+    numf_free(s);
+    numf_free(c);
+    return result;
+}
+
+/* Choose the binary exponent with a narrow reciprocal product, then reduce at a wider budget.
+ * Since |k|<2^(top(x)+1), p+top(x)+8 bounds the ln(2) capture error below 2^(-p-7).
+ * The 128-bit quotient identifies a nearest integer to much better than one unit throughout
+ * the admitted int64 exponent range; a one-unit tie choice changes no mathematical identity.
+ * The residual stays below one in magnitude. Exact binary scaling replaces repeated squaring. */
+numf_t *numf_exp_binary_scale_work(const numf_t *x, size_t p)
+{
+    __int128 top = numf_top(x);
+    if (top < 0 || top > SIZE_MAX - 8 || p > SIZE_MAX - (size_t)top - 8 ||
+        p > SIZE_MAX - 8 || !num2_precision_valid(p + (size_t)top + 8)) {
+        errno = EOVERFLOW;
+        return NULL;
+    }
+    size_t working = p + (size_t)top + 8;
+    numf_t *v[4] = {0};
+    number2_t integer = {0};
+    long exponent;
+    numf_t *result = NULL;
+    if (top <= 3) {
+        /* The guide selects an integer identity only. For |x|<8, an adjacent choice still
+         * leaves |x-k*ln(2)|<1; every numerical reduction uses the original source below. */
+        double guide = numf_to_double(x) * 1.4426950408889634074;
+        exponent = (long)(guide + (guide < 0 ? -.5 : .5));
+    } else {
+        const numf_t *reciprocal = numf_constant_borrow(NUMF_CONST_INVLN2, 128);
+        v[0] = reciprocal ? numf_binary(x, reciprocal, NUMF_MULTIPLY, 128) : NULL;
+        integer = v[0] ? numf_nearest_integer(v[0]) : (number2_t){0};
+        if (!num2_is_valid(integer) || !num2_to_long(integer, &exponent)) goto finish;
+    }
+    const numf_t *ln2 = numf_constant_borrow(NUMF_CONST_LN2, working);
+    v[1] = ln2 ? numf_with_long(ln2, exponent, NUMF_MULTIPLY, working) : NULL;
+    v[2] = v[1] ? numf_binary(x, v[1], NUMF_SUBTRACT, working) : NULL;
+    v[3] = v[2] ? (p >= 512 && numf_top(v[2]) >= -16 ?
+        paired_exponential(v[2], p + 8, false) : exponential_series(v[2], p + 8, false)) : NULL;
+    result = v[3] ? numf_with_precision(v[3], p) : NULL;
+    result = numf_scaled_take(result, exponent, false);
+finish:
+    num2_destroy(&integer);
+    numf_clear(v, 4);
+    return result;
+}
+
+static numf_t *exponential(const numf_t *x, size_t p)
+{
+    __int128 top = numf_top(x);
+    if (p >= 512 && top >= -16 && top <= 0)
+        return paired_exponential(x, p, false);
+    /* Bounded moderate sources can use the scalar bit-burst tree directly. Its exact
+     * power-of-two reduction avoids constructing ln(2) merely to reduce a cold argument;
+     * guarded outer squares are already included in that tree's work-error contract. */
+    if (p >= 1152 && top > 0 && top <= 8)
+        return paired_exponential(x, p, false);
+    if (top >= 63) {
+        errno = EOVERFLOW;
+        return NULL;
+    }
+    /* Wider moderate arguments use the same exact binary rescaling as large arguments,
+     * avoiding the five or six rounded squares of the short-series reconstruction. */
+    if (top >= 4 || (p >= 512 && top > 0))
+        return numf_exp_binary_scale_work(x, p);
+    unsigned halves = top > -3 ? (unsigned)(top + 3) : 0;
+    /* The short fixed-point recurrence already divides its argument by 256. Its documented
+     * |x|<1 bound therefore needs no second reduction to |x|<1/8 before those eight halvings.
+     * Keep the original wide paired policy; fewer outer squares also reduce error amplification. */
+    if (p >= 128 && p <= 256)
+        halves = top > 0 ? (unsigned)top : 0;
+    numf_t *reduced = numf_scaled(x, -(int64_t)halves, false, p);
+    /* Range reduction produces the same small argument used by the wide paired kernel.
+     * Retain its bit-burst series advantage before reconstructing a larger exponential too. */
+    numf_t *result = reduced ? (p >= 512 && numf_top(reduced) >= -16 ?
+        paired_exponential(reduced, p, false) : exponential_series(reduced, p, false)) : NULL;
+    numf_free(reduced);
+    for (unsigned i = 0; result && i < halves; ++i) {
+        numf_t *square = numf_binary(result, result, NUMF_MULTIPLY, p);
+        numf_free(result);
+        result = square;
+    }
+    return result;
+}
+
+static numf_t *exponential_minus_one(const numf_t *x, size_t p)
+{
+    __int128 top = numf_top(x);
+    if (p >= 512 && top >= -15 && top <= 0)
+        return paired_exponential(x, p, true);
+    if (numf_top(x) <= -3)
+        return exponential_series(x, p, true);
+    numf_t *e = exponential(x, p), *result = e ? numf_with_long(e, -1, NUMF_ADD, p) : NULL;
+    numf_free(e);
+    return result;
+}
+
+/* Twice the odd-power atanh series, with |z| <= 1/3 in its logarithm callers. */
+numf_t *numf_log_series(const numf_t *z, size_t p)
+{
+    if (numf_top(z) >= -16)
+        return numf_series_work(NUMF_SERIES_LOG, z, p);
+    numf_t *v[4] = {numf_scaled(z, 0, false, p), numf_scaled(z, 0, false, p),
+                    numf_binary(z, z, NUMF_MULTIPLY, p), NULL};
+    numf_t *result = NULL;
+    if (!v[0] || !v[1] || !v[2])
+        goto finish;
+    for (long n = 3; n < LONG_MAX - 2; n += 2) {
+        if (!numf_replace(&v[0], numf_binary(v[0], v[2], NUMF_MULTIPLY, p)) ||
+            !numf_replace(&v[3], numf_with_long(v[0], n, NUMF_DIVIDE, p)) ||
+            !numf_replace(&v[1], numf_binary(v[1], v[3], NUMF_ADD, p)))
+            goto finish;
+        if (numf_term_done(v[3], v[1], p)) {
+            result = numf_take_scaled(v + 1, 1, false);
+            break;
+        }
+    }
+finish:
+    numf_clear(v, 4);
+    return result;
+}
+
+/* Choose the nearest n/32 from exact source bits, retaining the existing mantissa centre around one. */
+static unsigned logarithm_index(const numf_view_t *source, size_t bits, bool upper_half)
+{
+    size_t aligned = bits + upper_half;
+    if (aligned <= 6)
+        return (unsigned)(source->words[0] << (6 - aligned));
+    size_t drop = aligned - 6, whole = drop / 64;
+    unsigned part = drop % 64;
+    uint64_t index = source->words[whole] >> part;
+    if (part && whole + 1 < source->count)
+        index |= source->words[whole + 1] << (64 - part);
+    bool half = (source->words[(drop - 1) / 64] >> ((drop - 1) % 64)) & 1;
+    return (unsigned)index + half;
+}
+
+/* AGM is monotone and homogeneous in its positive inputs. Each rounded mean/root step perturbs
+ * both endpoints by at most two relative working ulps; propagation therefore grows with iteration
+ * count, rather than with their initial ratio. Once the relative gap is below 2^(-q/2-4), the
+ * arithmetic mean differs from the exact common limit by less than one working ulp. Earlier
+ * close-pair corrections have their remainder bounded separately below. */
+static numf_t *logarithm_mean(const numf_t *ratio, size_t q)
+{
+    /* The initial pair is exactly (1,ratio): take its first means directly, avoiding a copy,
+     * multiplication by one and convergence comparison across its deliberately distant exponents. */
+    numf_t *v[5] = {numf_with_long(ratio, 1, NUMF_ADD, q), numf_sqrt(ratio, q)};
+    v[0] = numf_scaled_take(v[0], -1, false);
+    numf_t *result = NULL;
+    unsigned levels = 64u - (unsigned)__builtin_clzll(q);
+    for (unsigned iteration = 0; v[0] && v[1] && iteration < 3 * levels + 16; ++iteration) {
+        size_t stopping = (q + 1) / 2 + 5;
+        size_t common = numf_common_prefix(v[0], v[1], stopping + 1);
+        /* Adjacent binades can have a tiny gap despite having no common leading digits.
+         * Preserve exact cancellation there; distant initial exponents need no subtraction. */
+        if (!common) {
+            __int128 a = numf_top(v[0]), b = numf_top(v[1]);
+            if (a + 1 == b || b + 1 == a) {
+                if (!numf_replace(&v[2], numf_binary(v[0], v[1], NUMF_SUBTRACT, q)))
+                    break;
+                __int128 shared = (a < b ? a : b) - numf_top(v[2]);
+                if (shared > 0)
+                    common = shared > (__int128)stopping ? stopping + 1 : (size_t)shared;
+            }
+        }
+        if (!numf_replace(&v[3], numf_binary(v[0], v[1], NUMF_ADD, q)))
+            break;
+        v[3] = numf_scaled_take(v[3], -1, false);
+        if (!v[3])
+            break;
+        if (common > stopping) {
+            result = v[3];
+            v[3] = NULL;
+            break;
+        }
+        /* With m=(a+b)/2, d=a-b and c=d^2/(16*m),
+         * AGM(a,b)=m-c-5*c^2/(4*m)+O(d^6/m^5). For t=d/(2*m), its reciprocal
+         * hypergeometric series has coefficients (binomial(2*j,j)/4^j)^2<=1.
+         * On t^2<=1/16, the reciprocal's tail after 1-t^2/4-5*t^4/64 is <4*t^6.
+         * Adding -11*t^6/256 leaves a tail <4*t^8 on the same interval. A q/8+6-bit
+         * common prefix therefore permits the sixth-order form; q/6+6 permits the fourth-order form.
+         * The first correction is below 2^(-q/4-14)*m in the sixth-order form:
+         * three-quarters precision plus24 bits suffices. In the fourth-order form it is
+         * below 2^(-q/3-14)*m, requiring two-thirds precision plus24 bits; its square
+         * needs only one-third precision plus24 bits. When the prefix already
+         * exceeds q/4+6, retain the cheaper quadratic correction and its half-width work.
+         * Both forms stay within the propagated working-ulp budget above. */
+        if (common > (q + 7) / 8 + 6) {
+            bool sixth = common <= (q + 5) / 6 + 6;
+            bool fourth = common <= (q + 3) / 4 + 6;
+            size_t reduced = sixth ? (3 * q + 3) / 4 + 24 :
+                             fourth ? (2 * q + 2) / 3 + 24 : (q + 1) / 2 + 16;
+            if (!numf_replace(&v[2], numf_binary(v[0], v[1], NUMF_SUBTRACT, reduced)) ||
+                !numf_replace(&v[4], numf_binary(v[2], v[2], NUMF_MULTIPLY, reduced)))
+                break;
+            v[4] = numf_scaled_take(v[4], -4, false);
+            if (!v[4] || !numf_replace(&v[2], numf_binary(v[4], v[3], NUMF_DIVIDE, reduced)))
+                break;
+            if (fourth) {
+                size_t shorter = sixth ? (q + 1) / 2 + 24 : (q + 2) / 3 + 24;
+                if (sixth) {
+                    /* With u=c/m, both remaining terms are c*u*(5+11*u)/4. Their leading
+                     * magnitude is <2^(-q/2-28)*m, so half-width work plus24 bits suffices. */
+                    if (!numf_replace(&v[4], numf_binary(v[2], v[3], NUMF_DIVIDE, shorter)) ||
+                        !numf_replace(&v[0], numf_with_long(v[4], 11, NUMF_MULTIPLY, shorter)) ||
+                        !numf_replace(&v[0], numf_with_long(v[0], 5, NUMF_ADD, shorter)) ||
+                        !numf_replace(&v[4], numf_binary(v[4], v[0], NUMF_MULTIPLY, shorter)) ||
+                        !numf_replace(&v[4], numf_binary(v[4], v[2], NUMF_MULTIPLY, shorter)))
+                        break;
+                    v[4] = numf_scaled_take(v[4], -2, false);
+                    if (!v[4])
+                        break;
+                } else {
+                    if (!numf_replace(&v[4], numf_binary(v[2], v[2], NUMF_MULTIPLY, shorter)) ||
+                        !numf_replace(&v[4], numf_with_long(v[4], 5, NUMF_MULTIPLY, shorter)))
+                        break;
+                    v[4] = numf_scaled_take(v[4], -2, false);
+                    if (!v[4] || !numf_replace(&v[4], numf_binary(v[4], v[3], NUMF_DIVIDE, shorter)))
+                        break;
+                }
+            }
+            if (!numf_replace(&v[3], numf_binary(v[3], v[2], NUMF_SUBTRACT, q)) ||
+                (fourth && !numf_replace(&v[3], numf_binary(v[3], v[4], NUMF_SUBTRACT, q))))
+                break;
+            result = v[3];
+            v[3] = NULL;
+            break;
+        }
+        if (!numf_replace(&v[4], numf_binary(v[0], v[1], NUMF_MULTIPLY, q)) ||
+            !numf_replace(&v[1], numf_sqrt(v[4], q)))
+            break;
+        numf_free(v[0]);
+        v[0] = v[3];
+        v[3] = NULL;
+    }
+    numf_clear(v, 5);
+    return result;
+}
+
+/* Cache generations may contain twice the requested digits. Borrow only a whole-word prefix that
+ * retains at least q+1 significant bits; its relative truncation is below one working ulp. This
+ * uses no new owner and keeps unrelated cache growth out of the reconstruction's arithmetic cost. */
+static bool logarithm_constant_view(numf_constant_t constant, size_t q, numf_view_t *view)
+{
+    const numf_t *value = numf_constant_borrow(constant, q);
+    if (!value || !numf_borrow(value, view))
+        return false;
+    size_t keep = (q + 63) / 64 + 1;
+    if (view->count > keep) {
+        size_t skipped = view->count - keep;
+        view->words += skipped;
+        view->count = keep;
+        view->scale += (int64_t)(skipped * 64);
+    }
+    return true;
+}
+
+/* For s=m*2^k, 1<=m<2 and k=ceil(q/2)+16, the elliptic-integral expansion gives
+ * pi/(2 AGM(1,4/s)) = log(s) + O(log(s)/s^2). Its tail is below q*2^(-q-28).
+ * Let L=bit_length(p), I<=3L+20, and u=2^-q. Rounded positive means and roots perturb each
+ * endpoint by at most two relative ulps. Monotonicity and homogeneity bound the propagated
+ * relative error by (8I+32)*u, including the final close-pair correction. Reconstruction,
+ * constant-prefix truncation and cancellation for |log(x)|>=1/128 stay conservatively below
+ * 2^16*p*L*u; large source exponents increase the result and coefficient together.
+ * At q=p+6+L this is below 1024L p-bit ulps. Since p>=2048 and L<=61, 1024L<128p:
+ * the approximation fits the same 128p-ulp seed budget as the ordinary logarithm series.
+ * The existing outer relative enclosure decides the requested result, refining ambiguous endpoints;
+ * no intermediate correctly rounded logarithm is required. */
+static numf_t *logarithm_agm(const numf_view_t *source, size_t source_bits, size_t p)
+{
+    unsigned levels = 64u - (unsigned)__builtin_clzll(p);
+    size_t q = p + 6 + levels;
+    if (!num2_precision_valid(q)) {
+        errno = EOVERFLOW;
+        return NULL;
+    }
+    int64_t k = (int64_t)((q + 1) / 2 + 16);
+    __int128 exponent = (__int128)source->scale + source_bits - 1;
+    if (exponent < LONG_MIN || exponent > LONG_MAX) {
+        errno = EOVERFLOW;
+        return NULL;
+    }
+    numf_t *v[6] = {numf_from_words(source->words, source->count, k + 1 - (int64_t)source_bits,
+                                    false, q), numf_small(4, q)};
+    numf_t *result = NULL;
+    numf_view_t pi, log_two, denominator;
+    __int128 coefficient = exponent - k;
+    if (!v[0] || !v[1] || !logarithm_constant_view(NUMF_CONST_PI, q, &pi) ||
+        (coefficient && !logarithm_constant_view(NUMF_CONST_LN2, q, &log_two)) ||
+        !numf_replace(&v[2], numf_binary(v[1], v[0], NUMF_DIVIDE, q)) ||
+        !numf_replace(&v[3], logarithm_mean(v[2], q)))
+        goto finish;
+    v[3] = numf_scaled_take(v[3], 1, false);
+    uint64_t factor = coefficient < 0 ? (uint64_t)-coefficient : (uint64_t)coefficient;
+    numf_view_t multiplier = {.words = &factor, .count = 1, .negative = coefficient < 0};
+    if (!v[3] || !numf_borrow(v[3], &denominator) ||
+        !numf_replace(&v[4], numf_binary_views(&pi, &denominator, NUMF_DIVIDE, q)))
+        goto finish;
+    /* Combine e*ln(2)-k*ln(2) before arithmetic; retain the wider exact signed coefficient. */
+    if (coefficient &&
+        (!numf_replace(&v[5], numf_binary_views(&log_two, &multiplier, NUMF_MULTIPLY, q)) ||
+         !numf_replace(&v[4], numf_binary(v[4], v[5], NUMF_ADD, q))))
+        goto finish;
+    result = numf_with_precision(v[4], p);
+finish:
+    numf_clear(v, 6);
+    return result;
+}
+
+static numf_t *logarithm(const numf_t *x, size_t p)
+{
+    numf_view_t source;
+    if (!numf_borrow(x, &source))
+        return NULL;
+    if (!source.count || source.negative) {
+        errno = EDOM;
+        return NULL;
+    }
+    size_t source_bits = (source.count - 1) * 64 + 64 - __builtin_clzll(source.words[source.count - 1]);
+    bool upper_half = source_bits > 1 &&
+        ((source.words[(source_bits - 2) / 64] >> ((source_bits - 2) % 64)) & 1);
+    __int128 top = numf_top(x), exponent = top - 1 + upper_half;
+    if (exponent < LONG_MIN || exponent > LONG_MAX) {
+        errno = EOVERFLOW;
+        return NULL;
+    }
+    unsigned index = logarithm_index(&source, source_bits, upper_half);
+    /* Centre the mantissa on one: numbers just below one must not subtract nearly equal logarithms. */
+    numf_t *v[6] = {numf_from_words(source.words, source.count, 6 - upper_half - (int64_t)source_bits, false,
+                                    source_bits > p ? source_bits : p)};
+    numf_t *result = NULL;
+    if (!v[0] || !numf_replace(&v[1], numf_with_long(v[0], -(long)index, NUMF_ADD, p)))
+        goto finish;
+    /* Exact anchors and tiny residuals already need few series terms. Their exponent comparison
+     * keeps those cheap paths even at wide precision. Since 32*m+n lies in [48,96], the residual
+     * top relative to 64 estimates the odd-series length; require approximately 128 terms before
+     * selecting AGM. Small precisions and cancellation around one retain the local series. */
+    if (p >= 2048 && (index != 32 || exponent) &&
+        numf_top(v[1]) >= 6 - (__int128)(p / 256)) {
+        result = logarithm_agm(&source, source_bits, p);
+        goto finish;
+    }
+    const numf_t *anchor = index != 32 ? numf_log_anchor_borrow(index, p) : NULL;
+    if (index != 32 && !anchor)
+        goto finish;
+    /* m stays in [3/4,3/2), |32*m-n|<=1/2 and |(32*m-n)/(32*m+n)|<=1/95.
+     * The short residual series and immutable ln(n/32) reconstruct ln(m). Only n=32 occurs close
+     * enough to one for logarithmic cancellation, where the anchor is exactly zero and is omitted. */
+    if (!numf_replace(&v[2], numf_with_long(v[0], index, NUMF_ADD, p)) ||
+        !numf_replace(&v[3], numf_binary(v[1], v[2], NUMF_DIVIDE, p)) ||
+        !numf_replace(&v[4], numf_log_series(v[3], p)))
+        goto finish;
+    if (anchor && !numf_replace(&v[4], numf_binary(v[4], anchor, NUMF_ADD, p)))
+        goto finish;
+    if (!exponent) {
+        result = v[4];
+        v[4] = NULL;
+    } else {
+        const numf_t *log_two = numf_constant_borrow(NUMF_CONST_LN2, p);
+        if (log_two && numf_replace(&v[5], numf_with_long(log_two, (long)exponent, NUMF_MULTIPLY, p)))
+            result = numf_binary(v[4], v[5], NUMF_ADD, p);
+    }
+finish:
+    numf_clear(v, 6);
+    return result;
+}
+
+static numf_t *logarithm_one_plus(const numf_t *x, size_t p)
+{
+    numf_view_t view;
+    if (!numf_borrow(x, &view))
+        return NULL;
+    __int128 top = view.count ? (__int128)view.scale + (view.count - 1) * 64 + 64 -
+                                __builtin_clzll(view.words[view.count - 1]) : INT64_MIN;
+    if (view.negative && view.count && top > 0) {
+        errno = EDOM;
+        return NULL;
+    }
+    /* Tiny arguments retain the cancellation-free ratio. At |x|>=1/32, rounding 1+x
+     * adds less than 64 working ulps to log1p's relative error, within the guarded
+     * composition bound. The shared logarithm grid then avoids a long unreduced series. */
+    if (top < -4) {
+        numf_t *denominator = numf_with_long(x, 2, NUMF_ADD, p);
+        numf_t *ratio = denominator ? numf_binary(x, denominator, NUMF_DIVIDE, p) : NULL;
+        numf_t *result = ratio ? numf_log_series(ratio, p) : NULL;
+        numf_free(denominator);
+        numf_free(ratio);
+        return result;
+    }
+    /* Exact dyadic addition preserves a small distance from -1 before logarithm normalisation. */
+    size_t source = numf_precision(x);
+    numf_t *sum = numf_with_long(x, 1, NUMF_ADD, source > p ? source : p);
+    numf_t *result = sum ? logarithm(sum, p) : NULL;
+    numf_free(sum);
+    return result;
+}
+
+static numf_t *scaled_exponential(const numf_t *x, size_t p, numf_constant_t constant)
+{
+    const numf_t *scale = numf_constant_borrow(constant, p);
+    numf_t *argument = scale ? numf_binary(x, scale, NUMF_MULTIPLY, p) : NULL;
+    numf_t *result = argument ? exponential(argument, p) : NULL;
+    numf_free(argument);
+    return result;
+}
+
+static numf_t *scaled_logarithm(const numf_t *x, size_t p, numf_constant_t constant)
+{
+    const numf_t *scale = numf_constant_borrow(constant, p);
+    numf_t *log = scale ? logarithm(x, p) : NULL;
+    numf_t *result = scale && log ? numf_binary(log, scale, NUMF_DIVIDE, p) : NULL;
+    numf_free(log);
+    return result;
+}
+
+static bool integer_exponent(const numf_t *x, long *integer)
+{
+    numf_view_t view;
+    if (!numf_borrow(x, &view))
+        return false;
+    if (!view.count) {
+        *integer = 0;
+        return true;
+    }
+    if (view.count != 1 || view.scale < 0 || view.scale > 62 ||
+        view.words[0] > (uint64_t)LONG_MAX >> view.scale)
+        return false;
+    long magnitude = (long)(view.words[0] << view.scale);
+    *integer = view.negative ? -magnitude : magnitude;
+    return true;
+}
+
+static numf_t *exponential_two(const numf_t *x, size_t p)
+{
+    long exponent;
+    uint64_t one = 1;
+    return integer_exponent(x, &exponent) ? numf_from_words(&one, 1, exponent, false, p) :
+                                          scaled_exponential(x, p, NUMF_CONST_LN2);
+}
+
+static numf_t *exponential_ten(const numf_t *x, size_t p)
+{
+    long exponent;
+    if (!integer_exponent(x, &exponent) || exponent < -64 || exponent > 64)
+        return scaled_exponential(x, p, NUMF_CONST_LN10);
+    number2_t ten = num2_create_from_long(10), power = num2_pow_int(ten, (int)exponent), n = {0}, d = {0};
+    numf_t *result = num2_is_valid(power) && num2_get_fraction_parts(power, &n, &d) ?
+        numf_from_fraction(n, d, p) : NULL;
+    num2_destroy(&ten);
+    num2_destroy(&power);
+    num2_destroy(&n);
+    num2_destroy(&d);
+    return result;
+}
+static numf_t *logarithm_two(const numf_t *x, size_t p) { return scaled_logarithm(x, p, NUMF_CONST_LN2); }
+static numf_t *logarithm_ten(const numf_t *x, size_t p) { return scaled_logarithm(x, p, NUMF_CONST_LN10); }
+
+/* Function indices select direct family callbacks, without parsing names or building expression trees. */
+numf_t *numf_explog_work(numf_math_t op, const numf_t *x, size_t p)
+{
+    static numf_t *(*const functions[])(const numf_t *, size_t) = {
+        exponential, exponential_minus_one, exponential_two, exponential_ten,
+        logarithm, logarithm_one_plus, logarithm_two, logarithm_ten
+    };
+    return functions[op - NUMF_EXP](x, p);
+}

@@ -131,7 +131,7 @@ LDLIBS += $(if $(strip $(CURL_LIBS)),$(CURL_LIBS),-lcurl)
 # ------------------------------------------------------------
 # Source discovery
 # ------------------------------------------------------------
-SRCS    := $(shell find src -name '*.c' | sort)
+SRCS    := $(filter-out src/number2/%,$(shell find src -name '*.c' | sort))
 OBJS    := $(SRCS:src/%.c=$(BUILD_DIR)/%.o)
 QFLOAT_OBJS   := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(wildcard src/qfloat/*.c))
 QCOMPLEX_OBJS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(wildcard src/qcomplex/*.c))
@@ -246,6 +246,11 @@ all: check-deps native-tools check-public-distribution check-native-numeric-boun
 
 .PHONY: marscalc-libs
 marscalc-libs: $(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB)
+
+# Keep the independent implementation buildable during the numerical cutover.
+.PHONY: number2-stage
+number2-stage:
+	$(MAKE) -C number2 BUILD_DIR="$(abspath $(BUILD_DIR)/number2-stage)" "$(abspath $(BUILD_DIR)/number2-stage/libnumber2.a)"
 
 debug:
 	$(MAKE) DEBUG=1 all
