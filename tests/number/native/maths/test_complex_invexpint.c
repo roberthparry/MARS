@@ -124,7 +124,9 @@ static void precision_controls(void)
     require(!num_set_default_prec_bits(53), "short real coordinate budget");
     number_t real = num_create_from_double(.5);
     require(!num_set_default_prec_bits(128), "independent imaginary coordinate budget");
-    number_t imaginary = num_create_from_double(1.0 / 1024);
+    number_t original_imaginary = num_create_from_double(1.0 / 1024);
+    number_t imaginary = num_const_prec(original_imaginary, 128);
+    num_destroy(&original_imaginary);
     number_t source = num_create_from_parts(real, imaginary);
     require(!num_set_default_prec_bits(256), "independent calling default");
     for (family = 0; family < 3; ++family) check(source, false);

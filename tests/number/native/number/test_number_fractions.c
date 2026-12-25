@@ -68,7 +68,7 @@ static void consume_text(number_t actual, const char *expected)
 }
 
 static number_t (*const methods[])(number_t, number_t) = {
-    num_add, num_sub, num_mul, num_div, num_add_slow, num_sub_slow, num_mul_slow, num_div_slow
+    num_add, num_sub, num_mul, num_div
 };
 
 static sqlite3 *kernel_database;
@@ -442,10 +442,9 @@ static void run_rational_family(unsigned family)
             num_destroy(&restored);
         }
         for (unsigned operation = 0; operation < sizeof(methods) / sizeof(*methods); ++operation) {
-            unsigned kind = operation % 4;
-            if (kind == 3 && zero_b)
+            if (operation == 3 && zero_b)
                 continue;
-            consume_text(methods[operation](rational_left, rational_right), rational_expected[kind]);
+            consume_text(methods[operation](rational_left, rational_right), rational_expected[operation]);
         }
         int order = sqlite3_column_int(rational_cases, 5);
         if (family != 1) {
@@ -533,8 +532,8 @@ static void dispatch_cases(void)
         const number_backend_t *row = num_backend_for_kind((number_kind_t)kind);
         number_t integer = row->from_long(11), output = row->from_long(13);
         for (unsigned operation = 0; operation < sizeof(methods) / sizeof(*methods); ++operation) {
-            consume_text(methods[operation](fraction, integer), rational_expected[operation % 4]);
-            consume_text(methods[operation](integer, fraction), rational_expected[4 + operation % 4]);
+            consume_text(methods[operation](fraction, integer), rational_expected[operation]);
+            consume_text(methods[operation](integer, fraction), rational_expected[4 + operation]);
         }
         TEST_ASSERT_TRUE(num_add_into(&fraction, &integer, &output), context ? context : "fraction invariant");
         check_text(output, rational_expected[0]);

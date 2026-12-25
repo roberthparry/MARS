@@ -95,12 +95,13 @@ static bool exponential_parts(const numf_t *const point[2], size_t precision, nu
 /* A 64-bit certified seed differs from its true centre by less than2^-58 of the chosen radius.
  * The rounded comparison below has large mathematical slack: the admitted target displacement
  * is below5/16 of the central derivative times radius, whereas the image contains at least
- * half that product. Every point on the vertical target segment therefore has the same germ. */
-static int branch_seed(inverse_request_t *request, size_t *initial)
+ * half that product. Every point on the vertical target segment therefore has the same germ.
+ * Return the positive initial guard budget on success, or zero when the seed cannot be established. */
+static size_t branch_seed(inverse_request_t *request)
 {
     numf_t *target[2] = {0}, *axis[2] = {0}, *derivative[2] = {0};
     numf_t *radius = NULL, *limit = NULL, *magnitude = NULL, *prediction = NULL;
-    int status = -1;
+    size_t initial = 0;
     if (!capture(request->source, 128, target)) goto finish;
     for (unsigned part = 0; part < 2; ++part)
         if (numf_classification(target[part]) != NUMF_CLASS_FINITE) { errno = EDOM; goto finish; }
@@ -131,12 +132,11 @@ static int branch_seed(inverse_request_t *request, size_t *initial)
     if (transverse < 0 && transverse > -32000) extra += (size_t)-transverse;
     if (real_top > 0 && real_top < 32) extra += (size_t)real_top;
     if (top >= 3) extra += (size_t)1 << ((unsigned)top + 2);
-    *initial = extra;
-    status = 1;
+    initial = extra;
 finish:
     clear_pairs(target, 1); clear_pairs(axis, 1); clear_pairs(derivative, 1);
     numf_free(radius); numf_free(limit); numf_free(magnitude); numf_free(prediction);
-    return status;
+    return initial;
 }
 
 /* Ei has positive derivative real part on x>0, |y|<1. For E1, -E1' has positive real
@@ -411,9 +411,9 @@ finish:
 static void *evaluate(void *context)
 {
     inverse_request_t *request = context;
-    size_t initial;
     numc_t *result = NULL;
-    if (branch_seed(request, &initial) < 0) goto finish;
+    size_t initial = branch_seed(request);
+    if (!initial) goto finish;
     int transverse = request->extended_domain ? 0 : transverse_taylor(request, &result);
     if (transverse) goto finish;
     for (size_t extra = initial; extra <= 32768; extra *= 2) {

@@ -340,16 +340,6 @@ number_t num_clone(number_t value);
 void num_destroy(number_t *value);
 
 /**
- * @brief Release an owning value through the compatibility lifetime entry.
- * @param[in,out] value Owning handle to clear, or NULL; an already cleared handle is harmless.
- * @return Nothing. This uses num_destroy()'s ordinary scope, alias and immortal-constant rules;
- * no allocation occurs and independent handles may be released concurrently. Do not release shallow aliases twice.
- */
-static inline void num_destroy_slow(number_t *value) {
-    num_destroy(value);
-}
-
-/**
  * @brief Enter a nested temporary lifetime scope on the calling thread.
  * @return Owned scope token, or NULL on allocation failure with the preceding scope unchanged.
  * Newly created owning values are reclaimed by num_scope_leave(); existing values and shared constants are not adopted.
@@ -788,54 +778,6 @@ int num_divmod_round(number_t a, number_t b, number_round_t rounding, number_t *
  * allocation failure.
  */
 number_t num_divexact(number_t dividend, number_t divisor);
-
-/**
- * @brief Add two values with the same semantics as num_add().
- * @param left Borrowed left value, unchanged and never retained; may equal right.
- * @param right Borrowed right value, unchanged and never retained.
- * @return Independent result released with num_destroy(), or invalid with the ordinary arithmetic errno
- * on input, allocation or numerical-range failure. Exact inputs stay exact; finite and Cartesian values
- * keep their existing precision rules. Calling-thread temporary scopes apply; defaults remain unchanged.
- */
-static inline number_t num_add_slow(const number_t left, const number_t right) {
-    return num_add(left, right);
-}
-
-/**
- * @brief Subtract two values with the same semantics as num_sub().
- * @param left Borrowed minuend, unchanged and never retained; may equal right.
- * @param right Borrowed subtrahend, unchanged and never retained.
- * @return Independent result released with num_destroy(), or invalid with the ordinary arithmetic errno
- * on input, allocation or numerical-range failure. Exact inputs stay exact; finite and Cartesian values
- * keep their existing precision rules. Calling-thread temporary scopes apply; defaults remain unchanged.
- */
-static inline number_t num_sub_slow(const number_t left, const number_t right) {
-    return num_sub(left, right);
-}
-
-/**
- * @brief Multiply two values with the same semantics as num_mul().
- * @param left Borrowed left factor, unchanged and never retained; may equal right for a square.
- * @param right Borrowed right factor, unchanged and never retained.
- * @return Independent result released with num_destroy(), or invalid with the ordinary arithmetic errno
- * on input, allocation or numerical-range failure. Exact inputs stay exact; finite and Cartesian values
- * keep their existing precision rules. Calling-thread temporary scopes apply; defaults remain unchanged.
- */
-static inline number_t num_mul_slow(const number_t left, const number_t right) {
-    return num_mul(left, right);
-}
-
-/**
- * @brief Divide two values with the same semantics as num_div().
- * @param left Borrowed dividend, unchanged and never retained; may equal right.
- * @param right Borrowed non-zero divisor, unchanged and never retained.
- * @return Independent result released with num_destroy(), or invalid with EDOM for zero divisor or the
- * ordinary arithmetic errno on input, allocation or numerical-range failure. Exact inputs stay exact;
- * finite and Cartesian values keep their precision rules. Calling-thread scopes apply; defaults are unchanged.
- */
-static inline number_t num_div_slow(const number_t left, const number_t right) {
-    return num_div(left, right);
-}
 
 /** @} */
 

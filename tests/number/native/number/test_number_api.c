@@ -210,13 +210,13 @@ static void check_integrality(void)
 
 static void check_arithmetic(void)
 {
-    const binary_t operations[] = {num_add, num_sub, num_mul, num_add_slow, num_sub_slow, num_mul_slow};
+    const binary_t operations[] = {num_add, num_sub, num_mul};
     for (long left = -24; left <= 24; ++left) {
         for (long right = -24; right <= 24; ++right) {
             number_t a = num_create_from_long(left), b = num_create_from_long(right);
             long expected[] = {left + right, left - right, left * right};
             for (size_t op = 0; op < sizeof(operations) / sizeof(*operations); ++op) {
-                number_t result = operations[op](a, b), want = num_create_from_long(expected[op % 3]);
+                number_t result = operations[op](a, b), want = num_create_from_long(expected[op]);
                 TEST_ASSERT_TRUE(num_is_valid(result), "by-value arithmetic returns valid independent storage");
                 equal(result, want);
                 TEST_ASSERT_TRUE(num_set_long(&result, 999) == 0, "mutate owned result independently");
@@ -226,7 +226,7 @@ static void check_arithmetic(void)
                 num_destroy(&original_a);
                 num_destroy(&original_b);
                 num_destroy(&want);
-                num_destroy_slow(&result);
+                num_destroy(&result);
             }
             num_destroy(&a);
             num_destroy(&b);
@@ -294,8 +294,7 @@ static void check_invalid_values(void)
     errno = E2BIG;
     TEST_ASSERT_TRUE(num_is_nan(invalid) && errno == E2BIG && num_get_default_prec_bits() == precision,
         "cleared-handle NaN query preserves caller state");
-    const binary_t operations[] = {num_add, num_sub, num_mul, num_gcd,
-                                  num_add_slow, num_sub_slow, num_mul_slow, num_div_slow};
+    const binary_t operations[] = {num_add, num_sub, num_mul, num_div, num_gcd};
     for (size_t op = 0; op < sizeof(operations) / sizeof(*operations); ++op) {
         number_t failures[] = {operations[op](invalid, valid), operations[op](valid, invalid),
                                 operations[op](invalid, invalid)};
@@ -338,13 +337,13 @@ static void check_scope(void)
     char *text = num_to_c_string(value);
     TEST_ASSERT_TRUE(text && strcmp(text, expected) == 0, "detached heap result survives cleanup of its heap operand");
     free(text);
-    num_destroy_slow(&value);
-    TEST_ASSERT_TRUE(!num_is_valid(value), "compatibility destruction clears an owning heap handle");
-    num_destroy_slow(&value);
-    num_destroy_slow(NULL);
+    num_destroy(&value);
+    TEST_ASSERT_TRUE(!num_is_valid(value), "destruction clears an owning heap handle");
+    num_destroy(&value);
+    num_destroy(NULL);
     number_t constant = NUM_PI;
-    num_destroy_slow(&constant);
-    TEST_ASSERT_TRUE(!num_is_valid(constant) && num_is_valid(NUM_PI), "compatibility destruction preserves shared identities");
+    num_destroy(&constant);
+    TEST_ASSERT_TRUE(!num_is_valid(constant) && num_is_valid(NUM_PI), "destruction preserves shared identities");
 }
 
 static void check_gcd(void)

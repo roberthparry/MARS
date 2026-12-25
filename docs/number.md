@@ -845,13 +845,9 @@ owning `number_t`.
 | `num_ceil(x)` | Returns the least integer not less than a real input. |
 | `num_hypot(x, y)` | Returns the non-negative real norm `sqrt(abs(x)² + abs(y)²)`, including for complex operands. |
 
-The `num_add_slow`, `num_sub_slow`, `num_mul_slow`, and `num_div_slow`
-variants perform the same four operations through the full generic dispatcher.
-Their existing names remain available for compatibility and parity checks.
-The ordinary arithmetic APIs now use the same out-of-line implementations,
-including their direct paths for equal fixed-precision backends. Their precision,
-promotion and arithmetic rules are unchanged. `num_destroy` likewise uses its
-existing library implementation, so callers must link the MARS library.
+The arithmetic functions automatically select the appropriate exact, floating-point or
+complex implementation and apply the operation's precision and promotion rules.
+Arithmetic and `num_destroy()` are provided by the MARS library, which callers must link.
 
 ### Elementary, Trigonometric, and Hyperbolic Functions
 
@@ -3243,15 +3239,6 @@ retained, and the return convention matches `num_set_from_string()`.
 
 ```c
 int num_set_from_text(number_t *number, const string_t *text);
-```
-
-#### `num_destroy_slow()`
-
-Compatibility entry with the same ownership, handle-clearing and constant-alias rules as
-`num_destroy()`. A null pointer or already cleared handle is harmless.
-
-```c
-void num_destroy_slow(number_t *number);
 ```
 
 #### `num_scope_is_active()`
