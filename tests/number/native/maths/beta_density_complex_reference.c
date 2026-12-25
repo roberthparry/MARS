@@ -12,7 +12,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "beta_complex_reference.h"
 #include "beta_density_reference.h"
@@ -46,21 +46,21 @@ static size_t normalisation_budget(mpc_srcptr answer, mpc_srcptr normalisation, 
 }
 
 /* Exact fixture components, reference powers and analytic normalisation remain independently owned. */
-bool test_beta_density_complex_reference(const number2_t sources[3], bool logarithmic,
+bool test_beta_density_complex_reference(const number_t sources[3], bool logarithmic,
                                           size_t guard, mpc_ptr output)
 {
     if (!sources || !output || !guard || guard > 65536) return false;
-    number2_t components[6];
+    number_t components[6];
     mpq_t exact[6];
     bool ok = true;
     size_t span = 0;
     for (unsigned index = 0; index < 6; ++index) {
-        components[index] = (index & 1) ? num2_imag_part(sources[index / 2]) :
-                                         num2_real_part(sources[index / 2]);
+        components[index] = (index & 1) ? num_imag_part(sources[index / 2]) :
+                                         num_real_part(sources[index / 2]);
         mpq_init(exact[index]);
-        if (!num2_is_valid(components[index]) ||
-            (num2_constant_name(components[index]) && !num2_is_exact(components[index])) ||
-            !test_num2_to_q(components[index], exact[index])) ok = false;
+        if (!num_is_valid(components[index]) ||
+            (num_constant_name(components[index]) && !num_is_exact(components[index])) ||
+            !test_num_to_q(components[index], exact[index])) ok = false;
         if (ok) {
             size_t bits = mpz_sizeinbase(mpq_numref(exact[index]), 2) +
                           mpz_sizeinbase(mpq_denref(exact[index]), 2);
@@ -82,8 +82,8 @@ bool test_beta_density_complex_reference(const number2_t sources[3], bool logari
             mpfr_set_q(mpc_realref(values[index]), exact[2 * index], MPFR_RNDN);
             mpfr_set_q(mpc_imagref(values[index]), exact[2 * index + 1], MPFR_RNDN);
             if (!mpq_sgn(exact[2 * index + 1]))
-                mpfr_set_zero(mpc_imagref(values[index]), num2_to_double(components[2 * index + 1]) < 0 ||
-                    signbit(num2_to_double(components[2 * index + 1])) ? -1 : 1);
+                mpfr_set_zero(mpc_imagref(values[index]), num_to_double(components[2 * index + 1]) < 0 ||
+                    signbit(num_to_double(components[2 * index + 1])) ? -1 : 1);
         }
         bool endpoint = !mpq_sgn(exact[1]) &&
                         (!mpq_sgn(exact[0]) || mpq_cmp_ui(exact[0], 1, 1) == 0);
@@ -136,6 +136,6 @@ bool test_beta_density_complex_reference(const number2_t sources[3], bool logari
         mpc_clear(x); mpc_clear(a); mpc_clear(b); mpc_clear(opposite);
         mpc_clear(first); mpc_clear(second); mpc_clear(normalisation); mpc_clear(answer);
     }
-    for (unsigned index = 0; index < 6; ++index) { num2_destroy(components + index); mpq_clear(exact[index]); }
+    for (unsigned index = 0; index < 6; ++index) { num_destroy(components + index); mpq_clear(exact[index]); }
     return ok;
 }

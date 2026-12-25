@@ -15,9 +15,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_harness.h"
 #include "numeric_fixture.h"
 
@@ -39,7 +39,7 @@ static char *keep_text(char *text, unsigned slot)
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     saved_mode = fegetround();
     return test_assert_true(saved_mode != -1, __FILE__, __LINE__, "original host rounding mode");
 }
@@ -55,7 +55,7 @@ static bool teardown_case(void)
     rows = values = NULL;
     int closed = sqlite3_close(database);
     database = NULL;
-    bool restored = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
+    bool restored = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
     return test_assert_true(first == SQLITE_OK && second == SQLITE_OK && closed == SQLITE_OK && restored,
             __FILE__, __LINE__, "release coefficient fixtures and restore numerical policies");
 }
@@ -65,7 +65,7 @@ TEST_FIXTURE_TEARDOWN(teardown_case);
 
 static bool open_rows(const char *query)
 {
-    const char *path = getenv("NUMBER2_STIRLING_DATABASE");
+    const char *path = getenv("NUMBER_STIRLING_DATABASE");
     return sqlite3_open_v2(path ? path : "tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
            sqlite3_prepare_v2(database, query, -1, &rows, NULL) == SQLITE_OK;
 }
@@ -73,15 +73,15 @@ static bool open_rows(const char *query)
 static bool compare_finite(size_t order, size_t precision, test_root_dyadic_t expected)
 {
     const numf_t *coefficient = numf_stirling_borrow(order, precision);
-    number2_t owner = coefficient ? num2_float_publish(numf_with_precision(coefficient, precision)) : (number2_t){0};
+    number_t owner = coefficient ? num_float_publish(numf_with_precision(coefficient, precision)) : (number_t){0};
     bool valid = test_numeric_dyadic_matches(owner, precision, expected);
-    num2_destroy(&owner);
+    num_destroy(&owner);
     return valid;
 }
 
 static void triangular_reference(void)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     TEST_ASSERT_TRUE(scope != NULL && open_rows("SELECT coefficient_order,numerator,denominator "
             "FROM stirling_exact_expected ORDER BY coefficient_order") &&
             sqlite3_prepare_v2(database, "SELECT bits,significand,scale,negative FROM stirling_expected "
@@ -113,21 +113,21 @@ static void triangular_reference(void)
         }
         TEST_ASSERT_TRUE(next == SQLITE_DONE && finite_count == 6 && sqlite3_reset(values) == SQLITE_OK,
                 "complete original finite precision inventory");
-        number2_t exact = numf_stirling_coefficient(order), numerator = {0}, denominator = {0};
-        TEST_ASSERT_TRUE(num2_is_valid(exact) && num2_is_exact(exact) &&
-                num2_get_fraction_parts(exact, &numerator, &denominator), "exact canonical coefficient after finite-first work");
-        char *top = keep_text(num2_to_c_string(numerator), 0), *bottom = keep_text(num2_to_c_string(denominator), 1);
+        number_t exact = numf_stirling_coefficient(order), numerator = {0}, denominator = {0};
+        TEST_ASSERT_TRUE(num_is_valid(exact) && num_is_exact(exact) &&
+                num_get_fraction_parts(exact, &numerator, &denominator), "exact canonical coefficient after finite-first work");
+        char *top = keep_text(num_to_c_string(numerator), 0), *bottom = keep_text(num_to_c_string(denominator), 1);
         const char *wanted_top = (const char *)sqlite3_column_text(rows, 1);
         const char *wanted_bottom = (const char *)sqlite3_column_text(rows, 2);
         TEST_ASSERT_TRUE(top && bottom && wanted_top && wanted_bottom &&
                 !strcmp(top, wanted_top) && !strcmp(bottom, wanted_bottom), "complete independent exact recurrence ratio");
-        number2_t previous = num2_float_publish(numf_with_precision(first, 1));
+        number_t previous = num_float_publish(numf_with_precision(first, 1));
         TEST_ASSERT_TRUE(test_numeric_dyadic_matches(previous, 1, first_expected),
                 "original borrowed one-bit generation survives later finite and exact construction");
-        num2_destroy(&previous);
-        num2_destroy(&numerator);
-        num2_destroy(&denominator);
-        num2_destroy(&exact);
+        num_destroy(&previous);
+        num_destroy(&numerator);
+        num_destroy(&denominator);
+        num_destroy(&exact);
         ++count;
     }
     TEST_ASSERT_TRUE(status == SQLITE_DONE && count == 128, "all original triangular recurrence orders");
@@ -135,7 +135,7 @@ static void triangular_reference(void)
 
 static void wider_reference(void)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     TEST_ASSERT_TRUE(scope != NULL && open_rows("SELECT coefficient_order,bits,significand,scale,negative "
             "FROM stirling_expected WHERE coefficient_order>128 ORDER BY coefficient_order,bits"),
             "read-only independently widened higher-order coefficient controls");
@@ -159,7 +159,7 @@ static void wider_reference(void)
 int tests_main(void)
 {
     TEST_SECTION("Native independent exact and finite Stirling coefficients");
-    TEST_RUN_IN_GROUP(triangular_reference, tests, "number2,coefficients,exact,finite");
-    TEST_RUN_IN_GROUP(wider_reference, tests, "number2,coefficients,wide");
+    TEST_RUN_IN_GROUP(triangular_reference, tests, "number,coefficients,exact,finite");
+    TEST_RUN_IN_GROUP(wider_reference, tests, "number,coefficients,wide");
     return TEST_EXIT_CODE();
 }

@@ -4,7 +4,7 @@
  *
  * This test-only interface uses MPFR directly and is never linked into the numerical implementation.
  * It restarts independently of every native seed and proposed error budget. Ordinary numerical
- * callers use number2-t.h; only the local inverse-family developer executables consume this header.
+ * callers use number-t.h; only the local inverse-family developer executables consume this header.
  */
 #pragma once
 #if !defined(MARS_ERROR_INVERSE_REFERENCE_ACCESS)

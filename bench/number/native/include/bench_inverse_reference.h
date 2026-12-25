@@ -4,11 +4,11 @@
  *
  * The elementary benchmark and its reference-validation test share this declaration-only interface.
  * MPFR/MPC inputs, temporaries, callback selection and expected values remain private. These reference
- * routines never enter the independent numerical archive. Public numerical callers use number2-t.h.
+ * routines never enter the independent numerical archive. Public numerical callers use number-t.h.
  */
 #pragma once
-#if !defined(MARS_NUMBER2_BENCH_REFERENCE_INTERNAL_ACCESS)
-#error "Define MARS_NUMBER2_BENCH_REFERENCE_INTERNAL_ACCESS immediately before this header"
+#if !defined(MARS_NUMBER_BENCH_REFERENCE_INTERNAL_ACCESS)
+#error "Define MARS_NUMBER_BENCH_REFERENCE_INTERNAL_ACCESS immediately before this header"
 #endif
 
 #include <stdbool.h>
@@ -45,7 +45,7 @@ typedef struct _bench_inverse_t bench_inverse_t;
  * @return Owned fixture released with bench_inverse_free(), or NULL for invalid/non-finite input/result.
  * Independent high-precision evaluations must agree. The least budget in 0,4,8,16,... that reproduces
  * that rounded answer is retained. This favours a fast reference on the measured fixture, without
- * claiming a universal correct-rounding proof for the composition. No Number2 result guides selection.
+ * claiming a universal correct-rounding proof for the composition. No Number result guides selection.
  * Independent fixtures are reentrant; one fixture must not be evaluated concurrently.
  */
 bench_inverse_t *bench_inverse_new(bench_inverse_kind_t kind, size_t bits, double real, double imaginary,
@@ -76,7 +76,7 @@ size_t bench_inverse_guard(const bench_inverse_t *reference);
  * @brief Execute one composition with a complete owned-result lifetime or reusable outputs.
  * @param reference Borrowed mutable fixture; its captured inputs and expected answer remain unchanged.
  * @param owning True to create and release both result and guarded workspace during this call;
- * false to reuse both. Mathematical constants are cached in either case, as in Number2.
+ * false to reuse both. Mathematical constants are cached in either case, as in Number.
  * @return Nothing. The fixture must have been validated successfully. This function performs no text
  * conversion or accuracy check inside its timed work and must not run concurrently on one fixture.
  */

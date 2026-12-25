@@ -4,7 +4,8 @@
  *
  * Handles general-degree root searches, rational candidates and distinct-root assembly. Exact lower-degree
  * reductions and numerical roots are kept distinguishable so presentation can preserve exactness where
- * established.
+ * established. Numerical iteration captures floating-point seeds at the working precision so exact
+ * rational intermediates cannot grow without bound; original coefficients remain available for certification.
  *
  * This belongs to the equation_t implementation. Public callers work with equations and solution collections;
  * internal matching or numerical attempts are not independent application APIs.
@@ -17,9 +18,11 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include "number-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_EQUATION_INTERNAL_ACCESS
 #include "equation_internal.h"
-#include "number-t.h"
 
 /*
  * Numeric polynomials above degree five are solved in constant stack space.
@@ -29,6 +32,15 @@
  * The established quartic/cubic path finishes the final four roots.
  */
 enum { EQU_POLY_NEWTON_ITERATIONS = 512u, EQU_POLY_MIN_NEWTON_SEEDS = 37u };
+
+/* Root iteration is numerical; preserve exact arithmetic for the later factor certification. */
+number_t equ_polynomial_numeric_seed(number_t value)
+{
+    size_t precision = num_get_default_prec_bits(), source_precision = num_get_effective_prec_bits(value);
+    if (source_precision > precision)
+        precision = source_precision;
+    return num_is_real(value) ? num_as_inexact_real_prec(value, precision) : num_as_complex_prec(value, precision);
+}
 
 /* Propose a bounded rational value; callers must certify it in exact arithmetic. */
 number_t equ_polynomial_rational_candidate(number_t value)
@@ -500,7 +512,9 @@ static number_t equ_general_seed(size_t index, size_t seed_count, double bound)
 static bool equ_general_newton_from(const number_t *coeffs, size_t degree, number_t start, number_t tolerance,
                                     number_t *root_out)
 {
-    number_t z = num_clone(start);
+    number_t z = equ_polynomial_numeric_seed(start);
+    if (!num_is_valid(z))
+        return false;
     number_t value = num_new();
     number_t derivative = num_new();
     bool converged = false;
@@ -572,11 +586,13 @@ static bool equ_general_find_real_root(const number_t *coeffs, size_t degree, nu
     number_t right = num_create_from_double(bound);
     number_t value_left = num_new();
     number_t value_right = num_new();
-    number_t z = num_new();
+    number_t z = equ_polynomial_numeric_seed(NUM_ZERO);
     number_t value = num_new();
     number_t derivative = num_new();
     bool found = false;
 
+    if (!num_is_valid(z))
+        goto cleanup;
     equ_general_eval(coeffs, degree, left, &value_left, NULL);
     equ_general_eval(coeffs, degree, right, &value_right, NULL);
     if (equ_general_magnitude_le(value_left, tolerance)) {

@@ -16,7 +16,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #define MARS_COMPLEX_ERROR_FORWARD_REFERENCE_ACCESS
 #include "complex_error_forward_reference.h"
@@ -60,9 +60,9 @@ static void reference(mpc_ptr output, mpc_srcptr input, unsigned extra)
 
 int main(void)
 {
-    const char *selected = getenv("NUMBER2_CDF_PRECISION");
+    const char *selected = getenv("NUMBER_CDF_PRECISION");
     precision = selected ? strtoul(selected, NULL, 10) : 53;
-    require(!num2_set_default_prec_bits(precision), "requested precision");
+    require(!num_set_default_prec_bits(precision), "requested precision");
     static const struct {
         double real, imaginary;
         bool cartesian;
@@ -83,43 +83,43 @@ int main(void)
     mpc_init2(confirmed, precision);
     mpc_init2(actual, precision);
     for (current_case = 0; current_case < sizeof(cases) / sizeof(*cases); ++current_case) {
-        number2_t r = num2_create_from_double(cases[current_case].real);
-        number2_t i = num2_create_from_double(cases[current_case].imaginary);
-        require(test_num2_to_mpfr(r, mpc_realref(input)) && test_num2_to_mpfr(i, mpc_imagref(input)),
+        number_t r = num_create_from_double(cases[current_case].real);
+        number_t i = num_create_from_double(cases[current_case].imaginary);
+        require(test_num_to_mpfr(r, mpc_realref(input)) && test_num_to_mpfr(i, mpc_imagref(input)),
                 "capture original stored components");
         reference(expected, input, 512);
         reference(confirmed, input, 1024);
         require(mpc_cmp(expected, confirmed) == 0, "two independent final roundings agree");
-        number2_t source = cases[current_case].cartesian ? num2_create_from_parts(r, i) : num2_clone(r);
-        require(num2_is_valid(source), "source owner");
+        number_t source = cases[current_case].cartesian ? num_create_from_parts(r, i) : num_clone(r);
+        require(num_is_valid(source), "source owner");
         for (current_mode = 0; current_mode < sizeof(modes) / sizeof(*modes); ++current_mode) {
             require(!fesetround(modes[current_mode]), "select host rounding mode");
-            number2_t result = num2_normal_cdf(source);
-            require(num2_is_valid(result), "native final owner");
-            number2_t real = num2_real_part(result);
-            number2_t imaginary = num2_imag_part(result);
-            require(test_num2_to_mpfr(real, mpc_realref(actual)), "capture result real coordinate");
+            number_t result = num_normal_cdf(source);
+            require(num_is_valid(result), "native final owner");
+            number_t real = num_real_part(result);
+            number_t imaginary = num_imag_part(result);
+            require(test_num_to_mpfr(real, mpc_realref(actual)), "capture result real coordinate");
             if (cases[current_case].cartesian)
-                require(test_num2_to_mpfr(imaginary, mpc_imagref(actual)), "capture result imaginary coordinate");
+                require(test_num_to_mpfr(imaginary, mpc_imagref(actual)), "capture result imaginary coordinate");
             else
                 mpfr_set_zero(mpc_imagref(actual), 1);
-            require(mpc_cmp(actual, expected) == 0 && num2_get_effective_prec_bits(real) == precision,
+            require(mpc_cmp(actual, expected) == 0 && num_get_effective_prec_bits(real) == precision,
                     "native common endpoint rounding and precision");
             if (cases[current_case].cartesian && mpfr_zero_p(mpc_imagref(input)))
                 require(mpfr_zero_p(mpc_imagref(actual)) &&
                         mpfr_signbit(mpc_imagref(actual)) == mpfr_signbit(mpc_imagref(input)),
                         "positive derivative preserves the analytic zero side");
-            num2_destroy(&imaginary);
-            num2_destroy(&real);
-            num2_destroy(&result);
+            num_destroy(&imaginary);
+            num_destroy(&real);
+            num_destroy(&result);
         }
-        num2_destroy(&source);
-        num2_destroy(&i);
-        num2_destroy(&r);
+        num_destroy(&source);
+        num_destroy(&i);
+        num_destroy(&r);
     }
-    const char *random_text = getenv("NUMBER2_CDF_RANDOM");
+    const char *random_text = getenv("NUMBER_CDF_RANDOM");
     size_t random_count = random_text ? strtoul(random_text, NULL, 10) : 0;
-    const char *unit_text = getenv("NUMBER2_CDF_RANDOM_UNIT");
+    const char *unit_text = getenv("NUMBER_CDF_RANDOM_UNIT");
     size_t unit_count = unit_text ? strtoul(unit_text, NULL, 10) : 0;
     require(random_count <= 1000000 && unit_count <= 1000000, "bounded deterministic random sweeps");
     uint64_t stream = UINT64_C(0x94d049bb133111eb);
@@ -138,17 +138,17 @@ int main(void)
         reference(expected, input, 256);
         reference(confirmed, input, 512);
         require(mpc_cmp(expected, confirmed) == 0, "two random reference roundings agree");
-        number2_t source = num2_create_from_double(x);
+        number_t source = num_create_from_double(x);
         for (current_mode = 0; current_mode < sizeof(modes) / sizeof(*modes); ++current_mode) {
             require(!fesetround(modes[current_mode]), "select random host rounding mode");
-            number2_t result = num2_normal_cdf(source);
-            require(num2_is_valid(result) && test_num2_to_mpfr(result, mpc_realref(actual)) &&
+            number_t result = num_normal_cdf(source);
+            require(num_is_valid(result) && test_num_to_mpfr(result, mpc_realref(actual)) &&
                     mpfr_equal_p(mpc_realref(actual), mpc_realref(expected)), "random native final rounding");
-            num2_destroy(&result);
+            num_destroy(&result);
         }
-        num2_destroy(&source);
+        num_destroy(&source);
     }
-    const char *full_text = getenv("NUMBER2_CDF_RANDOM_FULL");
+    const char *full_text = getenv("NUMBER_CDF_RANDOM_FULL");
     size_t full_count = full_text ? strtoul(full_text, NULL, 10) : 0;
     require(full_count <= 1000000, "bounded full-width source sweep");
     mpfr_t full_source, low;
@@ -175,19 +175,19 @@ int main(void)
         reference(expected, input, 256);
         reference(confirmed, input, 512);
         require(!mpc_cmp(expected, confirmed), "independent full-width reference roundings agree");
-        number2_t source = test_num2_from_mpfr(full_source), snapshot = num2_clone(source);
-        require(num2_is_valid(source) && num2_is_valid(snapshot), "full-width immutable dyadic owners");
+        number_t source = test_num_from_mpfr(full_source), snapshot = num_clone(source);
+        require(num_is_valid(source) && num_is_valid(snapshot), "full-width immutable dyadic owners");
         for (current_mode = 0; current_mode < sizeof(modes) / sizeof(*modes); ++current_mode) {
             require(!fesetround(modes[current_mode]), "select full-width host rounding mode");
-            number2_t result = num2_normal_cdf(source);
-            require(num2_is_valid(result) && test_num2_to_mpfr(result, mpc_realref(actual)) &&
+            number_t result = num_normal_cdf(source);
+            require(num_is_valid(result) && test_num_to_mpfr(result, mpc_realref(actual)) &&
                     mpfr_equal_p(mpc_realref(actual), mpc_realref(expected)) &&
-                    num2_get_prec_bits(result) == precision && num2_eq(source, snapshot),
+                    num_get_prec_bits(result) == precision && num_eq(source, snapshot),
                     "full-width common endpoint rounding, precision and source preservation");
-            num2_destroy(&result);
+            num_destroy(&result);
         }
-        num2_destroy(&snapshot);
-        num2_destroy(&source);
+        num_destroy(&snapshot);
+        num_destroy(&source);
     }
     mpfr_clears(full_source, low, (mpfr_ptr)0);
     require(!fesetround(original_mode), "restore host rounding mode");

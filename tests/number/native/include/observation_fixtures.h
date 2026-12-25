@@ -13,11 +13,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /** @brief Owning fixture with independently recorded scalar observations; initialise with zero. */
 typedef struct {
-    number2_t value; /**< Owned original value, released with test_observation_fixture_clear(). */
+    number_t value; /**< Owned original value, released with test_observation_fixture_clear(). */
     unsigned id; /**< Persistent primary-key identity, unchanged by fixture loading. */
     size_t precision; /**< Recorded construction precision; exact inputs retain every digit. */
     long exponent; /**< Expected floor binary exponent, or zero for zero and non-real values. */

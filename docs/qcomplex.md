@@ -429,6 +429,11 @@ complex NaN; values close to a convergence boundary are not guaranteed to pass t
 See the [runnable Appell example](number.md#appell-functions-f₂-f₃-and-f₄) for output and
 the shared parameter conventions. Real-only callers can use the corresponding qfloat APIs.
 
+Non-real digamma and trigamma use the full double-double Bernoulli expansion shared
+with higher polygamma orders. Their real and imaginary components retain qfloat
+precision, including reflection across the left half-plane. Independent widened
+references cover ordinary arguments, large imaginary parts and points near a pole.
+
 The Riemann and Hurwitz zeta Euler–Maclaurin paths reuse successive rising
 products and endpoint powers, and omit derivative work for value-only calls.
 The truncation and branch conventions are unchanged; real arguments still

@@ -178,7 +178,10 @@ static void number_readme_sgn_example(void)
     snprintf(output, sizeof(output), "sgn(-2/3) = %.0f\n", num_to_double(sign));
     ASSERT_TRUE(strcmp(output, "sgn(-2/3) = -1\n") == 0);
     number_t direction = num_sgn(num_create_from_string("3+4i"));
-    string_t *text = fmt_string("sgn(3 + 4i) = {direction:.1n}\n", FMT(direction));
+    string_t *native = fmt_string("{direction:.1n}", FMT(direction));
+    ASSERT_TRUE(native && !strcmp(string_c_str(native), "⅗ + ⅘i"));
+    string_free(native);
+    string_t *text = fmt_string("sgn(3 + 4i) = {direction:0.0}\n", FMT(direction));
     fmt_print("{text}", FMT(text));
     ASSERT_TRUE(text && !strcmp(string_c_str(text), "sgn(3 + 4i) = 0.6 + 0.8i\n"));
     string_free(text);

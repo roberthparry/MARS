@@ -6,14 +6,14 @@
  * accumulated MPC recurrence, MPFR Gamma for real orders and the shared independent complex
  * Gamma oracle. No native Bessel result contributes to the reference calculation.
  */
-#ifndef MARS_NUMBER2_BESSEL_REFERENCE_H
-#define MARS_NUMBER2_BESSEL_REFERENCE_H
+#ifndef MARS_NUMBER_BESSEL_REFERENCE_H
+#define MARS_NUMBER_BESSEL_REFERENCE_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "bessel_fixture.h"
 
 
@@ -28,7 +28,7 @@
  * or unsupported reference work above131072 bits. Every temporary is released; source and global
  * precision defaults remain unchanged. Independent destinations permit reentrant ordinary test calls.
  */
-bool test_bessel_reference(number2_t order, number2_t argument, bool modified, size_t guard, mpc_ptr output);
+bool test_bessel_reference(number_t order, number_t argument, bool modified, size_t guard, mpc_ptr output);
 
 /**
  * @brief Evaluate a separately widened principal Struve H or L reference from original operands.
@@ -42,7 +42,7 @@ bool test_bessel_reference(number2_t order, number2_t argument, bool modified, s
  * normalise the two-denominator series. Negative half orders use an independently applied Bessel
  * identity. All temporaries are released; inputs/defaults remain unchanged and calls are reentrant.
  */
-bool test_struve_reference(number2_t order, number2_t argument, bool modified, size_t guard, mpc_ptr output);
+bool test_struve_reference(number_t order, number_t argument, bool modified, size_t guard, mpc_ptr output);
 
 /**
  * @brief Evaluate an independent principal Bessel Y or K reference from original finite operands.
@@ -57,6 +57,6 @@ bool test_struve_reference(number2_t order, number2_t argument, bool modified, s
  * finite identities, and non-integer connections use the independent J/I oracle. No native Y/K value
  * enters reference work. All temporaries are released; sources/defaults stay unchanged and calls are reentrant.
  */
-bool test_bessel_second_reference(number2_t order, number2_t argument, bool modified, size_t guard, mpc_ptr output);
+bool test_bessel_second_reference(number_t order, number_t argument, bool modified, size_t guard, mpc_ptr output);
 
 #endif

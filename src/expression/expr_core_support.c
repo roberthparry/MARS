@@ -256,8 +256,8 @@ bool expr_inverse_unary_candidate_value_ok(const expr_ops_t *ops, number_t value
 static struct _expr_t _EXPR_ZERO_NODE = {.ops = &ops_const,
                                          .a = NULL,
                                          .b = NULL,
-                                         .c = {{0, 0, 0, 0, 0}},
-                                         .x = {{0, 0, 0, 0, 0}},
+                                         .c = {{0}},
+                                         .x = {{0}},
                                          .x_valid = 1,
                                          .epoch = 0,
                                          .dx_cache = NULL,
@@ -268,8 +268,8 @@ static struct _expr_t _EXPR_ZERO_NODE = {.ops = &ops_const,
 static struct _expr_t _EXPR_ONE_NODE = {.ops = &ops_const,
                                         .a = NULL,
                                         .b = NULL,
-                                        .c = {{0, 0, 0, 0, 0}},
-                                        .x = {{0, 0, 0, 0, 0}},
+                                        .c = {{0}},
+                                        .x = {{0}},
                                         .x_valid = 1,
                                         .epoch = 0,
                                         .dx_cache = NULL,
@@ -280,8 +280,8 @@ static struct _expr_t _EXPR_ONE_NODE = {.ops = &ops_const,
 static struct _expr_t _EXPR_LN10_NODE = {.ops = &ops_const,
                                          .a = NULL,
                                          .b = NULL,
-                                         .c = {{0, 0, 0, 0, 0}},
-                                         .x = {{0, 0, 0, 0, 0}},
+                                         .c = {{0}},
+                                         .x = {{0}},
                                          .x_valid = 1,
                                          .epoch = 0,
                                          .dx_cache = NULL,
@@ -1209,12 +1209,23 @@ static expr_t *expr_attach_name_text(expr_t *expr, const string_t *name)
 
 expr_t *expr_new_named_const(number_t x, const char *name)
 {
-    return expr_attach_name(expr_new_const(x), name);
+    /* An explicitly named built-in supplied through the native qfloat API uses that API's
+     * complete fixed encoding. Recognise the encoding rather than a decimal tolerance. */
+    number_t builtin = {0}, canonical = {0};
+    if (name && num_get_prec_bits(x) == 106 && num_is_real(x) && num_is_finite(x) &&
+        expr_get_default_constant_num(name, &builtin) &&
+        strcmp(expr_default_constant_canonical_name(name), "@tau") && num_is_real(builtin) &&
+        qf_eq(num_to_qfloat(x), num_to_qfloat(builtin)))
+        canonical = num_clone(builtin);
+    expr_t *result = expr_attach_name(expr_new_const(num_is_valid(canonical) ? canonical : x), name);
+    num_destroy(&canonical);
+    num_destroy(&builtin);
+    return result;
 }
 
 expr_t *expr_new_named_const_text(number_t x, const string_t *name)
 {
-    return expr_attach_name_text(expr_new_const(x), name);
+    return expr_new_named_const(x, name ? string_c_str(name) : NULL);
 }
 
 expr_t *expr_new_named_var(number_t x, const char *name)

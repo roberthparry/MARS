@@ -25,6 +25,11 @@
 #include "test_database.h"
 #include "test_expr.h"
 
+static void restore_lambert_precision(size_t *saved)
+{
+    num_set_default_prec_bits(*saved);
+}
+
 static number_t lambert_text(const string_t *text)
 {
     expr_t *expression = text ? expr_from_text(text, NULL) : NULL;
@@ -73,6 +78,10 @@ static number_t lambert_rational_reference(const number_t *a, size_t bits)
 {
     NUM_SCOPE(scope);
     num_set_default_prec_bits(bits + 192);
+    /* Raising a default does not widen already captured ordinary inputs. Preserve their complete
+     * source values while giving this separate polynomial reference its intended guard precision. */
+    number_t amplitude = num_const_prec(a[0], bits + 192), base = num_const_prec(a[1], bits + 192);
+    number_t shift = num_const_prec(a[2], bits + 192);
     unsigned degree = (unsigned)-num_to_double(a[4]);
     size_t count = (size_t)num_to_double(a[5]);
     number_t stirling[34];
@@ -95,7 +104,7 @@ static number_t lambert_rational_reference(const number_t *a, size_t bits)
     number_t sum = num_clone(NUM_ZERO);
     for (size_t n = 0; n < count; ++n) {
         NUM_SCOPE(iteration);
-        number_t coordinate = num_add_long(a[2], (long)n), w = num_mul(a[0], num_pow(a[1], coordinate));
+        number_t coordinate = num_add_long(shift, (long)n), w = num_mul(amplitude, num_pow(base, coordinate));
         number_t u = num_div(w, num_sub(NUM_ONE, w)), polynomial = num_clone(stirling[degree + 1]);
         for (unsigned j = degree; j > 0; --j) {
             number_t next = num_add(num_mul(polynomial, u), stirling[j]);
@@ -118,7 +127,8 @@ static qcomplex_t lambert_fixed(number_t value)
 static void lambert_value_row(const void *data)
 {
     const test_database_case_t *row = data;
-    size_t saved = num_get_default_prec_bits(), bits = (size_t)row->precision;
+    size_t saved __attribute__((cleanup(restore_lambert_precision))) = num_get_default_prec_bits();
+    size_t bits = (size_t)row->precision;
     num_set_default_prec_bits(bits);
     NUM_SCOPE(scope);
     json_t *input = json_from_text(row->input);
@@ -164,7 +174,7 @@ static void test_lambert_values(void)
 static void lambert_real_row(const void *data)
 {
     const test_database_case_t *row = data;
-    size_t saved = num_get_default_prec_bits();
+    size_t saved __attribute__((cleanup(restore_lambert_precision))) = num_get_default_prec_bits();
     num_set_default_prec_bits((size_t)row->precision);
     NUM_SCOPE(scope);
     json_t *expected = json_from_text(row->expected);
@@ -190,7 +200,7 @@ static void test_lambert_real(void)
 static void quotient_recognition_row(const void *data)
 {
     const test_database_case_t *row = data;
-    size_t saved = num_get_default_prec_bits();
+    size_t saved __attribute__((cleanup(restore_lambert_precision))) = num_get_default_prec_bits();
     num_set_default_prec_bits((size_t)row->precision);
     NUM_SCOPE(scope);
     json_t *expected = json_from_text(row->expected);
@@ -239,7 +249,8 @@ static void test_quotient_recognition(void)
 static void lambert_calculus_row(const void *data)
 {
     const test_database_case_t *row = data;
-    size_t saved = num_get_default_prec_bits(), bits = (size_t)row->precision;
+    size_t saved __attribute__((cleanup(restore_lambert_precision))) = num_get_default_prec_bits();
+    size_t bits = (size_t)row->precision;
     num_set_default_prec_bits(bits);
     NUM_SCOPE(scope);
     json_t *expected = json_from_text(row->expected);
@@ -351,7 +362,7 @@ static void lambert_qpartial_row(const void *data)
 {
     const test_database_case_t *row = data;
     NUM_SCOPE(scope);
-    size_t saved = num_get_default_prec_bits();
+    size_t saved __attribute__((cleanup(restore_lambert_precision))) = num_get_default_prec_bits();
     num_set_default_prec_bits((size_t)row->precision);
     json_t *expected = json_from_text(row->expected);
     expr_bindings_t *bindings = NULL, *reference_bindings = NULL;
@@ -444,7 +455,7 @@ static void test_lambert_interfaces(void)
     }
     num_destroy(&result);
     expr_free(function); expr_free(n); expr_free(s); expr_free(r); expr_free(z); expr_free(q); expr_free(a);
-    size_t saved = num_get_default_prec_bits();
+    size_t saved __attribute__((cleanup(restore_lambert_precision))) = num_get_default_prec_bits();
     num_set_default_prec_bits(512);
     number_t base = num_create_from_string("0.250000000000000000000000000000000000000000000001");
     number_t real_base = num_as_inexact_real_prec(base, 512), complex_base = num_as_complex_prec(real_base, 512);

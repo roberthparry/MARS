@@ -12,9 +12,9 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
-#define MARS_NUMBER2_LAMBERT_REFERENCE_ACCESS
+#define MARS_NUMBER_LAMBERT_REFERENCE_ACCESS
 #include "lambert_w_reference.h"
 
 static size_t precision, assertions;
@@ -32,10 +32,10 @@ static void require(bool valid, const char *message)
 
 int main(void)
 {
-    NUM2_SCOPE(scope);
-    const char *choice = getenv("NUMBER2_LAMBERT_PRECISION");
+    NUM_SCOPE(scope);
+    const char *choice = getenv("NUMBER_LAMBERT_PRECISION");
     precision = choice ? strtoul(choice, NULL, 10) : 53;
-    require(scope && !num2_set_default_prec_bits(precision), "scope and precision");
+    require(scope && !num_set_default_prec_bits(precision), "scope and precision");
     size_t source_bits = 2 * precision + 256, working = source_bits + 512;
     mpfr_t midpoint, temporary, value, target, expected, confirmed, lower, upper, actual;
     mpfr_inits2(working, midpoint, temporary, value, (mpfr_ptr)0);
@@ -63,8 +63,8 @@ int main(void)
             else
                 mpfr_nextbelow(target);
             mpfr_get_q(exact, target);
-            number2_t source = test_num2_from_q(exact), snapshot = num2_clone(source);
-            require(num2_is_valid(source) && num2_is_exact(source), "exact original near-midpoint target");
+            number_t source = test_num_from_q(exact), snapshot = num_clone(source);
+            require(num_is_valid(source) && num_is_exact(source), "exact original near-midpoint target");
             mpfr_srcptr required = centre == 2 ? (side ? lower : upper) : (side ? upper : lower);
             require(lambert_w_reference(expected, target, centre == 2, 2 * precision + 512, 0) &&
                     lambert_w_reference(confirmed, target, centre == 2, 2 * precision + 1024, 0) &&
@@ -72,16 +72,16 @@ int main(void)
                     "independent roots and monotone midpoint side");
             for (mode = 0; mode < 4; ++mode) {
                 require(!fesetround(modes[mode]), "host mode");
-                number2_t result = centre == 2 ? num2_lambert_Wm1(source) : num2_lambert_W0(source);
-                require(num2_is_valid(result) && test_num2_to_mpfr(result, actual), "native inverse owner");
-                require(mpfr_equal_p(expected, actual) && num2_get_prec_bits(result) == precision,
+                number_t result = centre == 2 ? num_lambert_Wm1(source) : num_lambert_W0(source);
+                require(num_is_valid(result) && test_num_to_mpfr(result, actual), "native inverse owner");
+                require(mpfr_equal_p(expected, actual) && num_get_prec_bits(result) == precision,
                         "certified neighbouring output rounding");
-                require(num2_eq(source, snapshot) && num2_get_default_prec_bits() == precision &&
+                require(num_eq(source, snapshot) && num_get_default_prec_bits() == precision &&
                         fegetround() == modes[mode], "source, default and host mode unchanged");
-                num2_destroy(&result);
+                num_destroy(&result);
             }
-            num2_destroy(&snapshot);
-            num2_destroy(&source);
+            num_destroy(&snapshot);
+            num_destroy(&source);
         }
     }
     require(!fesetround(saved_mode), "restore host mode");

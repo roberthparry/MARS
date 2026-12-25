@@ -11,13 +11,17 @@
 
 #include "format-t.h"
 #include "number-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "number_internal.h"
 #include "string-t.h"
 #include "test_harness.h"
 #include "test_database.h"
 #include "test_random.h"
 #include "test_number.h"
-#define MARS_NUMBER_INTERNAL_ACCESS
-#include "number/number_internal.h"
+#include "test_number_reference.h"
+#include "test_numeric_reference.h"
+#define MARS_NUMBER_REFERENCE_INTERNAL_ACCESS
+#include "number_oracle_internal.h"
 
 static void test_num_random_case(const void *data)
 {
@@ -44,21 +48,21 @@ static void test_num_random_case(const void *data)
     } else if (pattern == 4 && precision % GMP_NUMB_BITS) {
         limbs[count - 1] = GMP_NUMB_MASK ^ (((mp_limb_t)1 << (precision % GMP_NUMB_BITS)) - 1);
     }
-    mpfr_t expected;
-    mpfr_init2(expected, (mpfr_prec_t)precision);
+    mpfr_t expected, captured;
+    mpfr_inits2((mpfr_prec_t)precision, expected, captured, (mpfr_ptr)0);
     bool ok = mpfr_set_str(expected, string_c_str(row->expected), 0, MPFR_RNDN) == 0 &&
               num_set_default_prec_bits(precision) == 0;
     test_random_begin(limbs, count * sizeof *limbs);
     number_t result = num_rand();
     size_t consumed = test_random_end();
     ok = ok && consumed == count * sizeof *limbs && num_get_prec_bits(result) == precision &&
-         number_kind_value(&result) == NUMBER_MPFR && num_ge(result, NUM_ZERO) && num_lt(result, NUM_ONE);
+         num_is_inexact_real_backend(result) && num_ge(result, NUM_ZERO) && num_lt(result, NUM_ONE);
     if (ok)
-        ok = mpfr_equal_p(number_mpfr_value(number_impl_const(&result)->value.mpfr), expected);
+        ok = test_num_snapshot_to_mpfr(result, captured) && mpfr_equal_p(captured, expected);
     TEST_ASSERT_TRUE(ok, "random number matches every independently expected bit at the requested precision");
     num_destroy(&result);
     num_set_default_prec_bits(saved);
-    mpfr_clear(expected);
+    mpfr_clears(expected, captured, (mpfr_ptr)0);
     free(limbs);
 }
 
@@ -94,10 +98,14 @@ void run_number_random_tests(void)
                      "random multiprecision values can be detached from their numeric ownership scope");
     num_destroy(&detached);
 
-    num_set_default_prec_bits(SIZE_MAX);
+    size_t retained = num_get_default_prec_bits();
+    test_random_begin(&unused, 0);
+    int invalid_precision = num_set_default_prec_bits(SIZE_MAX);
+    size_t invalid_draws = test_random_end();
     number_t unsupported = num_rand();
-    TEST_ASSERT_TRUE(!num_is_finite(unsupported) && num_get_prec_bits(unsupported) == 0,
-                     "unsupported random precision fails without entering MPFR allocation");
+    TEST_ASSERT_TRUE(invalid_precision == -1 && invalid_draws == 0 && num_get_default_prec_bits() == retained &&
+                     num_is_finite(unsupported) && num_get_prec_bits(unsupported) == retained,
+                     "invalid precision is rejected before drawing and preserves the previous usable configuration");
     num_destroy(&unsupported);
     num_set_default_prec_bits(saved);
 

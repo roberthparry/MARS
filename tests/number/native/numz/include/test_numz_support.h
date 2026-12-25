@@ -3,12 +3,12 @@
  * @brief Shared value construction for ordinary and arena-backed arithmetic regressions.
  *
  * The existing stateful fixtures run unchanged in separate processes. The
- * NUMBER2_TEST_ARENA environment setting selects a shared scratch arena;
+ * NUMBER_TEST_ARENA environment setting selects a shared scratch arena;
  * numerical values and their expected GMP results remain identical.
  */
 #pragma once
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Initialise this test process's optional shared arena.
@@ -19,10 +19,10 @@ bool test_numz_setup(void);
 
 /**
  * @brief Allocate an independently owned zero using the selected scratch policy.
- * @return Owned numerical value, or NULL on allocation failure; release with num2_destroy().
+ * @return Owned numerical value, or NULL on allocation failure; release with num_destroy().
  * @note Its arena reference, if present, is independent of this test process's setup reference.
  */
-number2_t test_numz_new(void);
+number_t test_numz_new(void);
 
 /**
  * @brief Verify that all fixture values and scopes were released, then release the setup arena reference.

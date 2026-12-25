@@ -14,7 +14,7 @@
 #include <mpc.h>
 #include <sqlite3.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "beta_density_reference.h"
 
@@ -31,32 +31,32 @@ static void require(bool condition, const char *message)
     }
 }
 
-static number2_t argument(const char *real_text, const char *imaginary_text)
+static number_t argument(const char *real_text, const char *imaginary_text)
 {
-    number2_t real = num2_create_from_string(real_text), imaginary = num2_create_from_string(imaginary_text);
-    if (getenv("NUMBER2_COMPLEX_STORED_DYADIC")) {
+    number_t real = num_create_from_string(real_text), imaginary = num_create_from_string(imaginary_text);
+    if (getenv("NUMBER_COMPLEX_STORED_DYADIC")) {
         mpfr_t stored;
-        mpfr_init2(stored, num2_get_default_prec_bits());
-        number2_t *parts[] = {&real, &imaginary};
+        mpfr_init2(stored, num_get_default_prec_bits());
+        number_t *parts[] = {&real, &imaginary};
         for (unsigned index = 0; index < 2; ++index) {
-            require(test_num2_snapshot_to_mpfr(*parts[index], stored), "independent stored dyadic capture");
-            num2_destroy(parts[index]);
-            *parts[index] = test_num2_from_mpfr(stored);
+            require(test_num_snapshot_to_mpfr(*parts[index], stored), "independent stored dyadic capture");
+            num_destroy(parts[index]);
+            *parts[index] = test_num_from_mpfr(stored);
         }
         mpfr_clear(stored);
     }
-    number2_t result = num2_is_valid(real) && num2_is_valid(imaginary) ?
-        num2_create_from_parts(real, imaginary) : (number2_t){0};
-    num2_destroy(&real); num2_destroy(&imaginary);
+    number_t result = num_is_valid(real) && num_is_valid(imaginary) ?
+        num_create_from_parts(real, imaginary) : (number_t){0};
+    num_destroy(&real); num_destroy(&imaginary);
     return result;
 }
 
-static bool capture(number2_t source, mpc_ptr output)
+static bool capture(number_t source, mpc_ptr output)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
-    bool ok = test_num2_snapshot_to_mpfr(real, mpc_realref(output)) &&
-              test_num2_snapshot_to_mpfr(imaginary, mpc_imagref(output));
-    num2_destroy(&real); num2_destroy(&imaginary);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
+    bool ok = test_num_snapshot_to_mpfr(real, mpc_realref(output)) &&
+              test_num_snapshot_to_mpfr(imaginary, mpc_imagref(output));
+    num_destroy(&real); num_destroy(&imaginary);
     return ok;
 }
 
@@ -64,13 +64,13 @@ static void check(sqlite3_stmt *row)
 {
     selected = (unsigned)sqlite3_column_int(row, 0);
     int domain = sqlite3_column_int(row, 7);
-    require(!num2_set_default_prec_bits(precision), "selected source budget");
-    number2_t sources[3], originals[3];
+    require(!num_set_default_prec_bits(precision), "selected source budget");
+    number_t sources[3], originals[3];
     for (unsigned index = 0; index < 3; ++index) {
         sources[index] = argument((const char *)sqlite3_column_text(row, 1 + 2 * index),
                                    (const char *)sqlite3_column_text(row, 2 + 2 * index));
-        originals[index] = num2_clone(sources[index]);
-        require(num2_is_valid(sources[index]) && num2_is_valid(originals[index]), "complete original fixture");
+        originals[index] = num_clone(sources[index]);
+        require(num_is_valid(sources[index]) && num_is_valid(originals[index]), "complete original fixture");
     }
     mpc_t expected, confirmed, actual;
     mpc_init2(expected, precision); mpc_init2(confirmed, precision); mpc_init2(actual, precision);
@@ -84,20 +84,20 @@ static void check(sqlite3_stmt *row)
                     !mpc_cmp(expected, confirmed), "independently widened original-input agreement");
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             require(!fesetround(modes[mode]), "select host direction");
-            num2_scope_t *scope = num2_scope_enter();
+            num_scope_t *scope = num_scope_enter();
             require(scope != NULL, "temporary original-source scope");
-            number2_t owners[] = {num2_clone(sources[0]), num2_clone(sources[1]), num2_clone(sources[2])};
+            number_t owners[] = {num_clone(sources[0]), num_clone(sources[1]), num_clone(sources[2])};
             errno = 0;
-            number2_t result = logarithmic ? num2_logbeta_pdf(owners[0], owners[1], owners[2]) :
-                                              num2_beta_pdf(owners[0], owners[1], owners[2]);
-            if (singular) require(!num2_is_valid(result) && errno == EDOM, "non-removable singularity reports EDOM");
+            number_t result = logarithmic ? num_logbeta_pdf(owners[0], owners[1], owners[2]) :
+                                              num_beta_pdf(owners[0], owners[1], owners[2]);
+            if (singular) require(!num_is_valid(result) && errno == EDOM, "non-removable singularity reports EDOM");
             else {
-                require(num2_is_valid(result), "finite native complex density");
-                result = num2_scope_detach(result);
+                require(num_is_valid(result), "finite native complex density");
+                result = num_scope_detach(result);
             }
-            num2_scope_leave(&scope);
+            num_scope_leave(&scope);
             if (!singular) {
-                require(capture(result, actual) && num2_get_effective_prec_bits(result) == precision,
+                require(capture(result, actual) && num_get_effective_prec_bits(result) == precision,
                         "independent result survives original scope with its budget");
                 if (mpc_cmp(actual, expected))
                     mpfr_fprintf(stderr, "log=%u expected=(%.40Rg,%.40Rg) actual=(%.40Rg,%.40Rg)\n",
@@ -105,16 +105,16 @@ static void check(sqlite3_stmt *row)
                                  mpc_realref(actual), mpc_imagref(actual));
                 require(!mpc_cmp(actual, expected), "independent nearest-even final components");
             }
-            num2_destroy(&result);
+            num_destroy(&result);
             for (unsigned index = 0; index < 3; ++index)
-                require(num2_eq(sources[index], originals[index]), "original operand unchanged");
-            require(fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+                require(num_eq(sources[index], originals[index]), "original operand unchanged");
+            require(fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                     "calling host mode and default unchanged");
         }
     }
     require(!fesetround(original_mode), "restore calling direction");
     for (unsigned index = 0; index < 3; ++index) {
-        num2_destroy(sources + index); num2_destroy(originals + index);
+        num_destroy(sources + index); num_destroy(originals + index);
     }
     mpc_clear(expected); mpc_clear(confirmed); mpc_clear(actual);
     printf("PASS complex density case=%u p=%zu\n", selected, precision);
@@ -125,27 +125,27 @@ static void precision_controls(void)
 {
     size_t saved = precision;
     precision = 128;
-    NUM2_SCOPE(scope);
-    require(scope && !num2_set_default_prec_bits(53), "mixed-budget coordinate setup");
-    number2_t sources[3] = {argument("0.5", "0.125")};
-    require(!num2_set_default_prec_bits(106), "independent first shape budget");
+    NUM_SCOPE(scope);
+    require(scope && !num_set_default_prec_bits(53), "mixed-budget coordinate setup");
+    number_t sources[3] = {argument("0.5", "0.125")};
+    require(!num_set_default_prec_bits(106), "independent first shape budget");
     sources[1] = argument("1.0", "0.5");
-    require(!num2_set_default_prec_bits(128), "independent second shape budget");
+    require(!num_set_default_prec_bits(128), "independent second shape budget");
     sources[2] = argument("0.75", "-0.25");
-    require(!num2_set_default_prec_bits(256), "change only the calling default");
+    require(!num_set_default_prec_bits(256), "change only the calling default");
     mpc_t expected, actual;
     mpc_init2(expected, 128); mpc_init2(actual, 128);
     for (unsigned logarithmic = 0; logarithmic < 2; ++logarithmic) {
         require(test_beta_density_complex_reference(sources, logarithmic, 160, expected),
                 "mixed-budget independent reference");
-        number2_t result = logarithmic ? num2_logbeta_pdf(sources[0], sources[1], sources[2]) :
-                                          num2_beta_pdf(sources[0], sources[1], sources[2]);
-        require(num2_is_valid(result) && capture(result, actual) && !mpc_cmp(expected, actual) &&
-                num2_get_prec_bits(result) == 128, "greatest stored operand budget controls the result");
-        require(num2_get_prec_bits(sources[0]) == 53 && num2_get_prec_bits(sources[1]) == 106 &&
-                num2_get_prec_bits(sources[2]) == 128 && num2_get_default_prec_bits() == 256,
+        number_t result = logarithmic ? num_logbeta_pdf(sources[0], sources[1], sources[2]) :
+                                          num_beta_pdf(sources[0], sources[1], sources[2]);
+        require(num_is_valid(result) && capture(result, actual) && !mpc_cmp(expected, actual) &&
+                num_get_prec_bits(result) == 128, "greatest stored operand budget controls the result");
+        require(num_get_prec_bits(sources[0]) == 53 && num_get_prec_bits(sources[1]) == 106 &&
+                num_get_prec_bits(sources[2]) == 128 && num_get_default_prec_bits() == 256,
                 "original budgets and changed default remain independent");
-        num2_destroy(&result);
+        num_destroy(&result);
     }
     mpc_clear(expected); mpc_clear(actual);
     precision = saved;
@@ -153,8 +153,8 @@ static void precision_controls(void)
 
 int main(void)
 {
-    size_t previous = num2_get_default_prec_bits();
-    const char *bits = getenv("NUMBER2_COMPLEX_DENSITY_PRECISION"), *selection = getenv("NUMBER2_COMPLEX_DENSITY_CASE");
+    size_t previous = num_get_default_prec_bits();
+    const char *bits = getenv("NUMBER_COMPLEX_DENSITY_PRECISION"), *selection = getenv("NUMBER_COMPLEX_DENSITY_CASE");
     precision = bits ? strtoul(bits, NULL, 10) : 53;
     sqlite3 *database = NULL;
     sqlite3_stmt *rows = NULL;
@@ -169,7 +169,7 @@ int main(void)
     require(status == SQLITE_DONE && count, "complete selected inventory");
     sqlite3_finalize(rows); sqlite3_close(database);
     if (!selection) precision_controls();
-    require(!num2_set_default_prec_bits(previous), "restore original default");
+    require(!num_set_default_prec_bits(previous), "restore original default");
     printf("PASS complex densities: %u fixtures, %zu assertions p=%zu\n", count, assertions, precision);
     return 0;
 }

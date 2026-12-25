@@ -9,12 +9,32 @@
  * run suites sequentially; this source is not part of the installed library.
  */
 
+#include <mpc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "string-t.h"
+#include "test_number_reference.h"
 #include "test_number.h"
+
+/* Named pi quotients regenerate when functions grow their working budget. Construct their reference
+ * independently, rather than silently replacing the mathematical argument with its short stored snapshot. */
+static bool pi_quotient_unary_matches(number_t actual, unsigned denominator,
+                                      int (*evaluate)(mpc_ptr, mpc_srcptr, mpc_rnd_t))
+{
+    size_t bits = num_get_prec_bits(actual) + 512;
+    mpc_t input;
+    mpc_init2(input, (mpfr_prec_t)bits);
+    mpfr_const_pi(mpc_realref(input), MPFR_RNDN);
+    mpfr_div_ui(mpc_realref(input), mpc_realref(input), denominator, MPFR_RNDN);
+    mpfr_set_zero(mpc_imagref(input), 0);
+    number_t source = test_number_from_mpc(input, bits);
+    bool ok = num_is_valid(source) && test_number_unary_reference(actual, source, evaluate);
+    num_destroy(&source);
+    mpc_clear(input);
+    return ok;
+}
 
 void run_number_multiprecision_tests(void)
 {
@@ -224,8 +244,19 @@ void run_number_multiprecision_tests(void)
                                     "0.481574618807528644332162353056970575219078891");
 
         ASSERT_NUMBER_EQ(trig_identity, NUM_ONE);
-        ASSERT_NUMBER_EQ(tan_x, tan_identity);
-        ASSERT_NUMBER_EQ(sqrt_identity, x);
+        ASSERT_TRUE(pi_quotient_unary_matches(sin_x, 7, mpc_sin));
+        ASSERT_TRUE(pi_quotient_unary_matches(cos_x, 7, mpc_cos));
+        ASSERT_TRUE(pi_quotient_unary_matches(tan_x, 7, mpc_tan));
+        /* Independently rounded sin, cos and tan need not satisfy the quotient identity bit for bit.
+         * At this well-conditioned argument, sixteen relative precision units enclose their combined
+         * rounding. Each direct function must additionally match its independently rounded oracle above. */
+        number_t tangent_error = num_abs(num_sub(tan_x, tan_identity));
+        number_t tangent_bound = num_ldexp(NUM_ONE, (int)num_get_exponent2(tan_x) - MATH_PRECISION_BITS + 4);
+        ASSERT_TRUE(num_le(tangent_error, tangent_bound));
+        ASSERT_TRUE(pi_quotient_unary_matches(sqrt_x, 7, mpc_sqrt));
+        number_t root_error = num_abs(num_sub(sqrt_identity, x));
+        number_t root_bound = num_ldexp(NUM_ONE, (int)num_get_exponent2(x) - MATH_PRECISION_BITS + 3);
+        ASSERT_TRUE(num_le(root_error, root_bound));
         assert_number_string_prefix("num_log(num_exp(NUM_PI / 7)) at 256 bits", log_exp_x,
                                     "0.448798950512827605494663340468500412028167057");
 

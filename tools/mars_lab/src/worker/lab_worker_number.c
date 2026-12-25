@@ -14,6 +14,8 @@
 
 #include "number-t.h"
 #include "string-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
 #include "internal/number_format_internal.h"
 #define MARS_SHARED_EXPR_INTERNAL_ACCESS
@@ -110,7 +112,9 @@ string_t *lab_worker_number_text(number_t value, int precision)
     number_t real = num_real_part(value), imaginary = num_imag_part(value);
     number_t magnitude = num_abs(imaginary);
     /* Match number's complex formatting: render components at the requested working precision. */
-    number_t zero = num_new(), real_decimal = num_add(real, zero), imag_decimal = num_add(magnitude, zero);
+    size_t bits = num_get_effective_prec_bits(value);
+    number_t real_decimal = num_as_inexact_real_prec(real, bits);
+    number_t imag_decimal = num_as_inexact_real_prec(magnitude, bits);
     string_t *a = num_is_zero(real) ? string_new() : lab_worker_number_real(real_decimal, precision, true);
     string_t *b = num_is_one(magnitude) ? string_new() : lab_worker_number_real(imag_decimal, precision, true);
     bool negative = num_sign(imaginary) < 0;
@@ -120,7 +124,6 @@ string_t *lab_worker_number_text(number_t value, int precision)
     string_free(a);
     num_destroy(&imag_decimal);
     num_destroy(&real_decimal);
-    num_destroy(&zero);
     num_destroy(&magnitude);
     num_destroy(&imaginary);
     num_destroy(&real);
@@ -151,11 +154,12 @@ string_t *lab_worker_error_text(number_t value, number_t error, int precision)
 {
     if (!lab_worker_error_visible(value, error, precision))
         return string_new();
-    /* Inexact zero selects decimal formatting even for an exact rational estimate. */
-    number_t zero = num_new(), decimal = num_add(error, zero);
+    /* Select decimal presentation explicitly for exact fractions and integer estimates too. */
+    size_t bits = num_get_effective_prec_bits(error);
+    number_t decimal = num_is_real(error) ? num_as_inexact_real_prec(error, bits) :
+                                          num_as_complex_prec(error, bits);
     string_t *text = num_is_real(decimal) || !num_is_finite(decimal)
                          ? lab_worker_number_real(decimal, 3, false) : lab_worker_number_text(decimal, 3);
     num_destroy(&decimal);
-    num_destroy(&zero);
     return text;
 }

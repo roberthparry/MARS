@@ -6,7 +6,7 @@
  * CPU/wall samples retain context-switch counts. Imported independent integers
  * check both engines before and after timing. These timings do not replace the
  * fresh-result public API benchmarks or change their performance requirements.
- * NUMBER2_BENCH_MIN_MS permits longer calibration without changing default cases
+ * NUMBER_BENCH_MIN_MS permits longer calibration without changing default cases
  * or removing observations; the ordinary calibration remains ten milliseconds.
  */
 #include <gmp.h>
@@ -138,7 +138,7 @@ static void measure(unsigned long n)
 /* Preserve complete default boundaries while allowing focused developer selections. */
 int main(int argc, char **argv)
 {
-    const char *milliseconds = getenv("NUMBER2_BENCH_MIN_MS");
+    const char *milliseconds = getenv("NUMBER_BENCH_MIN_MS");
     if (milliseconds) {
         char *end;
         unsigned long duration = strtoul(milliseconds, &end, 10);

@@ -6,14 +6,14 @@
  * Real-axis Gamma values and analytic logarithmic phase turns use MPFR directly. These developer
  * references are never linked into the numerical archive and expose no implementation layouts.
  */
-#ifndef MARS_NUMBER2_BETA_COMPLEX_REFERENCE_H
-#define MARS_NUMBER2_BETA_COMPLEX_REFERENCE_H
+#ifndef MARS_NUMBER_BETA_COMPLEX_REFERENCE_H
+#define MARS_NUMBER_BETA_COMPLEX_REFERENCE_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Calculate independently widened Beta or continuous log-Beta for original finite coordinates.
@@ -29,6 +29,6 @@
  * remain unchanged, and immutable calls with disjoint destinations are reentrant. This is developer
  * reference work, not a production numerical backend.
  */
-bool test_beta_complex_reference(number2_t a, number2_t b, bool logarithmic, size_t guard, mpc_ptr output);
+bool test_beta_complex_reference(number_t a, number_t b, bool logarithmic, size_t guard, mpc_ptr output);
 
 #endif

@@ -15,22 +15,22 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 typedef struct {
-    number2_t (*native)(number2_t);
+    number_t (*native)(number_t);
     int (*real)(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t);
     int (*cartesian)(mpc_ptr, mpc_srcptr, mpc_rnd_t);
 } operation_t;
 
 static const operation_t operations[] = {
-    [0] = {num2_asec,    mpfr_acos,  mpc_acos},
-    [1] = {num2_acosec,  mpfr_asin,  mpc_asin},
-    [2] = {num2_acot,    NULL,       NULL},
-    [3] = {num2_asech,   mpfr_acosh, mpc_acosh},
-    [4] = {num2_acosech, mpfr_asinh, mpc_asinh},
-    [5] = {num2_acoth,   mpfr_atanh, mpc_atanh},
+    [0] = {num_asec,    mpfr_acos,  mpc_acos},
+    [1] = {num_acosec,  mpfr_asin,  mpc_asin},
+    [2] = {num_acot,    NULL,       NULL},
+    [3] = {num_asech,   mpfr_acosh, mpc_acosh},
+    [4] = {num_acosech, mpfr_asinh, mpc_asinh},
+    [5] = {num_acoth,   mpfr_atanh, mpc_atanh},
 };
 
 static unsigned selected, assertions;
@@ -94,49 +94,49 @@ static void reference(mpc_ptr result, mpq_srcptr source, unsigned operation, siz
 
 static void check(sqlite3_stmt *row, size_t bits, bool floating)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     selected = (unsigned)sqlite3_column_int(row, 0); selected_bits = bits; floating_source = floating;
     unsigned operation = (unsigned)sqlite3_column_int(row, 1);
     require(scope && operation < sizeof(operations) / sizeof(*operations), "registered ordinary inverse fixture");
-    require(!num2_set_default_prec_bits(bits), "selected native result precision");
+    require(!num_set_default_prec_bits(bits), "selected native result precision");
     mpq_t ratio;
     mpq_init(ratio); original_ratio(row, ratio);
-    number2_t source;
+    number_t source;
     if (floating) {
         mpfr_t captured;
         mpfr_init2(captured, bits); mpfr_set_q(captured, ratio, MPFR_RNDN);
-        source = test_num2_from_mpfr(captured);
+        source = test_num_from_mpfr(captured);
         mpfr_get_q(ratio, captured); mpfr_clear(captured);
     } else {
         char *literal = mpq_get_str(NULL, 10, ratio);
         require(literal != NULL, "independent exact source text");
-        source = num2_create_from_string(literal); free(literal);
+        source = num_create_from_string(literal); free(literal);
     }
-    require(num2_is_valid(source), "original native source owner");
+    require(num_is_valid(source), "original native source owner");
     mpc_t expected, wider;
     mpc_init2(expected, bits); mpc_init2(wider, bits);
     reference(expected, ratio, operation, 256); reference(wider, ratio, operation, 512);
     require(mpfr_equal_p(mpc_realref(expected), mpc_realref(wider)) &&
             mpfr_equal_p(mpc_imagref(expected), mpc_imagref(wider)), "two independently wider reference budgets agree");
-    number2_t value = operations[operation].native(source);
-    require(num2_is_valid(value), "native inverse result");
-    number2_t parts[2] = {num2_real_part(value), num2_imag_part(value)};
+    number_t value = operations[operation].native(source);
+    require(num_is_valid(value), "native inverse result");
+    number_t parts[2] = {num_real_part(value), num_imag_part(value)};
     mpfr_t actual;
     mpfr_init2(actual, bits);
     for (unsigned component = 0; component < 2; ++component) {
         mpfr_srcptr original = component ? mpc_imagref(expected) : mpc_realref(expected);
         bool imported;
-        if (num2_constant_name(parts[component])) {
-            char *text = num2_to_c_string(parts[component]);
+        if (num_constant_name(parts[component])) {
+            char *text = num_to_c_string(parts[component]);
             imported = text && !mpfr_set_str(actual, text, 10, MPFR_RNDN);
             free(text);
         } else {
-            imported = test_num2_real_to_mpfr(parts[component], actual);
+            imported = test_num_real_to_mpfr(parts[component], actual);
         }
         if (!imported) {
-            char *text = num2_to_c_string(parts[component]);
+            char *text = num_to_c_string(parts[component]);
             fprintf(stderr, "coordinate=%u stored_bits=%zu finite=%u text=%s\n", component,
-                    num2_get_prec_bits(parts[component]), num2_is_finite(parts[component]), text ? text : "(invalid)");
+                    num_get_prec_bits(parts[component]), num_is_finite(parts[component]), text ? text : "(invalid)");
             free(text);
         }
         require(imported, "complete native coordinate import");
@@ -148,8 +148,8 @@ static void check(sqlite3_stmt *row, size_t bits, bool floating)
     }
     const char *known = (const char *)sqlite3_column_text(row, 5);
     if (known) {
-        number2_t literal = num2_create_from_string(known);
-        require(num2_eq(value, literal), "persistent exact endpoint expectation");
+        number_t literal = num_create_from_string(known);
+        require(num_eq(value, literal), "persistent exact endpoint expectation");
     }
     mpfr_clear(actual); mpc_clear(expected); mpc_clear(wider); mpq_clear(ratio);
 }
@@ -158,9 +158,9 @@ int main(void)
 {
     sqlite3 *database = NULL;
     sqlite3_stmt *rows = NULL;
-    const char *filter = getenv("NUMBER2_INVERSE_ROUTE_CASE");
-    const char *precision_filter = getenv("NUMBER2_INVERSE_ROUTE_BITS");
-    size_t original = num2_get_default_prec_bits();
+    const char *filter = getenv("NUMBER_INVERSE_ROUTE_CASE");
+    const char *precision_filter = getenv("NUMBER_INVERSE_ROUTE_BITS");
+    size_t original = num_get_default_prec_bits();
     int original_mode = fegetround();
     require(sqlite3_open_v2("tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK,
             "open existing persistent source fixtures read-only");
@@ -183,7 +183,7 @@ int main(void)
     }
     require(count != 0, "selected inverse fixtures exist");
     sqlite3_finalize(rows); sqlite3_close(database);
-    require(!num2_set_default_prec_bits(original) && !fesetround(original_mode), "restore default precision and host mode");
+    require(!num_set_default_prec_bits(original) && !fesetround(original_mode), "restore default precision and host mode");
     printf("PASS reciprocal inverse routes: %u fixtures, %u assertions\n", count, assertions);
     return 0;
 }

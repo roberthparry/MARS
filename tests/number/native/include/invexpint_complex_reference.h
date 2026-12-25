@@ -5,14 +5,14 @@
  * Tests and timing setup reconstruct original rational, named or stored Cartesian sources, then
  * solve with the separate MPC entire-series forward oracle. No reference code enters the library.
  */
-#ifndef MARS_NUMBER2_TEST_INVEXPINT_COMPLEX_REFERENCE_H
-#define MARS_NUMBER2_TEST_INVEXPINT_COMPLEX_REFERENCE_H
+#ifndef MARS_NUMBER_TEST_INVEXPINT_COMPLEX_REFERENCE_H
+#define MARS_NUMBER_TEST_INVEXPINT_COMPLEX_REFERENCE_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Independently reconstruct and solve a non-real positive-germ inverse-integral fixture.
@@ -28,6 +28,6 @@
  * Compare two guard budgets before admitting a rounding. This developer reference is not a universal
  * rounding proof. All temporaries are released; defaults/host mode stay unchanged and calls are reentrant.
  */
-bool test_invexpint_complex_reference(number2_t source, unsigned family, size_t guard, mpc_ptr output);
+bool test_invexpint_complex_reference(number_t source, unsigned family, size_t guard, mpc_ptr output);
 
 #endif

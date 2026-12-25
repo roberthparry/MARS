@@ -3,17 +3,17 @@
  * @brief Independent complex Gamma references shared by local tests and owning benchmarks.
  *
  * MPC compositions use individually logged recurrence factors and MPFR zeta-derived Stirling terms.
- * No native Number2 coefficient or mathematical result contributes to the reference. Numerical source
+ * No native Number coefficient or mathematical result contributes to the reference. Numerical source
  * interchange is borrowed from ordinary test support; this header exposes no implementation layouts.
  */
-#ifndef MARS_NUMBER2_GAMMA_COMPLEX_REFERENCE_H
-#define MARS_NUMBER2_GAMMA_COMPLEX_REFERENCE_H
+#ifndef MARS_NUMBER_GAMMA_COMPLEX_REFERENCE_H
+#define MARS_NUMBER_GAMMA_COMPLEX_REFERENCE_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Evaluate independently widened Gamma or analytic log-Gamma of an original Cartesian value.
@@ -27,6 +27,6 @@
  * recurrence is limited to100000 factors; all reference temporaries are released and immutable calls
  * with independent destinations are reentrant. This helper is never linked into the numerical archive.
  */
-bool test_gamma_complex_reference(number2_t source, bool logarithmic, size_t guard, mpc_ptr output);
+bool test_gamma_complex_reference(number_t source, bool logarithmic, size_t guard, mpc_ptr output);
 
 #endif

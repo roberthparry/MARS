@@ -25,6 +25,15 @@ with `num_display_kind()` and `num_component_display()` as described in the
 categories; a floating imaginary component does not force an exact real fraction into floating storage.
 These policies describe numerical result presentation and leave the underlying symbolic algebra unchanged.
 
+An owning value returned by `expr_eval()` keeps the precision of that evaluation
+when the default precision later changes. Re-evaluating the expression can produce
+a new value at the new precision. Named constants in the expression itself retain
+their identities. Symbolic rational integration preserves radical factors and live
+parameters rather than replacing them with rounded decimal coefficients or copies
+of their current bindings.
+Expressions containing undefined numerical literals can reach a stable simplified
+form while retaining the Number module's NaN comparison rules.
+
 ## Nearest-integer rounding
 
 `round(x)` and the public constructor `expr_round(x)` round to the nearest
@@ -993,7 +1002,7 @@ additional special functions, parameter conditions or continuation machinery.
 | `qdigamma` | Depends on the base, poles and the source's position; a direct zero argument can be singular. |
 | `lambert_S` | No dedicated Laplace transform rule. Growth, cuts and poles depend on the parameters and argument placement; unsupported cases retain their symbolic transform. |
 | `zetah`, `zatahp` | Varying the order or the offset gives different convergence and pole conditions. |
-| `zetainv`, `zetapinv`, `invzetah_s`, `invzetah_a` | No dedicated inverse-zeta Laplace rules. The selected argument and branch determine domains and endpoint behaviour. |
+| `zetainv`, `zetainvn`, `zetapinv`, `invzetah_s`, `invzetah_a` | No dedicated inverse-zeta Laplace rules. The selected argument and branch determine domains and endpoint behaviour. |
 | `lerch_phi`, `lommel_S`, `appell_F1`, `appell_F2`, `appell_F3`, `appell_F4`, `lauricella_F`, `hypergeometric_pFq` | Parameter-dependent growth, cuts and singularities prevent a universal formula for arbitrary argument placement. |
 | `beta`, `logbeta`, `beta_pdf`, `logbeta_pdf`, `binomial`, `harmonic_poly` | Parameter positions matter. Polynomial specialisations may reduce to existing rules. The current beta-density constructor is an analytic expression, not an automatically compactly supported density. |
 | `chebyshev_Tn`, `chebyshev_Un`, `hermite_Hn` | Fixed non-negative integral degrees give polynomials with ordinary Laplace transforms. Direct named-polynomial Laplace rules are not yet implemented; their Fourier pairs are documented separately. |

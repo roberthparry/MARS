@@ -14,9 +14,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
 #define MARS_NUMZ_SEQUENCES_INTERNAL_ACCESS
 #include "numz_sequences.h"
 #define MARS_NUMZ_PRODUCTS_INTERNAL_ACCESS
@@ -57,12 +57,12 @@ static void require(bool ok)
     }
 }
 
-static void equal(number2_t number, mpz_srcptr expected)
+static void equal(number_t number, mpz_srcptr expected)
 {
-    require(num2_is_valid(number) && num2_is_exact(number) && num2_is_integer(number));
-    require(num2_sign(number) == mpz_sgn(expected) && num2_word_count(&number) == mpz_size(expected));
+    require(num_is_valid(number) && num_is_exact(number) && num_is_integer(number));
+    require(num_sign(number) == mpz_sgn(expected) && num_word_count(&number) == mpz_size(expected));
     for (size_t i = 0; i < mpz_size(expected); ++i)
-        require(num2_word(&number, i) == mpz_getlimbn(expected, (mp_size_t)i));
+        require(num_word(&number, i) == mpz_getlimbn(expected, (mp_size_t)i));
 }
 
 static void check_value(unsigned long n)
@@ -70,12 +70,12 @@ static void check_value(unsigned long n)
     mpz_t expected;
     mpz_init(expected);
     mpz_fib_ui(expected, n);
-    number2_t value = num2_fibonacci(n), clone = num2_clone(value);
+    number_t value = num_fibonacci(n), clone = num_clone(value);
     equal(value, expected);
     equal(clone, expected);
-    num2_destroy(&value);
+    num_destroy(&value);
     equal(clone, expected);
-    num2_destroy(&clone);
+    num_destroy(&clone);
     mpz_clear(expected);
 }
 
@@ -85,24 +85,24 @@ static void check_growing_owner(void)
     mpz_inits(expected, original, NULL);
     mpz_fib_ui(expected, 2048);
     mpz_set(original, expected);
-    number2_t value = num2_fibonacci(2048), copy = num2_clone(value), q = num2_new(), r = num2_new();
-    require(num2_add_into(&value, &value, &value));
+    number_t value = num_fibonacci(2048), copy = num_clone(value), q = num_new(), r = num_new();
+    require(num_add_into(&value, &value, &value));
     mpz_mul_ui(expected, expected, 2);
     equal(value, expected);
-    require(num2_mul_into(&value, &value, &value));
+    require(num_mul_into(&value, &value, &value));
     mpz_mul(expected, expected, expected);
     equal(value, expected);
     equal(copy, original);
-    require(num2_divmod_into(&value, &copy, &q, &r));
+    require(num_divmod_into(&value, &copy, &q, &r));
     mpz_fdiv_q(expected, expected, original);
     equal(q, expected);
-    require(num2_is_zero(r));
-    num2_destroy(&copy);
-    require(num2_divmod_into(&value, &q, &value, &r));
+    require(num_is_zero(r));
+    num_destroy(&copy);
+    require(num_divmod_into(&value, &q, &value, &r));
     equal(value, original);
-    num2_destroy(&q);
-    num2_destroy(&r);
-    num2_destroy(&value);
+    num_destroy(&q);
+    num_destroy(&r);
+    num_destroy(&value);
     mpz_clears(expected, original, NULL);
 }
 
@@ -132,23 +132,23 @@ static void check_failure_index(unsigned long n, bool scoped)
 {
     bool succeeded = false;
     for (long budget = 0; budget < 10 && !succeeded; ++budget) {
-        num2_scope_t *scope = scoped ? num2_scope_enter() : NULL;
+        num_scope_t *scope = scoped ? num_scope_enter() : NULL;
         require(!scoped || scope);
         allocation_budget = budget;
-        number2_t value = num2_fibonacci(n);
+        number_t value = num_fibonacci(n);
         allocation_budget = -1;
-        succeeded = num2_is_valid(value);
+        succeeded = num_is_valid(value);
         if (succeeded) {
             mpz_t expected;
             mpz_init(expected);
             mpz_fib_ui(expected, n);
             equal(value, expected);
-            value = num2_scope_detach(value);
+            value = num_scope_detach(value);
             mpz_clear(expected);
         }
         if (scope)
-            num2_scope_leave(&scope);
-        num2_destroy(&value);
+            num_scope_leave(&scope);
+        num_destroy(&value);
     }
     require(succeeded);
 }
@@ -164,29 +164,29 @@ static void check_partition_failure(unsigned long n, bool scoped)
     for (unsigned long coin = 1; coin <= n; ++coin)
         for (unsigned long i = coin; i <= n; ++i)
             mpz_add(values[i], values[i], values[i - coin]);
-    number2_t input = num2_create_from_long((long)n);
+    number_t input = num_create_from_long((long)n);
     bool succeeded = false;
     for (long budget = 0; budget < 10 && !succeeded; ++budget) {
-        num2_scope_t *scope = scoped ? num2_scope_enter() : NULL;
+        num_scope_t *scope = scoped ? num_scope_enter() : NULL;
         require(!scoped || scope);
         allocation_budget = budget;
         errno = 0;
-        number2_t value = num2_partition(input);
+        number_t value = num_partition(input);
         int error = errno;
         allocation_budget = -1;
-        succeeded = num2_is_valid(value);
+        succeeded = num_is_valid(value);
         if (succeeded) {
             equal(value, values[n]);
-            value = num2_scope_detach(value);
+            value = num_scope_detach(value);
         } else {
             require(error == ENOMEM);
-            require(num2_is_valid(input) && num2_word(&input, 0) == n);
+            require(num_is_valid(input) && num_word(&input, 0) == n);
         }
-        num2_scope_leave(&scope);
-        num2_destroy(&value);
+        num_scope_leave(&scope);
+        num_destroy(&value);
     }
     require(succeeded);
-    num2_destroy(&input);
+    num_destroy(&input);
     for (unsigned long i = 0; i <= n; ++i)
         mpz_clear(values[i]);
     free(values);
@@ -245,9 +245,9 @@ int main(void)
     check_partition_failure(4096, false);
     check_partition_failure(4096, true);
     errno = 0;
-    number2_t excessive = numz_partition(ULONG_MAX);
-    require(!num2_is_valid(excessive) && errno == EOVERFLOW);
-    num2_destroy(&excessive);
+    number_t excessive = numz_partition(ULONG_MAX);
+    require(!num_is_valid(excessive) && errno == EOVERFLOW);
+    num_destroy(&excessive);
     printf("PASS exact Fibonacci and result ownership: %zu assertions\n", assertions);
     return 0;
 }

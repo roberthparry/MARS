@@ -19,7 +19,7 @@
 #include <mpfr.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions, current_precision, allocation_requests, failure_at = SIZE_MAX;
@@ -62,21 +62,21 @@ static void require(bool condition)
     }
 }
 
-static void equal_real(number2_t value, mpfr_srcptr expected)
+static void equal_real(number_t value, mpfr_srcptr expected)
 {
-    require(num2_is_valid(value) && num2_is_real(value));
-    number2_t part = num2_real_part(value);
+    require(num_is_valid(value) && num_is_real(value));
+    number_t part = num_real_part(value);
     mpfr_t actual;
     mpfr_init2(actual, current_precision);
     mpq_t exact;
     mpq_init(exact);
-    require(num2_is_valid(part) && test_num2_to_q(part, exact));
+    require(num_is_valid(part) && test_num_to_q(part, exact));
     mpfr_set_q(actual, exact, MPFR_RNDN);
     if (!mpfr_equal_p(actual, expected))
         mpfr_fprintf(stderr, "actual=%Rg expected=%Rg\n", actual, expected);
     require(mpfr_equal_p(actual, expected));
-    require(num2_get_effective_prec_bits(value) == current_precision);
-    num2_destroy(&part);
+    require(num_get_effective_prec_bits(value) == current_precision);
+    num_destroy(&part);
     mpq_clear(exact);
     mpfr_clear(actual);
 }
@@ -102,14 +102,14 @@ static void positive_cases(void)
     static const long values[][2] = {{0, 1}, {1, 1}, {1, 8}, {17, 43}, {81, 16}, {531441, 1}, {17, 8}};
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         current_precision = precisions[p];
-        require(!num2_set_default_prec_bits(current_precision));
+        require(!num_set_default_prec_bits(current_precision));
         mpq_t source;
         mpq_init(source);
         mpfr_t captured, expected, confirm;
         mpfr_inits2(current_precision, captured, expected, confirm, (mpfr_ptr)0);
         for (size_t d = 0; d < sizeof(degrees) / sizeof(*degrees); ++d) {
             current_degree = degrees[d];
-            number2_t order = num2_create_from_long((long)current_degree);
+            number_t order = num_create_from_long((long)current_degree);
             for (size_t i = 0; i <= sizeof(values) / sizeof(*values); ++i) {
                 bool pi = i == sizeof(values) / sizeof(*values);
                 for (unsigned floating = 0; floating < (pi ? 1u : 2u); ++floating) {
@@ -119,20 +119,20 @@ static void positive_cases(void)
                         mpfr_set_q(captured, source, MPFR_RNDN);
                         mpfr_get_q(source, captured);
                     }
-                    number2_t value = pi ? num2_pi() : floating ? test_num2_from_mpfr(captured) : test_num2_from_q(source);
-                    number2_t before = num2_clone(value);
+                    number_t value = pi ? num_pi() : floating ? test_num_from_mpfr(captured) : test_num_from_q(source);
+                    number_t before = num_clone(value);
                     positive_reference(expected, source, pi, 256);
                     positive_reference(confirm, source, pi, 512);
                     require(mpfr_equal_p(expected, confirm));
-                    number2_t result = num2_root(value, order);
+                    number_t result = num_root(value, order);
                     equal_real(result, expected);
-                    require(num2_eq(before, value) && num2_get_default_prec_bits() == current_precision);
-                    num2_destroy(&result);
-                    num2_destroy(&before);
-                    num2_destroy(&value);
+                    require(num_eq(before, value) && num_get_default_prec_bits() == current_precision);
+                    num_destroy(&result);
+                    num_destroy(&before);
+                    num_destroy(&value);
                 }
             }
-            num2_destroy(&order);
+            num_destroy(&order);
         }
         mpfr_clears(captured, expected, confirm, (mpfr_ptr)0);
         mpq_clear(source);
@@ -151,18 +151,18 @@ static void halfway_cases(void)
     mpq_init(source);
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         current_precision = precisions[p];
-        const char *selected = getenv("NUMBER2_TEST_ROOT_PRECISION");
+        const char *selected = getenv("NUMBER_TEST_ROOT_PRECISION");
         if (selected && current_precision != strtoul(selected, NULL, 10))
             continue;
-        require(!num2_set_default_prec_bits(current_precision));
+        require(!num_set_default_prec_bits(current_precision));
         mpfr_t expected;
         mpfr_init2(expected, current_precision);
         for (size_t d = 0; d < sizeof(degrees) / sizeof(*degrees); ++d) {
             current_degree = degrees[d];
-            const char *degree = getenv("NUMBER2_TEST_ROOT_DEGREE");
+            const char *degree = getenv("NUMBER_TEST_ROOT_DEGREE");
             if (degree && current_degree != strtoul(degree, NULL, 10))
                 continue;
-            number2_t order = num2_create_from_long((long)current_degree);
+            number_t order = num_create_from_long((long)current_degree);
             for (unsigned parity = 0; parity < 2; ++parity) {
                 mpz_set_ui(lower, 1);
                 mpz_mul_2exp(lower, lower, current_precision - 1);
@@ -186,23 +186,23 @@ static void halfway_cases(void)
                     if (offset > 0 || (!offset && mpz_odd_p(lower)))
                         mpz_add_ui(rounded, rounded, 1);
                     mpfr_set_z_2exp(expected, rounded, 1 - (mpfr_exp_t)current_precision, MPFR_RNDN);
-                    number2_t value = test_num2_from_q(source), result = num2_root(value, order);
+                    number_t value = test_num_from_q(source), result = num_root(value, order);
                     equal_real(result, expected);
-                    num2_destroy(&result);
-                    number2_t axis = num2_create_from_parts(value, NUM2_ZERO);
-                    result = num2_root(axis, order);
+                    num_destroy(&result);
+                    number_t axis = num_create_from_parts(value, NUM_ZERO);
+                    result = num_root(axis, order);
                     equal_real(result, expected);
-                    num2_destroy(&result);
-                    num2_destroy(&axis);
+                    num_destroy(&result);
+                    num_destroy(&axis);
                     if (current_degree == 3) {
-                        result = num2_cubrt(value);
+                        result = num_cubrt(value);
                         equal_real(result, expected);
-                        num2_destroy(&result);
+                        num_destroy(&result);
                     }
-                    num2_destroy(&value);
+                    num_destroy(&value);
                 }
             }
-            num2_destroy(&order);
+            num_destroy(&order);
         }
         mpfr_clear(expected);
     }
@@ -231,7 +231,7 @@ static void refinement_cases(void)
     for (size_t sample = 0; sample < 1200; ++sample) {
         current_precision = precisions[sample % (sizeof(precisions) / sizeof(*precisions))];
         current_degree = 4 + sample % 97;
-        require(!num2_set_default_prec_bits(current_precision));
+        require(!num_set_default_prec_bits(current_precision));
         uint64_t words[4];
         for (unsigned i = 0; i < 4; ++i)
             words[i] = next_word(&state);
@@ -254,18 +254,18 @@ static void refinement_cases(void)
             mpfr_set_q(captured, source, MPFR_RNDN);
             mpfr_get_q(source, captured);
         }
-        number2_t value = floating ? test_num2_from_mpfr(captured) : test_num2_from_q(source);
-        number2_t order = num2_create_from_long((long)current_degree), before = num2_clone(value);
+        number_t value = floating ? test_num_from_mpfr(captured) : test_num_from_q(source);
+        number_t order = num_create_from_long((long)current_degree), before = num_clone(value);
         positive_reference(expected, source, false, 256);
         positive_reference(confirm, source, false, 512);
         require(mpfr_equal_p(expected, confirm));
-        number2_t result = num2_root(value, order);
+        number_t result = num_root(value, order);
         equal_real(result, expected);
-        require(num2_eq(before, value) && num2_get_default_prec_bits() == current_precision);
-        num2_destroy(&result);
-        num2_destroy(&before);
-        num2_destroy(&order);
-        num2_destroy(&value);
+        require(num_eq(before, value) && num_get_default_prec_bits() == current_precision);
+        num_destroy(&result);
+        num_destroy(&before);
+        num_destroy(&order);
+        num_destroy(&value);
         mpfr_clears(captured, expected, confirm, (mpfr_ptr)0);
     }
     mpz_clears(numerator, denominator, (mpz_ptr)0);
@@ -277,33 +277,33 @@ static void domain_cases(void)
     context = "root indices are real exact integers independent of their storage or display precision";
     current_precision = 106;
     current_degree = 4;
-    require(!num2_set_default_prec_bits(current_precision));
-    number2_t value = num2_create_from_long(16), four = num2_create_from_double(4);
-    number2_t real_order = num2_create_from_parts(four, NUM2_ZERO);
-    number2_t answer = num2_root(value, real_order);
+    require(!num_set_default_prec_bits(current_precision));
+    number_t value = num_create_from_long(16), four = num_create_from_double(4);
+    number_t real_order = num_create_from_parts(four, NUM_ZERO);
+    number_t answer = num_root(value, real_order);
     mpfr_t expected;
     mpfr_init2(expected, current_precision);
     mpfr_set_ui(expected, 2, MPFR_RNDN);
     equal_real(answer, expected);
-    number2_t limit = num2_create_from_long(INT_MAX), outside = num2_add_long(limit, 1), cleared = {0};
-    num2_destroy(&limit);
-    number2_t bad[] = {num2_create_from_long(-3), NUM2_ZERO, NUM2_ONE, num2_create_from_frac(3, 2),
-                       NUM2_I, NUM2_PI, outside, cleared};
+    number_t limit = num_create_from_long(INT_MAX), outside = num_add_long(limit, 1), cleared = {0};
+    num_destroy(&limit);
+    number_t bad[] = {num_create_from_long(-3), NUM_ZERO, NUM_ONE, num_create_from_frac(3, 2),
+                       NUM_I, NUM_PI, outside, cleared};
     for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); ++i) {
         errno = 0;
-        number2_t result = num2_root(value, bad[i]);
-        require(!num2_is_valid(result) && errno == EDOM);
-        num2_destroy(&result);
-        num2_destroy(bad + i);
+        number_t result = num_root(value, bad[i]);
+        require(!num_is_valid(result) && errno == EDOM);
+        num_destroy(&result);
+        num_destroy(bad + i);
     }
     errno = 0;
-    number2_t invalid = num2_root((number2_t){0}, four);
-    require(!num2_is_valid(invalid) && errno == EINVAL);
-    num2_destroy(&invalid);
-    num2_destroy(&answer);
-    num2_destroy(&real_order);
-    num2_destroy(&four);
-    num2_destroy(&value);
+    number_t invalid = num_root((number_t){0}, four);
+    require(!num_is_valid(invalid) && errno == EINVAL);
+    num_destroy(&invalid);
+    num_destroy(&answer);
+    num_destroy(&real_order);
+    num_destroy(&four);
+    num_destroy(&value);
     mpfr_clear(expected);
 }
 
@@ -329,48 +329,48 @@ static void complex_cases(void)
     static const long coordinates[][2] = {{-16, 0}, {0, 1}, {1, 2}, {-3, -4}, {-1, 0}, {0, 0}};
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         current_precision = precisions[p];
-        const char *selected = getenv("NUMBER2_TEST_ROOT_PRECISION");
+        const char *selected = getenv("NUMBER_TEST_ROOT_PRECISION");
         if (selected && current_precision != strtoul(selected, NULL, 10))
             continue;
-        require(!num2_set_default_prec_bits(current_precision));
+        require(!num_set_default_prec_bits(current_precision));
         mpc_t expected, confirm;
         mpc_init2(expected, current_precision);
         mpc_init2(confirm, current_precision);
         for (size_t d = 0; d < sizeof(degrees) / sizeof(*degrees); ++d) {
             current_degree = degrees[d];
-            const char *degree = getenv("NUMBER2_TEST_ROOT_DEGREE");
+            const char *degree = getenv("NUMBER_TEST_ROOT_DEGREE");
             if (degree && current_degree != strtoul(degree, NULL, 10))
                 continue;
-            number2_t order = num2_create_from_long((long)current_degree);
+            number_t order = num_create_from_long((long)current_degree);
             for (size_t i = 0; i < sizeof(coordinates) / sizeof(*coordinates); ++i) {
                 complex_reference(expected, coordinates[i][0], coordinates[i][1], 256);
                 complex_reference(confirm, coordinates[i][0], coordinates[i][1], 512);
                 require(mpfr_equal_p(mpc_realref(expected), mpc_realref(confirm)) &&
                         mpfr_equal_p(mpc_imagref(expected), mpc_imagref(confirm)));
-                number2_t real = num2_create_from_long(coordinates[i][0]);
-                number2_t imaginary = num2_create_from_long(coordinates[i][1]);
-                number2_t value = num2_create_from_parts(real, imaginary), before = num2_clone(value);
-                number2_t result = num2_root(value, order);
-                require(num2_is_valid(result));
+                number_t real = num_create_from_long(coordinates[i][0]);
+                number_t imaginary = num_create_from_long(coordinates[i][1]);
+                number_t value = num_create_from_parts(real, imaginary), before = num_clone(value);
+                number_t result = num_root(value, order);
+                require(num_is_valid(result));
                 if (selected) {
-                    char *text = num2_to_c_string(result);
+                    char *text = num_to_c_string(result);
                     fprintf(stderr, "root(%ld%+ldi,%lu)=%s\n", coordinates[i][0], coordinates[i][1],
                             current_degree, text ? text : "NULL");
                     free(text);
                 }
-                number2_t components[] = {num2_real_part(result), num2_imag_part(result)};
+                number_t components[] = {num_real_part(result), num_imag_part(result)};
                 equal_real(components[0], mpc_realref(expected));
                 equal_real(components[1], mpc_imagref(expected));
-                require(num2_eq(before, value));
-                num2_destroy(components);
-                num2_destroy(components + 1);
-                num2_destroy(&result);
-                num2_destroy(&before);
-                num2_destroy(&value);
-                num2_destroy(&real);
-                num2_destroy(&imaginary);
+                require(num_eq(before, value));
+                num_destroy(components);
+                num_destroy(components + 1);
+                num_destroy(&result);
+                num_destroy(&before);
+                num_destroy(&value);
+                num_destroy(&real);
+                num_destroy(&imaginary);
             }
-            num2_destroy(&order);
+            num_destroy(&order);
         }
         mpc_clear(expected);
         mpc_clear(confirm);
@@ -385,15 +385,15 @@ static void axis_cases(void)
     static const unsigned long degrees[] = {3, 4, 7, 31, 100};
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         current_precision = precisions[p];
-        require(!num2_set_default_prec_bits(current_precision));
+        require(!num_set_default_prec_bits(current_precision));
         for (size_t d = 0; d < sizeof(degrees) / sizeof(*degrees); ++d) {
             current_degree = degrees[d];
-            number2_t order = num2_create_from_long((long)current_degree);
+            number_t order = num_create_from_long((long)current_degree);
             for (unsigned real_sign = 0; real_sign < 2; ++real_sign) {
                 for (unsigned side = 0; side < 2; ++side) {
-                    number2_t real = num2_create_from_long(real_sign ? -16 : 16);
-                    number2_t zero = num2_create_from_double(side ? -0.0 : 0.0);
-                    number2_t input = num2_create_from_parts(real, zero), result = num2_root(input, order);
+                    number_t real = num_create_from_long(real_sign ? -16 : 16);
+                    number_t zero = num_create_from_double(side ? -0.0 : 0.0);
+                    number_t input = num_create_from_parts(real, zero), result = num_root(input, order);
                     mpc_t expected, confirm;
                     mpc_init2(expected, current_precision);
                     mpc_init2(confirm, current_precision);
@@ -410,21 +410,21 @@ static void axis_cases(void)
                     }
                     require(mpfr_equal_p(mpc_realref(expected), mpc_realref(confirm)) &&
                             mpfr_equal_p(mpc_imagref(expected), mpc_imagref(confirm)));
-                    number2_t parts[] = {num2_real_part(result), num2_imag_part(result)};
+                    number_t parts[] = {num_real_part(result), num_imag_part(result)};
                     equal_real(parts[0], mpc_realref(expected));
                     equal_real(parts[1], mpc_imagref(expected));
-                    require(real_sign || (bool)signbit(num2_to_double(parts[1])) == (bool)side);
-                    num2_destroy(parts);
-                    num2_destroy(parts + 1);
-                    num2_destroy(&result);
-                    num2_destroy(&input);
-                    num2_destroy(&real);
-                    num2_destroy(&zero);
+                    require(real_sign || (bool)signbit(num_to_double(parts[1])) == (bool)side);
+                    num_destroy(parts);
+                    num_destroy(parts + 1);
+                    num_destroy(&result);
+                    num_destroy(&input);
+                    num_destroy(&real);
+                    num_destroy(&zero);
                     mpc_clear(expected);
                     mpc_clear(confirm);
                 }
             }
-            num2_destroy(&order);
+            num_destroy(&order);
         }
     }
 }
@@ -435,34 +435,34 @@ static void controls_group(size_t precision, unsigned long degree)
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     current_precision = precision;
     current_degree = degree;
-    require(!num2_set_default_prec_bits(current_precision));
+    require(!num_set_default_prec_bits(current_precision));
     int previous = fegetround();
     mpfr_t source, expected;
     mpfr_inits2(current_precision, source, expected, (mpfr_ptr)0);
     mpfr_set_d(source, 1.375, MPFR_RNDN);
     mpfr_rootn_ui(expected, source, current_degree, MPFR_RNDN);
-    number2_t value = test_num2_from_mpfr(source), order = num2_create_from_long((long)current_degree);
+    number_t value = test_num_from_mpfr(source), order = num_create_from_long((long)current_degree);
     for (size_t i = 0; i < sizeof(modes) / sizeof(*modes); ++i) {
         require(!fesetround(modes[i]));
-        number2_t result = num2_root(value, order);
+        number_t result = num_root(value, order);
         equal_real(result, expected);
         require(fegetround() == modes[i]);
-        num2_destroy(&result);
+        num_destroy(&result);
     }
     require(!fesetround(previous));
-    number2_t kept = {0};
+    number_t kept = {0};
     {
-        NUM2_SCOPE(scope);
+        NUM_SCOPE(scope);
         require(scope != NULL);
-        number2_t input = num2_clone(value), result = num2_root(input, order);
-        require(num2_is_valid(result));
-        kept = num2_scope_detach(result);
-        num2_destroy(&input);
+        number_t input = num_clone(value), result = num_root(input, order);
+        require(num_is_valid(result));
+        kept = num_scope_detach(result);
+        num_destroy(&input);
     }
     equal_real(kept, expected);
-    num2_destroy(&kept);
-    num2_destroy(&order);
-    num2_destroy(&value);
+    num_destroy(&kept);
+    num_destroy(&order);
+    num_destroy(&value);
     mpfr_clears(source, expected, (mpfr_ptr)0);
 }
 
@@ -478,48 +478,48 @@ static void controls_and_scopes(void)
 
 static void allocation_group(size_t precision, unsigned long degree, bool complex)
 {
-    const char *selected_precision = getenv("NUMBER2_TEST_ROOT_PRECISION");
-    const char *selected_degree = getenv("NUMBER2_TEST_ROOT_DEGREE");
+    const char *selected_precision = getenv("NUMBER_TEST_ROOT_PRECISION");
+    const char *selected_degree = getenv("NUMBER_TEST_ROOT_DEGREE");
     if ((selected_precision && precision != strtoul(selected_precision, NULL, 10)) ||
         (selected_degree && degree != strtoul(selected_degree, NULL, 10)))
         return;
     context = "each owning root allocation may fail without changing borrowed operands or default precision";
     current_precision = precision;
     current_degree = degree;
-    require(!num2_set_default_prec_bits(current_precision));
-    number2_t inputs[4];
-    inputs[0] = num2_create_from_double(1.375);
-    inputs[1] = num2_create_from_frac(17, 43);
-    inputs[2] = num2_create_from_parts(NUM2_ONE, NUM2_ONE);
-    inputs[3] = num2_create_from_parts(inputs[1], NUM2_ZERO);
+    require(!num_set_default_prec_bits(current_precision));
+    number_t inputs[4];
+    inputs[0] = num_create_from_double(1.375);
+    inputs[1] = num_create_from_frac(17, 43);
+    inputs[2] = num_create_from_parts(NUM_ONE, NUM_ONE);
+    inputs[3] = num_create_from_parts(inputs[1], NUM_ZERO);
     size_t cases = complex ? sizeof(inputs) / sizeof(*inputs) : 2;
-    number2_t order = num2_create_from_long((long)current_degree);
+    number_t order = num_create_from_long((long)current_degree);
     for (size_t i = 0; i < cases; ++i) {
-        number2_t before = num2_clone(inputs[i]), warm = num2_root(inputs[i], order);
-        require(num2_is_valid(before) && num2_is_valid(warm));
-        num2_destroy(&warm);
+        number_t before = num_clone(inputs[i]), warm = num_root(inputs[i], order);
+        require(num_is_valid(before) && num_is_valid(warm));
+        num_destroy(&warm);
         allocation_requests = 0;
-        number2_t complete = num2_root(inputs[i], order);
+        number_t complete = num_root(inputs[i], order);
         size_t requests = allocation_requests;
-        require(num2_is_valid(complete) && requests > 0);
+        require(num_is_valid(complete) && requests > 0);
         for (size_t failure = 0; failure < requests; ++failure) {
             allocation_requests = 0;
             failure_at = failure;
             errno = 0;
-            number2_t result = num2_root(inputs[i], order);
+            number_t result = num_root(inputs[i], order);
             int error = errno;
             failure_at = SIZE_MAX;
-            require(!num2_is_valid(result) && error == ENOMEM);
-            require(num2_eq(inputs[i], before) && num2_get_default_prec_bits() == current_precision);
-            num2_destroy(&result);
+            require(!num_is_valid(result) && error == ENOMEM);
+            require(num_eq(inputs[i], before) && num_get_default_prec_bits() == current_precision);
+            num_destroy(&result);
         }
-        num2_destroy(&complete);
-        num2_destroy(&before);
-        num2_destroy(inputs + i);
+        num_destroy(&complete);
+        num_destroy(&before);
+        num_destroy(inputs + i);
     }
     for (size_t i = cases; i < sizeof(inputs) / sizeof(*inputs); ++i)
-        num2_destroy(inputs + i);
-    num2_destroy(&order);
+        num_destroy(inputs + i);
+    num_destroy(&order);
 }
 
 static void allocation_cases(void)
@@ -536,12 +536,12 @@ static void allocation_cases(void)
 
 int main(void)
 {
-    size_t precision = num2_get_default_prec_bits();
+    size_t precision = num_get_default_prec_bits();
     int rounding = fegetround();
-    bool isolated = getenv("NUMBER2_TEST_ROOT_COMPLEX") != NULL;
-    bool halfway = getenv("NUMBER2_TEST_ROOT_HALFWAY") != NULL;
-    bool allocation = getenv("NUMBER2_TEST_ROOT_ALLOCATION") != NULL;
-    bool axis = getenv("NUMBER2_TEST_ROOT_AXIS") != NULL;
+    bool isolated = getenv("NUMBER_TEST_ROOT_COMPLEX") != NULL;
+    bool halfway = getenv("NUMBER_TEST_ROOT_HALFWAY") != NULL;
+    bool allocation = getenv("NUMBER_TEST_ROOT_ALLOCATION") != NULL;
+    bool axis = getenv("NUMBER_TEST_ROOT_AXIS") != NULL;
     if (axis) {
         axis_cases();
     } else if (allocation) {
@@ -561,7 +561,7 @@ int main(void)
         controls_and_scopes();
         allocation_cases();
     }
-    require(!num2_set_default_prec_bits(precision) && rounding == fegetround());
+    require(!num_set_default_prec_bits(precision) && rounding == fegetround());
     printf("PASS public principal roots: %zu assertions\n", assertions);
     return 0;
 }

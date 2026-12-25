@@ -4,7 +4,7 @@
  *
  * Developer tests and owning benchmarks share read-only catalogue loading and final result capture.
  * Real values use MPFR zeta and independent symmetric differences; complex controls use the
- * established implementation at two wider budgets. No reference engine enters Number2's archive.
+ * established implementation at two wider budgets. No reference engine enters Number's archive.
  */
 #pragma once
 
@@ -12,13 +12,13 @@
 #include <stddef.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
-/** @brief One owning catalogue fixture; release source with num2_destroy(). */
+/** @brief One owning catalogue fixture; release source with num_destroy(). */
 typedef struct {
     unsigned id; /**< Persistent identity. */
     size_t precision; /**< Requested final significant bits. */
-    number2_t source; /**< Complete original real or Cartesian argument. */
+    number_t source; /**< Complete original real or Cartesian argument. */
     bool cartesian; /**< Whether explicit Cartesian storage is required. */
     bool domain_error; /**< Whether the real pole is expected to fail. */
 } test_zeta_pair_fixture_t;
@@ -28,7 +28,7 @@ typedef struct {
  * @param id Existing positive fixture identity.
  * @param[out] fixture Required fresh destination, assigned only after successful construction.
  * @return True on success, false for catalogue or construction failure. Source is independently owned
- * and released with num2_destroy(); defaults change to the fixture budget and must be restored by the
+ * and released with num_destroy(); defaults change to the fixture budget and must be restored by the
  * caller. No source address escapes. Catalogue/default setup is serialised.
  */
 bool test_zeta_pair_fixture_load(unsigned id, test_zeta_pair_fixture_t *fixture);
@@ -41,7 +41,7 @@ bool test_zeta_pair_fixture_load(unsigned id, test_zeta_pair_fixture_t *fixture)
  * Exact and ordinary stored coordinates are copied independently. Defaults and sources are unchanged;
  * disjoint immutable captures are reentrant.
  */
-bool test_zeta_pair_capture(number2_t source, mpc_ptr output);
+bool test_zeta_pair_capture(number_t source, mpc_ptr output);
 
 /**
  * @brief Compute independently widened zeta and its analytic first derivative from original digits.
@@ -53,6 +53,6 @@ bool test_zeta_pair_capture(number2_t source, mpc_ptr output);
  * derivatives use symmetric MPFR-zeta differences with a pole-scaled step; complex controls use the
  * established paired recurrence at an independent wider budget. Callers require two wider answers
  * to agree; this is an accuracy control rather than a universal error certificate. Outputs may change
- * on failure. Number defaults are restored; Number2 sources/defaults are unchanged. Serialise defaults.
+ * on failure. Number defaults are restored; Number sources/defaults are unchanged. Serialise defaults.
  */
-bool test_zeta_pair_reference(number2_t source, size_t guard, mpc_ptr value, mpc_ptr derivative);
+bool test_zeta_pair_reference(number_t source, size_t guard, mpc_ptr value, mpc_ptr derivative);

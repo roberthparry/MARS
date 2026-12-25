@@ -3636,7 +3636,7 @@ static void test_nested_unevaluated_integral_integrand(void)
 
 static void example_integrator(void)
 {
-    /* ∫₋₃³ exp(-x²) dx ≈ √π * erf(3) */
+    /* README example: docs/integrator.md; ∫₋₃³ exp(-x²) dx ≈ √π * erf(3). */
     integrator_t *ig = intg_new();
     TEST_NUMBER_AUTO_VALUE(x0, num_create_from_long(0));
     TEST_NUMBER_AUTO_VALUE(lo, num_create_from_long(-3));
@@ -3741,7 +3741,7 @@ static void example_symbolic_fast_path(void)
 
 static void example_ctx(void)
 {
-    /* ∫₀¹ x^2.5 dx = 1 / 3.5 */
+    /* README example: docs/integrator.md; ∫₀¹ x^2.5 dx = 1 / 3.5. */
     integrator_t *ig = intg_new();
     TEST_NUMBER_AUTO_VALUE(x0, num_create_from_long(0));
     TEST_NUMBER_AUTO_VALUE(lo, num_create_from_long(0));

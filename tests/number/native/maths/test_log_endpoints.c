@@ -13,7 +13,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions, precision;
@@ -30,22 +30,22 @@ static void require(bool condition, const char *message)
     }
 }
 
-static bool coordinate(number2_t source, mpfr_ptr output)
+static bool coordinate(number_t source, mpfr_ptr output)
 {
-    if (num2_eq(source, NUM2_ZERO)) {
-        mpfr_set_d(output, num2_to_double(source), MPFR_RNDN);
+    if (num_eq(source, NUM_ZERO)) {
+        mpfr_set_d(output, num_to_double(source), MPFR_RNDN);
         return true;
     }
-    return test_num2_to_mpfr(source, output);
+    return test_num_to_mpfr(source, output);
 }
 
-static void capture(number2_t source, mpc_ptr value)
+static void capture(number_t source, mpc_ptr value)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
     require(coordinate(real, mpc_realref(value)) && coordinate(imaginary, mpc_imagref(value)),
             "capture result coordinates");
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+    num_destroy(&real);
+    num_destroy(&imaginary);
 }
 
 static void reference(mpc_ptr output, unsigned multiplier, size_t extra)
@@ -116,10 +116,10 @@ static void circle_reference(mpc_ptr output, unsigned quadrant, bool nearby, siz
 
 int main(void)
 {
-    const char *choice = getenv("NUMBER2_LOG_ENDPOINT_PRECISION");
+    const char *choice = getenv("NUMBER_LOG_ENDPOINT_PRECISION");
     precision = choice ? strtoul(choice, NULL, 10) : 53;
-    require(!num2_set_default_prec_bits(precision), "requested precision");
-    number2_t (*const operations[])(number2_t) = {num2_log, num2_log2, num2_log10, num2_log1p};
+    require(!num_set_default_prec_bits(precision), "requested precision");
+    number_t (*const operations[])(number_t) = {num_log, num_log2, num_log10, num_log1p};
     const unsigned distances[] = {5, 137, 1024, 4096};
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     int saved = fegetround();
@@ -130,49 +130,49 @@ int main(void)
     for (unsigned multiplier = 1; multiplier <= 3; multiplier += 2) {
         for (unsigned index = 0; index < sizeof(distances) / sizeof(*distances); ++index) {
             selected_distance = distances[index];
-            number2_t two = num2_create_from_long(2), factor = num2_create_from_long(multiplier);
-            number2_t power = num2_pow_int(two, selected_distance), denominator = num2_mul(power, factor);
-            require(num2_is_valid(denominator), "exact denominator");
+            number_t two = num_create_from_long(2), factor = num_create_from_long(multiplier);
+            number_t power = num_pow_int(two, selected_distance), denominator = num_mul(power, factor);
+            require(num_is_valid(denominator), "exact denominator");
             for (selected_side = 0; selected_side < 2; ++selected_side) {
-                number2_t numerator = selected_side ? num2_sub(denominator, NUM2_ONE) :
-                                                     num2_add(denominator, NUM2_ONE);
-                number2_t positive = num2_div(numerator, denominator);
-                require(num2_is_valid(positive) && num2_is_exact(positive), "exact original fraction");
+                number_t numerator = selected_side ? num_sub(denominator, NUM_ONE) :
+                                                     num_add(denominator, NUM_ONE);
+                number_t positive = num_div(numerator, denominator);
+                require(num_is_valid(positive) && num_is_exact(positive), "exact original fraction");
                 for (selected_form = 0; selected_form < 5; ++selected_form) {
-                    number2_t real = selected_form == 1 || selected_form >= 3 ? num2_neg(positive) : num2_clone(positive);
-                    number2_t zero = num2_create_from_double(selected_form == 4 ? -0.0 : 0.0);
-                    number2_t source = selected_form < 2 ? num2_clone(real) : num2_create_from_parts(real, zero);
-                    number2_t snapshot = num2_clone(source);
-                    require(num2_is_valid(source), "immutable original scalar/Cartesian source");
+                    number_t real = selected_form == 1 || selected_form >= 3 ? num_neg(positive) : num_clone(positive);
+                    number_t zero = num_create_from_double(selected_form == 4 ? -0.0 : 0.0);
+                    number_t source = selected_form < 2 ? num_clone(real) : num_create_from_parts(real, zero);
+                    number_t snapshot = num_clone(source);
+                    require(num_is_valid(source), "immutable original scalar/Cartesian source");
                     for (selected_operation = 0; selected_operation < 3; ++selected_operation) {
                         reference(expected, multiplier, 512);
                         reference(confirmed, multiplier, 1024);
                         require(!mpc_cmp(expected, confirmed), "two widened final reference roundings");
                         for (selected_mode = 0; selected_mode < 4; ++selected_mode) {
                             require(!fesetround(modes[selected_mode]), "set host mode");
-                            number2_t result = operations[selected_operation](source);
-                            require(num2_is_valid(result), "owning logarithm result");
+                            number_t result = operations[selected_operation](source);
+                            require(num_is_valid(result), "owning logarithm result");
                             capture(result, actual);
                             require(!mpc_cmp(actual, expected) &&
-                                    num2_get_effective_prec_bits(result) == precision, "component rounding and precision");
-                            require(num2_eq(source, snapshot) && num2_get_default_prec_bits() == precision &&
+                                    num_get_effective_prec_bits(result) == precision, "component rounding and precision");
+                            require(num_eq(source, snapshot) && num_get_default_prec_bits() == precision &&
                                     fegetround() == modes[selected_mode], "unchanged source, default and mode");
-                            num2_destroy(&result);
+                            num_destroy(&result);
                         }
                         require(!fesetround(saved), "restore host mode");
                     }
-                    num2_destroy(&snapshot);
-                    num2_destroy(&source);
-                    num2_destroy(&zero);
-                    num2_destroy(&real);
+                    num_destroy(&snapshot);
+                    num_destroy(&source);
+                    num_destroy(&zero);
+                    num_destroy(&real);
                 }
-                num2_destroy(&positive);
-                num2_destroy(&numerator);
+                num_destroy(&positive);
+                num_destroy(&numerator);
             }
-            num2_destroy(&denominator);
-            num2_destroy(&power);
-            num2_destroy(&factor);
-            num2_destroy(&two);
+            num_destroy(&denominator);
+            num_destroy(&power);
+            num_destroy(&factor);
+            num_destroy(&two);
         }
     }
     for (unsigned nearby = 0; nearby < 2; ++nearby) {
@@ -180,42 +180,42 @@ int main(void)
             selected_distance = nearby ? 137 : 0;
             selected_side = quadrant;
             selected_form = 5 + nearby;
-            number2_t r = num2_create_from_frac(quadrant & 1 ? -3 : 3, 5);
-            number2_t i = num2_create_from_frac(quadrant & 2 ? -4 : 4, 5);
+            number_t r = num_create_from_frac(quadrant & 1 ? -3 : 3, 5);
+            number_t i = num_create_from_frac(quadrant & 2 ? -4 : 4, 5);
             if (nearby) {
-                number2_t two = num2_create_from_long(2), denominator = num2_pow_int(two, 137);
-                number2_t delta = num2_div(NUM2_ONE, denominator), shifted = num2_add(i, delta);
-                num2_destroy(&i);
+                number_t two = num_create_from_long(2), denominator = num_pow_int(two, 137);
+                number_t delta = num_div(NUM_ONE, denominator), shifted = num_add(i, delta);
+                num_destroy(&i);
                 i = shifted;
-                num2_destroy(&delta);
-                num2_destroy(&denominator);
-                num2_destroy(&two);
+                num_destroy(&delta);
+                num_destroy(&denominator);
+                num_destroy(&two);
             }
             for (selected_operation = 0; selected_operation < 4; ++selected_operation) {
-                number2_t real = selected_operation == 3 ? num2_sub(r, NUM2_ONE) : num2_clone(r);
-                number2_t source = num2_create_from_parts(real, i), snapshot = num2_clone(source);
-                require(num2_is_valid(source), "exact unit-circle/nearby original");
+                number_t real = selected_operation == 3 ? num_sub(r, NUM_ONE) : num_clone(r);
+                number_t source = num_create_from_parts(real, i), snapshot = num_clone(source);
+                require(num_is_valid(source), "exact unit-circle/nearby original");
                 circle_reference(expected, quadrant, nearby != 0, 512);
                 circle_reference(confirmed, quadrant, nearby != 0, 1024);
                 require(!mpc_cmp(expected, confirmed), "two widened original-circle references");
                 for (selected_mode = 0; selected_mode < 4; ++selected_mode) {
                     require(!fesetround(modes[selected_mode]), "circle host mode");
-                    number2_t result = operations[selected_operation](source);
-                    require(num2_is_valid(result), "owning exact-circle logarithm");
+                    number_t result = operations[selected_operation](source);
+                    require(num_is_valid(result), "owning exact-circle logarithm");
                     capture(result, actual);
-                    require(!mpc_cmp(actual, expected) && num2_get_effective_prec_bits(result) == precision,
+                    require(!mpc_cmp(actual, expected) && num_get_effective_prec_bits(result) == precision,
                             "circle component rounding and precision");
-                    require(num2_eq(source, snapshot) && num2_get_default_prec_bits() == precision &&
+                    require(num_eq(source, snapshot) && num_get_default_prec_bits() == precision &&
                             fegetround() == modes[selected_mode], "circle source, default and host mode unchanged");
-                    num2_destroy(&result);
+                    num_destroy(&result);
                 }
                 require(!fesetround(saved), "restore circle host mode");
-                num2_destroy(&snapshot);
-                num2_destroy(&source);
-                num2_destroy(&real);
+                num_destroy(&snapshot);
+                num_destroy(&source);
+                num_destroy(&real);
             }
-            num2_destroy(&i);
-            num2_destroy(&r);
+            num_destroy(&i);
+            num_destroy(&r);
         }
     }
     mpc_clear(expected);

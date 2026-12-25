@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include <mpfr.h>
 
-#define MARS_NUMBER2_LAMBERT_REFERENCE_ACCESS
+#define MARS_NUMBER_LAMBERT_REFERENCE_ACCESS
 #include "lambert_w_reference.h"
 
 /* Perform a reference-only cubic iteration at the caller's independently selected work budget. */

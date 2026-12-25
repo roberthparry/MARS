@@ -15,9 +15,11 @@
 #include <string.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_numeric_reference.h"
 #include "observation_fixtures.h"
 
@@ -41,37 +43,37 @@ static void check_recorded(unsigned id)
     int original_mode = fegetround();
     for (unsigned i = 0; i < 4; ++i) {
         require(!fesetround(modes[i]), "select host mode");
-        size_t original_precision = num2_get_default_prec_bits();
+        size_t original_precision = num_get_default_prec_bits();
         test_observation_fixture_t fixture = {0};
         require(test_observation_fixture_load(id, &fixture), "load persistent original operand");
-        require(num2_get_default_prec_bits() == original_precision, "fixture restores construction default");
-        char *before = num2_to_c_string(fixture.value);
+        require(num_get_default_prec_bits() == original_precision, "fixture restores construction default");
+        char *before = num_to_c_string(fixture.value);
         require(before != NULL, fixture.name);
-        require(num2_get_sign(fixture.value) == fixture.sign, "recorded numerical sign");
-        require(num2_get_exponent2(fixture.value) == fixture.exponent, "recorded binary exponent");
-        require(num2_get_mantissa_bits(fixture.value) == fixture.bits, "recorded canonical significand width");
+        require(num_get_sign(fixture.value) == fixture.sign, "recorded numerical sign");
+        require(num_get_exponent2(fixture.value) == fixture.exponent, "recorded binary exponent");
+        require(num_get_mantissa_bits(fixture.value) == fixture.bits, "recorded canonical significand width");
         uint64_t mantissa = UINT64_C(0xdecafbad01234567);
-        bool found = num2_get_mantissa_u64(fixture.value, &mantissa);
+        bool found = num_get_mantissa_u64(fixture.value, &mantissa);
         require(found == fixture.has_mantissa, "recorded unsigned significand applicability");
         require(mantissa == (found ? fixture.mantissa : UINT64_C(0xdecafbad01234567)),
                 "unsigned significand or preserved output");
-        require(!num2_get_mantissa_u64(fixture.value, NULL), "NULL output rejected");
-        char *after = num2_to_c_string(fixture.value);
+        require(!num_get_mantissa_u64(fixture.value, NULL), "NULL output rejected");
+        char *after = num_to_c_string(fixture.value);
         require(after && !strcmp(before, after), "queries preserve original source");
         free(before); free(after);
-        require(fegetround() == modes[i] && num2_get_default_prec_bits() == original_precision,
+        require(fegetround() == modes[i] && num_get_default_prec_bits() == original_precision,
                 "queries retain host mode and precision default");
         test_observation_fixture_clear(&fixture);
     }
     require(!fesetround(original_mode), "restore original host mode");
 }
 
-static void check_reference(number2_t value, mpfr_srcptr expected)
+static void check_reference(number_t value, mpfr_srcptr expected)
 {
-    require(num2_is_valid(value), "construct independent stored reference operand");
+    require(num_is_valid(value), "construct independent stored reference operand");
     long exponent = mpfr_zero_p(expected) ? 0 : (long)mpfr_get_exp(expected) - 1;
-    require(num2_get_exponent2(value) == exponent, "independent leading exponent");
-    require(num2_get_sign(value) == (mpfr_sgn(expected) > 0) - (mpfr_sgn(expected) < 0),
+    require(num_get_exponent2(value) == exponent, "independent leading exponent");
+    require(num_get_sign(value) == (mpfr_sgn(expected) > 0) - (mpfr_sgn(expected) < 0),
             "independent numerical sign");
     mpz_t significand;
     mpz_init(significand);
@@ -79,9 +81,9 @@ static void check_reference(number2_t value, mpfr_srcptr expected)
     mpz_abs(significand, significand);
     if (mpz_sgn(significand)) mpz_tdiv_q_2exp(significand, significand, mpz_scan1(significand, 0));
     size_t bits = mpz_sgn(significand) ? mpz_sizeinbase(significand, 2) : 0;
-    require(num2_get_mantissa_bits(value) == bits, "independent canonical significand width");
+    require(num_get_mantissa_bits(value) == bits, "independent canonical significand width");
     uint64_t mantissa = UINT64_C(0x123456789abcdef0);
-    bool found = num2_get_mantissa_u64(value, &mantissa), wanted = bits && bits <= 64;
+    bool found = num_get_mantissa_u64(value, &mantissa), wanted = bits && bits <= 64;
     require(found == wanted, "independent short-significand applicability");
     uint64_t expected_word = 0;
     size_t count = 0;
@@ -94,12 +96,12 @@ static void check_reference(number2_t value, mpfr_srcptr expected)
 static void invalid_inputs(void)
 {
     selected = 1000;
-    number2_t invalid = {0};
+    number_t invalid = {0};
     uint64_t output = 37;
-    require(!num2_get_sign(invalid) && !num2_get_exponent2(invalid) && !num2_get_mantissa_bits(invalid),
+    require(!num_get_sign(invalid) && !num_get_exponent2(invalid) && !num_get_mantissa_bits(invalid),
             "invalid observations give zero");
-    require(!num2_get_mantissa_u64(invalid, &output) && output == 37, "invalid output is preserved");
-    require(!num2_get_mantissa_u64(NUM2_PI, NULL), "NULL named output declines before materialisation");
+    require(!num_get_mantissa_u64(invalid, &output) && output == 37, "invalid output is preserved");
+    require(!num_get_mantissa_u64(NUM_PI, NULL), "NULL named output declines before materialisation");
 }
 
 static void wide_fractions(void)
@@ -107,21 +109,21 @@ static void wide_fractions(void)
     selected = 1001;
     static const unsigned powers[] = {1, 15, 16, 31, 32, 63, 64, 65, 127, 128, 129, 255, 512, 1024, 4096};
     for (unsigned i = 0; i < sizeof(powers) / sizeof(*powers); ++i) {
-        number2_t power = num2_shl(NUM2_ONE, powers[i]);
-        number2_t below = num2_sub(power, NUM2_ONE), above = num2_add(power, NUM2_ONE);
-        number2_t values[] = {num2_div(NUM2_ONE, above), num2_div(below, power),
-                               num2_div(above, power), num2_neg(above)};
+        number_t power = number_shl_floor(NUM_ONE, powers[i]);
+        number_t below = num_sub(power, NUM_ONE), above = num_add(power, NUM_ONE);
+        number_t values[] = {num_div(NUM_ONE, above), num_div(below, power),
+                               num_div(above, power), num_neg(above)};
         long exponents[] = {-(long)powers[i] - 1, -1, 0, (long)powers[i]};
         for (unsigned j = 0; j < 4; ++j) {
-            require(num2_is_valid(values[j]) && num2_get_exponent2(values[j]) == exponents[j],
+            require(num_is_valid(values[j]) && num_get_exponent2(values[j]) == exponents[j],
                     "wide exact power boundary");
-            require(!num2_get_mantissa_bits(values[j]), "exact storage has no floating significand");
+            require(!num_get_mantissa_bits(values[j]), "exact storage has no floating significand");
             uint64_t unchanged = 17;
-            require(!num2_get_mantissa_u64(values[j], &unchanged) && unchanged == 17,
+            require(!num_get_mantissa_u64(values[j], &unchanged) && unchanged == 17,
                     "wide exact storage preserves unsigned output");
-            num2_destroy(values + j);
+            num_destroy(values + j);
         }
-        num2_destroy(&power); num2_destroy(&below); num2_destroy(&above);
+        num_destroy(&power); num_destroy(&below); num_destroy(&above);
     }
 }
 
@@ -142,15 +144,15 @@ static void floating_and_order(void)
                 if (variant % 3 == 1) mpfr_nextabove(neighbour);
                 if (variant % 3 == 2) mpfr_nextbelow(neighbour);
                 if (variant >= 3) mpfr_neg(neighbour, neighbour, MPFR_RNDN);
-                number2_t value = test_num2_from_mpfr(neighbour), anchor = test_num2_from_mpfr(reference);
+                number_t value = test_num_from_mpfr(neighbour), anchor = test_num_from_mpfr(reference);
                 for (unsigned mode = 0; mode < 4; ++mode) {
                     require(!fesetround(modes[mode]), "select independent comparison mode");
                     check_reference(value, neighbour);
-                    int expected = mpfr_cmp(neighbour, reference), actual = num2_cmp(value, anchor);
+                    int expected = mpfr_cmp(neighbour, reference), actual = num_cmp(value, anchor);
                     require((actual > 0) - (actual < 0) == (expected > 0) - (expected < 0),
                             "shared exact owner comparison agrees with independent reference");
                 }
-                num2_destroy(&value); num2_destroy(&anchor);
+                num_destroy(&value); num_destroy(&anchor);
             }
         }
         mpfr_clear(reference); mpfr_clear(neighbour);
@@ -161,20 +163,20 @@ static void floating_and_order(void)
 static void named_snapshots(void)
 {
     selected = 1003;
-    size_t original = num2_get_default_prec_bits();
+    size_t original = num_get_default_prec_bits();
     static const size_t precisions[] = {53, 128, 512, 1024, 53};
     for (unsigned i = 0; i < sizeof(precisions) / sizeof(*precisions); ++i) {
-        require(!num2_set_default_prec_bits(precisions[i]), "select named precision");
-        number2_t snapshot = num2_const_prec(NUM2_PI, precisions[i]);
+        require(!num_set_default_prec_bits(precisions[i]), "select named precision");
+        number_t snapshot = num_const_prec(NUM_PI, precisions[i]);
         mpfr_t expected;
         mpfr_init2(expected, precisions[i]); mpfr_const_pi(expected, MPFR_RNDN);
         check_reference(snapshot, expected);
-        require(num2_get_sign(NUM2_PI) == 1 && num2_get_exponent2(NUM2_PI) == 1,
+        require(num_get_sign(NUM_PI) == 1 && num_get_exponent2(NUM_PI) == 1,
                 "shared named descriptor remains observable as its cache grows");
-        require(num2_get_default_prec_bits() == precisions[i], "named observations retain default");
-        num2_destroy(&snapshot); mpfr_clear(expected);
+        require(num_get_default_prec_bits() == precisions[i], "named observations retain default");
+        num_destroy(&snapshot); mpfr_clear(expected);
     }
-    require(!num2_set_default_prec_bits(original), "restore named precision");
+    require(!num_set_default_prec_bits(original), "restore named precision");
 }
 
 static void extreme_scales(void)
@@ -183,21 +185,21 @@ static void extreme_scales(void)
     uint64_t one = 1;
     static const int64_t scales[] = {INT64_MIN, -1075, INT64_MAX};
     for (unsigned i = 0; i < 3; ++i) {
-        number2_t value = num2_float_publish(numf_from_words(&one, 1, scales[i], false, 128));
-        require(num2_is_valid(value), "construct compact extreme binary scale");
+        number_t value = num_float_publish(numf_from_words(&one, 1, scales[i], false, 128));
+        require(num_is_valid(value), "construct compact extreme binary scale");
         if (scales[i] >= LONG_MIN && scales[i] <= LONG_MAX)
-            require(num2_get_exponent2(value) == (long)scales[i], "extreme leading exponent");
-        require(num2_get_sign(value) == 1 && num2_get_mantissa_bits(value) == 1, "extreme compact significand");
+            require(num_get_exponent2(value) == (long)scales[i], "extreme leading exponent");
+        require(num_get_sign(value) == 1 && num_get_mantissa_bits(value) == 1, "extreme compact significand");
         uint64_t mantissa = 0;
-        require(num2_get_mantissa_u64(value, &mantissa) && mantissa == 1, "extreme unsigned significand");
-        num2_destroy(&value);
+        require(num_get_mantissa_u64(value, &mantissa) && mantissa == 1, "extreme unsigned significand");
+        num_destroy(&value);
     }
 }
 
 /* Exercise original database values before independent storage and lifetime boundaries. */
 int main(void)
 {
-    const char *selection = getenv("NUMBER2_OBSERVATION_CASE");
+    const char *selection = getenv("NUMBER_OBSERVATION_CASE");
     unsigned wanted = 0;
     if (selection) {
         char *end = NULL;

@@ -386,6 +386,8 @@ $(filter-out $(APP_RESOURCE_OBJ),$(LAB_OBJS)) $(LAB_SERVER) $(LAB_TEST_OBJS) $(L
 # The local Makefile delegates to this same graph, reusing MARS dependency checks.
 $(filter-out $(APP_RESOURCE_OBJ),$(LAB_OBJS)) $(LAB_SERVER): | native-tools check-native-deps
 
+$(LAB_BUILD_DIR)/worker/lab_worker_ophelia.o: private INCLUDES += -Isrc/internal
+
 $(LAB_BUILD_DIR)/%.o: tools/mars_lab/src/%.c tools/mars_lab/Makefile Makefile
 	@mkdir -p $(dir $@) $(dir $@).deps
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -Itools/mars_lab/include -Itools/mars_lab/src -c $< -o $@
@@ -412,7 +414,7 @@ $(LAB_BUILD_DIR)/tests/test_lab_wasm_build.o: CFLAGS += -Itools/mars_lab/wasm/in
 
 $(LAB_TEST_BIN): $(LAB_TEST_OBJS) $(LAB_SUPPORT_OBJS) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(LAB_SERVER)
 	@mkdir -p $(dir $@)
-	$(CC) $(LDFLAGS) -o $@ $(LAB_TEST_OBJS) $(LAB_SUPPORT_OBJS) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(LDLIBS)
+	$(CC) $(LDFLAGS) -o $@ $(LAB_TEST_OBJS) $(LAB_SUPPORT_OBJS) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(LDLIBS) -lmpfr -lgmp
 
 .PHONY: native-lab clean-lab
 native-lab: $(LAB_SERVER) $(IMAGE_WASM)

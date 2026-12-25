@@ -18,16 +18,15 @@
 #include "test_harness.h"
 #include "test_database.h"
 #include "test_number.h"
-#define MARS_NUMBER_INTERNAL_ACCESS
-#include "number/number_internal.h"
+#include "test_number_reference.h"
+#include "test_numeric_reference.h"
+#define MARS_NUMBER_REFERENCE_INTERNAL_ACCESS
+#include "number_oracle_internal.h"
 
 /* Retain exact rational and multiprecision inputs when constructing an independent MPC reference. */
 static bool regression_mpc_input(mpc_ptr out, number_t input)
 {
-    number_t *converted = number_coerce(&input, NUMBER_COMPLEX);
-    bool ok = converted && !number_complex_get_mpc(out, number_impl_const(converted)->value.cx, mpc_get_prec(out));
-    number_box_free(converted);
-    return ok;
+    return test_number_to_mpc(out, input);
 }
 
 static number_t regression_erf_reference(number_t input)
@@ -199,7 +198,7 @@ static number_t regression_gamma_lower_reference(const number_t *a)
         mpc_add_ui(denominator, order, n, MPC_RNDNN);
         mpc_div(term, power, denominator, MPC_RNDNN);
         mpc_add(sum, sum, term, MPC_RNDNN);
-        number_mpc_abs_upper(magnitude, term);
+        legacy_number_mpc_abs_upper(magnitude, term);
         if (mpfr_zero_p(magnitude) || mpfr_get_exp(magnitude) < -precision + 16) {
             converged = true;
             break;
@@ -209,7 +208,7 @@ static number_t regression_gamma_lower_reference(const number_t *a)
         mpc_neg(power, power, MPC_RNDNN);
     }
     mpc_pow(prefactor, z, order, MPC_RNDNN); mpc_mul(sum, sum, prefactor, MPC_RNDNN);
-    number_t reference = converged ? number_take(number_wrap_complex_mpc(sum, precision)) : num_clone(NUM_NAN);
+    number_t reference = converged ? test_number_from_mpc(sum, precision) : num_clone(NUM_NAN);
     number_t result = num_div(num_sub(num_gammainc_lower(a[0], a[1]), reference), num_abs(reference));
     mpfr_clear(magnitude);
     mpc_clear(order); mpc_clear(z); mpc_clear(power); mpc_clear(sum); mpc_clear(term);
@@ -292,7 +291,7 @@ static number_t regression_pfq_reference_value(const number_t *a, size_t p, size
         }
     }
     number_t value = regression_resolved(num_hypergeometric_pFq(a, p, a + p, q, a[p + q]));
-    number_t reference = converged ? number_take(number_wrap_complex_mpc(sum, precision)) : NUM_NAN;
+    number_t reference = converged ? test_number_from_mpc(sum, precision) : NUM_NAN;
     number_t error = num_sub(value, reference);
     if (!num_is_zero(reference)) error = num_div(error, num_abs(reference));
     for (size_t j = 0; j < p + q; ++j) mpc_clear(parameters[j]);
@@ -378,8 +377,8 @@ static number_t regression_lerch_reference_value(const number_t *a, lerch_refere
     if (kind != LERCH_REFERENCE_PUBLIC) {
         mpc_neg(negative, negative, MPC_RNDNN);
         mpfr_prec_t bits = (mpfr_prec_t)num_get_default_prec_bits();
-        bool complete = kind == LERCH_REFERENCE_BLOCKS ? number_lerch_blocks(term, z, negative, offset, bits) :
-            number_lerch_integer(term, a[0], a[2], (unsigned)-num_to_double(a[1]), bits);
+        bool complete = kind == LERCH_REFERENCE_BLOCKS ? legacy_number_lerch_blocks(term, z, negative, offset, bits) :
+            test_number_lerch_integer_reference(term, a[0], a[2], (unsigned)-num_to_double(a[1]), bits);
         char *rendering = NULL;
         if (complete)
             mpfr_asprintf(&rendering, "%.*Rg%+.*Rgi", digits, mpc_realref(term), digits, mpc_imagref(term));
@@ -426,7 +425,7 @@ static number_t regression_lerch_integer_reject(const number_t *a)
     mpfr_prec_t bits = (mpfr_prec_t)num_get_default_prec_bits();
     mpc_t value;
     mpc_init2(value, bits); mpc_set_d_d(value, 7.25, 0.5, MPC_RNDNN);
-    bool ok = !number_lerch_integer(value, a[0], a[1], (unsigned)num_to_double(a[2]), bits) &&
+    bool ok = !test_number_lerch_integer_reference(value, a[0], a[1], (unsigned)num_to_double(a[2]), bits) &&
         !mpfr_cmp_d(mpc_realref(value), 7.25) && !mpfr_cmp_d(mpc_imagref(value), 0.5);
     mpc_clear(value);
     return ok ? NUM_ZERO : NUM_ONE;
@@ -441,7 +440,7 @@ static number_t regression_lerch_blocks_reject(const number_t *a)
     mpc_set_d_d(order, num_to_double(num_real_part(a[1])), num_to_double(num_imag_part(a[1])), MPC_RNDNN);
     mpc_set_d_d(offset, num_to_double(num_real_part(a[2])), num_to_double(num_imag_part(a[2])), MPC_RNDNN);
     mpc_set_d_d(output, 7.25, 0.5, MPC_RNDNN);
-    bool rejected = !number_lerch_blocks(output, z, order, offset, bits);
+    bool rejected = !legacy_number_lerch_blocks(output, z, order, offset, bits);
     bool unchanged = !mpfr_cmp_d(mpc_realref(output), 7.25) && !mpfr_cmp_d(mpc_imagref(output), 0.5);
     mpc_clear(z); mpc_clear(order); mpc_clear(offset); mpc_clear(output);
     return rejected && unchanged ? NUM_ZERO : NUM_ONE;
@@ -476,7 +475,7 @@ static number_t regression_polygamma_blocks(const number_t *a)
     mpc_init2(reference, work + 256); mpc_init2(shifted, work + 256); mpc_init2(term, work + 256);
     bool ok = regression_mpc_input(base, a[0]);
     mpc_set(original, base, MPC_RNDNN);
-    ok = number_mpc_reciprocal_sum(result, base, power, limit) && ok;
+    ok = legacy_number_mpc_reciprocal_sum(result, base, power, limit) && ok;
     mpc_set_ui(reference, 0u, MPC_RNDNN);
     mpc_set(shifted, original, MPC_RNDNN);
     unsigned count = 0;
@@ -491,7 +490,7 @@ static number_t regression_polygamma_blocks(const number_t *a)
         mpfr_t real_base, real_result;
         mpfr_inits2(work, real_base, real_result, (mpfr_ptr)0);
         mpfr_set(real_base, mpc_realref(original), MPFR_RNDN);
-        ok = number_mpfr_reciprocal_sum(real_result, real_base, power, limit) && ok;
+        ok = legacy_number_mpfr_reciprocal_sum(real_result, real_base, power, limit) && ok;
         ok = mpfr_equal_p(real_base, mpc_realref(base)) && mpfr_equal_p(real_result, mpc_realref(result)) && ok;
         mpfr_clears(real_base, real_result, (mpfr_ptr)0);
     }
@@ -507,7 +506,7 @@ static number_t regression_polygamma_blocks_reject(const number_t *a)
     mpc_init2(base, work); mpc_init2(original, work); mpc_init2(result, work);
     bool ok = regression_mpc_input(base, a[0]);
     mpc_set(original, base, MPC_RNDNN); mpc_set_si(result, 37, MPC_RNDNN);
-    ok = !number_mpc_reciprocal_sum(result, base, (unsigned)num_to_double(a[1]),
+    ok = !legacy_number_mpc_reciprocal_sum(result, base, (unsigned)num_to_double(a[1]),
                                    (unsigned long)num_to_double(a[2])) && ok;
     ok = mpc_cmp(base, original) == 0 && mpc_cmp_si(result, 37) == 0 && ok;
     mpc_clear(result); mpc_clear(original); mpc_clear(base);
@@ -534,10 +533,10 @@ static number_t regression_zeta_blocks(const number_t *a)
         mpc_log(logarithm, base, MPC_RNDNN); mpc_mul(term, power, logarithm, MPC_RNDNN);
         mpc_sub(reference_slope, reference_slope, term, MPC_RNDNN);
     }
-    bool ok = number_zeta_shifted_sum(value, NULL, s, offset, count) && regression_mpc_close(value, reference, bits);
-    ok = number_zeta_shifted_sum(value, slope, s, offset, count) && ok;
+    bool ok = legacy_number_zeta_shifted_sum(value, NULL, s, offset, count) && regression_mpc_close(value, reference, bits);
+    ok = legacy_number_zeta_shifted_sum(value, slope, s, offset, count) && ok;
     ok = regression_mpc_close(value, reference, bits) && regression_mpc_close(slope, reference_slope, bits) && ok;
-    ok = number_zeta_shifted_sum(value, slope, s, offset, count) && ok;
+    ok = legacy_number_zeta_shifted_sum(value, slope, s, offset, count) && ok;
     ok = regression_mpc_close(value, reference, bits) && regression_mpc_close(slope, reference_slope, bits) && ok;
     mpc_clear(logarithm); mpc_clear(term); mpc_clear(power); mpc_clear(negative); mpc_clear(base);
     mpc_clear(reference_slope); mpc_clear(reference); mpc_clear(slope); mpc_clear(value); mpc_clear(offset); mpc_clear(s);
@@ -552,7 +551,7 @@ static number_t regression_zeta_blocks_reject(const number_t *a)
     mpc_set_d_d(s, num_to_double(num_real_part(a[0])), num_to_double(num_imag_part(a[0])), MPC_RNDNN);
     mpc_set_d_d(offset, num_to_double(num_real_part(a[1])), num_to_double(num_imag_part(a[1])), MPC_RNDNN);
     mpc_set_d_d(value, 7.25, 0.5, MPC_RNDNN); mpc_set_d_d(slope, 8.25, 0.75, MPC_RNDNN);
-    bool ok = !number_zeta_shifted_sum(value, slope, s, offset, (unsigned long)num_to_double(a[2])) &&
+    bool ok = !legacy_number_zeta_shifted_sum(value, slope, s, offset, (unsigned long)num_to_double(a[2])) &&
         !mpfr_cmp_d(mpc_realref(value), 7.25) && !mpfr_cmp_d(mpc_imagref(value), 0.5) &&
         !mpfr_cmp_d(mpc_realref(slope), 8.25) && !mpfr_cmp_d(mpc_imagref(slope), 0.75);
     mpc_clear(slope); mpc_clear(value); mpc_clear(offset); mpc_clear(s);
@@ -572,11 +571,11 @@ static number_t regression_zeta_tail_reference(const number_t *a)
     mpc_set_d_d(endpoint, num_to_double(num_real_part(a[1])), num_to_double(num_imag_part(a[1])), MPC_RNDNN);
     mpc_set_ui(value, 0u, MPC_RNDNN); mpc_set_ui(slope, 0u, MPC_RNDNN);
     mpc_set_ui(reference, 0u, MPC_RNDNN); mpc_set_ui(reference_slope, 0u, MPC_RNDNN);
-    bool ok = !number_zeta_tail(reference, reference_slope, s, endpoint, bits + 256, 8193, 32);
-    ok = number_zeta_tail_short(value, slope, s, endpoint, bits, 8192, 32) && ok;
+    bool ok = !legacy_number_zeta_tail(reference, reference_slope, s, endpoint, bits + 256, 8193, 32);
+    ok = legacy_number_zeta_tail_short(value, slope, s, endpoint, bits, 8192, 32) && ok;
     ok = regression_mpc_close(value, reference, bits) && regression_mpc_close(slope, reference_slope, bits) && ok;
     mpc_set_ui(value, 0u, MPC_RNDNN);
-    ok = number_zeta_tail_short(value, NULL, s, endpoint, bits, 8192, 32) && ok;
+    ok = legacy_number_zeta_tail_short(value, NULL, s, endpoint, bits, 8192, 32) && ok;
     ok = regression_mpc_close(value, reference, bits) && ok;
     mpc_clear(reference_slope); mpc_clear(reference); mpc_clear(slope); mpc_clear(value);
     mpc_clear(endpoint); mpc_clear(s);
@@ -592,7 +591,7 @@ static number_t regression_zeta_tail_rejected(const number_t *a, size_t budget)
     mpc_set_d_d(s, num_to_double(num_real_part(a[0])), num_to_double(num_imag_part(a[0])), MPC_RNDNN);
     mpc_set_d_d(endpoint, num_to_double(num_real_part(a[1])), num_to_double(num_imag_part(a[1])), MPC_RNDNN);
     mpc_set_d_d(value, 7.25, 0.5, MPC_RNDNN); mpc_set_d_d(slope, 8.25, 0.75, MPC_RNDNN);
-    bool ok = !number_zeta_tail_short(value, slope, s, endpoint, bits, budget, 32) &&
+    bool ok = !legacy_number_zeta_tail_short(value, slope, s, endpoint, bits, budget, 32) &&
         !mpfr_cmp_d(mpc_realref(value), 7.25) && !mpfr_cmp_d(mpc_imagref(value), 0.5) &&
         !mpfr_cmp_d(mpc_realref(slope), 8.25) && !mpfr_cmp_d(mpc_imagref(slope), 0.75);
     mpc_clear(slope); mpc_clear(value); mpc_clear(endpoint); mpc_clear(s);
@@ -815,7 +814,7 @@ static number_t regression_clausen_reference(const number_t *a)
     for (unsigned long j = 1; j < 10000; ++j) {
         mpfr_zeta_ui(coefficient, 2u * j, MPFR_RNDN);
         mpc_mul_fr(add, term, coefficient, MPC_RNDNN); mpc_add(sum, sum, add, MPC_RNDNN);
-        number_mpc_abs_upper(magnitude, add);
+        legacy_number_mpc_abs_upper(magnitude, add);
         if (mpfr_zero_p(magnitude) || mpfr_get_exp(magnitude) < -precision + 16) {
             converged = true;
             break;
@@ -825,7 +824,7 @@ static number_t regression_clausen_reference(const number_t *a)
         mpc_div_ui(term, term, (2u * j + 2u) * (2u * j + 3u), MPC_RNDNN);
     }
     if (negative) mpc_neg(sum, sum, MPC_RNDNN);
-    number_t reference = converged ? number_take(number_wrap_complex_mpc(sum, precision)) : num_clone(NUM_NAN);
+    number_t reference = converged ? test_number_from_mpc(sum, precision) : num_clone(NUM_NAN);
     number_t result = num_sub(num_clausen2(a[0]), reference);
     mpfr_clears(period, coefficient, magnitude, (mpfr_ptr)0);
     mpc_clear(z); mpc_clear(ratio); mpc_clear(term); mpc_clear(sum); mpc_clear(logarithm); mpc_clear(add);
@@ -884,7 +883,7 @@ static number_t regression_polylog_reference(const number_t *a)
         mpfr_ui_pow_ui(denominator, k, order, MPFR_RNDN);
         mpc_div_fr(term, power, denominator, MPC_RNDNN);
         mpc_add(sum, sum, term, MPC_RNDNN);
-        number_mpc_abs_upper(magnitude, term);
+        legacy_number_mpc_abs_upper(magnitude, term);
         if (mpfr_zero_p(magnitude) || mpfr_get_exp(magnitude) < -precision + 16) {
             converged = true;
             break;
@@ -895,7 +894,7 @@ static number_t regression_polylog_reference(const number_t *a)
         mpfr_li2(mpc_realref(sum), mpc_realref(z), MPFR_RNDN);
         mpfr_set_zero(mpc_imagref(sum), 1);
     }
-    number_t reference = converged ? number_take(number_wrap_complex_mpc(sum, precision)) : num_clone(NUM_NAN);
+    number_t reference = converged ? test_number_from_mpc(sum, precision) : num_clone(NUM_NAN);
     number_t result = num_sub(num_polylog(a[0], a[1]), reference);
     mpfr_clears(denominator, magnitude, (mpfr_ptr)0);
     mpc_clear(z); mpc_clear(power); mpc_clear(sum); mpc_clear(term);
@@ -962,7 +961,7 @@ static number_t regression_hurwitz_reference(const number_t *a, bool derivative)
         }
     }
     mpc_add_ui(endpoint, offset, count, MPC_RNDNN);
-    ok = ok && !number_zeta_tail(sum, derivative ? slope : NULL, s, endpoint, bits + 256, 8193, 32);
+    ok = ok && !legacy_number_zeta_tail(sum, derivative ? slope : NULL, s, endpoint, bits + 256, 8193, 32);
     number_t result = regression_resolved(derivative ? num_zatahp(a[0], a[1]) : num_zetah(a[0], a[1]));
     ok = regression_mpc_input(value, result) && ok;
     ok = regression_mpc_close(value, derivative ? slope : sum, bits) && ok;
@@ -1210,7 +1209,7 @@ static number_t regression_guarded_scalar_product(const number_t *a)
         if (!ok) break;
         mpc_mul(reference, left, right, MPC_RNDNN);
         mpc_ptr destination = alias == 1u ? left : alias == 2u ? right : output;
-        number_mpc_mul_guarded(destination, left, right, scratch);
+        legacy_number_mpc_mul_guarded(destination, left, right, scratch);
         ok = mpc_cmp(destination, reference) == 0;
     }
     for (unsigned j = 0; j < 4u; ++j) mpfr_clear(scratch[j]);

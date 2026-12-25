@@ -128,6 +128,16 @@ bool equ_collect_symbolic_polynomial_alloc(const expr_t *expr, const expr_t *wrt
 
 bool equ_match_polynomial_expr(const expr_t *expr, const expr_t *wrt, size_t max_degree, number_t *coeffs_out);
 
+/**
+ * @brief Copy a polynomial root seed into bounded floating-point iteration storage.
+ * @param value Borrowed real or complex seed, unchanged and never retained.
+ * @return Independent real or complex floating-point value, released with num_destroy(), or an invalid
+ * handle for invalid input, conversion or allocation failure. Uses the greater of the current default
+ * and source precisions without changing either; exact coefficient certification remains separate.
+ * Independent calls are reentrant when the process-wide default precision is stable.
+ */
+number_t equ_polynomial_numeric_seed(number_t value);
+
 bool equ_polynomial_coefficients_real(const number_t *coeffs, size_t degree);
 
 bool equ_polynomial_root_effectively_real(number_t root, number_t tolerance);

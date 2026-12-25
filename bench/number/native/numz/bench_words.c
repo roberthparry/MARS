@@ -146,8 +146,8 @@ int main(int argc, char **argv)
         {"sub_inplace", subtract_inplace, mpn_sub_n, true },
     };
     const size_t lengths[] = {1, 2, 3, 4, 5, 6, 7, 8, 15, 16, 17, 31, 32, 33, 63, 64, 65, 128};
-    printf("# GMP %s; nine alternating paired samples; ratio = number2 / GMP\n", gmp_version);
-    puts("operation\twords\talias\tnumber2_ns\tgmp_ns\tratio");
+    printf("# GMP %s; nine alternating paired samples; ratio = number / GMP\n", gmp_version);
+    puts("operation\twords\talias\tnumber_ns\tgmp_ns\tratio");
     bool selected = false;
     /* Three fixed CLI choices are inspected once, outside every timed interval. */
     for (size_t operation = 0; operation < sizeof(operations) / sizeof(*operations); ++operation) {

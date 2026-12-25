@@ -10,9 +10,22 @@
  */
 
 #include <complex.h>
+#include <mpc.h>
 #include <stdio.h>
 
+#include "number-t.h"
+#include "test_number_reference.h"
 #include "test_number.h"
+
+/* Retain the qfloat comparison and independently require the new implementation's exact target rounding. */
+static void assert_fixed_unary(number_t actual, number_t previous, number_t input,
+                               int (*evaluate)(mpc_ptr, mpc_srcptr, mpc_rnd_t))
+{
+    NUM_SCOPE(scope);
+    ASSERT_TRUE(test_number_unary_reference(actual, input, evaluate));
+    number_t tolerance = num_ldexp(NUM_ONE, -103);
+    ASSERT_TRUE(num_le(num_abs(num_sub(actual, previous)), tolerance));
+}
 
 void run_number_fixed_precision_tests(void)
 {
@@ -90,13 +103,18 @@ void run_number_fixed_precision_tests(void)
         ASSERT_EQ_INT(num_get_sign(d), 1);
         ASSERT_EQ_INT(num_get_exponent2(d), 0);
 
-        ASSERT_NUMBER_EQ(sin_i, want_sin_i);
-        ASSERT_NUMBER_EQ(cos_i, want_cos_i);
-        ASSERT_NUMBER_EQ(tan_i, want_tan_i);
-        ASSERT_NUMBER_EQ(sinh_i, want_sinh_i);
-        ASSERT_NUMBER_EQ(cosh_i, want_cosh_i);
-        ASSERT_NUMBER_EQ(tanh_i, want_tanh_i);
-        ASSERT_NUMBER_EQ(qc_w0, want_w0);
+        assert_fixed_unary(sin_i, want_sin_i, qc_i, mpc_sin);
+        assert_fixed_unary(cos_i, want_cos_i, qc_i, mpc_cos);
+        assert_fixed_unary(tan_i, want_tan_i, qc_i, mpc_tan);
+        assert_fixed_unary(sinh_i, want_sinh_i, qc_i, mpc_sinh);
+        assert_fixed_unary(cosh_i, want_cosh_i, qc_i, mpc_cosh);
+        assert_fixed_unary(tanh_i, want_tanh_i, qc_i, mpc_tanh);
+        ASSERT_TRUE(test_number_lambert_reference(qc_w0, qc_w0_arg));
+        number_t w0_difference = num_abs(num_sub(qc_w0, want_w0));
+        number_t w0_tolerance = num_ldexp(NUM_ONE, -103);
+        ASSERT_TRUE(num_le(w0_difference, w0_tolerance));
+        num_destroy(&w0_difference);
+        num_destroy(&w0_tolerance);
 
         ASSERT_EQ_INT(num_sincos(zero, &sin_zero, &cos_zero), 0);
         assert_number_string("num_sincos(0).sin", sin_zero, "0");

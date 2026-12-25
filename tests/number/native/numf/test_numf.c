@@ -27,17 +27,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
-#define MARS_NUMBER2_DISPATCH_INTERNAL_ACCESS
-#include "number2_dispatch_internal.h"
-#define MARS_NUMBER2_SCOPE_INTERNAL_ACCESS
-#include "number2_scope_internal.h"
-#define MARS_NUMBER2_FLOAT_INTERNAL_ACCESS
-#include "number2_float_internal.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
+#define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
+#include "number_dispatch_internal.h"
+#define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
+#include "number_scope_internal.h"
+#define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
+#include "number_float_internal.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
 #define MARS_NUMF_ARITHMETIC_INTERNAL_ACCESS
 #include "numf_arithmetic.h"
 
@@ -179,14 +179,14 @@ static void ordinary_metadata(void)
             }
         }
     }
-    number2_t named[] = {NUM2_PI, num2_const_prec(NUM2_PI, 128)};
+    number_t named[] = {NUM_PI, num_const_prec(NUM_PI, 128)};
     for (unsigned i = 0; i < 2; ++i) {
-        require(num2_is_valid(named[i]) && num2_backend_of(named + i)->kind == NUMBER2_FLOAT);
+        require(num_is_valid(named[i]) && num_backend_of(named + i)->kind == NUMBER_FLOAT);
         size_t precision = 12345;
         errno = E2BIG;
-        require(!numf_positive_ordinary_precision(num2_payload(named + i), 9, &precision) &&
+        require(!numf_positive_ordinary_precision(num_payload(named + i), 9, &precision) &&
                 precision == 12345 && errno == E2BIG);
-        num2_destroy(named + i);
+        num_destroy(named + i);
     }
     size_t precision = 12345;
     errno = E2BIG;
@@ -200,7 +200,7 @@ static void metadata_boundaries(void)
                                 UINT64_C(1) << 60, (uint64_t)INT64_MAX / 4};
     uint64_t one = 1;
     for (size_t i = 0; i < sizeof(budgets) / sizeof(*budgets); ++i) {
-        if (budgets[i] > SIZE_MAX || !num2_precision_valid((size_t)budgets[i]))
+        if (budgets[i] > SIZE_MAX || !num_precision_valid((size_t)budgets[i]))
             continue;
         size_t p = (size_t)budgets[i];
         numf_t *value = numf_from_words(&one, 1, -1, false, p);
@@ -224,8 +224,8 @@ static void metadata_boundaries(void)
     require(edge != NULL);
     errno = 0;
     require(!numf_take_scaled(&edge, 1, false) && !edge && errno == EOVERFLOW);
-    number2_t named = num2_pi();
-    const numf_t *identity = num2_payload(&named);
+    number_t named = num_pi();
+    const numf_t *identity = num_payload(&named);
     numf_t *slot = (numf_t *)identity;
     numf_t *snapshot = numf_take_scaled(&slot, -1, false);
     require(!slot && snapshot && snapshot != identity && numf_is_immortal(identity) && !numf_is_immortal(snapshot));
@@ -255,15 +255,15 @@ static void metadata_boundaries(void)
     require(real && imaginary);
     numf_t *r_copy = real, *i_copy = imaginary;
     errno = 0;
-    require(!numf_allocate_embedded_pair(SIZE_MAX, real, imaginary, &r_copy, &i_copy) && errno == EOVERFLOW);
+    require(!numf_allocate_embedded_pair(SIZE_MAX, real, imaginary, &r_copy, &i_copy, NULL) && errno == EOVERFLOW);
     require(r_copy == real && i_copy == imaginary);
     errno = 0;
-    require(!numf_allocate_embedded_pair(0, real, imaginary, &r_copy, &r_copy) && errno == EINVAL);
+    require(!numf_allocate_embedded_pair(0, real, imaginary, &r_copy, &r_copy, NULL) && errno == EINVAL);
     require(r_copy == real && i_copy == imaginary);
     errno = 0;
-    require(!numf_allocate_embedded_pair(0, NULL, imaginary, &r_copy, &i_copy) && errno == EINVAL);
+    require(!numf_allocate_embedded_pair(0, NULL, imaginary, &r_copy, &i_copy, NULL) && errno == EINVAL);
     require(r_copy == real && i_copy == imaginary);
-    void *parent = numf_allocate_embedded_pair(33, real, imaginary, &r_copy, &i_copy);
+    void *parent = numf_allocate_embedded_pair(33, real, imaginary, &r_copy, &i_copy, NULL);
     require(parent && r_copy && i_copy && r_copy != real && i_copy != imaginary);
     memset(parent, 0x5a, 33);
     numf_free(real);
@@ -1131,8 +1131,8 @@ static void upper_product_midpoints(void)
     mpz_t source[2];
     mpz_inits(source[0], source[1], NULL);
     mpfr_t operands[2], expected;
-    mpfr_inits2((NUM2_INTEGER_UPPER_PRODUCT_WORDS + 1) * 64, operands[0], operands[1], expected, (mpfr_ptr)0);
-    uint64_t words[2][NUM2_INTEGER_UPPER_PRODUCT_WORDS + 1];
+    mpfr_inits2((NUM_INTEGER_UPPER_PRODUCT_WORDS + 1) * 64, operands[0], operands[1], expected, (mpfr_ptr)0);
+    uint64_t words[2][NUM_INTEGER_UPPER_PRODUCT_WORDS + 1];
     char label[160];
     for (size_t length = 0; length < sizeof(lengths) / sizeof(*lengths); ++length) {
         size_t precision = lengths[length] * 64;
@@ -1197,8 +1197,8 @@ static void upper_product_boundaries(void)
     mpz_t source[2];
     mpz_inits(source[0], source[1], NULL);
     mpfr_t operands[2], expected;
-    mpfr_inits2((NUM2_INTEGER_UPPER_PRODUCT_WORDS + 1) * 64, operands[0], operands[1], expected, (mpfr_ptr)0);
-    uint64_t words[2][NUM2_INTEGER_UPPER_PRODUCT_WORDS + 1];
+    mpfr_inits2((NUM_INTEGER_UPPER_PRODUCT_WORDS + 1) * 64, operands[0], operands[1], expected, (mpfr_ptr)0);
+    uint64_t words[2][NUM_INTEGER_UPPER_PRODUCT_WORDS + 1];
     char label[160];
     for (size_t n = 0; n < sizeof(lengths) / sizeof(*lengths); ++n) {
         for (size_t top = 0; top < sizeof(leading) / sizeof(*leading); ++top) {
@@ -1271,11 +1271,11 @@ static void upper_products(void)
     mpz_set_ui(limit, 3);
     mpz_mul_2exp(limit, limit, 64);
     mpfr_t operands[2], expected;
-    mpfr_inits2(NUM2_INTEGER_UPPER_PRODUCT_WORDS * 64, operands[0], operands[1], expected, (mpfr_ptr)0);
-    uint64_t words[2][NUM2_INTEGER_UPPER_PRODUCT_WORDS], originals[2][NUM2_INTEGER_UPPER_PRODUCT_WORDS];
-    uint64_t guarded[NUM2_INTEGER_UPPER_PRODUCT_WORDS + 3], block_guarded[NUM2_INTEGER_UPPER_PRODUCT_WORDS + 5];
+    mpfr_inits2(NUM_INTEGER_UPPER_PRODUCT_WORDS * 64, operands[0], operands[1], expected, (mpfr_ptr)0);
+    uint64_t words[2][NUM_INTEGER_UPPER_PRODUCT_WORDS], originals[2][NUM_INTEGER_UPPER_PRODUCT_WORDS];
+    uint64_t guarded[NUM_INTEGER_UPPER_PRODUCT_WORDS + 3], block_guarded[NUM_INTEGER_UPPER_PRODUCT_WORDS + 5];
     char label[128];
-    for (size_t count = 2; count <= NUM2_INTEGER_UPPER_PRODUCT_WORDS; ++count) {
+    for (size_t count = 2; count <= NUM_INTEGER_UPPER_PRODUCT_WORDS; ++count) {
         for (unsigned sample = 0; sample < 16; ++sample) {
             snprintf(label, sizeof(label), "upper-product length %zu sample %u", count, sample);
             context = label;
@@ -1295,7 +1295,7 @@ static void upper_products(void)
             memcpy(originals, words, sizeof(words));
             guarded[0] = guarded[count + 2] = UINT64_C(0x76543210abcdef98);
             const uint64_t *right = sample == 3 ? words[0] : words[1];
-            num2_integer_product_upper_words(guarded + 1, words[0], right, count);
+            num_integer_product_upper_words(guarded + 1, words[0], right, count);
             require(guarded[0] == UINT64_C(0x76543210abcdef98));
             require(guarded[count + 2] == UINT64_C(0x76543210abcdef98));
             mpz_mul(complete, source[0], sample == 3 ? source[0] : source[1]);
@@ -1305,7 +1305,7 @@ static void upper_products(void)
             require(mpz_sgn(distance) >= 0 && mpz_cmp_ui(distance, 2 * count) < 0);
             for (unsigned guards = 2; count >= 32 && sample && guards <= 3; ++guards) {
                 block_guarded[0] = block_guarded[count + guards + 1] = UINT64_C(0x1234abcddcba4321);
-                require(num2_integer_product_block_upper_words(block_guarded + 1, words[0], right, count, guards));
+                require(num_integer_product_block_upper_words(block_guarded + 1, words[0], right, count, guards));
                 require(block_guarded[0] == UINT64_C(0x1234abcddcba4321));
                 require(block_guarded[count + guards + 1] == UINT64_C(0x1234abcddcba4321));
                 mpz_mul(complete, source[0], sample == 3 ? source[0] : source[1]);
@@ -2054,18 +2054,18 @@ static void inline_scaling(void)
     const int shifts[] = {-1074, -1, 0, 53, 1024};
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     int saved_mode = fegetround();
-    size_t saved_precision = num2_get_default_prec_bits();
+    size_t saved_precision = num_get_default_prec_bits();
     mpfr_t original, expected;
     mpfr_inits2(53, original, expected, (mpfr_ptr)0);
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p];
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         mpfr_set_prec(original, precision);
         mpfr_set_prec(expected, precision);
         for (size_t input = 0; input < sizeof(inputs) / sizeof(*inputs); ++input) {
             mpfr_set_d(original, inputs[input], MPFR_RNDN);
-            number2_t source = num2_create_from_double(inputs[input]);
-            require(num2_is_valid(source) && num2_backend_of(&source)->inline_payload);
+            number_t source = num_create_from_double(inputs[input]);
+            require(num_is_valid(source) && num_backend_of(&source)->inline_payload);
             for (size_t shift = 0; shift < sizeof(shifts) / sizeof(*shifts); ++shift) {
                 for (unsigned negate = 0; negate < 2; ++negate) {
                     mpfr_mul_2si(expected, original, shifts[shift], MPFR_RNDN);
@@ -2073,19 +2073,19 @@ static void inline_scaling(void)
                         mpfr_neg(expected, expected, MPFR_RNDN);
                     for (size_t mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
                         require(!fesetround(modes[mode]));
-                        numf_t *result = numf_scaled_take(num2_payload(&source), shifts[shift], negate);
+                        numf_t *result = numf_scaled_take(num_payload(&source), shifts[shift], negate);
                         equal(result, expected, precision);
-                        double unchanged = num2_to_double(source), wanted = mpfr_get_d(original, MPFR_RNDN);
+                        double unchanged = num_to_double(source), wanted = mpfr_get_d(original, MPFR_RNDN);
                         require(unchanged == wanted && !!signbit(unchanged) == !!signbit(wanted));
-                        require(num2_get_prec_bits(source) == precision && fegetround() == modes[mode]);
+                        require(num_get_prec_bits(source) == precision && fegetround() == modes[mode]);
                         numf_free(result);
                     }
                 }
             }
-            num2_destroy(&source);
+            num_destroy(&source);
         }
     }
-    require(!num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode));
+    require(!num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode));
     mpfr_clears(original, expected, (mpfr_ptr)0);
 }
 
@@ -2119,7 +2119,7 @@ static void owned_scaling(void)
     snapshot = numf_scaled_take(snapshot, -1, false);
     require(snapshot == original && !numf_is_named(snapshot));
     numf_free(snapshot);
-    numf_t *shared = num2_payload(&NUM2_PI), *shifted = numf_scaled_take(shared, -1, true);
+    numf_t *shared = num_payload(&NUM_PI), *shifted = numf_scaled_take(shared, -1, true);
     require(shifted && shifted != shared && numf_is_immortal(shared));
     numf_free(shifted);
     uint64_t one = 1;
@@ -2329,8 +2329,8 @@ static void interval_rounding(void)
 static void accumulated_words(void)
 {
     context = "fixed-width shared accumulation preserves guards, carry, borrow and exact aliases";
-    require(!num2_integer_accumulate_words(NULL, NULL, 0, false));
-    require(!num2_integer_accumulate_words(NULL, NULL, 0, true));
+    require(!num_integer_accumulate_words(NULL, NULL, 0, false));
+    require(!num_integer_accumulate_words(NULL, NULL, 0, true));
     mpz_t a, b, expected, actual;
     mpz_inits(a, b, expected, actual, NULL);
     uint64_t state = 1332;
@@ -2356,7 +2356,7 @@ static void accumulated_words(void)
                         mpz_add(expected, a, b);
                     mpz_fdiv_q_2exp(actual, expected, count * 64);
                     uint64_t carry = mpz_sgn(actual) != 0;
-                    require(num2_integer_accumulate_words(left + 1, operand, count, subtract) == carry);
+                    require(num_integer_accumulate_words(left + 1, operand, count, subtract) == carry);
                     require(left[0] == UINT64_C(0xab7385cd147e2f96) &&
                             left[count + 1] == UINT64_C(0xab7385cd147e2f96));
                     mpz_fdiv_r_2exp(expected, expected, count * 64);
@@ -2372,9 +2372,9 @@ static void accumulated_words(void)
 static void shifted_sums(void)
 {
     context = "fused word alignment and addition preserves every source bit and output guard";
-    require(!num2_integer_add_shifted_words(NULL, NULL, NULL, 0, 1));
-    require(!num2_integer_subtract_shifted_words(NULL, NULL, NULL, 0, 1, false));
-    require(!num2_integer_subtract_shifted_words(NULL, NULL, NULL, 0, 1, true));
+    require(!num_integer_add_shifted_words(NULL, NULL, NULL, 0, 1));
+    require(!num_integer_subtract_shifted_words(NULL, NULL, NULL, 0, 1, false));
+    require(!num_integer_subtract_shifted_words(NULL, NULL, NULL, 0, 1, true));
     mpz_t a, b, expected, actual, difference;
     mpz_inits(a, b, expected, actual, difference, NULL);
     mpfr_t rounded;
@@ -2397,7 +2397,7 @@ static void shifted_sums(void)
                 mpz_mul_2exp(expected, a, shift);
                 mpz_add(expected, expected, b);
                 output[0] = output[count + 1] = UINT64_C(0x1ea184bd75ca936f);
-                uint64_t carry = num2_integer_add_shifted_words(output + 1, high, right, count, shift);
+                uint64_t carry = num_integer_add_shifted_words(output + 1, high, right, count, shift);
                 require(output[0] == UINT64_C(0x1ea184bd75ca936f) &&
                         output[count + 1] == UINT64_C(0x1ea184bd75ca936f));
                 mpz_import(actual, count, -1, sizeof(uint64_t), 0, 0, output + 1);
@@ -2415,7 +2415,7 @@ static void shifted_sums(void)
                     else
                         mpz_sub(difference, difference, actual);
                     mpz_fdiv_r_2exp(difference, difference, 64 * (count + 1));
-                    uint64_t top = num2_integer_subtract_shifted_words(output + 1, high, right, count,
+                    uint64_t top = num_integer_subtract_shifted_words(output + 1, high, right, count,
                                                                         shift, reverse);
                     require(output[0] == UINT64_C(0x1ea184bd75ca936f) &&
                             output[count + 1] == UINT64_C(0x1ea184bd75ca936f));
@@ -2590,7 +2590,7 @@ static void word_ratio_rounding(void)
 static void word_quotients(void)
 {
     context = "short shared word division preserves guards, leading zeros, remainders and exact aliases";
-    require(!num2_integer_divide_word_span(NULL, NULL, 0, 1));
+    require(!num_integer_divide_word_span(NULL, NULL, 0, 1));
     const uint64_t divisors[] = {1, 2, 3, 5, 63, 64, 65, 127, 65535, 65536, UINT64_C(1) << 63,
                                  (UINT64_C(1) << 63) + 1, UINT64_MAX};
     mpz_t source, divisor, quotient, remainder, actual;
@@ -2610,7 +2610,7 @@ static void word_quotients(void)
                 for (unsigned alias = 0; alias < 2; ++alias) {
                     memcpy(output + 1, input, count * sizeof(uint64_t));
                     output[0] = output[count + 1] = UINT64_C(0xab7385cd147e2f96);
-                    uint64_t rest = num2_integer_divide_word_span(output + 1, alias ? output + 1 : input,
+                    uint64_t rest = num_integer_divide_word_span(output + 1, alias ? output + 1 : input,
                                                                   count, divisors[d]);
                     require(rest == mpz_get_ui(remainder));
                     require(output[0] == UINT64_C(0xab7385cd147e2f96) &&
@@ -2628,7 +2628,7 @@ static void shifts(void)
 {
     context = "shared shifts retain exact output capacity and guard/sticky bits";
     uint64_t input[] = {UINT64_C(0x8000000000000001), UINT64_C(0x9e3779b97f4a7c15), UINT64_MAX};
-    number2_integer_view_t view = {.words = input, .count = 3};
+    number_integer_view_t view = {.words = input, .count = 3};
     mpz_t source, expected, actual, low;
     mpz_inits(source, expected, actual, low, NULL);
     mpz_import(source, 3, -1, sizeof(uint64_t), 0, 0, input);
@@ -2637,7 +2637,7 @@ static void shifts(void)
         for (size_t i = 0; i < 5; ++i)
             output[i] = UINT64_C(0xabcdef1234567890);
         bool guard, sticky;
-        size_t used = num2_integer_shift_right_words(output + 1, &view, drop, &guard, &sticky);
+        size_t used = num_integer_shift_right_words(output + 1, &view, drop, &guard, &sticky);
         require(used != SIZE_MAX);
         size_t capacity = drop / 64 >= 3 ? 0 : 3 - drop / 64;
         require(output[0] == UINT64_C(0xabcdef1234567890) &&
@@ -2654,7 +2654,7 @@ static void shifts(void)
         for (size_t i = 0; i < 11; ++i)
             output[i] = UINT64_C(0xabcdef1234567890);
         size_t capacity = view.count + added / 64 + (added % 64 != 0);
-        size_t used = num2_integer_shift_left_words(output + 1, &view, added);
+        size_t used = num_integer_shift_left_words(output + 1, &view, added);
         require(used != SIZE_MAX);
         require(output[0] == UINT64_C(0xabcdef1234567890) &&
                 output[capacity + 1] == UINT64_C(0xabcdef1234567890));
@@ -2669,12 +2669,12 @@ static void shifts(void)
             for (size_t i = 0; i < n; ++i)
                 words[i] = UINT64_C(0x9e3779b97f4a7c15) * (i + 1);
             words[n - 1] = UINT64_C(1) << top;
-            number2_integer_view_t span = {.words = words, .count = n};
+            number_integer_view_t span = {.words = words, .count = n};
             mpz_import(source, n, -1, sizeof(uint64_t), 0, 0, words);
             for (size_t drop = 1; drop <= n * 64 + 1; ++drop) {
                 for (size_t i = 0; i < sizeof(output) / sizeof(*output); ++i)
                     output[i] = UINT64_C(0xabcdef1234567890);
-                size_t used = num2_integer_shift_right_words(output + 1, &span, drop, NULL, NULL);
+                size_t used = num_integer_shift_right_words(output + 1, &span, drop, NULL, NULL);
                 require(used != SIZE_MAX && used <= n);
                 require(output[0] == UINT64_C(0xabcdef1234567890) &&
                         output[used + 1] == UINT64_C(0xabcdef1234567890));
@@ -2682,8 +2682,8 @@ static void shifts(void)
                 mpz_import(actual, used, -1, sizeof(uint64_t), 0, 0, output + 1);
                 require(!mpz_cmp(actual, expected));
                 memcpy(output + 1, words, n * sizeof(uint64_t));
-                number2_integer_view_t aliased = {.words = output + 1, .count = n};
-                size_t in_place = num2_integer_shift_right_words(output + 1, &aliased, drop, NULL, NULL);
+                number_integer_view_t aliased = {.words = output + 1, .count = n};
+                size_t in_place = num_integer_shift_right_words(output + 1, &aliased, drop, NULL, NULL);
                 mpz_import(actual, in_place, -1, sizeof(uint64_t), 0, 0, output + 1);
                 require(in_place == used && !mpz_cmp(actual, expected));
             }
@@ -2692,15 +2692,15 @@ static void shifts(void)
     mpz_clears(source, expected, actual, low, NULL);
 }
 
-static void fixture_destroy(number2_t *number)
+static void fixture_destroy(number_t *number)
 {
-    void *payload = num2_payload(number);
-    num2_scope_forget(payload);
+    void *payload = num_payload(number);
+    num_scope_forget(payload);
     numf_free(payload);
-    *number = (number2_t){0};
+    *number = (number_t){0};
 }
 
-static const number2_backend_t precision_fixture = {.kind = NUMBER2_FLOAT, .destroy = fixture_destroy};
+static const number_backend_t precision_fixture = {.kind = NUMBER_FLOAT, .destroy = fixture_destroy};
 
 /* All partial two-word result budgets share exact source references even at extreme common scales. */
 static void owner_pair_quotients(void)
@@ -2766,38 +2766,38 @@ static void owner_pair_quotients(void)
 static void precision_policy(void)
 {
     context = "public defaults and representation-dispatched transactional precision";
-    size_t previous = num2_get_default_prec_bits();
+    size_t previous = num_get_default_prec_bits();
     for (size_t digits = 1; digits <= 10000; ++digits) {
-        require(!num2_set_default_prec_digits(digits));
-        require(num2_get_default_prec_digits() == digits);
+        require(!num_set_default_prec_digits(digits));
+        require(num_get_default_prec_digits() == digits);
     }
-    require(!num2_set_default_prec_digits(24) && num2_get_default_prec_bits() == 80);
-    require(num2_set_default_prec_bits(0) == -1 && num2_get_default_prec_bits() == 80);
-    require(num2_set_default_prec_digits(0) == -1 && num2_get_default_prec_bits() == 80);
-    require(num2_set_default_prec_bits(SIZE_MAX) == -1 && num2_get_default_prec_bits() == 80);
-    number2_t exact = num2_create_from_frac(5, 7);
-    require(!num2_get_prec_bits(exact) && !num2_get_prec_digits(exact));
-    require(num2_get_effective_prec_bits(exact) == 80);
-    require(!num2_set_prec_digits(&exact, 1) && num2_is_exact(exact));
-    char *text = num2_to_c_string(exact);
+    require(!num_set_default_prec_digits(24) && num_get_default_prec_bits() == 80);
+    require(num_set_default_prec_bits(0) == -1 && num_get_default_prec_bits() == 80);
+    require(num_set_default_prec_digits(0) == -1 && num_get_default_prec_bits() == 80);
+    require(num_set_default_prec_bits(SIZE_MAX) == -1 && num_get_default_prec_bits() == 80);
+    number_t exact = num_create_from_frac(5, 7);
+    require(!num_get_prec_bits(exact) && !num_get_prec_digits(exact));
+    require(num_get_effective_prec_bits(exact) == 80);
+    require(!num_set_prec_digits(&exact, 1) && num_is_exact(exact));
+    char *text = num_to_c_string(exact);
     require(text && !strcmp(text, "5/7"));
     free(text);
-    num2_destroy(&exact);
-    require(num2_set_prec_bits(NULL, 80) == -1);
-    NUM2_SCOPE(scope);
+    num_destroy(&exact);
+    require(num_set_prec_bits(NULL, 80) == -1);
+    NUM_SCOPE(scope);
     require(scope != NULL);
     uint64_t bits[] = {UINT64_MAX, UINT64_MAX, UINT64_MAX};
-    number2_t value = num2_wrap(numf_from_words(bits, 3, -64, false, 192), &precision_fixture);
-    require(num2_is_valid(value) && num2_scope_register(value));
-    require(num2_get_prec_bits(value) == 192);
-    require(!num2_set_prec_digits(&value, 24) && num2_get_prec_bits(value) == 80 && num2_get_prec_digits(value) == 24);
-    require(num2_set_prec_bits(&value, 0) == -1 && num2_get_prec_bits(value) == 80);
-    require(!num2_set_prec_bits(&value, 512) && num2_get_prec_bits(value) == 512);
-    num2_scope_view_t state;
-    require(num2_scope_inspect(scope, &state) && state.owned_values == 1);
-    num2_destroy(&value);
-    require(num2_scope_inspect(scope, &state) && !state.owned_values);
-    require(!num2_set_default_prec_bits(previous));
+    number_t value = num_wrap(numf_from_words(bits, 3, -64, false, 192), &precision_fixture);
+    require(num_is_valid(value) && num_scope_register(value));
+    require(num_get_prec_bits(value) == 192);
+    require(!num_set_prec_digits(&value, 24) && num_get_prec_bits(value) == 80 && num_get_prec_digits(value) == 24);
+    require(num_set_prec_bits(&value, 0) == -1 && num_get_prec_bits(value) == 80);
+    require(!num_set_prec_bits(&value, 512) && num_get_prec_bits(value) == 512);
+    num_scope_view_t state;
+    require(num_scope_inspect(scope, &state) && state.owned_values == 1);
+    num_destroy(&value);
+    require(num_scope_inspect(scope, &state) && !state.owned_values);
+    require(!num_set_default_prec_bits(previous));
 }
 
 static void integrality_queries(void)
@@ -2806,7 +2806,7 @@ static void integrality_queries(void)
     static const size_t precisions[] = {1, 7, 53, 64, 106, 128, 256, 1024, 4096};
     static const int64_t scales[] = {INT64_MIN, -1000, -65, -1, 0, 1, 65, INT64_MAX - 129};
     static const uint64_t words[] = {1, 3};
-    size_t previous = num2_get_default_prec_bits();
+    size_t previous = num_get_default_prec_bits();
     int rounding = fegetround();
     require(!numf_is_integer(NULL));
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
@@ -2829,14 +2829,14 @@ static void integrality_queries(void)
                 numf_free(value);
             }
         }
-        const numf_t *identity = num2_payload(&NUM2_PI);
+        const numf_t *identity = num_payload(&NUM_PI);
         numf_t *snapshot = numf_constant_work(NUMF_CONST_PI, precisions[p]);
         require(identity && snapshot);
         errno = E2BIG;
         require(!numf_is_integer(identity) && !numf_is_integer(snapshot) && errno == E2BIG);
         numf_free(snapshot);
     }
-    require(previous == num2_get_default_prec_bits() && rounding == fegetround());
+    require(previous == num_get_default_prec_bits() && rounding == fegetround());
 }
 
 

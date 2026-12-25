@@ -16,9 +16,9 @@
 #include <mpfr.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 
 static size_t assertions;
 static const char *context;
@@ -32,11 +32,11 @@ static void require(bool condition)
     }
 }
 
-static void equal(number2_t value, mpfr_srcptr expected, size_t precision)
+static void equal(number_t value, mpfr_srcptr expected, size_t precision)
 {
-    require(num2_is_valid(value) && num2_is_real(value));
-    require(num2_get_prec_bits(value) == precision);
-    char *text = num2_to_c_string(value);
+    require(num_is_valid(value) && num_is_real(value));
+    require(num_get_prec_bits(value) == precision);
+    char *text = num_to_c_string(value);
     require(text != NULL);
     mpfr_t actual;
     mpfr_init2(actual, precision);
@@ -61,7 +61,7 @@ static void cartesian(void)
     char label[160];
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p];
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         mpfr_t y, x, expected;
         mpfr_inits2(precision, y, x, expected, (mpfr_ptr)0);
         for (size_t a = 0; a < sizeof(coordinates) / sizeof(*coordinates); ++a) {
@@ -73,24 +73,24 @@ static void cartesian(void)
                 context = label;
                 int mode = modes[(a + b + p) % 4];
                 require(!fesetround(mode));
-                number2_t ordinate = num2_create_from_double(coordinates[a]);
-                number2_t abscissa = num2_create_from_double(coordinates[b]);
-                require(num2_is_valid(ordinate) && num2_is_valid(abscissa));
+                number_t ordinate = num_create_from_double(coordinates[a]);
+                number_t abscissa = num_create_from_double(coordinates[b]);
+                require(num_is_valid(ordinate) && num_is_valid(abscissa));
                 mpfr_set_d(y, coordinates[a], MPFR_RNDN);
                 mpfr_set_d(x, coordinates[b], MPFR_RNDN);
                 mpfr_atan2(expected, y, x, MPFR_RNDN);
-                number2_t angle = num2_atan2(ordinate, abscissa);
+                number_t angle = num_atan2(ordinate, abscissa);
                 equal(angle, expected, precision);
                 require(fegetround() == mode);
-                number2_t point = num2_create_from_parts(abscissa, ordinate);
-                number2_t argument = num2_arg(point);
+                number_t point = num_create_from_parts(abscissa, ordinate);
+                number_t argument = num_arg(point);
                 equal(argument, expected, precision);
-                num2_destroy(&point);
-                num2_destroy(&ordinate);
-                num2_destroy(&abscissa);
+                num_destroy(&point);
+                num_destroy(&ordinate);
+                num_destroy(&abscissa);
                 equal(argument, expected, precision);
-                num2_destroy(&argument);
-                num2_destroy(&angle);
+                num_destroy(&argument);
+                num_destroy(&angle);
             }
         }
         mpfr_clears(y, x, expected, (mpfr_ptr)0);
@@ -106,7 +106,7 @@ static void rational_coordinates(void)
     mpq_inits(sources[0], sources[1], NULL);
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p];
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         mpfr_t y, x, first, second;
         mpfr_inits2(precision + 256, y, x, (mpfr_ptr)0);
         mpfr_inits2(precision, first, second, (mpfr_ptr)0);
@@ -126,13 +126,13 @@ static void rational_coordinates(void)
                 mpfr_set_q(x, sources[1], MPFR_RNDN);
                 mpfr_atan2(second, y, x, MPFR_RNDN);
                 require(mpfr_equal_p(first, second) && mpfr_signbit(first) == mpfr_signbit(second));
-                number2_t ordinate = num2_create_from_frac(numerators[a], 23);
-                number2_t abscissa = num2_create_from_frac(numerators[b], 29);
-                number2_t angle = num2_atan2(ordinate, abscissa);
+                number_t ordinate = num_create_from_frac(numerators[a], 23);
+                number_t abscissa = num_create_from_frac(numerators[b], 29);
+                number_t angle = num_atan2(ordinate, abscissa);
                 equal(angle, first, precision);
-                num2_destroy(&ordinate);
-                num2_destroy(&abscissa);
-                num2_destroy(&angle);
+                num_destroy(&ordinate);
+                num_destroy(&abscissa);
+                num_destroy(&angle);
             }
         }
         mpfr_clears(y, x, first, second, (mpfr_ptr)0);
@@ -143,7 +143,7 @@ static void rational_coordinates(void)
 static void extreme_exponents(void)
 {
     context = "opposed extreme exponents retain a finite argument without overflowing the ratio";
-    require(!num2_set_default_prec_bits(128));
+    require(!num_set_default_prec_bits(128));
     const uint64_t word = 1;
     mpfr_t expected;
     mpfr_init2(expected, 128);
@@ -152,13 +152,13 @@ static void extreme_exponents(void)
     for (unsigned signs = 0; signs < 4; ++signs) {
         numf_t *y = numf_from_words(&word, 1, INT64_MAX - 4096, signs & 1, 128);
         numf_t *x = numf_from_words(&word, 1, INT64_MIN + 4096, signs & 2, 128);
-        number2_t ordinate = num2_float_publish(y), abscissa = num2_float_publish(x);
-        number2_t angle = num2_atan2(ordinate, abscissa);
+        number_t ordinate = num_float_publish(y), abscissa = num_float_publish(x);
+        number_t angle = num_atan2(ordinate, abscissa);
         mpfr_setsign(expected, expected, signs & 1, MPFR_RNDN);
         equal(angle, expected, 128);
-        num2_destroy(&ordinate);
-        num2_destroy(&abscissa);
-        num2_destroy(&angle);
+        num_destroy(&ordinate);
+        num_destroy(&abscissa);
+        num_destroy(&angle);
     }
     mpfr_clear(expected);
 }
@@ -172,12 +172,12 @@ static void complex_continuation(void)
     char label[128];
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p];
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         for (size_t j = 0; j < sizeof(coordinates) / sizeof(*coordinates); ++j) {
             snprintf(label, sizeof(label), "complex atan2 continuation precision=%zu fixture=%zu", precision, j);
             context = label;
-            number2_t y = num2_create_from_cdouble(__builtin_complex(coordinates[j][0], coordinates[j][1]));
-            number2_t x = num2_create_from_cdouble(__builtin_complex(coordinates[j][2], coordinates[j][3]));
+            number_t y = num_create_from_cdouble(__builtin_complex(coordinates[j][0], coordinates[j][1]));
+            number_t x = num_create_from_cdouble(__builtin_complex(coordinates[j][2], coordinates[j][3]));
             mpc_t sources[2], first, second, wide;
             mpc_init2(sources[0], precision);
             mpc_init2(sources[1], precision);
@@ -194,15 +194,15 @@ static void complex_continuation(void)
             mpc_atan(wide, wide, MPC_RNDNN);
             mpc_set(second, wide, MPC_RNDNN);
             require(mpc_cmp(first, second) == 0);
-            number2_t angle = num2_atan2(y, x);
-            number2_t real = num2_real_part(angle), imaginary = num2_imag_part(angle);
+            number_t angle = num_atan2(y, x);
+            number_t real = num_real_part(angle), imaginary = num_imag_part(angle);
             equal(real, mpc_realref(first), precision);
             equal(imaginary, mpc_imagref(first), precision);
-            num2_destroy(&y);
-            num2_destroy(&x);
-            num2_destroy(&angle);
-            num2_destroy(&real);
-            num2_destroy(&imaginary);
+            num_destroy(&y);
+            num_destroy(&x);
+            num_destroy(&angle);
+            num_destroy(&real);
+            num_destroy(&imaginary);
             mpc_clear(sources[0]);
             mpc_clear(sources[1]);
             mpc_clear(first);
@@ -215,35 +215,35 @@ static void complex_continuation(void)
 static void precision_and_validation(void)
 {
     context = "mixed stored precisions choose the greater operand budget without changing inputs";
-    require(!num2_set_default_prec_bits(106));
-    number2_t y = num2_create_from_double(.3141592653589793);
-    require(!num2_set_default_prec_bits(256));
-    number2_t x = num2_create_from_double(-1.3141592653589793);
-    require(!num2_set_default_prec_bits(53));
-    number2_t angle = num2_atan2(y, x);
+    require(!num_set_default_prec_bits(106));
+    number_t y = num_create_from_double(.3141592653589793);
+    require(!num_set_default_prec_bits(256));
+    number_t x = num_create_from_double(-1.3141592653589793);
+    require(!num_set_default_prec_bits(53));
+    number_t angle = num_atan2(y, x);
     mpfr_t a, b, expected;
     mpfr_inits2(256, a, b, expected, (mpfr_ptr)0);
     mpfr_set_d(a, .3141592653589793, MPFR_RNDN);
     mpfr_set_d(b, -1.3141592653589793, MPFR_RNDN);
     mpfr_atan2(expected, a, b, MPFR_RNDN);
     equal(angle, expected, 256);
-    require(num2_get_prec_bits(y) == 106 && num2_get_prec_bits(x) == 256);
-    require(num2_get_default_prec_bits() == 53);
-    num2_destroy(&angle);
+    require(num_get_prec_bits(y) == 106 && num_get_prec_bits(x) == 256);
+    require(num_get_default_prec_bits() == 53);
+    num_destroy(&angle);
 
     context = "invalid Cartesian inputs fail without modifying either live source";
-    number2_t invalid = {0};
+    number_t invalid = {0};
     errno = 0;
-    angle = num2_atan2(y, invalid);
-    require(!num2_is_valid(angle) && errno == EINVAL);
+    angle = num_atan2(y, invalid);
+    require(!num_is_valid(angle) && errno == EINVAL);
     errno = 0;
-    angle = num2_atan2(invalid, x);
-    require(!num2_is_valid(angle) && errno == EINVAL);
+    angle = num_atan2(invalid, x);
+    require(!num_is_valid(angle) && errno == EINVAL);
     errno = 0;
-    angle = num2_arg(invalid);
-    require(!num2_is_valid(angle) && errno == EINVAL);
-    num2_destroy(&y);
-    num2_destroy(&x);
+    angle = num_arg(invalid);
+    require(!num_is_valid(angle) && errno == EINVAL);
+    num_destroy(&y);
+    num_destroy(&x);
     mpfr_clears(a, b, expected, (mpfr_ptr)0);
 }
 

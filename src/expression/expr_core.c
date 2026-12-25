@@ -64,8 +64,8 @@ static uint64_t next_value_epoch(void)
 static struct _expr_t _EXPR_NAN_NODE = {.ops = &ops_const,
                                         .a = NULL,
                                         .b = NULL,
-                                        .c = {{0, 0, 0, 0, 0}},
-                                        .x = {{0, 0, 0, 0, 0}},
+                                        .c = {{0}},
+                                        .x = {{0}},
                                         .x_valid = 1,
                                         .epoch = 0,
                                         .simplified = true,
@@ -271,7 +271,11 @@ const expr_t *expr_current_wrt_internal(void)
 
 number_t expr_eval(const expr_t *expr)
 {
-    number_t value = num_clone(expr_eval_num_internal(expr));
+    number_t cached = expr_eval_num_internal(expr);
+    /* Evaluation returns a value at this call's precision. A later default change must not
+     * silently change an already returned value merely because its cache held a named identity. */
+    number_t value = num_is_immortal(cached) && !num_is_exact(cached) && num_is_finite(cached) ?
+        num_const_prec(cached, num_get_effective_prec_bits(cached)) : num_clone(cached);
     number_t finite = NUM_NAN;
     if (num_is_nan(value) && expr_computation_active() &&
         expr_finite_qdigamma_progression_derivative_value(expr, &finite)) {

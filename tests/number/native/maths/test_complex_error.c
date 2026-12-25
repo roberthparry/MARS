@@ -15,11 +15,11 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_COMPLEX_INTERNAL_ACCESS
-#include "number2_complex_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
+#include "number_complex_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 
 #include "test_numeric_reference.h"
 
@@ -99,44 +99,44 @@ static void *native_workspace(void *context)
     return result;
 }
 
-static number2_t native_work(number2_t source, bool complement, size_t working, __int128 *error)
+static number_t native_work(number_t source, bool complement, size_t working, __int128 *error)
 {
-    number2_t r = num2_real_part(source), i = num2_imag_part(source);
-    native_work_t request = {num2_real_borrow(r), num2_real_borrow(i), complement, working, error};
-    number2_t result = num2_complex_publish(numf_workspace_run(native_workspace, &request));
-    num2_destroy(&r);
-    num2_destroy(&i);
+    number_t r = num_real_part(source), i = num_imag_part(source);
+    native_work_t request = {num_real_borrow(r), num_real_borrow(i), complement, working, error};
+    number_t result = num_complex_publish(numf_workspace_run(native_workspace, &request));
+    num_destroy(&r);
+    num_destroy(&i);
     return result;
 }
 
 static void check_case(double r, double i, bool complement)
 {
     ++executed_cases;
-    require(!num2_set_default_prec_bits(selected_precision), "set precision");
-    number2_t real = exact_source ? test_num2_from_mpfr(mpc_realref(exact_source)) : num2_create_from_double(r);
-    number2_t imaginary = exact_source ? test_num2_from_mpfr(mpc_imagref(exact_source)) : num2_create_from_double(i);
-    number2_t source = num2_create_from_parts(real, imaginary), snapshot = num2_clone(source);
-    require(num2_is_valid(source) && num2_is_valid(snapshot), "capture original Cartesian source");
+    require(!num_set_default_prec_bits(selected_precision), "set precision");
+    number_t real = exact_source ? test_num_from_mpfr(mpc_realref(exact_source)) : num_create_from_double(r);
+    number_t imaginary = exact_source ? test_num_from_mpfr(mpc_imagref(exact_source)) : num_create_from_double(i);
+    number_t source = num_create_from_parts(real, imaginary), snapshot = num_clone(source);
+    require(num_is_valid(source) && num_is_valid(snapshot), "capture original Cartesian source");
     mpc_t input, expected, confirmed, actual;
     mpc_init2(input, selected_precision);
     mpc_init2(expected, selected_precision);
     mpc_init2(confirmed, selected_precision);
     mpc_init2(actual, selected_precision);
-    require(test_num2_to_mpfr(real, mpc_realref(input)) && test_num2_to_mpfr(imaginary, mpc_imagref(input)),
+    require(test_num_to_mpfr(real, mpc_realref(input)) && test_num_to_mpfr(imaginary, mpc_imagref(input)),
             "read exact stored input");
     reference(expected, input, complement, 512);
     reference(confirmed, input, complement, 1024);
     require(mpc_cmp(expected, confirmed) == 0, "independent wider reference roundings agree");
     size_t working = selected_precision + 320;
     __int128 proposed_error;
-    number2_t work = native_work(source, complement, working, &proposed_error);
-    number2_t work_real = num2_real_part(work), work_imaginary = num2_imag_part(work);
+    number_t work = native_work(source, complement, working, &proposed_error);
+    number_t work_real = num_real_part(work), work_imaginary = num_imag_part(work);
     mpc_t wide_reference, wide_actual;
     mpc_init2(wide_reference, working + 256);
     mpc_init2(wide_actual, working + 256);
     reference(wide_reference, input, complement, 512);
-    require(num2_is_valid(work) && test_num2_to_mpfr(work_real, mpc_realref(wide_actual)) &&
-            test_num2_to_mpfr(work_imaginary, mpc_imagref(wide_actual)), "capture unrounded native work");
+    require(num_is_valid(work) && test_num_to_mpfr(work_real, mpc_realref(wide_actual)) &&
+            test_num_to_mpfr(work_imaginary, mpc_imagref(wide_actual)), "capture unrounded native work");
     require(proposed_error >= LONG_MIN && proposed_error <= LONG_MAX, "proposed radius exponent");
     mpfr_t radius, difference;
     mpfr_inits2(working + 256, radius, difference, (mpfr_ptr)0);
@@ -150,88 +150,88 @@ static void check_case(double r, double i, bool complement)
     mpfr_clears(radius, difference, (mpfr_ptr)0);
     mpc_clear(wide_reference);
     mpc_clear(wide_actual);
-    num2_destroy(&work_real);
-    num2_destroy(&work_imaginary);
-    num2_destroy(&work);
+    num_destroy(&work_real);
+    num_destroy(&work_imaginary);
+    num_destroy(&work);
     int saved = fegetround();
     static const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         require(!fesetround(modes[mode]), "set host mode");
-        number2_t result = (complement ? num2_erfc(source) : num2_erf(source));
-        number2_t a = num2_real_part(result), b = num2_imag_part(result);
-        require(num2_is_valid(result) && test_num2_to_mpfr(a, mpc_realref(actual)) &&
-                test_num2_to_mpfr(b, mpc_imagref(actual)), "owning native Cartesian result");
+        number_t result = (complement ? num_erfc(source) : num_erf(source));
+        number_t a = num_real_part(result), b = num_imag_part(result);
+        require(num_is_valid(result) && test_num_to_mpfr(a, mpc_realref(actual)) &&
+                test_num_to_mpfr(b, mpc_imagref(actual)), "owning native Cartesian result");
         require(mpc_cmp(actual, expected) == 0, "independent final component rounding");
-        require(num2_get_effective_prec_bits(a) == selected_precision &&
-                num2_get_effective_prec_bits(b) == selected_precision, "both requested component precisions");
-        require(fegetround() == modes[mode] && num2_get_default_prec_bits() == selected_precision &&
-                num2_eq(source, snapshot), "unchanged sources, defaults and host mode");
-        num2_destroy(&a);
-        num2_destroy(&b);
-        num2_destroy(&result);
+        require(num_get_effective_prec_bits(a) == selected_precision &&
+                num_get_effective_prec_bits(b) == selected_precision, "both requested component precisions");
+        require(fegetround() == modes[mode] && num_get_default_prec_bits() == selected_precision &&
+                num_eq(source, snapshot), "unchanged sources, defaults and host mode");
+        num_destroy(&a);
+        num_destroy(&b);
+        num_destroy(&result);
     }
     require(!fesetround(saved), "restore host mode");
     mpc_clear(input);
     mpc_clear(expected);
     mpc_clear(confirmed);
     mpc_clear(actual);
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
-    num2_destroy(&source);
-    num2_destroy(&snapshot);
+    num_destroy(&real);
+    num_destroy(&imaginary);
+    num_destroy(&source);
+    num_destroy(&snapshot);
 }
 
 static void check_axis_contracts(void)
 {
-    size_t saved = num2_get_default_prec_bits();
+    size_t saved = num_get_default_prec_bits();
     mpfr_t actual;
     mpfr_init2(actual, 128);
     for (unsigned real_negative = 0; real_negative < 2; ++real_negative) {
         for (unsigned imaginary_negative = 0; imaginary_negative < 2; ++imaginary_negative) {
-            require(!num2_set_default_prec_bits(53), "set signed-axis source precision");
-            number2_t r = num2_create_from_double(real_negative ? -0.0 : 0.0);
-            number2_t i = num2_create_from_double(imaginary_negative ? -0.0 : 0.0);
-            number2_t source = num2_create_from_parts(r, i), snapshot = num2_clone(source);
-            require(num2_is_valid(source) && num2_is_valid(snapshot), "signed-axis source owners");
-            require(!num2_set_default_prec_bits(106), "change default independently of stored source");
+            require(!num_set_default_prec_bits(53), "set signed-axis source precision");
+            number_t r = num_create_from_double(real_negative ? -0.0 : 0.0);
+            number_t i = num_create_from_double(imaginary_negative ? -0.0 : 0.0);
+            number_t source = num_create_from_parts(r, i), snapshot = num_clone(source);
+            require(num_is_valid(source) && num_is_valid(snapshot), "signed-axis source owners");
+            require(!num_set_default_prec_bits(106), "change default independently of stored source");
             for (unsigned complement = 0; complement < 2; ++complement) {
                 ++executed_cases;
-                number2_t result = complement ? num2_erfc(source) : num2_erf(source);
-                number2_t a = num2_real_part(result), b = num2_imag_part(result);
-                require(num2_is_valid(result) && test_num2_to_mpfr(a, actual), "signed-axis real owner");
+                number_t result = complement ? num_erfc(source) : num_erf(source);
+                number_t a = num_real_part(result), b = num_imag_part(result);
+                require(num_is_valid(result) && test_num_to_mpfr(a, actual), "signed-axis real owner");
                 if (complement)
                     require(mpfr_cmp_ui(actual, 1) == 0, "complementary zero is one");
                 else
                     require(mpfr_zero_p(actual) && (unsigned)(mpfr_signbit(actual) != 0) == real_negative,
                             "entire real signed zero");
-                require(test_num2_to_mpfr(b, actual) && mpfr_zero_p(actual) &&
+                require(test_num_to_mpfr(b, actual) && mpfr_zero_p(actual) &&
                         (unsigned)(mpfr_signbit(actual) != 0) == imaginary_negative, "retained imaginary signed zero");
-                require(num2_get_prec_bits(a) == 53 && num2_get_prec_bits(b) == 53 &&
-                        num2_get_default_prec_bits() == 106 && num2_eq(source, snapshot),
+                require(num_get_prec_bits(a) == 53 && num_get_prec_bits(b) == 53 &&
+                        num_get_default_prec_bits() == 106 && num_eq(source, snapshot),
                         "independent component/source/default precision");
-                num2_destroy(&a);
-                num2_destroy(&b);
-                num2_destroy(&result);
+                num_destroy(&a);
+                num_destroy(&b);
+                num_destroy(&result);
             }
-            num2_destroy(&r);
-            num2_destroy(&i);
-            num2_destroy(&source);
-            num2_destroy(&snapshot);
+            num_destroy(&r);
+            num_destroy(&i);
+            num_destroy(&source);
+            num_destroy(&snapshot);
         }
     }
-    require(!num2_set_default_prec_bits(53), "set imaginary-axis precision");
-    number2_t zero = num2_create_from_double(-0.0), half = num2_create_from_double(.5);
-    number2_t source = num2_create_from_parts(zero, half), result = num2_erf(source);
-    number2_t real = num2_real_part(result);
-    require(num2_is_valid(result) && test_num2_to_mpfr(real, actual) && mpfr_zero_p(actual) &&
+    require(!num_set_default_prec_bits(53), "set imaginary-axis precision");
+    number_t zero = num_create_from_double(-0.0), half = num_create_from_double(.5);
+    number_t source = num_create_from_parts(zero, half), result = num_erf(source);
+    number_t real = num_real_part(result);
+    require(num_is_valid(result) && test_num_to_mpfr(real, actual) && mpfr_zero_p(actual) &&
             mpfr_signbit(actual), "pure imaginary entire result retains real zero side");
-    num2_destroy(&zero);
-    num2_destroy(&half);
-    num2_destroy(&source);
-    num2_destroy(&real);
-    num2_destroy(&result);
+    num_destroy(&zero);
+    num_destroy(&half);
+    num_destroy(&source);
+    num_destroy(&real);
+    num_destroy(&result);
     mpfr_clear(actual);
-    require(!num2_set_default_prec_bits(saved), "restore axis precision");
+    require(!num_set_default_prec_bits(saved), "restore axis precision");
 }
 
 int main(void)
@@ -240,7 +240,7 @@ int main(void)
     static const double cases[][2] = {{.375, .25}, {-.375, .25}, {.375, -.25}, {-.375, -.25},
                                       {0, .5}, {0, -.5}, {1, 0}, {-1, -0.0}, {2, 3}, {-2, 3},
                                       {8, .125}, {.125, 8}, {1e-30, .375}, {.375, 1e-30}};
-    const char *precision_choice = getenv("NUMBER2_ERROR_PRECISION"), *case_choice = getenv("NUMBER2_ERROR_CASE");
+    const char *precision_choice = getenv("NUMBER_ERROR_PRECISION"), *case_choice = getenv("NUMBER_ERROR_CASE");
     for (unsigned p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         selected_precision = precisions[p];
         if (precision_choice && strtoul(precision_choice, NULL, 10) != selected_precision)

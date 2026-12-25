@@ -10,19 +10,19 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "gamma_complex_reference.h"
 #include "beta_complex_reference.h"
 
-static bool gamma_reference(number2_t source, bool logarithmic, mpc_ptr output)
+static bool gamma_reference(number_t source, bool logarithmic, mpc_ptr output)
 {
-    if (!num2_is_real(source)) return test_gamma_complex_reference(source, logarithmic, 160, output);
+    if (!num_is_real(source)) return test_gamma_complex_reference(source, logarithmic, 160, output);
     size_t working = (size_t)mpfr_get_prec(mpc_realref(output));
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
     mpfr_t x, phase, pi;
     mpfr_inits2(working, x, phase, pi, (mpfr_ptr)0);
-    bool ok = test_num2_real_to_mpfr(real, x) && mpfr_number_p(x) &&
+    bool ok = test_num_real_to_mpfr(real, x) && mpfr_number_p(x) &&
               !(mpfr_sgn(x) <= 0 && mpfr_integer_p(x));
     if (ok && logarithmic) {
         int sign;
@@ -30,7 +30,7 @@ static bool gamma_reference(number2_t source, bool logarithmic, mpc_ptr output)
         if (mpfr_sgn(x) < 0) {
             mpfr_floor(phase, x); mpfr_const_pi(pi, MPFR_RNDN);
             mpfr_mul(phase, phase, pi, MPFR_RNDN);
-            if (signbit(num2_to_double(imaginary))) mpfr_neg(phase, phase, MPFR_RNDN);
+            if (signbit(num_to_double(imaginary))) mpfr_neg(phase, phase, MPFR_RNDN);
         } else mpfr_set_zero(phase, 1);
         mpfr_set(mpc_imagref(output), phase, MPFR_RNDN);
     } else if (ok) {
@@ -39,7 +39,7 @@ static bool gamma_reference(number2_t source, bool logarithmic, mpc_ptr output)
     }
     if (ok) ok = mpfr_number_p(mpc_realref(output)) && mpfr_number_p(mpc_imagref(output));
     mpfr_clears(x, phase, pi, (mpfr_ptr)0);
-    num2_destroy(&real); num2_destroy(&imaginary);
+    num_destroy(&real); num_destroy(&imaginary);
     return ok;
 }
 
@@ -170,18 +170,18 @@ static bool integer_series_reference(mpq_t ratios[4], const unsigned indices[2],
 }
 
 /* Exact coordinate sums and source spans are reference computations, independent of native addition. */
-bool test_beta_complex_reference(number2_t a, number2_t b, bool logarithmic, size_t guard, mpc_ptr output)
+bool test_beta_complex_reference(number_t a, number_t b, bool logarithmic, size_t guard, mpc_ptr output)
 {
-    if (!output || !guard || guard > 65536 || !num2_is_finite(a) || !num2_is_finite(b)) return false;
-    number2_t coordinates[] = {num2_real_part(a), num2_imag_part(a), num2_real_part(b), num2_imag_part(b)};
+    if (!output || !guard || guard > 65536 || !num_is_finite(a) || !num_is_finite(b)) return false;
+    number_t coordinates[] = {num_real_part(a), num_imag_part(a), num_real_part(b), num_imag_part(b)};
     mpq_t ratios[4], sums[2];
     for (unsigned index = 0; index < 4; ++index) mpq_init(ratios[index]);
     mpq_inits(sums[0], sums[1], NULL);
     bool ok = true;
     size_t span = 0;
     for (unsigned index = 0; index < 4 && ok; ++index) {
-        ok = (num2_is_exact(coordinates[index]) || !num2_constant_name(coordinates[index])) &&
-             test_num2_to_q(coordinates[index], ratios[index]);
+        ok = (num_is_exact(coordinates[index]) || !num_constant_name(coordinates[index])) &&
+             test_num_to_q(coordinates[index], ratios[index]);
         if (ok) {
             size_t bits = mpz_sizeinbase(mpq_numref(ratios[index]), 2) + mpz_sizeinbase(mpq_denref(ratios[index]), 2);
             if (bits > span) span = bits;
@@ -190,14 +190,14 @@ bool test_beta_complex_reference(number2_t a, number2_t b, bool logarithmic, siz
     size_t target = (size_t)mpfr_get_prec(mpc_realref(output)), working = 0;
     if (target > 65000 || guard > 65000 || span > 65000) ok = false;
     if (ok) { working = target + guard + 96 + span; if (working > 65000) ok = false; }
-    number2_t sum = {0};
+    number_t sum = {0};
     unsigned paired[2] = {0}, near_integer[2] = {0};
     if (ok) {
         mpq_add(sums[0], ratios[0], ratios[2]); mpq_add(sums[1], ratios[1], ratios[3]);
-        number2_t real = test_num2_from_q(sums[0]), imaginary = test_num2_from_q(sums[1]);
-        if (num2_is_valid(real) && num2_is_valid(imaginary)) sum = num2_create_from_parts(real, imaginary);
-        num2_destroy(&real); num2_destroy(&imaginary);
-        ok = num2_is_valid(sum);
+        number_t real = test_num_from_q(sums[0]), imaginary = test_num_from_q(sums[1]);
+        if (num_is_valid(real) && num_is_valid(imaginary)) sum = num_create_from_parts(real, imaginary);
+        num_destroy(&real); num_destroy(&imaginary);
+        ok = num_is_valid(sum);
         bool pair = !mpq_sgn(sums[1]) && mpq_sgn(ratios[1]);
         for (unsigned index = 0; index < 2 && pair; ++index) {
             mpq_srcptr real = ratios[2 * index];
@@ -294,8 +294,8 @@ bool test_beta_complex_reference(number2_t a, number2_t b, bool logarithmic, siz
         }
         mpc_clear(ga); mpc_clear(gb); mpc_clear(gs); mpc_clear(answer);
     }
-    num2_destroy(&sum);
-    for (unsigned index = 0; index < 4; ++index) { num2_destroy(coordinates + index); mpq_clear(ratios[index]); }
+    num_destroy(&sum);
+    for (unsigned index = 0; index < 4; ++index) { num_destroy(coordinates + index); mpq_clear(ratios[index]); }
     mpq_clears(sums[0], sums[1], NULL);
     return ok;
 }

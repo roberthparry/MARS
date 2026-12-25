@@ -17,9 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_harness.h"
 #include "numeric_fixture.h"
 
@@ -38,7 +38,7 @@ static sqlite3_stmt *rows;
 static expectation_t expected[11];
 static uint64_t *expected_words[11];
 static char *pending_text[3];
-static number2_t pending_answer;
+static number_t pending_answer;
 static size_t saved_precision;
 static int saved_mode;
 static unsigned selected_identity;
@@ -53,14 +53,14 @@ static char *keep_text(char *text, unsigned slot)
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     saved_mode = fegetround();
     return test_assert_true(saved_mode != -1, __FILE__, __LINE__, "original host rounding mode");
 }
 
 static bool teardown_case(void)
 {
-    num2_destroy(&pending_answer);
+    num_destroy(&pending_answer);
     for (unsigned i = 0; i < sizeof(expected) / sizeof(*expected); ++i) {
         free(expected_words[i]);
         expected_words[i] = NULL;
@@ -72,7 +72,7 @@ static bool teardown_case(void)
     rows = NULL;
     int closed = sqlite3_close(database);
     database = NULL;
-    bool restored = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
+    bool restored = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
     return test_assert_true(finalized == SQLITE_OK && closed == SQLITE_OK && restored,
             __FILE__, __LINE__, "release floating fixtures and restore numerical policies");
 }
@@ -80,102 +80,104 @@ static bool teardown_case(void)
 TEST_FIXTURE_SETUP(setup_case);
 TEST_FIXTURE_TEARDOWN(teardown_case);
 
-static void check(number2_t value, const expectation_t *wanted)
+static void check(number_t value, const expectation_t *wanted)
 {
     TEST_ASSERT_TRUE(wanted->present && test_numeric_dyadic_matches(value, wanted->precision, wanted->value),
             "independent complete finite result and physical precision");
     if (test_root_dyadic_equal(wanted->value, (test_root_dyadic_t){.negative = wanted->value.negative}))
-        TEST_ASSERT_TRUE(num2_is_zero(value) && !!signbit(num2_to_double(value)) == wanted->value.negative,
+        TEST_ASSERT_TRUE(num_is_zero(value) && !!signbit(num_to_double(value)) == wanted->value.negative,
                 "signed zero survives");
     else
-        TEST_ASSERT_TRUE(num2_get_exponent2(value) == wanted->exponent, "separate binary exponent");
+        TEST_ASSERT_TRUE(num_get_exponent2(value) == wanted->exponent, "separate binary exponent");
     double rounded;
     memcpy(&rounded, &wanted->rounded_bits, sizeof(rounded));
-    double observed = num2_to_double(value);
+    double observed = num_to_double(value);
     uint64_t observed_bits;
     memcpy(&observed_bits, &observed, sizeof(observed_bits));
-    qfloat_t pair = num2_to_qfloat(value);
+    qfloat_t pair = num_to_qfloat(value);
     TEST_ASSERT_TRUE(pair.hi == rounded && observed_bits == wanted->rounded_bits,
             "nearest native interchange, including signed zero and exponent overflow or underflow");
-    char *text = keep_text(num2_to_c_string(value), 2);
+    char *text = keep_text(num_to_c_string(value), 2);
     TEST_ASSERT_TRUE(text && *text, "ordinary C-text formatting");
 }
 
-static void arithmetic(number2_t source)
+static void arithmetic(number_t source)
 {
-    number2_t copy = num2_clone(source);
+    number_t copy = num_clone(source);
     check(copy, expected);
-    TEST_ASSERT_TRUE(!num2_is_immortal(copy), "ordinary floating copies remain mutable");
-    static number2_t (*const unary[])(number2_t) = {
-        [1] = num2_neg,
-        [2] = num2_abs,
-        [7] = num2_floor,
-        [8] = num2_ceil,
-        [9] = num2_round,
+    TEST_ASSERT_TRUE(!num_is_immortal(copy), "ordinary floating copies remain mutable");
+    static number_t (*const unary[])(number_t) = {
+        [1] = num_neg,
+        [2] = num_abs,
+        [7] = num_floor,
+        [8] = num_ceil,
+        [9] = num_round,
     };
-    static number2_t (*const binary[])(number2_t, number2_t) = {
-        [3] = num2_add,
-        [4] = num2_sub,
-        [5] = num2_mul,
-        [6] = num2_div,
+    static number_t (*const binary[])(number_t, number_t) = {
+        [3] = num_add,
+        [4] = num_sub,
+        [5] = num_mul,
+        [6] = num_div,
     };
     for (unsigned operation = 1; operation <= 9; ++operation) {
         if (!expected[operation].present)
             continue;
-        number2_t result = unary[operation] ? unary[operation](source) : binary[operation](source, source);
+        number_t result = unary[operation] ? unary[operation](source) : binary[operation](source, source);
         check(result, expected + operation);
-        num2_destroy(&result);
+        num_destroy(&result);
     }
-    TEST_ASSERT_TRUE(!num2_set_prec_bits(&copy, expected[10].precision), "widen an ordinary floating owner");
+    TEST_ASSERT_TRUE(!num_set_prec_bits(&copy, expected[10].precision), "widen an ordinary floating owner");
     check(copy, expected + 10);
-    TEST_ASSERT_TRUE(!num2_set_prec_bits(&copy, expected[0].precision), "restore original finite budget");
+    TEST_ASSERT_TRUE(!num_set_prec_bits(&copy, expected[0].precision), "restore original finite budget");
     check(copy, expected);
-    TEST_ASSERT_TRUE(!num2_set_long(&copy, 7) && num2_eq(copy, num2_create_from_long(7)),
+    TEST_ASSERT_TRUE(!num_set_long(&copy, 7) && num_eq(copy, num_create_from_long(7)),
             "replace finite storage by an integer");
-    num2_destroy(&copy);
-    copy = num2_clone(source);
-    TEST_ASSERT_TRUE(num2_is_valid(copy), "clone after replacing a different concrete destination");
+    num_destroy(&copy);
+    copy = num_clone(source);
+    TEST_ASSERT_TRUE(num_is_valid(copy), "clone after replacing a different concrete destination");
     check(copy, expected);
-    num2_destroy(&copy);
+    num_destroy(&copy);
 }
 
-static void lifetimes(number2_t source)
+static void lifetimes(number_t source)
 {
-    num2_destroy(&pending_answer);
-    num2_scope_t *outer = num2_scope_enter();
+    num_destroy(&pending_answer);
+    num_scope_t *outer = num_scope_enter();
     TEST_ASSERT_TRUE(outer != NULL, "outer temporary scope");
-    number2_t scoped = num2_add(source, source);
-    num2_scope_t *inner = num2_scope_enter();
+    number_t scoped = num_add(source, source);
+    num_scope_t *inner = num_scope_enter();
     if (!inner) {
-        num2_scope_leave(&outer);
+        num_scope_leave(&outer);
         TEST_ASSERT_TRUE(false, "inner temporary scope");
     }
-    pending_answer = num2_scope_detach(num2_clone(scoped));
-    num2_scope_leave(&inner);
-    num2_scope_leave(&outer);
+    pending_answer = num_scope_detach(num_clone(scoped));
+    num_scope_leave(&inner);
+    num_scope_leave(&outer);
     check(pending_answer, expected + 3);
-    num2_destroy(&pending_answer);
-    number2_t zero = num2_create_from_double(-0.0);
-    number2_t parent = num2_create_from_parts(source, zero);
-    TEST_ASSERT_TRUE(num2_is_valid(parent), "independently owned Cartesian parent");
-    number2_t real = num2_real_part(parent), imaginary = num2_imag_part(parent);
-    num2_destroy(&parent);
-    num2_destroy(&zero);
+    num_destroy(&pending_answer);
+    number_t zero = num_create_from_double(-0.0);
+    TEST_ASSERT_TRUE(!num_set_prec_bits(&zero, expected[0].precision),
+            "signed binary64 zero explicitly adopts the component precision");
+    number_t parent = num_create_from_parts(source, zero);
+    TEST_ASSERT_TRUE(num_is_valid(parent), "independently owned Cartesian parent");
+    number_t real = num_real_part(parent), imaginary = num_imag_part(parent);
+    num_destroy(&parent);
+    num_destroy(&zero);
     check(real, expected);
     expectation_t negative_zero = {
         .present = true, .precision = expected[0].precision,
         .value = {.negative = true}, .rounded_bits = UINT64_C(0x8000000000000000)
     };
     check(imaginary, &negative_zero);
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+    num_destroy(&real);
+    num_destroy(&imaginary);
 }
 
 static void fixture(unsigned identity)
 {
-    NUM2_SCOPE(outer);
+    NUM_SCOPE(outer);
     TEST_ASSERT_TRUE(outer != NULL, "ordinary floating fixture lifetime scope");
-    const char *path = getenv("NUMBER2_INLINE_FLOAT_DATABASE");
+    const char *path = getenv("NUMBER_INLINE_FLOAT_DATABASE");
     const char *query = "SELECT e.operation,e.precision,e.significand,e.scale,e.negative,e.exponent,"
         "e.rounded_binary64,c.precision FROM inline_float_case c JOIN inline_float_expected e ON e.id=c.id "
         "WHERE c.id=?1 ORDER BY e.operation";
@@ -209,20 +211,20 @@ static void fixture(unsigned identity)
             count == (zero ? 10 : 11) && expected[6].present != zero, "complete retained arithmetic inventory");
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         size_t precision = expected[0].precision;
-        TEST_ASSERT_TRUE(!fesetround(modes[mode]) && !num2_set_default_prec_bits(precision), "original caller policy");
+        TEST_ASSERT_TRUE(!fesetround(modes[mode]) && !num_set_default_prec_bits(precision), "original caller policy");
         test_root_dyadic_t input = expected[0].value;
-        number2_t source = num2_float_publish(numf_from_words(input.words, input.count, input.scale,
+        number_t source = num_float_publish(numf_from_words(input.words, input.count, input.scale,
                                                              input.negative, precision));
-        char *before = keep_text(num2_to_c_string(source), 0);
+        char *before = keep_text(num_to_c_string(source), 0);
         TEST_ASSERT_TRUE(before != NULL, "original stored-coordinate snapshot");
         check(source, expected);
         arithmetic(source);
         lifetimes(source);
         check(source, expected);
-        char *after = keep_text(num2_to_c_string(source), 1);
+        char *after = keep_text(num_to_c_string(source), 1);
         TEST_ASSERT_TRUE(after && !strcmp(before, after) && fegetround() == modes[mode] &&
-                num2_get_default_prec_bits() == precision, "source operations preserve source and caller policy");
-        num2_destroy(&source);
+                num_get_default_prec_bits() == precision, "source operations preserve source and caller policy");
+        num_destroy(&source);
     }
 }
 
@@ -236,19 +238,19 @@ int tests_main(void)
         "case_1", "case_2", "case_3", "case_4", "case_5", "case_6", "case_7", "case_8", "case_9",
         "case_10", "case_11", "case_12", "case_13", "case_14", "case_15", "case_16", "case_17", "case_18",
     };
-    const char *choice = getenv("NUMBER2_INLINE_FLOAT_CASE");
+    const char *choice = getenv("NUMBER_INLINE_FLOAT_CASE");
     char *end = NULL;
     unsigned long requested = choice ? strtoul(choice, &end, 10) : 0;
     TEST_SECTION("Native floating arithmetic, interchange and lifetime fixtures");
     if (choice && (!*choice || *end || requested > sizeof(cases) / sizeof(*cases)))
-        TEST_RUN_IN_GROUP(invalid_selection, tests, "number2,floating,isolated");
+        TEST_RUN_IN_GROUP(invalid_selection, tests, "number,floating,isolated");
     else if (requested) {
         selected_identity = (unsigned)requested;
-        TEST_RUN_IN_GROUP(isolated_case, tests, "number2,floating,isolated");
+        TEST_RUN_IN_GROUP(isolated_case, tests, "number,floating,isolated");
     } else
         for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
             selected_identity = (unsigned)i + 1;
-            test_run_in_group(__FILE__, __LINE__, cases[i], "tests", "number2,floating", isolated_case);
+            test_run_in_group(__FILE__, __LINE__, cases[i], "tests", "number,floating", isolated_case);
         }
     return TEST_EXIT_CODE();
 }

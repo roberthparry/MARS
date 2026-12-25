@@ -17,49 +17,49 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_DISPATCH_INTERNAL_ACCESS
-#include "number2_dispatch_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
+#include "number_dispatch_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 
 static size_t assertions;
 
-static number2_t (*const operations[NUMF_MATH_COUNT])(number2_t) = {
-    [NUMF_EXP]         = num2_exp,
-    [NUMF_EXPM1]       = num2_expm1,
-    [NUMF_EXP2]        = num2_exp2,
-    [NUMF_EXP10]       = num2_exp10,
-    [NUMF_LOG]         = num2_log,
-    [NUMF_LOG1P]       = num2_log1p,
-    [NUMF_LOG2]        = num2_log2,
-    [NUMF_LOG10]       = num2_log10,
-    [NUMF_SIN]         = num2_sin,
-    [NUMF_COS]         = num2_cos,
-    [NUMF_TAN]         = num2_tan,
-    [NUMF_ASIN]        = num2_asin,
-    [NUMF_ACOS]        = num2_acos,
-    [NUMF_ATAN]        = num2_atan,
-    [NUMF_SEC]         = num2_sec,
-    [NUMF_COSEC]       = num2_cosec,
-    [NUMF_COT]         = num2_cot,
-    [NUMF_SINH]        = num2_sinh,
-    [NUMF_COSH]        = num2_cosh,
-    [NUMF_TANH]        = num2_tanh,
-    [NUMF_ASINH]       = num2_asinh,
-    [NUMF_ACOSH]       = num2_acosh,
-    [NUMF_ATANH]       = num2_atanh,
-    [NUMF_SECH]        = num2_sech,
-    [NUMF_COSECH]      = num2_cosech,
-    [NUMF_COTH]        = num2_coth,
-    [NUMF_MATH_SQRT]   = num2_sqrt,
-    [NUMF_CUBRT]       = num2_cubrt,
-    [NUMF_ASEC]        = num2_asec,
-    [NUMF_ACOSEC]      = num2_acosec,
-    [NUMF_ACOT]        = num2_acot,
-    [NUMF_ASECH]       = num2_asech,
-    [NUMF_ACOSECH]     = num2_acosech,
-    [NUMF_ACOTH]       = num2_acoth,
+static number_t (*const operations[NUMF_MATH_COUNT])(number_t) = {
+    [NUMF_EXP]         = num_exp,
+    [NUMF_EXPM1]       = num_expm1,
+    [NUMF_EXP2]        = num_exp2,
+    [NUMF_EXP10]       = num_exp10,
+    [NUMF_LOG]         = num_log,
+    [NUMF_LOG1P]       = num_log1p,
+    [NUMF_LOG2]        = num_log2,
+    [NUMF_LOG10]       = num_log10,
+    [NUMF_SIN]         = num_sin,
+    [NUMF_COS]         = num_cos,
+    [NUMF_TAN]         = num_tan,
+    [NUMF_ASIN]        = num_asin,
+    [NUMF_ACOS]        = num_acos,
+    [NUMF_ATAN]        = num_atan,
+    [NUMF_SEC]         = num_sec,
+    [NUMF_COSEC]       = num_cosec,
+    [NUMF_COT]         = num_cot,
+    [NUMF_SINH]        = num_sinh,
+    [NUMF_COSH]        = num_cosh,
+    [NUMF_TANH]        = num_tanh,
+    [NUMF_ASINH]       = num_asinh,
+    [NUMF_ACOSH]       = num_acosh,
+    [NUMF_ATANH]       = num_atanh,
+    [NUMF_SECH]        = num_sech,
+    [NUMF_COSECH]      = num_cosech,
+    [NUMF_COTH]        = num_coth,
+    [NUMF_MATH_SQRT]   = num_sqrt,
+    [NUMF_CUBRT]       = num_cubrt,
+    [NUMF_ASEC]        = num_asec,
+    [NUMF_ACOSEC]      = num_acosec,
+    [NUMF_ACOT]        = num_acot,
+    [NUMF_ASECH]       = num_asech,
+    [NUMF_ACOSECH]     = num_acosech,
+    [NUMF_ACOTH]       = num_acoth,
 };
 
 static int (*const references[NUMF_MATH_COUNT])(mpc_ptr, mpc_srcptr, mpc_rnd_t) = {
@@ -150,21 +150,21 @@ static void reference(unsigned op, mpc_ptr output, mpc_srcptr input, size_t p)
     mpc_clear(work);
 }
 
-static bool export_real(mpfr_ptr output, number2_t value)
+static bool export_real(mpfr_ptr output, number_t value)
 {
-    if (!num2_is_valid(value))
+    if (!num_is_valid(value))
         return false;
-    if (num2_is_nan(value)) {
+    if (num_is_nan(value)) {
         mpfr_set_nan(output);
         return true;
     }
-    if (num2_is_inf(value)) {
-        mpfr_set_inf(output, num2_sign(value));
+    if (num_is_inf(value)) {
+        mpfr_set_inf(output, num_sign(value));
         return true;
     }
-    if (num2_backend_of(&value)->kind == NUMBER2_FLOAT) {
+    if (num_backend_of(&value)->kind == NUMBER_FLOAT) {
         numf_view_t v;
-        if (!numf_borrow(num2_payload(&value), &v))
+        if (!numf_borrow(num_payload(&value), &v))
             return false;
         mpz_t z;
         mpz_init(z);
@@ -175,7 +175,7 @@ static bool export_real(mpfr_ptr output, number2_t value)
         mpz_clear(z);
         return true;
     }
-    char *text = num2_to_c_string(value);
+    char *text = num_to_c_string(value);
     mpq_t q;
     mpq_init(q);
     bool ok = text && mpq_set_str(q, text, 10) == 0;
@@ -201,7 +201,7 @@ static bool equal_component(mpfr_srcptr left, mpfr_srcptr right)
 
 static void check(unsigned op, size_t p, double r, double i, bool complex_input)
 {
-    if (getenv("NUMBER2_MATH_TRACE"))
+    if (getenv("NUMBER_MATH_TRACE"))
         fprintf(stderr, "CHECK operation=%u precision=%zu input=(%a,%a) complex=%d\n", op, p, r, i, complex_input);
     mpc_t input, expected, actual;
     mpc_init2(input, p);
@@ -209,14 +209,14 @@ static void check(unsigned op, size_t p, double r, double i, bool complex_input)
     mpc_init2(actual, p);
     mpc_set_d_d(input, r, i, MPC_RNDNN);
     reference(op, expected, input, p);
-    number2_t real = num2_create_from_double(r), imaginary = num2_create_from_double(i);
-    number2_t source = complex_input ? num2_create_from_parts(real, imaginary) : num2_clone(real);
+    number_t real = num_create_from_double(r), imaginary = num_create_from_double(i);
+    number_t source = complex_input ? num_create_from_parts(real, imaginary) : num_clone(real);
     errno = 0;
-    number2_t answer = operations[op](source);
+    number_t answer = operations[op](source);
     bool finite = mpfr_number_p(mpc_realref(expected)) && mpfr_number_p(mpc_imagref(expected));
-    bool ok = !finite ? !num2_is_valid(answer) : num2_is_valid(answer);
-    number2_t a = {0}, b = {0};
-    if (!finite && num2_is_valid(answer)) {
+    bool ok = !finite ? !num_is_valid(answer) : num_is_valid(answer);
+    number_t a = {0}, b = {0};
+    if (!finite && num_is_valid(answer)) {
         static int (*const real_reciprocal[NUMF_MATH_COUNT])(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t) = {
             [NUMF_SEC] = mpfr_sec,
             [NUMF_COSEC] = mpfr_csc,
@@ -229,14 +229,14 @@ static void check(unsigned op, size_t p, double r, double i, bool complex_input)
             real_reciprocal[op](mpc_realref(expected), mpc_realref(input), MPFR_RNDN);
             mpfr_set_zero(mpc_imagref(expected), 1);
         }
-        a = num2_real_part(answer);
-        b = num2_imag_part(answer);
+        a = num_real_part(answer);
+        b = num_imag_part(answer);
         ok = export_real(mpc_realref(actual), a) && export_real(mpc_imagref(actual), b) &&
              equal_component(mpc_realref(actual), mpc_realref(expected)) &&
              equal_component(mpc_imagref(actual), mpc_imagref(expected));
     } else if (ok && finite) {
-        a = num2_real_part(answer);
-        b = num2_imag_part(answer);
+        a = num_real_part(answer);
+        b = num_imag_part(answer);
         ok = export_real(mpc_realref(actual), a) && export_real(mpc_imagref(actual), b) &&
              mpfr_equal_p(mpc_realref(actual), mpc_realref(expected)) &&
              mpfr_equal_p(mpc_imagref(actual), mpc_imagref(expected));
@@ -263,12 +263,12 @@ static void check(unsigned op, size_t p, double r, double i, bool complex_input)
     if (!ok)
         fail(op, p, r, i, expected, actual);
     ++assertions;
-    num2_destroy(&a);
-    num2_destroy(&b);
-    num2_destroy(&answer);
-    num2_destroy(&source);
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+    num_destroy(&a);
+    num_destroy(&b);
+    num_destroy(&answer);
+    num_destroy(&source);
+    num_destroy(&real);
+    num_destroy(&imaginary);
     mpc_clear(input);
     mpc_clear(expected);
     mpc_clear(actual);
@@ -295,63 +295,63 @@ static void native_interchange(void)
     mpfr_inits2(512, exact, tail, expected, actual, (mpfr_ptr)0);
     for (size_t precision = 0; precision < sizeof(precisions) / sizeof(*precisions); ++precision) {
         size_t p = precisions[precision];
-        require(num2_set_default_prec_bits(p) == 0, "native interchange default precision");
+        require(num_set_default_prec_bits(p) == 0, "native interchange default precision");
         mpfr_set_prec(expected, p);
         mpfr_set_prec(actual, p);
         for (size_t pair = 0; pair < sizeof(pairs) / sizeof(*pairs); ++pair) {
-            NUM2_SCOPE(scope);
+            NUM_SCOPE(scope);
             require(scope != NULL, "native interchange ownership scope");
-            number2_t z = num2_create_from_qcomplex(pairs[pair]);
-            require(num2_is_valid(z) && num2_get_prec_bits(z) == p, "qcomplex constructor precision");
-            number2_t real = num2_create_from_qfloat(pairs[pair].re);
+            number_t z = num_create_from_qcomplex(pairs[pair]);
+            require(num_is_valid(z) && num_get_prec_bits(z) == p, "qcomplex constructor precision");
+            number_t real = num_create_from_qfloat(pairs[pair].re);
             for (unsigned component = 0; component < 2; ++component) {
                 qfloat_t source = component ? pairs[pair].im : pairs[pair].re;
                 mpfr_set_d(exact, source.hi, MPFR_RNDN);
                 mpfr_set_d(tail, source.lo, MPFR_RNDN);
                 mpfr_add(exact, exact, tail, MPFR_RNDN);
                 mpfr_set(expected, exact, MPFR_RNDN);
-                number2_t part = component ? num2_imag_part(z) : num2_real_part(z);
+                number_t part = component ? num_imag_part(z) : num_real_part(z);
                 require(export_real(actual, part) && mpfr_equal_p(actual, expected) &&
                         mpfr_signbit(actual) == mpfr_signbit(expected), "exact qcomplex component capture");
                 if (!component)
                     require(export_real(actual, real) && mpfr_equal_p(actual, expected) &&
                             mpfr_signbit(actual) == mpfr_signbit(expected), "exact qfloat pair capture");
             }
-            number2_t destination = num2_create_from_double(7.0);
-            require(num2_set_default_prec_bits(p + 7) == 0 &&
-                    num2_set_qfloat(&destination, pairs[pair].re) == 0 &&
-                    num2_get_prec_bits(destination) == p && num2_eq(destination, real),
+            number_t destination = num_create_from_double(7.0);
+            require(num_set_default_prec_bits(p + 7) == 0 &&
+                    num_set_qfloat(&destination, pairs[pair].re) == 0 &&
+                    num_get_prec_bits(destination) == p && num_eq(destination, real),
                     "real setter preserves destination precision");
-            require(num2_set_qcomplex(&destination, pairs[pair]) == 0 &&
-                    num2_get_prec_bits(destination) == p && num2_eq(destination, z),
+            require(num_set_qcomplex(&destination, pairs[pair]) == 0 &&
+                    num_get_prec_bits(destination) == p && num_eq(destination, z),
                     "complex setter preserves destination precision");
-            require(num2_set_double(&destination, 1.25) == 0 && num2_get_prec_bits(destination) == p &&
-                    num2_backend_of(&destination)->kind == NUMBER2_COMPLEX,
+            require(num_set_double(&destination, 1.25) == 0 && num_get_prec_bits(destination) == p &&
+                    num_backend_of(&destination)->kind == NUMBER_COMPLEX,
                     "real setter retains complex destination storage");
-            require(num2_set_cdouble(&destination, __builtin_complex(-2.5, -.75)) == 0 &&
-                    num2_get_prec_bits(destination) == p, "binary64 complex setter precision");
-            number2_t before = num2_clone(destination);
-            require(num2_set_double(&destination, INFINITY) == 0 && num2_is_inf(destination) &&
-                    !num2_is_nan(destination) && num2_get_prec_bits(destination) == p,
+            require(num_set_cdouble(&destination, __builtin_complex(-2.5, -.75)) == 0 &&
+                    num_get_prec_bits(destination) == p, "binary64 complex setter precision");
+            number_t before = num_clone(destination);
+            require(num_set_double(&destination, INFINITY) == 0 && num_is_inf(destination) &&
+                    !num_is_nan(destination) && num_get_prec_bits(destination) == p,
                     "infinity replacement preserves destination precision");
-            require(num2_set_qcomplex(&destination, (qcomplex_t){{1, 0}, {NAN, 0}}) == 0 &&
-                    num2_is_nan(destination) && !num2_is_inf(destination) && num2_get_prec_bits(destination) == p,
+            require(num_set_qcomplex(&destination, (qcomplex_t){{1, 0}, {NAN, 0}}) == 0 &&
+                    num_is_nan(destination) && !num_is_inf(destination) && num_get_prec_bits(destination) == p,
                     "NaN component replacement preserves destination precision");
-            number2_t retained_real = num2_real_part(before), retained_imaginary = num2_imag_part(before);
-            require(num2_to_double(retained_real) == -2.5 && num2_to_double(retained_imaginary) == -.75,
+            number_t retained_real = num_real_part(before), retained_imaginary = num_imag_part(before);
+            require(num_to_double(retained_real) == -2.5 && num_to_double(retained_imaginary) == -.75,
                     "replacement preserves the independent prior snapshot");
-            num2_destroy(&retained_real); num2_destroy(&retained_imaginary);
-            require(num2_set_default_prec_bits(p) == 0, "restore native interchange precision");
+            num_destroy(&retained_real); num_destroy(&retained_imaginary);
+            require(num_set_default_prec_bits(p) == 0, "restore native interchange precision");
         }
-        number2_t destination = {0};
-        require(num2_set_qfloat(&destination, (qfloat_t){1.25, 0}) == 0 &&
-                num2_get_prec_bits(destination) == p, "cleared destination uses default precision");
-        num2_destroy(&destination);
-        destination = NUM2_PI;
-        require(num2_set_double(&destination, 2) < 0 && num2_is_immortal(destination),
+        number_t destination = {0};
+        require(num_set_qfloat(&destination, (qfloat_t){1.25, 0}) == 0 &&
+                num_get_prec_bits(destination) == p, "cleared destination uses default precision");
+        num_destroy(&destination);
+        destination = NUM_PI;
+        require(num_set_double(&destination, 2) < 0 && num_is_immortal(destination),
                 "native setter rejects immortal aliases");
-        num2_destroy(&destination);
-        require(num2_set_qfloat(NULL, (qfloat_t){1, 0}) < 0, "native setter rejects null destination");
+        num_destroy(&destination);
+        require(num_set_qfloat(NULL, (qfloat_t){1, 0}) < 0, "native setter rejects null destination");
     }
     mpfr_clears(exact, tail, expected, actual, (mpfr_ptr)0);
 }
@@ -359,47 +359,47 @@ static void native_interchange(void)
 static void integration(void)
 {
     native_interchange();
-    num2_set_default_prec_bits(128);
+    num_set_default_prec_bits(128);
     const char *literals[] = {"0.0", "-0.0", "1.25", "-2.5", "1e-122", "3.1415926535897932384626433832795028842"};
     for (size_t i = 0; i < sizeof(literals) / sizeof(*literals); ++i) {
-        number2_t a = num2_create_from_string(literals[i]);
-        char *text = num2_to_c_string(a);
-        number2_t b = text ? num2_create_from_string(text) : (number2_t){0};
-        require(num2_is_valid(a) && text && num2_eq(a, b), "decimal round trip");
-        num2_destroy(&a);
-        num2_destroy(&b);
+        number_t a = num_create_from_string(literals[i]);
+        char *text = num_to_c_string(a);
+        number_t b = text ? num_create_from_string(text) : (number_t){0};
+        require(num_is_valid(a) && text && num_eq(a, b), "decimal round trip");
+        num_destroy(&a);
+        num_destroy(&b);
         free(text);
     }
-    number2_t half = num2_create_from_frac(1, 2), third = num2_create_from_frac(1, 3);
-    number2_t z = num2_create_from_parts(half, third), squared = num2_mul(z, z);
-    number2_t back = num2_div(squared, z);
-    require(num2_is_exact(z) && num2_is_exact(squared) && num2_eq(z, back), "complex exact arithmetic");
-    number2_t magnitude = num2_abs(z), direction = num2_sgn(z);
-    require(num2_is_valid(magnitude) && num2_is_valid(direction), "complex magnitude and sign");
-    number2_t floating = num2_create_from_string("1.25"), mixed = num2_add(half, floating);
-    number2_t wanted = num2_create_from_frac(7, 4);
-    require(num2_eq(mixed, wanted) && num2_lt(half, floating) && !num2_is_exact(mixed), "mixed exact/float dispatch");
-    require(num2_set_prec_bits(&floating, 53) == 0 && num2_get_prec_bits(floating) == 53, "float precision mutation");
-    require(!num2_is_valid(num2_gcd(floating, half)), "integer-only operation rejects float");
-    number2_t radicand = num2_create_from_frac(4, 9), root = num2_sqrt(radicand);
-    number2_t rational_root = num2_create_from_frac(2, 3);
-    require(num2_eq(root, rational_root) && num2_is_exact(root), "exact rational root");
-    number2_t pi = num2_pi(), e = num2_e();
-    require(num2_get_prec_bits(pi) == 128 && num2_get_prec_bits(e) == 128, "native constants");
-    number2_t power = num2_pow_int(floating, -3), power_wanted = num2_create_from_frac(64, 125);
-    require(num2_eq(power, power_wanted) == false &&
-            fabs(num2_to_double(power) - .512) < 1e-16, "negative floating integer power");
-    number2_t rounded = num2_floor(floating), one = num2_create_from_long(1);
-    require(num2_eq(rounded, one), "floating floor uses exact stored dyadic");
-    require(num2_set_prec_bits(&z, 53) == 0 && num2_is_exact(z), "complex precision preserves exact components");
-    number2_t items[] = {half, third, z, squared, back, magnitude, direction, floating, mixed, wanted,
+    number_t half = num_create_from_frac(1, 2), third = num_create_from_frac(1, 3);
+    number_t z = num_create_from_parts(half, third), squared = num_mul(z, z);
+    number_t back = num_div(squared, z);
+    require(num_is_exact(z) && num_is_exact(squared) && num_eq(z, back), "complex exact arithmetic");
+    number_t magnitude = num_abs(z), direction = num_sgn(z);
+    require(num_is_valid(magnitude) && num_is_valid(direction), "complex magnitude and sign");
+    number_t floating = num_create_from_string("1.25"), mixed = num_add(half, floating);
+    number_t wanted = num_create_from_frac(7, 4);
+    require(num_eq(mixed, wanted) && num_lt(half, floating) && !num_is_exact(mixed), "mixed exact/float dispatch");
+    require(num_set_prec_bits(&floating, 53) == 0 && num_get_prec_bits(floating) == 53, "float precision mutation");
+    require(!num_is_valid(num_gcd(floating, half)), "integer-only operation rejects float");
+    number_t radicand = num_create_from_frac(4, 9), root = num_sqrt(radicand);
+    number_t rational_root = num_create_from_frac(2, 3);
+    require(num_eq(root, rational_root) && num_is_exact(root), "exact rational root");
+    number_t pi = num_pi(), e = num_e();
+    require(num_get_prec_bits(pi) == 128 && num_get_prec_bits(e) == 128, "native constants");
+    number_t power = num_pow_int(floating, -3), power_wanted = num_create_from_frac(64, 125);
+    require(num_eq(power, power_wanted) == false &&
+            fabs(num_to_double(power) - .512) < 1e-16, "negative floating integer power");
+    number_t rounded = num_floor(floating), one = num_create_from_long(1);
+    require(num_eq(rounded, one), "floating floor uses exact stored dyadic");
+    require(num_set_prec_bits(&z, 53) == 0 && num_is_exact(z), "complex precision preserves exact components");
+    number_t items[] = {half, third, z, squared, back, magnitude, direction, floating, mixed, wanted,
                          root, rational_root, radicand, pi, e, power, power_wanted, rounded, one};
     for (size_t i = 0; i < sizeof(items) / sizeof(*items); ++i)
-        num2_destroy(items + i);
+        num_destroy(items + i);
     {
-        NUM2_SCOPE(scope);
-        number2_t input = num2_create_from_double(0.125), output = num2_sin(input);
-        require(num2_is_valid(output), "automatic-cleanup scope with new owners");
+        NUM_SCOPE(scope);
+        number_t input = num_create_from_double(0.125), output = num_sin(input);
+        require(num_is_valid(output), "automatic-cleanup scope with new owners");
     }
 }
 
@@ -421,7 +421,7 @@ static void wide_logarithm_and_root_compositions(int selected, size_t requested)
             size_t precision = precisions[p];
             if (requested && requested != precision)
                 continue;
-            require(!num2_set_default_prec_bits(precision), "set wide logarithm and root composition precision");
+            require(!num_set_default_prec_bits(precision), "set wide logarithm and root composition precision");
             for (size_t input = 0; input < sizeof(inputs) / sizeof(*inputs); ++input) {
                 check(operation, precision, inputs[input][0], inputs[input][1], true);
                 if (!inputs[input][1])
@@ -470,7 +470,7 @@ static void wide_paired_compositions(int selected, size_t requested)
         size_t precision = precisions[p];
         if (requested && requested != precision)
             continue;
-        require(!num2_set_default_prec_bits(precision), "set wide paired composition precision");
+        require(!num_set_default_prec_bits(precision), "set wide paired composition precision");
         mpc_t input, expected, actual;
         mpc_init2(input, precision);
         mpc_init2(expected, precision);
@@ -479,10 +479,10 @@ static void wide_paired_compositions(int selected, size_t requested)
             for (unsigned signs = 0; signs < 4; ++signs) {
                 long real = signs & 1 ? -coordinates[variant][0] : coordinates[variant][0];
                 long imaginary = signs & 2 ? -coordinates[variant][1] : coordinates[variant][1];
-                number2_t r = num2_create_from_frac(real, 43), i = num2_create_from_frac(imaginary, coordinates[variant][2]);
-                number2_t one = num2_create_from_double(1.0);
-                number2_t rounded_r = num2_mul(r, one), rounded_i = num2_mul(i, one);
-                number2_t source = num2_create_from_parts(rounded_r, rounded_i);
+                number_t r = num_create_from_frac(real, 43), i = num_create_from_frac(imaginary, coordinates[variant][2]);
+                number_t one = num_create_from_double(1.0);
+                number_t rounded_r = num_mul(r, one), rounded_i = num_mul(i, one);
+                number_t source = num_create_from_parts(rounded_r, rounded_i);
                 mpfr_set_si(mpc_realref(input), real, MPFR_RNDN);
                 mpfr_div_ui(mpc_realref(input), mpc_realref(input), 43, MPFR_RNDN);
                 mpfr_set_si(mpc_imagref(input), imaginary, MPFR_RNDN);
@@ -497,24 +497,24 @@ static void wide_paired_compositions(int selected, size_t requested)
                     reference(op, expected, input, precision);
                     for (size_t mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
                         require(!fesetround(modes[mode]), "set wide paired hardware rounding mode");
-                        number2_t answer = operations[op](source);
-                        number2_t a = num2_real_part(answer), b = num2_imag_part(answer);
-                        require(num2_is_valid(answer) && export_real(mpc_realref(actual), a) &&
+                        number_t answer = operations[op](source);
+                        number_t a = num_real_part(answer), b = num_imag_part(answer);
+                        require(num_is_valid(answer) && export_real(mpc_realref(actual), a) &&
                                 export_real(mpc_imagref(actual), b), "export wide paired composition answer");
                         if (mpc_cmp(actual, expected))
                             fail(op, precision, (double)real / 43, (double)imaginary / coordinates[variant][2], expected, actual);
                         require(fegetround() == modes[mode], "wide paired composition preserves rounding mode");
-                        num2_destroy(&answer);
-                        num2_destroy(&a);
-                        num2_destroy(&b);
+                        num_destroy(&answer);
+                        num_destroy(&a);
+                        num_destroy(&b);
                     }
                 }
-                num2_destroy(&source);
-                num2_destroy(&rounded_r);
-                num2_destroy(&rounded_i);
-                num2_destroy(&one);
-                num2_destroy(&r);
-                num2_destroy(&i);
+                num_destroy(&source);
+                num_destroy(&rounded_r);
+                num_destroy(&rounded_i);
+                num_destroy(&one);
+                num_destroy(&r);
+                num_destroy(&i);
             }
         }
         mpc_clear(input);
@@ -544,7 +544,7 @@ int main(int argc, char **argv)
             size_t p = precisions[k];
             if (argc > 2 && p != (size_t)strtoul(argv[2], NULL, 10))
                 continue;
-            num2_set_default_prec_bits(p);
+            num_set_default_prec_bits(p);
             for (size_t j = 0; j < sizeof(values) / sizeof(*values); ++j) {
                 check(op, p, values[j][0], values[j][1], true);
                 if (!values[j][1])

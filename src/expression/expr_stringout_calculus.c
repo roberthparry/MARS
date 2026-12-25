@@ -12,7 +12,6 @@
 /* Integral, derivative and arbitrary-function notation. */
 
 #include <ctype.h>
-#include <gmp.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>

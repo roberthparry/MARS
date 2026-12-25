@@ -13,17 +13,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
 #include "test_harness.h"
 #include "integer_text_fixture.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 
-static num2_scope_t *case_scope;
+static num_scope_t *case_scope;
 static char *pending_text[4];
 
 static char *keep_text(char *text, unsigned slot)
@@ -41,13 +41,13 @@ static void release_text(unsigned slot)
 
 static bool setup_text_case(void)
 {
-    case_scope = num2_scope_enter();
+    case_scope = num_scope_enter();
     return test_assert_true(case_scope != NULL, __FILE__, __LINE__, "ordinary numerical lifetime scope");
 }
 
 static bool teardown_text_case(void)
 {
-    num2_scope_leave(&case_scope);
+    num_scope_leave(&case_scope);
     for (unsigned slot = 0; slot < sizeof(pending_text) / sizeof(*pending_text); ++slot)
         release_text(slot);
     return true;
@@ -58,16 +58,16 @@ TEST_FIXTURE_TEARDOWN(teardown_text_case);
 
 static void check_text(const char *text)
 {
-    number2_t value = num2_create_from_string(text);
-    TEST_ASSERT_TRUE(num2_is_valid(value), "independent integer decimal invariant");
-    char *result = keep_text(num2_to_c_string(value), 2), *again = keep_text(num2_to_c_string(value), 3);
+    number_t value = num_create_from_string(text);
+    TEST_ASSERT_TRUE(num_is_valid(value), "independent integer decimal invariant");
+    char *result = keep_text(num_to_c_string(value), 2), *again = keep_text(num_to_c_string(value), 3);
     TEST_ASSERT_TRUE(result && again && result != again && !strcmp(text, result) && !strcmp(text, again),
             "independent integer decimal invariant");
-    number2_t parsed = num2_create_from_string(result), difference = num2_sub(parsed, value);
-    TEST_ASSERT_TRUE(num2_is_valid(difference) && num2_sign(difference) == 0, "independent integer decimal invariant");
-    num2_destroy(&difference);
-    num2_destroy(&parsed);
-    num2_destroy(&value);
+    number_t parsed = num_create_from_string(result), difference = num_sub(parsed, value);
+    TEST_ASSERT_TRUE(num_is_valid(difference) && num_sign(difference) == 0, "independent integer decimal invariant");
+    num_destroy(&difference);
+    num_destroy(&parsed);
+    num_destroy(&value);
     TEST_ASSERT_TRUE(!strcmp(text, result), "independent integer decimal invariant");
     release_text(2);
     release_text(3);
@@ -87,15 +87,15 @@ static void random_words(void)
             }
             char *expected = keep_text(test_integer_decimal_text(words, count, trial & 1), 0);
             TEST_ASSERT_TRUE(expected != NULL, "independent native decimal expectation");
-            number2_t value = num2_new();
-            TEST_ASSERT_TRUE(num2_is_valid(value) && num2_set_words(&value, words, count, trial & 1),
+            number_t value = num_new();
+            TEST_ASSERT_TRUE(num_is_valid(value) && num_set_words(&value, words, count, trial & 1),
                     "independent integer decimal invariant");
-            char *text = keep_text(num2_to_c_string(value), 1);
+            char *text = keep_text(num_to_c_string(value), 1);
             TEST_ASSERT_TRUE(text && !strcmp(expected, text), "independent integer decimal invariant");
-            TEST_ASSERT_TRUE(num2_word_count(&value) == count, "independent integer decimal invariant");
+            TEST_ASSERT_TRUE(num_word_count(&value) == count, "independent integer decimal invariant");
             for (size_t i = 0; i < count; ++i)
-                TEST_ASSERT_TRUE(num2_word(&value, i) == words[i], "independent integer decimal invariant");
-            num2_destroy(&value);
+                TEST_ASSERT_TRUE(num_word(&value, i) == words[i], "independent integer decimal invariant");
+            num_destroy(&value);
             check_text(expected);
             release_text(1);
             release_text(0);
@@ -114,11 +114,11 @@ static void recursive_boundaries(void)
             words[lengths[i] - 1] = pattern & 2 ? UINT64_MAX : 1;
             char *expected = keep_text(test_integer_decimal_text(words, lengths[i], pattern & 1), 0);
             TEST_ASSERT_TRUE(expected != NULL, "independent recursive-boundary expectation");
-            number2_t value = num2_new();
-            TEST_ASSERT_TRUE(num2_set_words(&value, words, lengths[i], pattern & 1), "independent integer decimal invariant");
-            char *text = keep_text(num2_to_c_string(value), 1);
+            number_t value = num_new();
+            TEST_ASSERT_TRUE(num_set_words(&value, words, lengths[i], pattern & 1), "independent integer decimal invariant");
+            char *text = keep_text(num_to_c_string(value), 1);
             TEST_ASSERT_TRUE(text && !strcmp(text, expected), "independent integer decimal invariant");
-            num2_destroy(&value);
+            num_destroy(&value);
             TEST_ASSERT_TRUE(!strcmp(text, expected), "independent integer decimal invariant");
             release_text(1);
             release_text(0);
@@ -149,39 +149,39 @@ static void check_promotion(void)
                             "340282366920938463463374607431768211455"};
     const char *powers[] = {"65536", "4294967296", "18446744073709551616",
                             "340282366920938463463374607431768211456"};
-    number2_t one = num2_create_from_long(1);
+    number_t one = num_create_from_long(1);
     for (size_t i = 0; i < sizeof(maxima) / sizeof(*maxima); ++i) {
-        number2_t value = num2_create_from_string(maxima[i]);
-        number2_t result = num2_add(value, one);
-        char *text = keep_text(num2_to_c_string(result), 1);
+        number_t value = num_create_from_string(maxima[i]);
+        number_t result = num_add(value, one);
+        char *text = keep_text(num_to_c_string(result), 1);
         TEST_ASSERT_TRUE(text && !strcmp(text, powers[i]), "independent integer decimal invariant");
         release_text(1);
-        num2_destroy(&result);
-        num2_destroy(&value);
+        num_destroy(&result);
+        num_destroy(&value);
     }
     const char *minima[] = {"-32768", "-2147483648", "-9223372036854775808",
                             "-170141183460469231731687303715884105728"};
     const char *below[] = {"-32769", "-2147483649", "-9223372036854775809",
                             "-170141183460469231731687303715884105729"};
-    number2_t minus_one = num2_create_from_long(-1);
+    number_t minus_one = num_create_from_long(-1);
     for (size_t i = 0; i < sizeof(minima) / sizeof(*minima); ++i) {
-        number2_t value = num2_create_from_string(minima[i]);
-        number2_t result = num2_sub(value, one), quotient = {0}, remainder = {0};
-        char *text = keep_text(num2_to_c_string(result), 1);
+        number_t value = num_create_from_string(minima[i]);
+        number_t result = num_sub(value, one), quotient = {0}, remainder = {0};
+        char *text = keep_text(num_to_c_string(result), 1);
         TEST_ASSERT_TRUE(text && !strcmp(text, below[i]), "independent integer decimal invariant");
         release_text(1);
-        TEST_ASSERT_TRUE(num2_divmod(value, minus_one, &quotient, &remainder) == 0, "independent integer decimal invariant");
-        text = keep_text(num2_to_c_string(quotient), 1);
-        TEST_ASSERT_TRUE(text && !strcmp(text, minima[i] + 1) && num2_sign(remainder) == 0,
+        TEST_ASSERT_TRUE(num_divmod(value, minus_one, &quotient, &remainder) == 0, "independent integer decimal invariant");
+        text = keep_text(num_to_c_string(quotient), 1);
+        TEST_ASSERT_TRUE(text && !strcmp(text, minima[i] + 1) && num_sign(remainder) == 0,
                 "independent integer decimal invariant");
         release_text(1);
-        num2_destroy(&result);
-        num2_destroy(&quotient);
-        num2_destroy(&remainder);
-        num2_destroy(&value);
+        num_destroy(&result);
+        num_destroy(&quotient);
+        num_destroy(&remainder);
+        num_destroy(&value);
     }
-    num2_destroy(&minus_one);
-    num2_destroy(&one);
+    num_destroy(&minus_one);
+    num_destroy(&one);
 }
 
 /* Literal expectations exercise parsing and rendering without an independent numerical engine. */
@@ -228,7 +228,7 @@ static void invalid_and_zero_cases(void)
     TEST_ASSERT_TRUE(boundary && !strcmp(boundary, "-4294967296"), "native expectation preserves both 32-bit digits");
     release_text(0);
     errno = 0;
-    TEST_ASSERT_TRUE(num2_to_c_string((number2_t){0}) == NULL && errno == EINVAL, "independent integer decimal invariant");
+    TEST_ASSERT_TRUE(num_to_c_string((number_t){0}) == NULL && errno == EINVAL, "independent integer decimal invariant");
     errno = 0;
     TEST_ASSERT_TRUE(numz_decimal_text(NULL, 1, false) == NULL && errno == EINVAL, "independent integer decimal invariant");
     uint64_t padding[3] = {0};
@@ -238,21 +238,21 @@ static void invalid_and_zero_cases(void)
     char *padded_zero = keep_text(numz_decimal_text(padding, 3, true), 1);
     TEST_ASSERT_TRUE(padded_zero && !strcmp(padded_zero, "0"), "independent integer decimal invariant");
     release_text(1);
-    number2_t zero = num2_create_from_string("-00000");
-    char *text = keep_text(num2_to_c_string(zero), 1);
+    number_t zero = num_create_from_string("-00000");
+    char *text = keep_text(num_to_c_string(zero), 1);
     TEST_ASSERT_TRUE(text && !strcmp(text, "0"), "independent integer decimal invariant");
     release_text(1);
-    num2_destroy(&zero);
+    num_destroy(&zero);
 }
 
 /* Preserve each original family as an ordinary independently selectable MARS case. */
 int tests_main(void)
 {
     TEST_SECTION("Exact integer decimal conversion");
-    TEST_RUN_IN_GROUP(literal_cases, tests, "number2,numz,text,literals");
-    TEST_RUN_IN_GROUP(random_words, tests, "number2,numz,text,words");
-    TEST_RUN_IN_GROUP(recursive_boundaries, tests, "number2,numz,text,boundaries");
-    TEST_RUN_IN_GROUP(check_promotion, tests, "number2,numz,text,promotion");
-    TEST_RUN_IN_GROUP(invalid_and_zero_cases, tests, "number2,numz,text,invalid");
+    TEST_RUN_IN_GROUP(literal_cases, tests, "number,numz,text,literals");
+    TEST_RUN_IN_GROUP(random_words, tests, "number,numz,text,words");
+    TEST_RUN_IN_GROUP(recursive_boundaries, tests, "number,numz,text,boundaries");
+    TEST_RUN_IN_GROUP(check_promotion, tests, "number,numz,text,promotion");
+    TEST_RUN_IN_GROUP(invalid_and_zero_cases, tests, "number,numz,text,invalid");
     return TEST_EXIT_CODE();
 }

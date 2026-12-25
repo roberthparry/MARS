@@ -14,7 +14,7 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 static size_t precision, assertions;
@@ -43,9 +43,9 @@ static void reference(mpfr_ptr output, mpfr_srcptr input, size_t extra)
 /* Choose neighbours of exp(the positive Ei zero), then check the stored inputs independently. */
 int main(void)
 {
-    const char *choice = getenv("NUMBER2_LI_PRECISION");
+    const char *choice = getenv("NUMBER_LI_PRECISION");
     precision = choice ? strtoul(choice, NULL, 10) : 106;
-    require(precision >= 16 && precision <= 6656 && !num2_set_default_prec_bits(precision), "selected precision");
+    require(precision >= 16 && precision <= 6656 && !num_set_default_prec_bits(precision), "selected precision");
     mpfr_t t, previous, residual, derivative, delta, generated, expected, confirmed, actual;
     mpfr_inits2(precision + 512, t, previous, residual, derivative, delta, (mpfr_ptr)0);
     mpfr_inits2(precision, generated, expected, confirmed, actual, (mpfr_ptr)0);
@@ -70,24 +70,24 @@ int main(void)
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     int saved = fegetround();
     for (selected = 0; selected < 5; ++selected) {
-        number2_t source = test_num2_from_mpfr(generated), snapshot = num2_clone(source);
-        require(num2_is_valid(source) && num2_is_valid(snapshot), "original neighbour source");
+        number_t source = test_num_from_mpfr(generated), snapshot = num_clone(source);
+        require(num_is_valid(source) && num_is_valid(snapshot), "original neighbour source");
         reference(expected, generated, 512);
         reference(confirmed, generated, 1024);
         require(mpfr_equal_p(expected, confirmed) && !mpfr_zero_p(expected), "two cancellation-safe references");
         for (mode = 0; mode < 4; ++mode) {
             require(!fesetround(modes[mode]), "set host mode");
-            number2_t result = num2_Li(source);
-            require(num2_is_valid(result) && test_num2_to_mpfr(result, actual), "finite owning result");
-            require(mpfr_equal_p(actual, expected) && num2_get_prec_bits(result) == precision,
+            number_t result = num_Li(source);
+            require(num_is_valid(result) && test_num_to_mpfr(result, actual), "finite owning result");
+            require(mpfr_equal_p(actual, expected) && num_get_prec_bits(result) == precision,
                     "independent near-zero rounding and final precision");
-            require(num2_eq(source, snapshot) && num2_get_default_prec_bits() == precision &&
+            require(num_eq(source, snapshot) && num_get_default_prec_bits() == precision &&
                     fegetround() == modes[mode], "source, default and host mode unchanged");
-            num2_destroy(&result);
+            num_destroy(&result);
         }
         require(!fesetround(saved), "restore host mode");
-        num2_destroy(&snapshot);
-        num2_destroy(&source);
+        num_destroy(&snapshot);
+        num_destroy(&source);
         mpfr_nextabove(generated);
     }
     mpfr_clears(t, previous, residual, derivative, delta, generated, expected, confirmed, actual, (mpfr_ptr)0);

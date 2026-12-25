@@ -1490,6 +1490,16 @@ void expr_split_division_terms(number_t *c_acc, int *is_zero, expr_t **terms, si
 void expr_combine_like_powers(expr_t **terms, size_t nterms);
 void expr_cancel_common_powers(expr_t **terms, size_t nterms, expr_t **den_terms, size_t nden_terms);
 void expr_combine_exp_terms(expr_t **terms, size_t nterms);
+
+/**
+ * @brief Recover the exact radicand of a principal square root or an explicitly identified catalogue root.
+ * @param[in] expr Borrowed expression, unchanged and not retained; NULL is unsupported.
+ * @return Owned radicand released with expr_free(), or NULL for another expression or allocation failure.
+ * Ordinary rounded values never establish a root identity. Shared leaves retain their original bindings;
+ * use on the expression's owning thread or synchronise graph access externally.
+ */
+expr_t *expr_sqrt_radicand_owned(const expr_t *expr);
+
 void expr_merge_sqrt_terms(expr_t **terms, size_t nterms);
 void expr_merge_coefficient_sqrt_terms(number_t *coefficient, expr_t **terms, size_t nterms);
 void expr_merge_sqrt_quotient_terms(expr_t **terms, size_t nterms, expr_t **den_terms, size_t nden_terms);

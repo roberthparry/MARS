@@ -14,9 +14,9 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
 
 static unsigned assertions, current_case;
 

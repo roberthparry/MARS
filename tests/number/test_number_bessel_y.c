@@ -9,6 +9,7 @@
  * run suites sequentially; this source is not part of the installed library.
  */
 
+#include <mpfr.h>
 #include <string.h>
 
 #include "format-t.h"
@@ -146,12 +147,31 @@ void run_number_bessel_y_tests(void)
         num_bessel_Y(NUM_NAN, NUM_ONE),
         num_bessel_Y(NUM_ZERO, NUM_INF),
         num_bessel_Y(num_create_from_long(1001), NUM_ONE),
-        num_bessel_Y(half, num_create_from_long(1001)),
+        num_bessel_Y(num_create_from_frac(1, 4), num_create_from_long(1001)),
     };
     for (size_t i = 0u; i < sizeof(rejected) / sizeof(rejected[0]); ++i) {
         ASSERT_TRUE(num_is_nan(rejected[i]));
         num_destroy(&rejected[i]);
     }
+    /* Retain the original half-order boundary input. Its closed formula now extends past the
+     * general series limit, so verify its full value independently instead of requiring rejection. */
+    mpfr_t boundary, reference;
+    mpfr_inits2(640, boundary, reference, (mpfr_ptr)0);
+    mpfr_const_pi(reference, MPFR_RNDN);
+    mpfr_mul_ui(reference, reference, 1001, MPFR_RNDN);
+    mpfr_ui_div(reference, 2, reference, MPFR_RNDN);
+    mpfr_sqrt(reference, reference, MPFR_RNDN);
+    mpfr_set_ui(boundary, 1001, MPFR_RNDN);
+    mpfr_cos(boundary, boundary, MPFR_RNDN);
+    mpfr_mul(reference, reference, boundary, MPFR_RNDN);
+    mpfr_neg(reference, reference, MPFR_RNDN);
+    char *reference_text = NULL;
+    ASSERT_TRUE(mpfr_asprintf(&reference_text, "%.160Rg", reference) > 0);
+    number_t boundary_reference = num_create_from_string(reference_text);
+    mpfr_free_str(reference_text);
+    mpfr_clears(boundary, reference, (mpfr_ptr)0);
+    assert_bessel_Y_close(num_bessel_Y(half, num_create_from_long(1001)), boundary_reference, "1e-108");
+    num_destroy(&boundary_reference);
     number_t large_value = num_bessel_Y(NUM_ZERO, num_create_from_long(1001));
     ASSERT_TRUE(num_is_finite(large_value));
     num_destroy(&large_value);

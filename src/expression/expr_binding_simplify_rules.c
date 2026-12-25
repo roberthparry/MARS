@@ -2266,10 +2266,10 @@ static bool binding_inverse_trig_exact_ratio(const expr_ops_t *ops, const number
     neg_half = num_neg(NUM_HALF);
     neg_sqrt2_over_two = num_neg(NUM_SQRT2_OVER_TWO);
     neg_sqrt3_over_two = num_neg(NUM_SQRT3_OVER_TWO);
-    sqrt3_over_three = num_div(NUM_SQRT3, three);
+    sqrt3_over_three = num_div(NUM_ONE, NUM_SQRT3);
     neg_sqrt3_over_three = num_neg(sqrt3_over_three);
     two_sqrt3 = num_mul(NUM_TWO, NUM_SQRT3);
-    two_sqrt3_over_three = num_div(two_sqrt3, three);
+    two_sqrt3_over_three = num_div(NUM_TWO, NUM_SQRT3);
     neg_two_sqrt3_over_three = num_neg(two_sqrt3_over_three);
     neg_sqrt3 = num_neg(NUM_SQRT3);
     neg_sqrt2 = num_neg(NUM_SQRT2);

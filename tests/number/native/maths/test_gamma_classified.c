@@ -14,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_harness.h"
 #include "numeric_fixture.h"
 
@@ -22,24 +22,24 @@ TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 
 typedef struct {
     const char *name;
-    number2_t (*function)(number2_t);
+    number_t (*function)(number_t);
     unsigned order;
 } operation_t;
 
 static const operation_t operations[] = {
-    [ 0] = {"gamma",         num2_gamma,         0},
-    [ 1] = {"lgamma",        num2_lgamma,        0},
-    [ 2] = {"digamma",       num2_digamma,       0},
-    [ 3] = {"trigamma",      num2_trigamma,      1},
-    [ 4] = {"tetragamma",    num2_tetragamma,    2},
-    [ 5] = {"gammainv",      num2_gammainv,      0},
-    [ 6] = {"gammainv_m1",   num2_gammainv_m1,   0},
-    [ 7] = {"lgammainv",     num2_lgammainv,     0},
-    [ 8] = {"lgammainv_m1",  num2_lgammainv_m1,  0},
-    [ 9] = {"digammainv",    num2_digammainv,    0},
-    [10] = {"trigammainv",   num2_trigammainv,   0},
-    [11] = {"tetragammainv",  num2_tetragammainv, 0},
-    [12] = {"factorialinv",  num2_factorialinv,  0},
+    [ 0] = {"gamma",         num_gamma,         0},
+    [ 1] = {"lgamma",        num_lgamma,        0},
+    [ 2] = {"digamma",       num_digamma,       0},
+    [ 3] = {"trigamma",      num_trigamma,      1},
+    [ 4] = {"tetragamma",    num_tetragamma,    2},
+    [ 5] = {"gammainv",      num_gammainv,      0},
+    [ 6] = {"gammainv_m1",   num_gammainv_m1,   0},
+    [ 7] = {"lgammainv",     num_lgammainv,     0},
+    [ 8] = {"lgammainv_m1",  num_lgammainv_m1,  0},
+    [ 9] = {"digammainv",    num_digammainv,    0},
+    [10] = {"trigammainv",   num_trigammainv,   0},
+    [11] = {"tetragammainv",  num_tetragammainv, 0},
+    [12] = {"factorialinv",  num_factorialinv,  0},
     [13] = {"polygamma_0",   NULL,              0},
     [14] = {"polygamma_1",   NULL,              1},
     [15] = {"polygamma_2",   NULL,              2},
@@ -53,7 +53,7 @@ static const operation_t operations[] = {
 static sqlite3 *database;
 static sqlite3_stmt *rows;
 static char *pending_text[2];
-static number2_t pending_answer;
+static number_t pending_answer;
 static size_t saved_precision;
 static int saved_mode;
 
@@ -66,21 +66,21 @@ static char *keep_text(char *text, unsigned slot)
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     saved_mode = fegetround();
     return test_assert_true(saved_mode != -1, __FILE__, __LINE__, "original host rounding mode");
 }
 
 static bool teardown_case(void)
 {
-    num2_destroy(&pending_answer);
+    num_destroy(&pending_answer);
     for (unsigned slot = 0; slot < sizeof(pending_text) / sizeof(*pending_text); ++slot)
         keep_text(NULL, slot);
     int finalized = sqlite3_finalize(rows);
     rows = NULL;
     int closed = sqlite3_close(database);
     database = NULL;
-    bool restored = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
+    bool restored = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
     return test_assert_true(finalized == SQLITE_OK && closed == SQLITE_OK && restored,
             __FILE__, __LINE__, "release limit fixtures and restore numerical policies");
 }
@@ -90,8 +90,8 @@ TEST_FIXTURE_TEARDOWN(teardown_case);
 
 static void fixture(size_t precision)
 {
-    num2_destroy(&pending_answer);
-    NUM2_SCOPE(outer);
+    num_destroy(&pending_answer);
+    NUM_SCOPE(outer);
     TEST_ASSERT_TRUE(outer != NULL, "ordinary classified fixture lifetime scope");
     unsigned identity = (unsigned)sqlite3_column_int(rows, 0);
     unsigned operation = (unsigned)sqlite3_column_int(rows, 1);
@@ -104,47 +104,47 @@ static void fixture(size_t precision)
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     int before_mode = fegetround();
     for (unsigned stored = 0; stored < 2; ++stored) {
-        TEST_ASSERT_TRUE(!num2_set_default_prec_bits(precision), "original source budget");
-        number2_t original = stored ? num2_create_from_double(strtod(text, NULL)) : num2_create_from_string(text);
-        number2_t input = num2_const_prec(original, precision);
-        TEST_ASSERT_TRUE(num2_is_valid(input) && num2_get_prec_bits(input) == precision, "classified source owner");
-        char *before = keep_text(num2_to_c_string(input), 0);
-        TEST_ASSERT_TRUE(before && !num2_set_default_prec_bits(precision + 17), "independent calling default");
+        TEST_ASSERT_TRUE(!num_set_default_prec_bits(precision), "original source budget");
+        number_t original = stored ? num_create_from_double(strtod(text, NULL)) : num_create_from_string(text);
+        number_t input = num_const_prec(original, precision);
+        TEST_ASSERT_TRUE(num_is_valid(input) && num_get_prec_bits(input) == precision, "classified source owner");
+        char *before = keep_text(num_to_c_string(input), 0);
+        TEST_ASSERT_TRUE(before && !num_set_default_prec_bits(precision + 17), "independent calling default");
         if (!stored) {
-            TEST_ASSERT_TRUE(num2_get_prec_bits(original) == precision + 17, "parsed immortal follows calling default");
-            number2_t answer = entry->function ? entry->function(original) : num2_polygamma(entry->order, original);
+            TEST_ASSERT_TRUE(num_get_prec_bits(original) == precision + 17, "parsed immortal follows calling default");
+            number_t answer = entry->function ? entry->function(original) : num_polygamma(entry->order, original);
             TEST_ASSERT_TRUE(test_limit_matches(answer, expected, precision + 17), "immortal limit and calling budget");
-            num2_destroy(&answer);
+            num_destroy(&answer);
         }
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             TEST_ASSERT_TRUE(!fesetround(modes[mode]), "host rounding direction");
-            num2_scope_t *scope = num2_scope_enter();
+            num_scope_t *scope = num_scope_enter();
             TEST_ASSERT_TRUE(scope != NULL, "ordinary source scope");
-            number2_t argument = num2_clone(input);
-            number2_t answer = entry->function ? entry->function(argument) : num2_polygamma(entry->order, argument);
-            pending_answer = num2_scope_detach(answer);
-            num2_scope_leave(&scope);
+            number_t argument = num_clone(input);
+            number_t answer = entry->function ? entry->function(argument) : num_polygamma(entry->order, argument);
+            pending_answer = num_scope_detach(answer);
+            num_scope_leave(&scope);
             if (!test_limit_matches(pending_answer, expected, precision))
                 fprintf(stderr, "Gamma limit case=%u function=%s bits=%zu stored=%u mode=%u\n",
                         identity, entry->name, precision, stored, mode);
             TEST_ASSERT_TRUE(test_limit_matches(pending_answer, expected, precision),
                     "independent limit, sign and physical budget survive source-scope expiry");
-            char *after = keep_text(num2_to_c_string(input), 1);
-            TEST_ASSERT_TRUE(after && !strcmp(before, after) && num2_get_prec_bits(input) == precision &&
-                    num2_get_default_prec_bits() == precision + 17 && fegetround() == modes[mode],
+            char *after = keep_text(num_to_c_string(input), 1);
+            TEST_ASSERT_TRUE(after && !strcmp(before, after) && num_get_prec_bits(input) == precision &&
+                    num_get_default_prec_bits() == precision + 17 && fegetround() == modes[mode],
                     "source, calling default and host direction unchanged");
-            num2_destroy(&pending_answer);
+            num_destroy(&pending_answer);
         }
-        num2_destroy(&input);
-        num2_destroy(&original);
+        num_destroy(&input);
+        num_destroy(&original);
     }
     TEST_ASSERT_TRUE(!fesetround(before_mode), "restore original fixture host direction");
 }
 
 static void run_rows(size_t precision)
 {
-    const char *path = getenv("NUMBER2_GAMMA_LIMIT_DATABASE");
-    const char *choice = getenv("NUMBER2_GAMMA_LIMIT_CASE");
+    const char *path = getenv("NUMBER_GAMMA_LIMIT_DATABASE");
+    const char *choice = getenv("NUMBER_GAMMA_LIMIT_CASE");
     unsigned long identity = 0;
     if (choice) {
         char *end;
@@ -187,7 +187,7 @@ int tests_main(void)
         {1024, "wider_budget", wider_budget},
         {6656, "slider_budget", slider_budget},
     };
-    const char *bits = getenv("NUMBER2_GAMMA_LIMIT_PRECISION");
+    const char *bits = getenv("NUMBER_GAMMA_LIMIT_PRECISION");
     char *end = NULL;
     unsigned long requested = bits ? strtoul(bits, &end, 10) : 0;
     bool selected = false;
@@ -197,10 +197,10 @@ int tests_main(void)
             if (bits && cases[i].precision != requested)
                 continue;
             selected = true;
-            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number2,gamma,limits", cases[i].check);
+            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number,gamma,limits", cases[i].check);
         }
     }
     if (!selected)
-        TEST_RUN_IN_GROUP(invalid_selection, tests, "number2,gamma,limits,isolated");
+        TEST_RUN_IN_GROUP(invalid_selection, tests, "number,gamma,limits,isolated");
     return TEST_EXIT_CODE();
 }

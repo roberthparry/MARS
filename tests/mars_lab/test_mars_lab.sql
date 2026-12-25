@@ -971,6 +971,7 @@ INSERT INTO mars_lab_cases(name,operation,input,expected,precision) VALUES
     ('expression_zero_bound','expression_zero_values','{zetainv(y) | y=0}','scalar',40),
     ('expression_zero_negative_zero','expression_zero_values','zetainv(-0.0)','scalar',32),
     ('expression_zero_precise','expression_zero_values','zetainv(0)','scalar',135),
+    ('expression_zero_fifteenth','expression_zero_values','zetainvn(0,15)','scalar',58),
     ('expression_inverse_one','expression_zero_values','zetainv(1)','scalar',32),
     ('expression_inverse_negative','expression_zero_values','zetainv(-1)','scalar',32),
     ('expression_inverse_scalar','expression_zero_values','zetainv(2)','scalar',32),

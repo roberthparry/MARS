@@ -15,9 +15,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
 #define MARS_NUMZ_MODULAR_INTERNAL_ACCESS
 #include "numz_modular.h"
 
@@ -69,25 +69,25 @@ static uint64_t random_word(void)
     return state;
 }
 
-static number2_t from_reference(mpz_srcptr value)
+static number_t from_reference(mpz_srcptr value)
 {
     uint64_t words[260];
     size_t count = mpz_size(value);
     require(count <= sizeof(words) / sizeof(*words));
     for (size_t i = 0; i < count; ++i)
         words[i] = mpz_getlimbn(value, (mp_size_t)i);
-    number2_t result = num2_new();
-    require(num2_is_valid(result) && num2_set_words(&result, words, count, mpz_sgn(value) < 0));
+    number_t result = num_new();
+    require(num_is_valid(result) && num_set_words(&result, words, count, mpz_sgn(value) < 0));
     return result;
 }
 
-static void equal(number2_t value, mpz_srcptr reference)
+static void equal(number_t value, mpz_srcptr reference)
 {
-    require(num2_is_valid(value) && num2_sign(value) == mpz_sgn(reference));
+    require(num_is_valid(value) && num_sign(value) == mpz_sgn(reference));
     size_t count = mpz_size(reference);
-    require(num2_word_count(&value) == count);
+    require(num_word_count(&value) == count);
     for (size_t i = 0; i < count; ++i)
-        require(num2_word(&value, i) == mpz_getlimbn(reference, (mp_size_t)i));
+        require(num_word(&value, i) == mpz_getlimbn(reference, (mp_size_t)i));
 }
 
 static void check_pair_products(void)
@@ -192,16 +192,16 @@ static void check_powers(void)
                 require(output[i + 1] == mpz_getlimbn(expected, (mp_size_t)i));
             require(scratch[0] == marker && scratch[words + 1] == marker &&
                     output[0] == marker && output[n + 1] == marker);
-            number2_t aa = from_reference(a), ee = from_reference(e), mm = from_reference(m);
-            number2_t result = num2_powmod(aa, ee, mm);
+            number_t aa = from_reference(a), ee = from_reference(e), mm = from_reference(m);
+            number_t result = num_powmod(aa, ee, mm);
             equal(result, expected);
-            num2_destroy(&result);
+            num_destroy(&result);
             equal(aa, a);
             equal(ee, e);
             equal(mm, m);
-            num2_destroy(&aa);
-            num2_destroy(&ee);
-            num2_destroy(&mm);
+            num_destroy(&aa);
+            num_destroy(&ee);
+            num_destroy(&mm);
             free(output);
             free(scratch);
         }
@@ -221,33 +221,33 @@ static void check_failures(void)
     mpz_add_ui(m, m, 93);
     mpz_set_ui(e, 37);
     mpz_powm(expected, a, e, m);
-    number2_t aa = from_reference(a), mm = from_reference(m), ee = from_reference(e);
+    number_t aa = from_reference(a), mm = from_reference(m), ee = from_reference(e);
     for (unsigned scoped = 0; scoped < 2; ++scoped) {
         bool succeeded = false;
         for (long budget = 0; budget < 10 && !succeeded; ++budget) {
-            num2_scope_t *scope = scoped ? num2_scope_enter() : NULL;
+            num_scope_t *scope = scoped ? num_scope_enter() : NULL;
             require(!scoped || scope);
             allocation_budget = budget;
-            number2_t result = num2_powmod(aa, ee, mm);
+            number_t result = num_powmod(aa, ee, mm);
             allocation_budget = -1;
-            succeeded = num2_is_valid(result);
+            succeeded = num_is_valid(result);
             if (succeeded) {
                 equal(result, expected);
                 if (scope)
-                    result = num2_scope_detach(result);
+                    result = num_scope_detach(result);
             }
             if (scope)
-                num2_scope_leave(&scope);
-            num2_destroy(&result);
+                num_scope_leave(&scope);
+            num_destroy(&result);
             equal(aa, a);
             equal(mm, m);
             equal(ee, e);
         }
         require(succeeded);
     }
-    num2_destroy(&aa);
-    num2_destroy(&ee);
-    num2_destroy(&mm);
+    num_destroy(&aa);
+    num_destroy(&ee);
+    num_destroy(&mm);
     mpz_clears(a, m, e, expected, NULL);
 }
 

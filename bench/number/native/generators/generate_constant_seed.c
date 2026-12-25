@@ -14,15 +14,15 @@
 
 #include "file-t.h"
 #include "string-t.h"
-#include "number2-t.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
 
-static bool replace(number2_t *destination, number2_t next)
+static bool replace(number_t *destination, number_t next)
 {
-    if (!num2_is_valid(next))
+    if (!num_is_valid(next))
         return false;
-    num2_destroy(destination);
+    num_destroy(destination);
     *destination = next;
     return true;
 }
@@ -33,32 +33,32 @@ int main(int argc, char **argv)
     if (argc != 2)
         return 2;
     const long seed_bits = 16384, guard_bits = 64;
-    number2_t one = num2_create_from_long(1), nine = num2_create_from_long(9);
-    number2_t unit = num2_shl(one, seed_bits + guard_bits + 1);
-    number2_t power = num2_create_from_long(3), lower = num2_new(), quotient = {0}, remainder = {0};
-    number2_t upper = {0}, low_seed = {0}, high_seed = {0};
+    number_t one = num_create_from_long(1), nine = num_create_from_long(9);
+    number_t unit = number_shl_floor(one, seed_bits + guard_bits + 1);
+    number_t power = num_create_from_long(3), lower = num_new(), quotient = {0}, remainder = {0};
+    number_t upper = {0}, low_seed = {0}, high_seed = {0};
     long terms = 0;
-    bool ok = num2_is_valid(unit) && num2_is_valid(power) && num2_is_valid(lower);
+    bool ok = num_is_valid(unit) && num_is_valid(power) && num_is_valid(lower);
     for (long k = 0; ok; ++k) {
-        number2_t ordinal = num2_create_from_long(2 * k + 1);
-        number2_t denominator = num2_mul(power, ordinal);
-        ok = num2_is_valid(denominator) && !num2_divmod(unit, denominator, &quotient, &remainder);
-        num2_destroy(&ordinal);
-        num2_destroy(&denominator);
-        if (!ok || num2_is_zero(quotient))
+        number_t ordinal = num_create_from_long(2 * k + 1);
+        number_t denominator = num_mul(power, ordinal);
+        ok = num_is_valid(denominator) && !num_divmod(unit, denominator, &quotient, &remainder);
+        num_destroy(&ordinal);
+        num_destroy(&denominator);
+        if (!ok || num_is_zero(quotient))
             break;
-        ok = replace(&lower, num2_add(lower, quotient)) && replace(&power, num2_mul(power, nine));
+        ok = replace(&lower, num_add(lower, quotient)) && replace(&power, num_mul(power, nine));
         ++terms;
     }
-    number2_t allowance = num2_create_from_long(terms + 2);
+    number_t allowance = num_create_from_long(terms + 2);
     if (ok) {
-        upper = num2_add(lower, allowance);
-        low_seed = num2_shr(lower, guard_bits);
-        high_seed = num2_shr(upper, guard_bits);
-        ok = num2_is_valid(low_seed) && num2_is_valid(high_seed) && !num2_cmp(low_seed, high_seed);
+        upper = num_add(lower, allowance);
+        low_seed = number_shr_floor(lower, guard_bits);
+        high_seed = number_shr_floor(upper, guard_bits);
+        ok = num_is_valid(low_seed) && num_is_valid(high_seed) && !num_cmp(low_seed, high_seed);
     }
-    number2_integer_view_t view;
-    ok = ok && num2_integer_borrow(&low_seed, &view) && view.count == (size_t)seed_bits / 64;
+    number_integer_view_t view;
+    ok = ok && num_integer_borrow(&low_seed, &view) && view.count == (size_t)seed_bits / 64;
     string_t *text = ok ? string_new_with(
         "/**\n * @file numf_constant_seed_data.h\n"
         " * @brief Exact certified initial binary prefix for the immutable logarithm cache.\n *\n"
@@ -79,17 +79,17 @@ int main(int argc, char **argv)
     ok = ok && output && file_write_all_text(output, text);
     file_free(output);
     string_free(text);
-    num2_destroy(&allowance);
-    num2_destroy(&high_seed);
-    num2_destroy(&low_seed);
-    num2_destroy(&upper);
-    num2_destroy(&remainder);
-    num2_destroy(&quotient);
-    num2_destroy(&lower);
-    num2_destroy(&power);
-    num2_destroy(&unit);
-    num2_destroy(&nine);
-    num2_destroy(&one);
+    num_destroy(&allowance);
+    num_destroy(&high_seed);
+    num_destroy(&low_seed);
+    num_destroy(&upper);
+    num_destroy(&remainder);
+    num_destroy(&quotient);
+    num_destroy(&lower);
+    num_destroy(&power);
+    num_destroy(&unit);
+    num_destroy(&nine);
+    num_destroy(&one);
     if (ok)
         printf("PASS exact native ln(2) seed: 16384 certified bits, %ld positive series terms\n", terms);
     return !ok;

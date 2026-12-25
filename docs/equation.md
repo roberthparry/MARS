@@ -413,6 +413,10 @@ continues with the deflated polynomial until the quartic/cubic path can finish
 the remaining roots. Odd-degree real-coefficient stages first use safeguarded
 real Newton iteration for the real root guaranteed by odd degree.
 
+Numerical iteration uses floating-point seeds at the greater of the working and
+supplied seed precisions, avoiding unbounded rational intermediate values. The
+original exact coefficients remain available for independent factor certification.
+
 When the active polynomial has real coefficients, finding a non-real root
 also supplies its complex conjugate. The solver returns both and divides by
 their combined real factor
@@ -573,13 +577,15 @@ solution[1] = x = (1 - √(5))/2
 ## Example: Sextic Solve
 
 The same API returns every real and complex root of a higher-degree
-polynomial:
+polynomial. Numerical roots are approximations: this example uses 72 working
+digits and displays 50, leaving room for the solver's stopping and rounding effects.
 
 ```c
 #include <stdio.h>
 
 #include "format-t.h"
 #include "equation-t.h"
+#include "expression-t.h"
 #include "number-t.h"
 
 int main(void)
@@ -594,8 +600,11 @@ int main(void)
 
     for (size_t i = 0; i < equ_solutions_count(solutions); ++i) {
         const equation_t *solution = equ_solutions_at(solutions, i);
-        if (solution)
-            fmt_print("solution[{i}] = {solution:unbound}\n", FMT(i), FMT(solution));
+        if (solution) {
+            number_t root = expr_eval(equ_rhs(solution));
+            fmt_print("solution[{i}] = x ≈ {root:.50n}\n", FMT(i), FMT(root));
+            num_destroy(&root);
+        }
     }
 
     equ_solutions_free(solutions);
@@ -606,12 +615,12 @@ int main(void)
 ```
 
 ```text
-solution[0] = x = 2.87587959287965253104338744502875326643144700900233125903456059327763929
-solution[1] = x = 1.48300060305773653925863499958066314569200882396788553213489163994551491
-solution[2] = x = 0.152529630613435764402874851539776724292516857918173356861770481909018717 + 1.0197531742297246929794462458263028763323671163738368943478084728827189i
-solution[3] = x = 0.152529630613435764402874851539776724292516857918173356861770481909018717 - 1.0197531742297246929794462458263028763323671163738368943478084728827189i
-solution[4] = x = -0.831969728582130299553886073844484930354244774403281752446496598520595813 + 0.640725754005657708312285154206959000214229532454964496243619708833644616i
-solution[5] = x = -0.831969728582130299553886073844484930354244774403281752446496598520595813 - 0.640725754005657708312285154206959000214229532454964496243619708833644616i
+solution[0] = x ≈ 2.8758795928796525310433874450287532664314470090023
+solution[1] = x ≈ 1.4830006030577365392586349995806631456920088239679
+solution[2] = x ≈ 0.15252963061343576440287485153977672429251685791817 + 1.0197531742297246929794462458263028763323671163738i
+solution[3] = x ≈ 0.15252963061343576440287485153977672429251685791817 - 1.0197531742297246929794462458263028763323671163738i
+solution[4] = x ≈ -0.83196972858213029955388607384448493035424477440328 + 0.64072575400565770831228515420695900021422953245496i
+solution[5] = x ≈ -0.83196972858213029955388607384448493035424477440328 - 0.64072575400565770831228515420695900021422953245496i
 ```
 
 ## Example: Kepler's Equation

@@ -8,9 +8,10 @@ The numerical migration preserves the established `tests/number` groups, authore
 expectations. Additional native-backend cases live under `tests/number/native`; their fixtures are
 explicitly synchronised into the same `tests/tests.db`, preserving existing case identities, selections,
 results and timing history. Reference programmes and numerical benchmark support live under
-`bench/number/native`. During the staged cutover, `src/number2/module.mk` builds those independent
-programmes without replacing or suppressing the established number suite. Run ordinary programmes
-sequentially and run their README examples afterwards.
+`bench/number/native`. The native coordinator is `src/number/module.mk`. The retained number suite uses
+the active implementation; its optional verification executable under `build/release/bench/number`
+also links the independent oracles in `bench/number/reference`. Production libraries do not link those
+reference libraries. Run ordinary programmes sequentially and run their README examples afterwards.
 
 The format suite prints the actual result of every rendering check, including successful string, stream,
 compiled-template and append cases. Database-backed cases show their inputs; error cases show the actual
@@ -26,6 +27,10 @@ history entries. Stateful fixtures cover the sixteen-transaction bound, branch
 replacement, AC, memory, exact complex fractions, frozen random draws, worker clones,
 precision replay and cancellation. An independent integer model also checks long
 mixed sequences of stack, memory and Undo/Redo operations.
+Replay-budget fixtures measure one accepted operation before testing the same
+multi-operation sequence against that allowance. They independently check that
+the production replay allowance exceeds the ordinary operation limit, so faster
+arithmetic retains budget-exhaustion and atomic-rollback coverage.
 
 Session checks retain both histories across reopening, including an entirely undone
 calculation, and verify that version 1 and 2 files keep their Undo history when upgraded

@@ -15,15 +15,15 @@
 #include <string.h>
 #include <mpc.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_COMPLEX_INTERNAL_ACCESS
-#include "number2_complex_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
+#include "number_complex_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_numeric_reference.h"
-#define MARS_NUMBER2_LAMBERT_BRANCH_REFERENCE_ACCESS
+#define MARS_NUMBER_LAMBERT_BRANCH_REFERENCE_ACCESS
 #include "lambert_branch_reference.h"
-#define MARS_NUMBER2_LAMBERT_REFERENCE_ACCESS
+#define MARS_NUMBER_LAMBERT_REFERENCE_ACCESS
 #include "lambert_w_reference.h"
 
 static size_t precision, selected, assertions;
@@ -33,12 +33,12 @@ static bool frontend;
 static unsigned alias_route;
 static bool scalar_targets;
 
-static number2_t evaluate(number2_t label, number2_t source, int index)
+static number_t evaluate(number_t label, number_t source, int index)
 {
-    static number2_t (*const principal[])(number2_t) = {NULL, num2_lambert_W0, num2_productlog};
+    static number_t (*const principal[])(number_t) = {NULL, num_lambert_W0, num_productlog};
     if (!alias_route || (index != 0 && index != -1))
-        return num2_lambert_Wn(label, source);
-    return index ? num2_lambert_Wm1(source) : principal[alias_route](source);
+        return num_lambert_Wn(label, source);
+    return index ? num_lambert_Wm1(source) : principal[alias_route](source);
 }
 
 static bool reference(mpc_ptr output, mpc_srcptr source, size_t working)
@@ -79,25 +79,25 @@ static void check(double real, double imaginary)
             reference(confirmed, source, 2 * precision + 1024),
             "two independently restarted directed scalar references");
     require(mpc_cmp(expected, confirmed) == 0, "reference component roundings agree");
-    number2_t r = test_num2_from_mpfr(mpc_realref(source)), i = test_num2_from_mpfr(mpc_imagref(source));
-    number2_t cartesian = scalar_targets ? num2_clone(r) : num2_create_from_parts(r, i);
+    number_t r = test_num_from_mpfr(mpc_realref(source)), i = test_num_from_mpfr(mpc_imagref(source));
+    number_t cartesian = scalar_targets ? num_clone(r) : num_create_from_parts(r, i);
     mpfr_t label_value;
     mpfr_init2(label_value, 128);
     mpfr_set_si(label_value, branch, MPFR_RNDN);
-    number2_t label = test_num2_from_mpfr(label_value);
+    number_t label = test_num_from_mpfr(label_value);
     mpfr_clear(label_value);
-    number2_t snapshots[2] = {num2_clone(r), num2_clone(i)};
-    numr_t coordinates[2] = {num2_real_borrow(r), num2_real_borrow(i)};
+    number_t snapshots[2] = {num_clone(r), num_clone(i)};
+    numr_t coordinates[2] = {num_real_borrow(r), num_real_borrow(i)};
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     int saved = fegetround();
     for (mode = 0; mode < 4; ++mode) {
         require(!fesetround(modes[mode]), "set host rounding mode");
-        number2_t result = frontend ? evaluate(label, cartesian, branch) :
-            num2_complex_publish(numc_lambert_branch(coordinates, coordinates + 1, branch, precision));
-        require(num2_is_valid(result) && num2_get_prec_bits(result) == precision, "native owner and output precision");
-        number2_t parts[2] = {num2_real_part(result), num2_imag_part(result)};
-        require(test_num2_real_to_mpfr(parts[0], mpc_realref(actual)) &&
-                test_num2_real_to_mpfr(parts[1], mpc_imagref(actual)), "native component export");
+        number_t result = frontend ? evaluate(label, cartesian, branch) :
+            num_complex_publish(numc_lambert_branch(coordinates, coordinates + 1, branch, precision));
+        require(num_is_valid(result) && num_get_prec_bits(result) == precision, "native owner and output precision");
+        number_t parts[2] = {num_real_part(result), num_imag_part(result)};
+        require(test_num_real_to_mpfr(parts[0], mpc_realref(actual)) &&
+                test_num_real_to_mpfr(parts[1], mpc_imagref(actual)), "native component export");
         if (mpc_cmp(actual, expected))
             mpfr_fprintf(stderr, "observed=(%Ra,%Ra) expected=(%Ra,%Ra)\n", mpc_realref(actual),
                          mpc_imagref(actual), mpc_realref(expected), mpc_imagref(expected));
@@ -107,20 +107,20 @@ static void check(double real, double imaginary)
                 (!mpfr_zero_p(mpc_imagref(expected)) ||
                     !!mpfr_signbit(mpc_imagref(actual)) == !!mpfr_signbit(mpc_imagref(expected))),
                 "exact axial zero signs");
-        require(num2_eq(r, snapshots[0]) && num2_eq(i, snapshots[1]) &&
-                fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+        require(num_eq(r, snapshots[0]) && num_eq(i, snapshots[1]) &&
+                fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                 "immutable original coordinates, host mode and defaults");
-        num2_destroy(parts);
-        num2_destroy(parts + 1);
-        num2_destroy(&result);
+        num_destroy(parts);
+        num_destroy(parts + 1);
+        num_destroy(&result);
     }
     require(!fesetround(saved), "restore host mode");
-    num2_destroy(&r);
-    num2_destroy(&i);
-    num2_destroy(&cartesian);
-    num2_destroy(&label);
-    num2_destroy(snapshots);
-    num2_destroy(snapshots + 1);
+    num_destroy(&r);
+    num_destroy(&i);
+    num_destroy(&cartesian);
+    num_destroy(&label);
+    num_destroy(snapshots);
+    num_destroy(snapshots + 1);
     mpc_clear(source);
     mpc_clear(expected);
     mpc_clear(confirmed);
@@ -140,25 +140,25 @@ static void check_source_bounds(void)
             mpfr_neg(coordinate, coordinate, MPFR_RNDN);
         mpfr_get_q(exact, coordinate);
         for (unsigned rational = 0; rational < 2; ++rational) {
-            number2_t outside = rational ? test_num2_from_q(exact) : test_num2_from_mpfr(coordinate);
-            number2_t snapshot = num2_clone(outside);
+            number_t outside = rational ? test_num_from_q(exact) : test_num_from_mpfr(coordinate);
+            number_t snapshot = num_clone(outside);
             for (unsigned imaginary_axis = 0; imaginary_axis < 2; ++imaginary_axis) {
-                number2_t source = imaginary_axis ? num2_create_from_parts(NUM2_ONE, outside) :
-                                                   num2_create_from_parts(outside, NUM2_ONE);
+                number_t source = imaginary_axis ? num_create_from_parts(NUM_ONE, outside) :
+                                                   num_create_from_parts(outside, NUM_ONE);
                 const int indices[] = {0, -1, 1};
                 for (unsigned label_index = 0; label_index < sizeof(indices) / sizeof(*indices); ++label_index) {
-                    number2_t label = num2_create_from_long(indices[label_index]);
+                    number_t label = num_create_from_long(indices[label_index]);
                     errno = 0;
-                    number2_t result = evaluate(label, source, indices[label_index]);
-                    require(!num2_is_valid(result) && errno == EDOM && num2_eq(outside, snapshot),
+                    number_t result = evaluate(label, source, indices[label_index]);
+                    require(!num_is_valid(result) && errno == EDOM && num_eq(outside, snapshot),
                             "original float and exact fraction outside either coordinate bound");
-                    num2_destroy(&result);
-                    num2_destroy(&label);
+                    num_destroy(&result);
+                    num_destroy(&label);
                 }
-                num2_destroy(&source);
+                num_destroy(&source);
             }
-            num2_destroy(&snapshot);
-            num2_destroy(&outside);
+            num_destroy(&snapshot);
+            num_destroy(&outside);
         }
     }
     mpq_clear(exact);
@@ -174,100 +174,100 @@ static void check_frontend_contract(void)
     mpfr_t large;
     mpfr_init2(large, 128);
     mpfr_set_ui_2exp(large, 1, 31, MPFR_RNDN);
-    number2_t missing = {0};
-    number2_t invalid_labels[] = {num2_create_from_frac(1, 2), num2_create_from_parts(NUM2_ONE, NUM2_ONE),
-                                  test_num2_from_mpfr(large), num2_clone(NUM2_PI), missing};
+    number_t missing = {0};
+    number_t invalid_labels[] = {num_create_from_frac(1, 2), num_create_from_parts(NUM_ONE, NUM_ONE),
+                                  test_num_from_mpfr(large), num_clone(NUM_PI), missing};
     mpfr_clear(large);
     for (size_t index = 0; index < sizeof(invalid_labels) / sizeof(*invalid_labels); ++index) {
         errno = 0;
-        number2_t value = num2_lambert_Wn(invalid_labels[index], NUM2_ONE);
-        require(!num2_is_valid(value) && errno == (index == 4 ? EINVAL : EDOM), "invalid branch label contract");
-        num2_destroy(&value);
-        num2_destroy(invalid_labels + index);
+        number_t value = num_lambert_Wn(invalid_labels[index], NUM_ONE);
+        require(!num_is_valid(value) && errno == (index == 4 ? EINVAL : EDOM), "invalid branch label contract");
+        num_destroy(&value);
+        num_destroy(invalid_labels + index);
     }
     errno = 0;
-    number2_t value = num2_lambert_Wn(NUM2_ZERO, (number2_t){0});
-    require(!num2_is_valid(value) && errno == EINVAL, "invalid target contract");
-    num2_destroy(&value);
+    number_t value = num_lambert_Wn(NUM_ZERO, (number_t){0});
+    require(!num_is_valid(value) && errno == EINVAL, "invalid target contract");
+    num_destroy(&value);
     errno = 0;
-    value = num2_lambert_Wn(NUM2_NEG_ONE, NUM2_ZERO);
-    require(!num2_is_valid(value) && errno == EDOM, "non-principal zero target is outside the finite domain");
-    num2_destroy(&value);
-    number2_t positive_zero = num2_create_from_double(0.0), negative_zero = num2_create_from_double(-0.0);
-    number2_t named_real[] = {NUM2_E, NUM2_NEG_INV_E, NUM2_NEG_INV_E};
+    value = num_lambert_Wn(NUM_NEG_ONE, NUM_ZERO);
+    require(!num_is_valid(value) && errno == EDOM, "non-principal zero target is outside the finite domain");
+    num_destroy(&value);
+    number_t positive_zero = num_create_from_double(0.0), negative_zero = num_create_from_double(-0.0);
+    number_t named_real[] = {NUM_E, NUM_NEG_INV_E, NUM_NEG_INV_E};
     const int named_labels[] = {0, 0, -1};
     for (size_t index = 0; index < sizeof(named_real) / sizeof(*named_real); ++index) {
-        number2_t source = num2_create_from_parts(named_real[index], positive_zero);
-        number2_t real_label = num2_create_from_long(named_labels[index]);
-        number2_t label = num2_create_from_parts(real_label, positive_zero);
-        value = num2_lambert_Wn(label, source);
-        number2_t real_part = num2_real_part(value), imaginary_part = num2_imag_part(value);
-        numr_t imaginary_view = num2_real_borrow(imaginary_part);
-        require(num2_is_valid(value) && num2_eq(real_part, index ? NUM2_NEG_ONE : NUM2_ONE) &&
-                num2_is_zero(imaginary_part) && numr_signbit(&imaginary_view) == (index == 2) &&
-                num2_get_prec_bits(value) == precision, "named real-axis identities and real-valued complex labels");
-        num2_destroy(&real_part);
-        num2_destroy(&imaginary_part);
-        num2_destroy(&value);
-        num2_destroy(&label);
-        num2_destroy(&real_label);
-        num2_destroy(&source);
+        number_t source = num_create_from_parts(named_real[index], positive_zero);
+        number_t real_label = num_create_from_long(named_labels[index]);
+        number_t label = num_create_from_parts(real_label, positive_zero);
+        value = num_lambert_Wn(label, source);
+        number_t real_part = num_real_part(value), imaginary_part = num_imag_part(value);
+        numr_t imaginary_view = num_real_borrow(imaginary_part);
+        require(num_is_valid(value) && num_eq(real_part, index ? NUM_NEG_ONE : NUM_ONE) &&
+                num_is_zero(imaginary_part) && numr_signbit(&imaginary_view) == (index == 2) &&
+                num_get_prec_bits(value) == precision, "named real-axis identities and real-valued complex labels");
+        num_destroy(&real_part);
+        num_destroy(&imaginary_part);
+        num_destroy(&value);
+        num_destroy(&label);
+        num_destroy(&real_label);
+        num_destroy(&source);
     }
     const int labels[] = {0, -1, 0, 1};
-    number2_t expected_imaginary[] = {NUM2_PI_2, NUM2_NEG_PI_2, NUM2_NEG_PI_2, NUM2_PI_2};
+    number_t expected_imaginary[] = {NUM_PI_2, NUM_NEG_PI_2, NUM_NEG_PI_2, NUM_PI_2};
     for (size_t index = 0; index < sizeof(labels) / sizeof(*labels); ++index) {
-        number2_t zero = index < 2 ? positive_zero : negative_zero;
-        number2_t source = num2_create_from_parts(NUM2_NEG_PI_2, zero), label = num2_create_from_long(labels[index]);
-        value = num2_lambert_Wn(label, source);
-        number2_t parts[2] = {num2_real_part(value), num2_imag_part(value)};
-        number2_t expected_value = num2_const_prec(expected_imaginary[index], precision);
-        const char *identity = num2_constant_name(parts[1]);
-        require(num2_is_valid(value) && num2_is_zero(parts[0]) && num2_eq(parts[1], expected_value) &&
-                num2_get_prec_bits(value) == precision && identity &&
-                !strcmp(identity, num2_constant_name(expected_imaginary[index])),
+        number_t zero = index < 2 ? positive_zero : negative_zero;
+        number_t source = num_create_from_parts(NUM_NEG_PI_2, zero), label = num_create_from_long(labels[index]);
+        value = num_lambert_Wn(label, source);
+        number_t parts[2] = {num_real_part(value), num_imag_part(value)};
+        number_t expected_value = num_const_prec(expected_imaginary[index], precision);
+        const char *identity = num_constant_name(parts[1]);
+        require(num_is_valid(value) && num_is_zero(parts[0]) && num_eq(parts[1], expected_value) &&
+                num_get_prec_bits(value) == precision && identity &&
+                !strcmp(identity, num_constant_name(expected_imaginary[index])),
                 "named axial pi/2 identity and enclosing precision");
-        num2_destroy(&expected_value);
-        num2_destroy(parts);
-        num2_destroy(parts + 1);
-        num2_destroy(&value);
-        num2_destroy(&source);
-        num2_destroy(&label);
+        num_destroy(&expected_value);
+        num_destroy(parts);
+        num_destroy(parts + 1);
+        num_destroy(&value);
+        num_destroy(&source);
+        num_destroy(&label);
     }
-    number2_t real = num2_create_from_frac(-1, 8), source = num2_create_from_parts(real, positive_zero);
-    value = num2_lambert_Wn(NUM2_NEG_ONE, source);
-    number2_t parts[2] = {num2_real_part(value), num2_imag_part(value)};
+    number_t real = num_create_from_frac(-1, 8), source = num_create_from_parts(real, positive_zero);
+    value = num_lambert_Wn(NUM_NEG_ONE, source);
+    number_t parts[2] = {num_real_part(value), num_imag_part(value)};
     mpfr_t input, expected, actual, zero;
     mpfr_init2(input, 2 * precision + 512);
     mpfr_inits2(precision, expected, actual, zero, (mpfr_ptr)0);
     mpfr_set_si_2exp(input, -1, -3, MPFR_RNDN);
     require(lambert_w_reference(expected, input, true, 2 * precision + 512, 0) &&
-            test_num2_real_to_mpfr(parts[0], actual) && mpfr_equal_p(expected, actual) &&
-            test_num2_real_to_mpfr(parts[1], zero) && mpfr_zero_p(zero) && mpfr_signbit(zero) &&
-            num2_get_prec_bits(value) == precision, "exact real component and higher-precision complex zero");
-    num2_destroy(parts);
-    num2_destroy(parts + 1);
-    num2_destroy(&value);
-    num2_destroy(&source);
-    num2_destroy(&real);
+            test_num_real_to_mpfr(parts[0], actual) && mpfr_equal_p(expected, actual) &&
+            test_num_real_to_mpfr(parts[1], zero) && mpfr_zero_p(zero) && mpfr_signbit(zero) &&
+            num_get_prec_bits(value) == precision, "exact real component and higher-precision complex zero");
+    num_destroy(parts);
+    num_destroy(parts + 1);
+    num_destroy(&value);
+    num_destroy(&source);
+    num_destroy(&real);
     mpfr_clears(input, expected, actual, zero, (mpfr_ptr)0);
-    num2_destroy(&positive_zero);
-    num2_destroy(&negative_zero);
+    num_destroy(&positive_zero);
+    num_destroy(&negative_zero);
     check_source_bounds();
-    require(num2_get_default_prec_bits() == precision, "contract checks preserve caller precision");
+    require(num_get_default_prec_bits() == precision, "contract checks preserve caller precision");
 }
 
 int main(void)
 {
-    NUM2_SCOPE(scope);
-    const char *budget = getenv("NUMBER2_LAMBERT_BRANCH_PRECISION");
-    const char *choice = getenv("NUMBER2_LAMBERT_BRANCH_CASE");
-    const char *phase = getenv("NUMBER2_LAMBERT_BRANCH_LABEL");
-    const char *alias = getenv("NUMBER2_LAMBERT_BRANCH_ALIAS");
+    NUM_SCOPE(scope);
+    const char *budget = getenv("NUMBER_LAMBERT_BRANCH_PRECISION");
+    const char *choice = getenv("NUMBER_LAMBERT_BRANCH_CASE");
+    const char *phase = getenv("NUMBER_LAMBERT_BRANCH_LABEL");
+    const char *alias = getenv("NUMBER_LAMBERT_BRANCH_ALIAS");
     alias_route = alias ? strtoul(alias, NULL, 10) : 0;
-    scalar_targets = getenv("NUMBER2_LAMBERT_BRANCH_SCALAR") != NULL;
-    frontend = getenv("NUMBER2_LAMBERT_BRANCH_FRONTEND") != NULL;
+    scalar_targets = getenv("NUMBER_LAMBERT_BRANCH_SCALAR") != NULL;
+    frontend = getenv("NUMBER_LAMBERT_BRANCH_FRONTEND") != NULL;
     precision = budget ? strtoul(budget, NULL, 10) : 53;
-    require(scope && alias_route < 3 && !num2_set_default_prec_bits(precision), "scope, route and precision");
+    require(scope && alias_route < 3 && !num_set_default_prec_bits(precision), "scope, route and precision");
     static const double coordinates[][2] = {
         {.125, .125}, {-.125, .125}, {.125, -.125}, {-.125, -.125},
         {1, 1}, {-1, 1}, {1, -1}, {-1, -1}, {4, 2}, {-4, 2}, {16, .03125}, {-.375, .03125},

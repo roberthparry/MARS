@@ -16,9 +16,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
 #define MARS_NUMZ_ARENA_INTERNAL_ACCESS
 #include "numz_arena.h"
 #define MARS_NUMZ_TEST_INTERNAL_ACCESS
@@ -126,17 +128,17 @@ static void run_case(bool arena_buffer, bool allocate, bool scoped, size_t count
     uint64_t stack[6], before[6];
     for (size_t i = 0; i < 6; ++i)
         stack[i] = UINT64_C(0x8ac7312a552ef103) ^ i;
-    number2_arena_t *arena = arena_buffer ? num2_arena_new() : NULL;
+    number_arena_t *arena = arena_buffer ? num_arena_new() : NULL;
     numz_arena_scope_t span = {0};
     require(!arena_buffer || (arena && numz_arena_acquire(arena, 6, &span)), "borrow an arena span");
     uint64_t *buffer = arena_buffer ? span.words : stack;
     memcpy(buffer, stack, sizeof(stack));
     memcpy(before, buffer, sizeof(before));
-    num2_scope_t *scope = scoped ? num2_scope_enter() : NULL;
+    num_scope_t *scope = scoped ? num_scope_enter() : NULL;
     require(!scoped || scope, "enter an ordinary result ownership scope");
     numz_test_span_t source = {count ? buffer + 1 : NULL, count, negative};
     numz_test_storage_report_t report;
-    number2_t escaped;
+    number_t escaped;
     budget = allocation_budget;
     bool ok = numz_test_storage_lifecycle(&source, count ? 4 : 0, first, second, allocate, &report, &escaped);
     budget = SIZE_MAX;
@@ -167,21 +169,21 @@ static void run_case(bool arena_buffer, bool allocate, bool scoped, size_t count
         }
         require(report.cleared && report.cleared_again, "stack and allocated descriptors tolerate repeated clear");
     }
-    require(report.captured == num2_is_valid(escaped), "capture status matches independent result validity");
+    require(report.captured == num_is_valid(escaped), "capture status matches independent result validity");
     memset(buffer, 0, sizeof(before));
     if (arena_buffer) {
         require(numz_arena_release(&span), "descriptor clear did not invalidate its arena scope");
-        require(num2_arena_trim(arena), "release all temporary arena digits before inspecting the result");
-        num2_arena_free(arena);
+        require(num_arena_trim(arena), "release all temporary arena digits before inspecting the result");
+        num_arena_free(arena);
     }
-    if (num2_is_valid(escaped)) {
-        require(num2_word_count(&escaped) == count && num2_sign(escaped) == (count ? negative ? -1 : 1 : 0),
+    if (num_is_valid(escaped)) {
+        require(num_word_count(&escaped) == count && num_sign(escaped) == (count ? negative ? -1 : 1 : 0),
                 "captured result survives descriptor cleanup and borrowed storage destruction");
         for (size_t i = 0; i < count; ++i)
-            require(num2_word(&escaped, i) == before[i + 1], "escaped digits are independent of the old buffer");
+            require(num_word(&escaped, i) == before[i + 1], "escaped digits are independent of the old buffer");
     }
-    num2_destroy(&escaped);
-    num2_scope_leave(&scope);
+    num_destroy(&escaped);
+    num_scope_leave(&scope);
     require(live == 0, "all explicitly allocated descriptors, grown digits and captured owners were released");
 }
 
@@ -192,50 +194,50 @@ static void check_arithmetic_temporaries(void)
         size_t count = lengths[item];
         uint64_t first[8] = {3}, second[8] = {5};
         first[count - 1] = second[count - 1] = 1;
-        number2_t a = num2_new(), b = num2_new();
-        require(num2_set_words(&a, first, count, false) && num2_set_words(&b, second, count, false),
+        number_t a = num_new(), b = num_new();
+        require(num_set_words(&a, first, count, false) && num_set_words(&b, second, count, false),
                 "construct independent wide operands before imposing the result budget");
         size_t baseline = live;
         budget = 0;
-        number2_t rejected = num2_mul(a, b);
+        number_t rejected = num_mul(a, b);
         budget = SIZE_MAX;
-        require(!num2_is_valid(rejected) && live == baseline, "failed final product capture retains no temporary owner");
+        require(!num_is_valid(rejected) && live == baseline, "failed final product capture retains no temporary owner");
         budget = 1;
-        number2_t product = num2_mul(a, b);
+        number_t product = num_mul(a, b);
         size_t remaining = budget;
         budget = SIZE_MAX;
-        require(num2_is_valid(product) && remaining == 0 && live == baseline + 1,
+        require(num_is_valid(product) && remaining == 0 && live == baseline + 1,
                 "bounded heap product allocates only its final persistent owner");
-        require(num2_word_count(&product) == 2 * count - 1, "sparse exact product has the independent expected size");
+        require(num_word_count(&product) == 2 * count - 1, "sparse exact product has the independent expected size");
         for (size_t word = 0; word < 2 * count - 1; ++word) {
             uint64_t expected = word == 0 ? 15 : word == count - 1 ? 8 : word == 2 * count - 2 ? 1 : 0;
-            require(num2_word(&product, word) == expected, "sparse product agrees with the independent algebraic expansion");
+            require(num_word(&product, word) == expected, "sparse product agrees with the independent algebraic expansion");
         }
-        num2_destroy(&product);
+        num_destroy(&product);
         second[0] = 1;
-        require(num2_set_words(&b, second, count, false), "reuse the divisor's persistent capacity");
-        number2_t q = {0}, r = {0};
+        require(num_set_words(&b, second, count, false), "reuse the divisor's persistent capacity");
+        number_t q = {0}, r = {0};
         budget = 0;
-        int status = num2_divmod(a, b, &q, &r);
+        int status = num_divmod(a, b, &q, &r);
         budget = SIZE_MAX;
         require(status == 0 && live == baseline, "bounded heap division with native outputs allocates no result owners");
-        require(num2_eq(q, num2_create_from_long(1)) && num2_eq(r, num2_create_from_long(2)),
+        require(num_eq(q, num_create_from_long(1)) && num_eq(r, num_create_from_long(2)),
                 "independent quotient and remainder survive both temporary descriptors");
-        num2_destroy(&q);
-        num2_destroy(&r);
-        num2_destroy(&a);
-        num2_destroy(&b);
+        num_destroy(&q);
+        num_destroy(&r);
+        num_destroy(&a);
+        num_destroy(&b);
         require(live == 0, "arithmetic temporaries and persistent inputs release independently");
     }
     budget = 1;
-    number2_t parsed = num2_create_from_string("340282366920938463463374607431768211457");
+    number_t parsed = num_create_from_string("340282366920938463463374607431768211457");
     size_t remaining = budget;
     budget = SIZE_MAX;
-    require(num2_is_valid(parsed) && remaining == 0 && live == 1,
+    require(num_is_valid(parsed) && remaining == 0 && live == 1,
             "bounded decimal parsing allocates only the captured persistent result");
-    require(num2_word_count(&parsed) == 3 && num2_word(&parsed, 0) == 1 &&
-            num2_word(&parsed, 1) == 0 && num2_word(&parsed, 2) == 1, "parsed value is exactly two to power128 plus one");
-    num2_destroy(&parsed);
+    require(num_word_count(&parsed) == 3 && num_word(&parsed, 0) == 1 &&
+            num_word(&parsed, 1) == 0 && num_word(&parsed, 2) == 1, "parsed value is exactly two to power128 plus one");
+    num_destroy(&parsed);
     require(live == 0, "parsed result retained no temporary descriptor");
 }
 
@@ -251,28 +253,28 @@ static void check_shift_allocation_boundaries(void)
                 words[i] = UINT64_C(0x9da3b47e9165c281) ^ i;
             words[count - 1] = high ? UINT64_C(1) << 63 : 1;
             memcpy(saved, words, count * sizeof(*words));
-            number2_t input = num2_new();
-            require(num2_set_words(&input, words, count, false), "construct a guarded shift source");
+            number_t input = num_new();
+            require(num_set_words(&input, words, count, false), "construct a guarded shift source");
             for (size_t whole = 0; whole < 3 && whole < count; ++whole) {
                 for (unsigned rest = 1; rest < 64; ++rest) {
                     size_t expected_count = count - whole;
                     if (!(words[count - 1] >> rest))
                         --expected_count;
-                    number2_t result = num2_shr(input, (long)(whole * 64 + rest));
-                    require(num2_is_valid(result) && num2_word_count(&result) == expected_count,
+                    number_t result = number_shr_floor(input, (long)(whole * 64 + rest));
+                    require(num_is_valid(result) && num_word_count(&result) == expected_count,
                             "guarded shift has the independently normalised size");
                     for (size_t i = 0; i < expected_count; ++i) {
                         uint64_t next = i + whole + 1 < count ? words[i + whole + 1] : 0;
                         uint64_t expected = (words[i + whole] >> rest) | (next << (64 - rest));
-                        require(num2_word(&result, i) == expected, "guarded shift preserves every expected word");
+                        require(num_word(&result, i) == expected, "guarded shift preserves every expected word");
                     }
-                    num2_destroy(&result);
+                    num_destroy(&result);
                 }
             }
             require(memcmp(words, saved, count * sizeof(*words)) == 0, "shift source fixture is unchanged");
             for (size_t i = 0; i < count; ++i)
-                require(num2_word(&input, i) == saved[i], "owning shifts preserve the borrowed input value");
-            num2_destroy(&input);
+                require(num_word(&input, i) == saved[i], "owning shifts preserve the borrowed input value");
+            num_destroy(&input);
             require(live == 0, "all guarded shift owners have been released");
         }
     }

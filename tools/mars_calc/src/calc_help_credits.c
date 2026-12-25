@@ -15,9 +15,10 @@ void calc_help_about_add_credits(GtkAboutDialog *about)
 {
     g_return_if_fail(GTK_IS_ABOUT_DIALOG(about));
     const char *numerical[] = {
-        "GNU GMP — exact integers (mpz) and rational fractions (mpq)\nhttps://gmplib.org/",
-        "GNU MPFR — multiprecision real floating-point arithmetic\nhttps://www.mpfr.org/",
-        "GNU MPC — multiprecision complex floating-point arithmetic\nhttps://www.multiprecision.org/mpc/",
+        "MARS — exact integer, rational, real and complex arithmetic",
+        "GNU GMP — independent integer and rational references; earlier arithmetic backend\nhttps://gmplib.org/",
+        "GNU MPFR — independent real arithmetic reference; earlier backend\nhttps://www.mpfr.org/",
+        "GNU MPC — independent complex arithmetic reference; earlier backend\nhttps://www.multiprecision.org/mpc/",
         NULL
     };
     const char *desktop[] = {

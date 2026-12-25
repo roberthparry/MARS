@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 static size_t precision, assertions, selected;
@@ -29,20 +29,20 @@ static void require(bool condition, const char *message)
     }
 }
 
-static bool capture(number2_t source, mpfr_ptr output)
+static bool capture(number_t source, mpfr_ptr output)
 {
-    if (!num2_is_exact(source))
-        return test_num2_to_mpfr(source, output);
+    if (!num_is_exact(source))
+        return test_num_to_mpfr(source, output);
     mpq_t exact;
     mpq_init(exact);
-    bool ok = test_num2_to_q(source, exact);
+    bool ok = test_num_to_q(source, exact);
     if (ok)
         mpfr_set_q(output, exact, MPFR_RNDN);
     mpq_clear(exact);
     return ok;
 }
 
-static void reference(mpfr_ptr output, number2_t source, unsigned kind, size_t distance, size_t extra)
+static void reference(mpfr_ptr output, number_t source, unsigned kind, size_t distance, size_t extra)
 {
     size_t working = 2 * precision + extra + distance;
     mpfr_t x, value, denominator;
@@ -65,9 +65,9 @@ static void reference(mpfr_ptr output, number2_t source, unsigned kind, size_t d
     mpfr_clears(x, value, denominator, (mpfr_ptr)0);
 }
 
-static void check(number2_t source, unsigned kind, size_t distance)
+static void check(number_t source, unsigned kind, size_t distance)
 {
-    number2_t snapshot = num2_clone(source);
+    number_t snapshot = num_clone(source);
     mpfr_t expected, confirmed, actual;
     mpfr_inits2(precision, expected, confirmed, actual, (mpfr_ptr)0);
     reference(expected, source, kind, distance, 512);
@@ -77,28 +77,28 @@ static void check(number2_t source, unsigned kind, size_t distance)
     int saved = fegetround();
     for (mode = 0; mode < 4; ++mode) {
         require(!fesetround(modes[mode]), "set host mode");
-        number2_t result = num2_sinc(source);
-        require(num2_is_valid(result) && capture(result, actual), "native owning sinc result");
+        number_t result = num_sinc(source);
+        require(num_is_valid(result) && capture(result, actual), "native owning sinc result");
         if (!mpfr_equal_p(actual, expected))
             mpfr_fprintf(stderr, "observed=%Ra expected=%Ra\n", actual, expected);
         require(mpfr_equal_p(actual, expected) &&
-                (num2_is_exact(result) || num2_get_prec_bits(result) == precision),
+                (num_is_exact(result) || num_get_prec_bits(result) == precision),
                 "independent rounding and final precision");
-        require(num2_eq(source, snapshot) && num2_get_default_prec_bits() == precision &&
+        require(num_eq(source, snapshot) && num_get_default_prec_bits() == precision &&
                 fegetround() == modes[mode], "source, default and host mode unchanged");
-        num2_destroy(&result);
+        num_destroy(&result);
     }
     require(!fesetround(saved), "restore host mode");
     mpfr_clears(expected, confirmed, actual, (mpfr_ptr)0);
-    num2_destroy(&snapshot);
+    num_destroy(&snapshot);
 }
 
 int main(void)
 {
-    NUM2_SCOPE(scope);
-    const char *chosen = getenv("NUMBER2_SINC_PRECISION"), *case_choice = getenv("NUMBER2_SINC_CASE");
+    NUM_SCOPE(scope);
+    const char *chosen = getenv("NUMBER_SINC_PRECISION"), *case_choice = getenv("NUMBER_SINC_CASE");
     precision = chosen ? strtoul(chosen, NULL, 10) : 53;
-    require(scope && !num2_set_default_prec_bits(precision), "caller scope and requested precision");
+    require(scope && !num_set_default_prec_bits(precision), "caller scope and requested precision");
     const double values[] = {-15.875, -5.25, -2, -1.5, -1, -.5, -.25, -1e-100, 0, 1e-100,
                              .125, .25, .375, .5, .75, 1, 1.25, 2, 7.875, 15.875, 1e100};
     size_t count = sizeof(values) / sizeof(*values);
@@ -106,61 +106,61 @@ int main(void)
         if (case_choice && selected != strtoul(case_choice, NULL, 10))
             continue;
         unsigned kind = selected < count ? 0 : (unsigned)(selected - count + 1);
-        number2_t source = kind == 1 ? num2_create_from_frac(17, 43) : kind == 2 ? num2_clone(NUM2_PI) :
-                           num2_create_from_double(values[selected]);
-        require(num2_is_valid(source), "original source construction");
+        number_t source = kind == 1 ? num_create_from_frac(17, 43) : kind == 2 ? num_clone(NUM_PI) :
+                           num_create_from_double(values[selected]);
+        require(num_is_valid(source), "original source construction");
         check(source, kind, 0);
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     const unsigned distances[] = {5, 137, 1024};
     const long centres[] = {4, 1, -1, 2, -2, 5, -5};
     for (size_t centre = 0; centre < sizeof(centres) / sizeof(*centres); ++centre) {
-        number2_t point = num2_create_from_frac(centres[centre], 4);
+        number_t point = num_create_from_frac(centres[centre], 4);
         for (size_t index = 0; index < sizeof(distances) / sizeof(*distances); ++index) {
-            number2_t two = num2_create_from_long(2), denominator = num2_pow_int(two, distances[index]);
-            number2_t middle = num2_mul(denominator, point);
+            number_t two = num_create_from_long(2), denominator = num_pow_int(two, distances[index]);
+            number_t middle = num_mul(denominator, point);
             for (unsigned below = 0; below < 2; ++below) {
                 selected = 100 + 100 * centre + 2 * index + below;
                 if (case_choice && selected != strtoul(case_choice, NULL, 10))
                     continue;
-                number2_t numerator = below ? num2_sub(middle, NUM2_ONE) : num2_add(middle, NUM2_ONE);
-                number2_t source = num2_div(numerator, denominator);
-                require(num2_is_valid(source) && num2_is_exact(source), "exact boundary neighbour");
+                number_t numerator = below ? num_sub(middle, NUM_ONE) : num_add(middle, NUM_ONE);
+                number_t source = num_div(numerator, denominator);
+                require(num_is_valid(source) && num_is_exact(source), "exact boundary neighbour");
                 check(source, 0, distances[index]);
-                num2_destroy(&source);
-                num2_destroy(&numerator);
+                num_destroy(&source);
+                num_destroy(&numerator);
             }
-            num2_destroy(&middle);
-            num2_destroy(&denominator);
-            num2_destroy(&two);
+            num_destroy(&middle);
+            num_destroy(&denominator);
+            num_destroy(&two);
         }
-        num2_destroy(&point);
+        num_destroy(&point);
     }
     const unsigned exponents[] = {7, 137, 1024, 4096};
     for (size_t index = 0; index < sizeof(exponents) / sizeof(*exponents); ++index) {
-        number2_t two = num2_create_from_long(2), power = num2_pow_int(two, exponents[index]);
-        number2_t fraction = num2_create_from_frac(17, 43);
+        number_t two = num_create_from_long(2), power = num_pow_int(two, exponents[index]);
+        number_t fraction = num_create_from_frac(17, 43);
         for (unsigned odd = 0; odd < 2; ++odd) {
-            number2_t whole = odd ? num2_add(power, NUM2_ONE) : num2_clone(power);
+            number_t whole = odd ? num_add(power, NUM_ONE) : num_clone(power);
             for (unsigned negative = 0; negative < 2; ++negative) {
-                number2_t signed_whole = negative ? num2_neg(whole) : num2_clone(whole);
+                number_t signed_whole = negative ? num_neg(whole) : num_clone(whole);
                 for (unsigned below = 0; below < 2; ++below) {
                     selected = 2000 + 8 * index + 4 * odd + 2 * negative + below;
                     if (case_choice && selected != strtoul(case_choice, NULL, 10))
                         continue;
-                    number2_t source = below ? num2_sub(signed_whole, fraction) :
-                                               num2_add(signed_whole, fraction);
-                    require(num2_is_valid(source) && num2_is_exact(source), "large exact fractional source");
+                    number_t source = below ? num_sub(signed_whole, fraction) :
+                                               num_add(signed_whole, fraction);
+                    require(num_is_valid(source) && num_is_exact(source), "large exact fractional source");
                     check(source, 0, exponents[index] + 64);
-                    num2_destroy(&source);
+                    num_destroy(&source);
                 }
-                num2_destroy(&signed_whole);
+                num_destroy(&signed_whole);
             }
-            num2_destroy(&whole);
+            num_destroy(&whole);
         }
-        num2_destroy(&fraction);
-        num2_destroy(&power);
-        num2_destroy(&two);
+        num_destroy(&fraction);
+        num_destroy(&power);
+        num_destroy(&two);
     }
     mpfr_free_cache();
     printf("PASS %zu sinc assertions p=%zu\n", assertions, precision);

@@ -5,8 +5,8 @@
  * This developer-only reference uses a forward entire series and the principal MPC logarithm.
  * It is never linked into a numerical implementation or used to supply native coefficients.
  */
-#ifndef MARS_NUMBER2_TEST_EXPINT_REFERENCE_H
-#define MARS_NUMBER2_TEST_EXPINT_REFERENCE_H
+#ifndef MARS_NUMBER_TEST_EXPINT_REFERENCE_H
+#define MARS_NUMBER_TEST_EXPINT_REFERENCE_H
 
 #include <stdbool.h>
 #include <mpc.h>

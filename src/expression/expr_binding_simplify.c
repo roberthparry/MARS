@@ -77,9 +77,12 @@ static const binding_simplify_rule_t s_binding_addsub_rules[] = {
     {binding_expr_try_simplify_scaled_const_addsub}, {binding_expr_try_simplify_log_difference},
     {binding_expr_try_simplify_basic_sum},           {binding_expr_try_simplify_trig_sum}};
 
-static const binding_simplify_rule_t s_binding_neg_rules[] = {{binding_expr_try_preserve_negated_decimal_owned},
-                                                              {binding_expr_try_fold_number_owned},
-                                                              {binding_expr_try_fold_neg_leading_number}};
+static const binding_simplify_rule_t s_binding_neg_rules[] = {
+    {binding_expr_try_preserve_negated_decimal_owned},
+    {binding_expr_try_fold_exact_complex_owned},
+    {binding_expr_try_fold_number_owned},
+    {binding_expr_try_fold_neg_leading_number}
+};
 
 static const binding_simplify_rule_t s_binding_mul_rules[] = {
     {binding_expr_try_fold_exact_complex_owned}, {binding_expr_try_fold_number_owned},

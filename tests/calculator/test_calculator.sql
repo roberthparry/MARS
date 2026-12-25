@@ -282,8 +282,8 @@ ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.inpu
 INSERT INTO calculator_complex_display_cases(name,operation,input,expected,precision) VALUES
     ('machine_large_ratio_shown','double','1e200+1e-200i','1e+200 + 1e-200i',2304),
     ('machine_large_ratio_omitted','double','1e200+1e-200i','1e+200',190),
-    ('qcomplex_balanced','qcomplex','3+4i',
-     '3.'||replace(printf('%31s',''),' ','0')||' + 4.'||replace(printf('%31s',''),' ','0')||'i',190),
+    -- Unified real components share the selected-precision display of other finite values.
+    ('qcomplex_balanced','qcomplex','3+4i','3.0 + 4.0i',190),
     ('qcomplex_unit','qcomplex','i','i',190)
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
                                expected=excluded.expected,precision=excluded.precision;
@@ -331,6 +331,11 @@ INSERT INTO calculator_session_cases(name,operation,input,precision) VALUES
     ('integer_floating_display','encoded','8|2|3|1',256),
     ('complex_mixed_display','encoded','7|256|7|8|2|3|14|1/3',256),
     ('cdouble_negative_zeros','encoded','6|8000000000000000 8000000000000000',256),
+    ('captured_extra_bit','encoded','9|53 -53 0 20000000000001|',256),
+    ('captured_extra_bit_negative','encoded','9|53 -53 1 -20000000000001|',256),
+    ('reject_capture_without_extra_bits','reject','9|53 0 0 1|',256),
+    ('reject_capture_identity','reject','9|53 -53 0 20000000000001|pi',256),
+    ('reject_unknown_extended_tag','reject','a|1',256),
     ('reject_unknown_tag','reject','9|1',256),
     ('reject_display_policy','reject','8|3|3|1',256),
     ('reject_display_missing_value','reject','8|2|',256),

@@ -926,12 +926,61 @@ static void test_expression_result_display(void)
                             test_expression_display_row);
 }
 
+typedef struct {
+    const expr_t *source;
+    expr_t *result;
+} undefined_rewrite_t;
+
+static bool simplify_undefined_rewrite(void *argument)
+{
+    undefined_rewrite_t *request = argument;
+    request->result = expr_simplify(request->source);
+    return request->result != NULL;
+}
+
+/* Anonymous undefined leaves need rewrite stability without acquiring numerical equality. */
+static void test_expression_undefined_rewrite_state(void)
+{
+    expr_t *left = expr_new_const(NUM_NAN), *right = expr_new_const(NUM_NAN);
+    expr_t *variable = expr_new_named_var(NUM_TWO, "x");
+    expr_t *product = expr_mul(left, variable);
+    expr_t *difference = expr_sub(left, right);
+    expr_t *nested = expr_clone(product);
+    for (unsigned depth = 0; depth < 4; ++depth) {
+        expr_t *next = expr_sin(nested);
+        expr_free(nested);
+        nested = next;
+    }
+    expr_t *sources[] = {product, difference, nested};
+    bool ok = !num_eq(NUM_NAN, NUM_NAN);
+    for (size_t i = 0; i < sizeof sources / sizeof *sources; ++i) {
+        undefined_rewrite_t request = {.source = sources[i]};
+        computation_options_t options = {.timeout_ms = 1000, .work_limit = 20000};
+        computation_t *control = computation_new(&options);
+        bool completed = control && computation_run(control, simplify_undefined_rewrite, &request) &&
+                         computation_complete(control) && computation_status(control) == COMPUTATION_COMPLETED;
+        number_t value = request.result ? expr_eval(request.result) : NUM_ZERO;
+        bool undefined = num_is_nan(value);
+        test_detail_output("undefined rewrite case=%zu completed=%d undefined=%d", i, completed, undefined);
+        ok = completed && undefined && ok;
+        num_destroy(&value);
+        computation_free(control);
+        expr_free(request.result);
+        expr_free(sources[i]);
+    }
+    expr_free(variable);
+    expr_free(left);
+    expr_free(right);
+    TEST_ASSERT_TRUE(ok, "undefined rewrites terminate within their budget and never cancel NaN to zero");
+}
+
 int tests_main(void)
 {
     /* ---------------- Arithmetic ---------------- */
     TEST_SECTION("Arithmetic");
     TEST_RUN_IN_GROUP(test_expression_database_cases, tests, "expression,database-cases");
     TEST_RUN_IN_GROUP(test_expression_result_display, tests, "expression,display,metadata");
+    TEST_RUN_IN_GROUP(test_expression_undefined_rewrite_state, tests, "expression,simplify,undefined");
     TEST_RUN_IN_GROUP(test_expr_numeric_callables, tests, "expression,numeric-callables");
     TEST_RUN_IN_GROUP(test_expr_inverse, tests, "expression,inverse,calculus");
     TEST_RUN_IN_GROUP(test_expr_random, tests, "expression,random,precision");

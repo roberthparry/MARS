@@ -15,7 +15,9 @@
 #include <string.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
 #include "test_numeric_reference.h"
 #include "hypergeometric_reference.h"
 
@@ -39,7 +41,7 @@ static void check(unsigned id, bool stored)
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     for (unsigned mode = 0; mode < 4; ++mode) {
         require(!fesetround(modes[mode]), "select host mode");
-        num2_scope_t *scope = num2_scope_enter();
+        num_scope_t *scope = num_scope_enter();
         require(scope != NULL, "enter operand scope");
         test_pfq_fixture_t fixture = {0};
         require(test_pfq_fixture_load(id, stored, precision, &fixture), "read persistent fixture");
@@ -47,32 +49,32 @@ static void check(unsigned id, bool stored)
         mpc_init2(expected, precision); mpc_init2(confirmed, precision); mpc_init2(actual, precision);
         require(test_pfq_reference(&fixture, 192, expected) && test_pfq_reference(&fixture, 320, confirmed) &&
                 !mpc_cmp(expected, confirmed), "two independent widened reference answers agree");
-        char *before = num2_to_c_string(fixture.argument);
-        number2_t result = num2_hypergeometric_pFq(fixture.upper, fixture.upper_count,
+        char *before = num_to_c_string(fixture.argument);
+        number_t result = num_hypergeometric_pFq(fixture.upper, fixture.upper_count,
                                                    fixture.lower, fixture.lower_count, fixture.argument);
-        require(num2_is_valid(result), fixture.name);
-        char *after = num2_to_c_string(fixture.argument);
+        require(num_is_valid(result), fixture.name);
+        char *after = num_to_c_string(fixture.argument);
         require(before && after && !strcmp(before, after), "original argument retained exactly");
         free(before); free(after);
-        require(num2_get_effective_prec_bits(result) == precision, "widest operand result precision");
-        if (num2_is_valid(fixture.expected) && (!stored || precision >= 53)) {
+        require(num_get_effective_prec_bits(result) == precision, "widest operand result precision");
+        if (num_is_valid(fixture.expected) && (!stored || precision >= 53)) {
             require(test_pfq_export(fixture.expected, actual) && !mpc_cmp(actual, expected),
                     "SQL exact expected value agrees with independent reference");
             if (id != 15 && !stored)
-                require(num2_is_exact(result) && num2_eq(result, fixture.expected),
+                require(num_is_exact(result) && num_eq(result, fixture.expected),
                         "finite rational or Cartesian polynomial remains exact");
         }
-        result = num2_scope_detach(result);
+        result = num_scope_detach(result);
         test_pfq_fixture_clear(&fixture);
-        num2_scope_leave(&scope);
+        num_scope_leave(&scope);
         require(test_pfq_export(result, actual), "result outlives operand scope");
         if (mpc_cmp(actual, expected))
             mpfr_fprintf(stderr, "actual=%Ra,%Ra expected=%Ra,%Ra\n", mpc_realref(actual), mpc_imagref(actual),
                          mpc_realref(expected), mpc_imagref(expected));
         require(!mpc_cmp(actual, expected), "independent nearest-even Cartesian coordinates");
-        require(fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+        require(fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                 "host mode and defaults preserved");
-        num2_destroy(&result);
+        num_destroy(&result);
         mpc_clear(expected); mpc_clear(confirmed); mpc_clear(actual);
     }
     require(!fesetround(saved_mode), "restore original host mode");
@@ -81,25 +83,25 @@ static void check(unsigned id, bool stored)
 static void policies(void)
 {
     selected = 1000;
-    number2_t invalid = {0}, lower = num2_create_from_long(-2), upper = num2_create_from_long(-3);
-    number2_t result = num2_hypergeometric_pFq(NULL, 1, NULL, 0, NUM2_ONE);
-    require(!num2_is_valid(result) && errno == EINVAL, "missing upper array rejected");
-    result = num2_hypergeometric_pFq(NULL, 0, NULL, SIZE_MAX, NUM2_ONE);
-    require(!num2_is_valid(result) && errno == EINVAL, "overflowing counts rejected");
-    result = num2_hypergeometric_pFq(&invalid, 1, NULL, 0, NUM2_ONE);
-    require(!num2_is_valid(result) && errno == EINVAL, "invalid parameter rejected");
-    result = num2_hypergeometric_pFq(&upper, 1, &lower, 1, NUM2_ONE);
-    require(!num2_is_valid(result) && errno == EDOM, "denominator pole before termination rejected");
-    number2_t zero = NUM2_ZERO;
-    result = num2_hypergeometric_pFq(NULL, 0, &zero, 1, zero);
-    require(!num2_is_valid(result) && errno == EDOM, "joint zero coordinate and denominator pole rejected");
-    num2_destroy(&upper); num2_destroy(&lower);
+    number_t invalid = {0}, lower = num_create_from_long(-2), upper = num_create_from_long(-3);
+    number_t result = num_hypergeometric_pFq(NULL, 1, NULL, 0, NUM_ONE);
+    require(!num_is_valid(result) && errno == EINVAL, "missing upper array rejected");
+    result = num_hypergeometric_pFq(NULL, 0, NULL, SIZE_MAX, NUM_ONE);
+    require(!num_is_valid(result) && errno == EINVAL, "overflowing counts rejected");
+    result = num_hypergeometric_pFq(&invalid, 1, NULL, 0, NUM_ONE);
+    require(!num_is_valid(result) && errno == EINVAL, "invalid parameter rejected");
+    result = num_hypergeometric_pFq(&upper, 1, &lower, 1, NUM_ONE);
+    require(!num_is_valid(result) && errno == EDOM, "denominator pole before termination rejected");
+    number_t zero = NUM_ZERO;
+    result = num_hypergeometric_pFq(NULL, 0, &zero, 1, zero);
+    require(!num_is_valid(result) && errno == EDOM, "joint zero coordinate and denominator pole rejected");
+    num_destroy(&upper); num_destroy(&lower);
 
-    number2_t named = NUM2_PI;
-    result = num2_hypergeometric_pFq(&named, 1, &named, 1, NUM2_QUARTER);
-    number2_t expected = num2_exp(NUM2_QUARTER);
-    require(num2_is_valid(result) && num2_eq(result, expected), "equal original named parameters cancel");
-    num2_destroy(&result); num2_destroy(&expected);
+    number_t named = NUM_PI;
+    result = num_hypergeometric_pFq(&named, 1, &named, 1, NUM_QUARTER);
+    number_t expected = num_exp(NUM_QUARTER);
+    require(num_is_valid(result) && num_eq(result, expected), "equal original named parameters cancel");
+    num_destroy(&result); num_destroy(&expected);
 
     mpfr_t x;
     mpfr_init2(x, 128);
@@ -107,16 +109,16 @@ static void policies(void)
     mpfr_t epsilon;
     mpfr_init2(epsilon, 128); mpfr_set_ui_2exp(epsilon, 1, -80, MPFR_RNDN);
     mpfr_sub(x, x, epsilon, MPFR_RNDN);
-    number2_t point = test_num2_from_mpfr(x), degree = num2_create_from_long(-10);
-    result = num2_hypergeometric_pFq(&degree, 1, NULL, 0, point);
-    require(num2_is_valid(result) && num2_get_effective_prec_bits(result) >= 128,
+    number_t point = test_num_from_mpfr(x), degree = num_create_from_long(-10);
+    result = num_hypergeometric_pFq(&degree, 1, NULL, 0, point);
+    require(num_is_valid(result) && num_get_effective_prec_bits(result) >= 128,
             "finite polynomial retains greater stored precision");
     mpfr_set_ui_2exp(x, 1, -800, MPFR_RNDN);
     mpfr_t actual;
     mpfr_init2(actual, 128);
-    require(test_num2_real_to_mpfr(result, actual) && !mpfr_cmp(actual, x),
+    require(test_num_real_to_mpfr(result, actual) && !mpfr_cmp(actual, x),
             "tiny finite polynomial is not silently replaced by zero");
-    num2_destroy(&point); num2_destroy(&degree); num2_destroy(&result);
+    num_destroy(&point); num_destroy(&degree); num_destroy(&result);
     mpfr_clears(x, epsilon, actual, (mpfr_ptr)0);
 }
 
@@ -126,8 +128,8 @@ static void tiny_components(void)
 {
     selected = 1001;
     unsigned gap = (unsigned)(2 * precision + 256);
-    number2_t denominator = num2_shl(NUM2_ONE, gap), epsilon = num2_div(NUM2_ONE, denominator);
-    number2_t point = num2_create_from_parts(epsilon, epsilon);
+    number_t denominator = number_shl_floor(NUM_ONE, gap), epsilon = num_div(NUM_ONE, denominator);
+    number_t point = num_create_from_parts(epsilon, epsilon);
     static const struct { unsigned p, q, lower_n, lower_d, derivative_n, derivative_d; } cases[] = {
         {1, 1, 2, 1, 1, 2},
         {2, 1, 2, 1, 1, 2},
@@ -140,18 +142,18 @@ static void tiny_components(void)
     mpc_t actual;
     mpc_init2(actual, precision);
     for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
-        number2_t upper[2] = {i == 4 ? NUM2_I : NUM2_ONE, NUM2_ONE};
-        number2_t lower = num2_create_from_frac(cases[i].lower_n, cases[i].lower_d);
-        number2_t result = num2_hypergeometric_pFq(upper, cases[i].p, &lower, cases[i].q, point);
+        number_t upper[2] = {i == 4 ? NUM_I : NUM_ONE, NUM_ONE};
+        number_t lower = num_create_from_frac(cases[i].lower_n, cases[i].lower_d);
+        number_t result = num_hypergeometric_pFq(upper, cases[i].p, &lower, cases[i].q, point);
         mpfr_set_ui_2exp(expected, cases[i].derivative_n, -(long)gap, MPFR_RNDN);
         mpfr_div_ui(expected, expected, cases[i].derivative_d, MPFR_RNDN);
-        require(num2_is_valid(result) && test_pfq_export(result, actual), "tiny-component result");
+        require(num_is_valid(result) && test_pfq_export(result, actual), "tiny-component result");
         require(!mpfr_cmp_ui(mpc_realref(actual), 1) && !mpfr_cmp(mpc_imagref(actual), expected),
                 "independent tiny imaginary coordinate survives a unit real coordinate");
-        num2_destroy(&lower); num2_destroy(&result);
+        num_destroy(&lower); num_destroy(&result);
     }
     mpfr_clear(expected); mpc_clear(actual);
-    num2_destroy(&point); num2_destroy(&epsilon); num2_destroy(&denominator);
+    num_destroy(&point); num_destroy(&epsilon); num_destroy(&denominator);
 }
 
 /* A rational parameter arbitrarily close to a terminating integer is not that integer. The
@@ -160,9 +162,9 @@ static void near_integer_parameter(void)
 {
     selected = 1002;
     unsigned gap = (unsigned)(2 * precision + 256);
-    number2_t denominator = num2_shl(NUM2_ONE, gap), epsilon = num2_div(NUM2_ONE, denominator);
-    number2_t upper = num2_add_long(epsilon, -4), point = num2_create_from_parts(NUM2_HALF, NUM2_HALF);
-    number2_t result = num2_hypergeometric_pFq(&upper, 1, NULL, 0, point);
+    number_t denominator = number_shl_floor(NUM_ONE, gap), epsilon = num_div(NUM_ONE, denominator);
+    number_t upper = num_add_long(epsilon, -4), point = num_create_from_parts(NUM_HALF, NUM_HALF);
+    number_t result = num_hypergeometric_pFq(&upper, 1, NULL, 0, point);
     mpc_t expected, confirmed, actual;
     mpc_init2(expected, precision); mpc_init2(confirmed, precision); mpc_init2(actual, precision);
     for (unsigned iteration = 0; iteration < 2; ++iteration) {
@@ -179,12 +181,12 @@ static void near_integer_parameter(void)
         mpc_clear(argument); mpc_clear(exponent);
     }
     require(!mpc_cmp(expected, confirmed), "independently widened near-integer reference");
-    require(num2_is_valid(result) && test_pfq_export(result, actual), "near-integer non-terminating result");
+    require(num_is_valid(result) && test_pfq_export(result, actual), "near-integer non-terminating result");
     require(!mpc_cmp(actual, expected) && !mpfr_zero_p(mpc_imagref(actual)),
             "near-integer parameter keeps its non-zero imaginary result");
     mpc_clear(expected); mpc_clear(confirmed); mpc_clear(actual);
-    num2_destroy(&result); num2_destroy(&point); num2_destroy(&upper);
-    num2_destroy(&epsilon); num2_destroy(&denominator);
+    num_destroy(&result); num_destroy(&point); num_destroy(&upper);
+    num_destroy(&epsilon); num_destroy(&denominator);
 }
 
 /* A distant source bit distinguishes a nearly conjugate pair from an exact symmetry. Two
@@ -192,23 +194,23 @@ static void near_integer_parameter(void)
 static void near_conjugate_parameters(void)
 {
     selected = 1003;
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     unsigned gap = (unsigned)(2 * precision + 256);
-    number2_t epsilon = num2_div(NUM2_ONE, num2_shl(NUM2_ONE, gap));
-    number2_t real = num2_create_from_frac(3, 4);
+    number_t epsilon = num_div(NUM_ONE, number_shl_floor(NUM_ONE, gap));
+    number_t real = num_create_from_frac(3, 4);
     test_pfq_fixture_t fixture = {
-        .upper = {num2_create_from_parts(real, NUM2_QUARTER),
-                  num2_create_from_parts(real, num2_sub(epsilon, NUM2_QUARTER))},
-        .lower = {num2_create_from_frac(5, 4)}, .argument = NUM2_QUARTER,
+        .upper = {num_create_from_parts(real, NUM_QUARTER),
+                  num_create_from_parts(real, num_sub(epsilon, NUM_QUARTER))},
+        .lower = {num_create_from_frac(5, 4)}, .argument = NUM_QUARTER,
         .upper_count = 2, .lower_count = 1, .identity = 6
     };
-    number2_t result = num2_hypergeometric_pFq(fixture.upper, 2, fixture.lower, 1, fixture.argument);
+    number_t result = num_hypergeometric_pFq(fixture.upper, 2, fixture.lower, 1, fixture.argument);
     mpc_t expected, confirmed, actual;
     mpc_init2(expected, precision); mpc_init2(confirmed, precision); mpc_init2(actual, precision);
     require(test_pfq_reference(&fixture, 2 * precision + 512, expected) &&
             test_pfq_reference(&fixture, 2 * precision + 768, confirmed) && !mpc_cmp(expected, confirmed),
             "independently widened nearly conjugate reference");
-    require(num2_is_valid(result) && test_pfq_export(result, actual), "nearly conjugate pair result");
+    require(num_is_valid(result) && test_pfq_export(result, actual), "nearly conjugate pair result");
     require(!mpc_cmp(actual, expected) && !mpfr_zero_p(mpc_imagref(actual)),
             "original nearly conjugate pair does not acquire a structural zero");
     mpc_clear(expected); mpc_clear(confirmed); mpc_clear(actual);
@@ -221,31 +223,31 @@ static void participating_precisions(void)
     selected = 1004;
     for (unsigned widest = 0; widest < 3; ++widest) {
         for (unsigned cartesian = 0; cartesian < 2; ++cartesian) {
-            NUM2_SCOPE(scope);
+            NUM_SCOPE(scope);
             mpfr_t coordinate;
             mpfr_init2(coordinate, 64);
-            number2_t values[3];
+            number_t values[3];
             static const double constants[] = {1, 2, .125};
             for (unsigned i = 0; i < 3; ++i) {
                 mpfr_set_d(coordinate, constants[i], MPFR_RNDN);
-                number2_t value = test_num2_from_mpfr(coordinate);
-                if (i == widest) value = num2_const_prec(value, 384);
+                number_t value = test_num_from_mpfr(coordinate);
+                if (i == widest) value = num_const_prec(value, 384);
                 if (cartesian && i == widest)
-                    value = num2_create_from_parts(value, num2_new_with_prec_bits(64));
+                    value = num_create_from_parts(value, num_new_with_prec_bits(64));
                 values[i] = value;
-                require(num2_is_valid(value), "mixed-precision operand construction");
+                require(num_is_valid(value), "mixed-precision operand construction");
             }
             test_pfq_fixture_t fixture = {.upper = {values[0]}, .lower = {values[1]}, .argument = values[2],
                                           .upper_count = 1, .lower_count = 1, .identity = 2};
-            number2_t result = num2_hypergeometric_pFq(fixture.upper, 1, fixture.lower, 1, fixture.argument);
+            number_t result = num_hypergeometric_pFq(fixture.upper, 1, fixture.lower, 1, fixture.argument);
             mpc_t expected, confirmed, actual;
             mpc_init2(expected, 384); mpc_init2(confirmed, 384); mpc_init2(actual, 384);
             require(test_pfq_reference(&fixture, 192, expected) && test_pfq_reference(&fixture, 320, confirmed) &&
                     !mpc_cmp(expected, confirmed), "mixed-precision independent reference");
-            require(num2_is_valid(result) && num2_get_effective_prec_bits(result) == 384 &&
+            require(num_is_valid(result) && num_get_effective_prec_bits(result) == 384 &&
                     test_pfq_export(result, actual) && !mpc_cmp(actual, expected),
                     "widest original parameter selects the independently rounded result");
-            require(num2_get_default_prec_bits() == precision, "mixed work retains the selected default");
+            require(num_get_default_prec_bits() == precision, "mixed work retains the selected default");
             mpfr_clear(coordinate); mpc_clear(expected); mpc_clear(confirmed); mpc_clear(actual);
         }
     }
@@ -254,10 +256,10 @@ static void participating_precisions(void)
 /* Run the stored catalogue without creating or synchronising test data. */
 int main(void)
 {
-    const char *bits = getenv("NUMBER2_PFQ_PRECISION"), *id = getenv("NUMBER2_PFQ_CASE");
-    const char *storage = getenv("NUMBER2_PFQ_STORED");
+    const char *bits = getenv("NUMBER_PFQ_PRECISION"), *id = getenv("NUMBER_PFQ_CASE");
+    const char *storage = getenv("NUMBER_PFQ_STORED");
     precision = bits ? strtoul(bits, NULL, 10) : 53;
-    require(!num2_set_default_prec_bits(precision), "select default precision");
+    require(!num_set_default_prec_bits(precision), "select default precision");
     unsigned wanted = 0;
     if (id) {
         char *end = NULL;

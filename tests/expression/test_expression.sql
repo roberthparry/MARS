@@ -1477,8 +1477,10 @@ INSERT OR IGNORE INTO expression_cases(name, operation, input, expected) VALUES 
 INSERT OR IGNORE INTO expression_cases(name, operation, input, expected) VALUES ('zetah is registered in the perfect hash', 'test_from_string_function_hash_check_parse_num_4', 'zetah(2.5, 101)', '0.000661687499453171542062211501479711744239330816315948606222019329');
 INSERT OR IGNORE INTO expression_cases(name, operation, input, expected) VALUES ('zeta2 is a perfect-hash alias', 'test_from_string_function_hash_check_parse_num_4', 'zeta2(2.5, 101)', '0.000661687499453171542062211501479711744239330816315948606222019329');
 INSERT OR IGNORE INTO expression_cases(name, operation, input, expected) VALUES ('zatahp is registered in the perfect hash', 'test_from_string_function_hash_check_parse_num_4', 'zatahp(2.5, 101)', '-0.003491619656530338106744558404347153037971242923601833749838331612');
-INSERT OR IGNORE INTO expression_cases(name, operation, input, expected) VALUES ('qdigamma is registered in the perfect hash', 'test_from_string_function_hash_check_parse_num_4', 'qdigamma(1/2,1)', '-0.4205290343560457797847369304069241');
-INSERT OR IGNORE INTO expression_cases(name, operation, input, expected) VALUES ('q-digamma symbol is registered in the perfect hash', 'test_from_string_function_hash_check_parse_num_4', 'ψq(1/2,1)', '-0.4205290343560457797847369304069241');
+-- Independent 256/512-bit Lambert-series evaluations agree on this complete 128-bit point.
+-- The former fixed-pair transcript ended in ...4069241; it was not a 128-bit reference.
+INSERT INTO expression_cases(name, operation, input, expected) VALUES ('qdigamma is registered in the perfect hash', 'test_from_string_function_hash_check_parse_num_4', 'qdigamma(1/2,1)', '-0.42052903435604577978473693040691371323434738') ON CONFLICT(name) DO UPDATE SET expected=excluded.expected;
+INSERT INTO expression_cases(name, operation, input, expected) VALUES ('q-digamma symbol is registered in the perfect hash', 'test_from_string_function_hash_check_parse_num_4', 'ψq(1/2,1)', '-0.42052903435604577978473693040691371323434738') ON CONFLICT(name) DO UPDATE SET expected=excluded.expected;
 
 INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES (
     'expression.test_from_string_function_hash_check_parse_expr_5', 'tests/expression/test_expr_from_string.c', 'tests.test_expr_t_from_string.test_from_string_function_hash', 'expression_cases', 'test_from_string_function_hash_check_parse_expr_5')

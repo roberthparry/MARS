@@ -19,11 +19,11 @@
 #include <string.h>
 #include <gmp.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
 #define MARS_NUMZ_ROOT_INTERNAL_ACCESS
 #include "numz_root.h"
 
@@ -106,7 +106,7 @@ static void check_normalised_enclosures(void)
             for (size_t i = 0; i < count; ++i)
                 saved[i] = input[i];
             output[0] = output[count / 2 + 1] = UINT64_C(0xadba7e5f1002e971);
-            num2_integer_sqrt_normalised_estimate_words(output + 1, input, count);
+            num_integer_sqrt_normalised_estimate_words(output + 1, input, count);
             require(output[0] == UINT64_C(0xadba7e5f1002e971) &&
                     output[count / 2 + 1] == UINT64_C(0xadba7e5f1002e971));
             for (size_t i = 0; i < count; ++i)
@@ -136,7 +136,7 @@ static void check_rounded_root_span(const uint64_t *input, size_t count, unsigne
     if (mpz_tstbit(floor_root, drop - 1) && (sticky || mpz_odd_p(expected)))
         mpz_add_ui(expected, expected, 1);
     output[0] = output[n + 2] = guard;
-    size_t length = num2_integer_sqrt_rounded_words(input, count, drop, tail, output + 1);
+    size_t length = num_integer_sqrt_rounded_words(input, count, drop, tail, output + 1);
     require(length <= n + 1 && output[0] == guard && output[n + 2] == guard);
     mpz_import(actual, length, -1, sizeof(*output), 0, 0, output + 1);
     if (mpz_cmp(actual, expected)) {
@@ -234,12 +234,12 @@ static void check_rounded_square_roots(void)
     }
     uint64_t input[] = {0, UINT64_C(1) << 62}, output[3] = {guard, guard, guard};
     errno = 0;
-    require(num2_integer_sqrt_rounded_words(input, SIZE_MAX - 1, 64, false, output) == SIZE_MAX &&
+    require(num_integer_sqrt_rounded_words(input, SIZE_MAX - 1, 64, false, output) == SIZE_MAX &&
             errno == EOVERFLOW);
     require(output[0] == guard && output[1] == guard && output[2] == guard);
-    require(num2_integer_sqrt_rounded_words(input, 2, 0, false, output) == SIZE_MAX && errno == EINVAL);
-    require(num2_integer_sqrt_rounded_words(input, 2, 65, false, output) == SIZE_MAX && errno == EINVAL);
-    require(num2_integer_sqrt_rounded_words(input, 2, 129, false, output) == SIZE_MAX && errno == EINVAL);
+    require(num_integer_sqrt_rounded_words(input, 2, 0, false, output) == SIZE_MAX && errno == EINVAL);
+    require(num_integer_sqrt_rounded_words(input, 2, 65, false, output) == SIZE_MAX && errno == EINVAL);
+    require(num_integer_sqrt_rounded_words(input, 2, 129, false, output) == SIZE_MAX && errno == EINVAL);
     mpz_clears(input_value, centre, floor_root, remainder, NULL);
     state = previous_state;
 }
@@ -298,13 +298,13 @@ static void check(uint64_t low, uint64_t high, mpz_ptr input, mpz_ptr reference)
     require(root == want);
     if (!high)
         require(numz_isqrt_word(low) == want);
-    number2_t value = num2_new();
-    require(num2_set_words(&value, words, high ? 2 : low ? 1 : 0, false));
-    number2_t actual = num2_isqrt(value);
-    require(num2_is_valid(actual) && num2_sign(actual) >= 0);
-    require(num2_word_count(&actual) == (want != 0) && num2_word(&actual, 0) == want);
-    num2_destroy(&actual);
-    num2_destroy(&value);
+    number_t value = num_new();
+    require(num_set_words(&value, words, high ? 2 : low ? 1 : 0, false));
+    number_t actual = num_isqrt(value);
+    require(num_is_valid(actual) && num_sign(actual) >= 0);
+    require(num_word_count(&actual) == (want != 0) && num_word(&actual, 0) == want);
+    num_destroy(&actual);
+    num_destroy(&value);
     /* Independent exact inequalities guard against a reference/import mistake. */
     unsigned __int128 n = ((unsigned __int128)high << 64) | low;
     require((unsigned __int128)root * root <= n);
@@ -363,7 +363,7 @@ static void check_wide_roots(void)
                     require(input[j] == mpz_getlimbn(n, (mp_size_t)j));
                 if (degrees[d] <= 100) {
                     const unsigned discarded[] = {2, 16, 63};
-                    number2_integer_view_t view = {.words = input, .count = count};
+                    number_integer_view_t view = {.words = input, .count = count};
                     for (size_t b = 0; b < sizeof(discarded) / sizeof(*discarded); ++b) {
                         unsigned bits = discarded[b];
                         for (unsigned source_tail = 0; source_tail < 2; ++source_tail) {
@@ -373,7 +373,7 @@ static void check_wide_roots(void)
                             mpz_fdiv_q_2exp(rounded, expected, bits);
                             if (upward)
                                 mpz_add_ui(rounded, rounded, 1);
-                            size_t used = num2_integer_root_rounded_words(&view, degrees[d], bits, source_tail, only + 1);
+                            size_t used = num_integer_root_rounded_words(&view, degrees[d], bits, source_tail, only + 1);
                             size_t want = mpz_sgn(rounded) ? (mpz_sizeinbase(rounded, 2) + 63) / 64 : 0;
                             require(used == want && only[0] == guard && only[count + 1] == guard);
                             for (size_t j = 0; j < used; ++j)
@@ -425,12 +425,12 @@ static void check_general_root_midpoints(void)
                         require(exported == count);
                         wide_count = count;
                         input[0] = input[count + 1] = output[0] = output[count + 1] = guard;
-                        number2_integer_view_t view = {.words = input + 1, .count = count};
+                        number_integer_view_t view = {.words = input + 1, .count = count};
                         for (unsigned tail = 0; tail < 2; ++tail) {
                             mpz_set(expected, base);
                             if (offset > 0 || (!offset && (parity || tail)))
                                 mpz_add_ui(expected, expected, 1);
-                            size_t used = num2_integer_root_rounded_words(&view, degrees[d], bits, tail, output + 1);
+                            size_t used = num_integer_root_rounded_words(&view, degrees[d], bits, tail, output + 1);
                             require(used == (mpz_sizeinbase(expected, 2) + 63) / 64);
                             require(output[0] == guard && output[count + 1] == guard);
                             for (size_t j = 0; j < used; ++j)
@@ -457,12 +457,12 @@ static void check_quad(uint64_t *words, mpz_ptr input, mpz_ptr reference)
     mpz_t want_remainder;
     mpz_init(want_remainder);
     mpz_sqrtrem(reference, want_remainder, input);
-    unsigned __int128 estimate = num2_integer_sqrt_quad_estimate(words);
+    unsigned __int128 estimate = num_integer_sqrt_quad_estimate(words);
     unsigned __int128 floor_root = (unsigned __int128)mpz_getlimbn(reference, 1) << 64 |
                                     mpz_getlimbn(reference, 0);
     require(estimate >= floor_root && estimate - floor_root <= 1);
-    unsigned __int128 coarse = num2_integer_sqrt_quad_coarse(words);
-    require(num2_integer_sqrt_quad_prefix(words[1], words[2], words[3]) == coarse);
+    unsigned __int128 coarse = num_integer_sqrt_quad_coarse(words);
+    require(num_integer_sqrt_quad_prefix(words[1], words[2], words[3]) == coarse);
     bool coarse_ok = coarse < floor_root ? floor_root - coarse <= 1 : coarse - floor_root <= 16;
     if (!coarse_ok)
         fprintf(stderr, "Coarse root mode=%d input=%016llx %016llx %016llx %016llx "
@@ -480,13 +480,13 @@ static void check_quad(uint64_t *words, mpz_ptr input, mpz_ptr reference)
     uint64_t alias[] = {words[0], words[1], words[2], words[3]};
     numz_isqrt_quad(alias, alias, NULL);
     require(alias[0] == root[0] && alias[1] == root[1]);
-    number2_t value = num2_new();
-    require(num2_set_words(&value, words, 4, false));
-    number2_t actual = num2_isqrt(value);
-    require(num2_is_valid(actual) && num2_sign(actual) > 0 && num2_word_count(&actual) == 2);
-    require(num2_word(&actual, 0) == root[0] && num2_word(&actual, 1) == root[1]);
-    num2_destroy(&actual);
-    num2_destroy(&value);
+    number_t value = num_new();
+    require(num_set_words(&value, words, 4, false));
+    number_t actual = num_isqrt(value);
+    require(num_is_valid(actual) && num_sign(actual) > 0 && num_word_count(&actual) == 2);
+    require(num_word(&actual, 0) == root[0] && num_word(&actual, 1) == root[1]);
+    num_destroy(&actual);
+    num_destroy(&value);
     mpz_clear(want_remainder);
 }
 
@@ -508,14 +508,14 @@ static void check_oct(uint64_t *words, mpz_ptr input, mpz_ptr reference)
     numz_isqrt_oct(alias, alias, NULL);
     for (size_t i = 0; i < 4; ++i)
         require(alias[i] == root[i]);
-    number2_t value = num2_new();
-    require(num2_set_words(&value, words, 8, false));
-    number2_t actual = num2_isqrt(value);
-    require(num2_is_valid(actual) && num2_sign(actual) > 0 && num2_word_count(&actual) == 4);
+    number_t value = num_new();
+    require(num_set_words(&value, words, 8, false));
+    number_t actual = num_isqrt(value);
+    require(num_is_valid(actual) && num_sign(actual) > 0 && num_word_count(&actual) == 4);
     for (size_t i = 0; i < 4; ++i)
-        require(num2_word(&actual, i) == root[i]);
-    num2_destroy(&actual);
-    num2_destroy(&value);
+        require(num_word(&actual, i) == root[i]);
+    num_destroy(&actual);
+    num_destroy(&value);
     mpz_clear(want_remainder);
 }
 
@@ -554,14 +554,14 @@ static void check_recursive(size_t count, unsigned pattern, mpz_ptr input, mpz_p
         require(root[i] == mpz_getlimbn(reference, (mp_size_t)i));
     for (size_t i = 0; i <= count / 2; ++i)
         require(remainder[i] == mpz_getlimbn(want_remainder, (mp_size_t)i));
-    number2_t value = num2_new();
-    require(num2_set_words(&value, words, count, false));
-    number2_t actual = num2_isqrt(value);
-    require(num2_is_valid(actual) && num2_word_count(&actual) == count / 2);
+    number_t value = num_new();
+    require(num_set_words(&value, words, count, false));
+    number_t actual = num_isqrt(value);
+    require(num_is_valid(actual) && num_word_count(&actual) == count / 2);
     for (size_t i = 0; i < count / 2; ++i)
-        require(num2_word(&actual, i) == root[i]);
-    num2_destroy(&actual);
-    num2_destroy(&value);
+        require(num_word(&actual, i) == root[i]);
+    num_destroy(&actual);
+    num_destroy(&value);
     free(guard);
     mpz_clear(want_remainder);
 }
@@ -574,17 +574,17 @@ static void check_public_width(size_t count, unsigned top_shift, mpz_ptr input, 
     words[count - 1] = (words[count - 1] | (UINT64_C(1) << 63)) >> top_shift;
     mpz_import(input, count, -1, sizeof(*words), 0, 0, words);
     mpz_sqrt(reference, input);
-    number2_t value = num2_new();
-    require(num2_set_words(&value, words, count, false));
-    number2_t result = num2_isqrt(value);
+    number_t value = num_new();
+    require(num_set_words(&value, words, count, false));
+    number_t result = num_isqrt(value);
     size_t expected_count = (mpz_sizeinbase(reference, 2) + 63) / 64;
-    require(num2_is_valid(result) && num2_word_count(&result) == expected_count);
+    require(num_is_valid(result) && num_word_count(&result) == expected_count);
     for (size_t i = 0; i < expected_count; ++i)
-        require(num2_word(&result, i) == mpz_getlimbn(reference, (mp_size_t)i));
+        require(num_word(&result, i) == mpz_getlimbn(reference, (mp_size_t)i));
     for (size_t i = 0; i < count; ++i)
-        require(num2_word(&value, i) == words[i]);
-    num2_destroy(&result);
-    num2_destroy(&value);
+        require(num_word(&value, i) == words[i]);
+    num_destroy(&result);
+    num_destroy(&value);
 }
 
 /* A native extended seed must not depend on, or leave behind, the caller's x87 precision setting. */

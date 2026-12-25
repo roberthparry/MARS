@@ -13,7 +13,7 @@
 #include <string.h>
 #include <sqlite3.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "observation_fixtures.h"
 
 static bool prepare(const char *sql, sqlite3 **database, sqlite3_stmt **statement)
@@ -54,8 +54,8 @@ bool test_observation_fixture_load(unsigned id, test_observation_fixture_t *fixt
     sqlite3 *database = NULL;
     sqlite3_stmt *statement = NULL;
     test_observation_fixture_t candidate = {.id = id};
-    number2_t real = {0}, imaginary = {0};
-    size_t original_precision = num2_get_default_prec_bits();
+    number_t real = {0}, imaginary = {0};
+    size_t original_precision = num_get_default_prec_bits();
     bool ok = prepare("SELECT name,precision,real,imaginary,exponent,sign,mantissa_bits,mantissa "
                       "FROM observation_case WHERE id=?1", &database, &statement);
     if (ok) ok = sqlite3_bind_int64(statement, 1, id) == SQLITE_OK && sqlite3_step(statement) == SQLITE_ROW;
@@ -74,15 +74,15 @@ bool test_observation_fixture_load(unsigned id, test_observation_fixture_t *fixt
             candidate.precision = (size_t)precision; candidate.exponent = (long)exponent;
             candidate.sign = (short)sign; candidate.bits = (size_t)bits;
             memcpy(candidate.name, name, strlen(name) + 1);
-            ok = !num2_set_default_prec_bits(candidate.precision);
+            ok = !num_set_default_prec_bits(candidate.precision);
         }
         if (ok) {
-            real = num2_create_from_string(real_text);
-            if (imaginary_text) imaginary = num2_create_from_string(imaginary_text);
-            ok = num2_is_valid(real) && (!imaginary_text || num2_is_valid(imaginary));
-            if (ok && imaginary_text) candidate.value = num2_create_from_parts(real, imaginary);
-            else if (ok) { candidate.value = real; real = (number2_t){0}; }
-            ok = ok && num2_is_valid(candidate.value);
+            real = num_create_from_string(real_text);
+            if (imaginary_text) imaginary = num_create_from_string(imaginary_text);
+            ok = num_is_valid(real) && (!imaginary_text || num_is_valid(imaginary));
+            if (ok && imaginary_text) candidate.value = num_create_from_parts(real, imaginary);
+            else if (ok) { candidate.value = real; real = (number_t){0}; }
+            ok = ok && num_is_valid(candidate.value);
         }
         if (ok && sqlite3_column_type(statement, 7) != SQLITE_NULL) {
             const char *text = (const char *)sqlite3_column_text(statement, 7);
@@ -94,8 +94,8 @@ bool test_observation_fixture_load(unsigned id, test_observation_fixture_t *fixt
         }
     }
     int error = errno;
-    if (num2_set_default_prec_bits(original_precision)) ok = false;
-    num2_destroy(&real); num2_destroy(&imaginary);
+    if (num_set_default_prec_bits(original_precision)) ok = false;
+    num_destroy(&real); num_destroy(&imaginary);
     sqlite3_finalize(statement); sqlite3_close(database);
     if (ok) *fixture = candidate;
     else { test_observation_fixture_clear(&candidate); errno = error ? error : EINVAL; }
@@ -106,6 +106,6 @@ bool test_observation_fixture_load(unsigned id, test_observation_fixture_t *fixt
 void test_observation_fixture_clear(test_observation_fixture_t *fixture)
 {
     if (!fixture) return;
-    num2_destroy(&fixture->value);
+    num_destroy(&fixture->value);
     *fixture = (test_observation_fixture_t){0};
 }

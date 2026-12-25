@@ -31,9 +31,9 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
 #define MARS_NUMZ_WORDS_INTERNAL_ACCESS
 #include "numz_words.h"
 #define MARS_NUMZ_BITS_INTERNAL_ACCESS
@@ -210,13 +210,13 @@ static void check_guarded_units(void)
 }
 
 /* The result must remain independent after its implementation-only borrowed descriptor has gone out of scope. */
-static void consume_owned(number2_t result, mpz_srcptr expected)
+static void consume_owned(number_t result, mpz_srcptr expected)
 {
-    require(num2_is_valid(result) && num2_sign(result) == mpz_sgn(expected));
-    require(num2_word_count(&result) == mpz_size(expected));
+    require(num_is_valid(result) && num_sign(result) == mpz_sgn(expected));
+    require(num_word_count(&result) == mpz_size(expected));
     for (size_t i = 0; i < mpz_size(expected); ++i)
-        require(num2_word(&result, i) == mpz_getlimbn(expected, i));
-    num2_destroy(&result);
+        require(num_word(&result, i) == mpz_getlimbn(expected, i));
+    num_destroy(&result);
 }
 
 /* Prove the native owner's two-/three-word guards and every low-zero-prefix bit identity against read-only pages. */
@@ -239,7 +239,7 @@ static void check_guarded_owned_bits(void)
                 if (negative)
                     mpz_neg(source, source);
                 for (unsigned scoped = 0; scoped < 2; ++scoped) {
-                    num2_scope_t *scope = scoped ? num2_scope_enter() : NULL;
+                    num_scope_t *scope = scoped ? num_scope_enter() : NULL;
                     require(!scoped || scope);
                     numz_test_span_t span = {words, count, negative != 0};
                     mpz_com(expected, source);
@@ -252,7 +252,7 @@ static void check_guarded_owned_bits(void)
                         mpz_clrbit(expected, positions[i]);
                         consume_owned(numz_test_owned_bits(&span, NUMZ_TEST_CLEAR_BIT, positions[i]), expected);
                     }
-                    num2_scope_leave(&scope);
+                    num_scope_leave(&scope);
                     require(scope == NULL);
                 }
             }
@@ -424,7 +424,7 @@ static void check_guarded_combination_capacities(void)
 static void check_disjoint_address_bits(void)
 {
     size_t page = (size_t)sysconf(_SC_PAGESIZE);
-    number2_t *values[3];
+    number_t *values[3];
     for (unsigned i = 0; i < 3; ++i) {
         void *address = (void *)((uintptr_t)1 << (24 + i));
         values[i] = mmap(address, page, PROT_READ | PROT_WRITE,
@@ -437,24 +437,24 @@ static void check_disjoint_address_bits(void)
         }
     }
     require(((uintptr_t)values[0] & (uintptr_t)values[1] & (uintptr_t)values[2]) == 0);
-    bool (*const methods[])(const number2_t *, const number2_t *, number2_t *) = {
-        num2_add_into, num2_sub_into, num2_mul_into, num2_gcd_into,
+    bool (*const methods[])(const number_t *, const number_t *, number_t *) = {
+        num_add_into, num_sub_into, num_mul_into, num_gcd_into,
     };
     const long expected[] = {59, 25, 714, 1};
     for (unsigned heap = 0; heap < 2; ++heap) {
         for (unsigned i = 0; i < 3; ++i)
-            *values[i] = heap ? num2_new_with_arena(NULL) : num2_new();
-        require(num2_set_long_into(values[0], 42) && num2_set_long_into(values[1], 17));
+            *values[i] = heap ? num_new_with_arena(NULL) : num_new();
+        require(num_set_long_into(values[0], 42) && num_set_long_into(values[1], 17));
         for (unsigned operation = 0; operation < 4; ++operation) {
             require(methods[operation](values[0], values[1], values[2]));
-            require(num2_eq(*values[2], num2_create_from_long(expected[operation])));
+            require(num_eq(*values[2], num_create_from_long(expected[operation])));
             require(!methods[operation](NULL, values[1], values[2]));
             require(!methods[operation](values[0], NULL, values[2]));
             require(!methods[operation](values[0], values[1], NULL));
-            require(num2_eq(*values[2], num2_create_from_long(expected[operation])));
+            require(num_eq(*values[2], num_create_from_long(expected[operation])));
         }
         for (unsigned i = 0; i < 3; ++i)
-            num2_destroy(values[i]);
+            num_destroy(values[i]);
     }
     for (unsigned i = 0; i < 3; ++i)
         require(munmap(values[i], page) == 0);
@@ -574,7 +574,7 @@ int main(void)
             }
             guard_read(&first);
             guard_read(&second);
-            for (unsigned operation = 0; operation < NUMBER2_BITWISE_COUNT; ++operation) {
+            for (unsigned operation = 0; operation < NUMBER_BITWISE_COUNT; ++operation) {
                 for (unsigned signs = 1; signs < 4; ++signs) {
                     const numz_dense_bit_plan_t *plan = &numz_dense_bit_plans[operation][signs - 1];
                     mpz_import(a, count, -1, sizeof(*left), 0, 0, left);

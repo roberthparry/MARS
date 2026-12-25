@@ -12,7 +12,6 @@
 /* Polynomial, series and transform term ordering. */
 
 #include <ctype.h>
-#include <gmp.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>

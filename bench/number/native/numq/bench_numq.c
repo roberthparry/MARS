@@ -5,7 +5,7 @@
  * Reduced and unreduced inputs exercise construction, cloning and reciprocals against
  * GMP rational arithmetic. Correctness is checked before and after timing. Nine alternating
  * CPU/wall samples retain every observation and scheduling count. Calibration can be
- * lengthened with NUMBER2_BENCH_MIN_MS without changing the inputs or acceptance threshold.
+ * lengthened with NUMBER_BENCH_MIN_MS without changing the inputs or acceptance threshold.
  * The binomial comparison composes exact reference integer products because the
  * reference library has no direct rational-upper binomial operation.
  */
@@ -16,16 +16,16 @@
 #include <sys/resource.h>
 #include <time.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_RATIONAL_INTERNAL_ACCESS
-#include "number2_rational_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_RATIONAL_INTERNAL_ACCESS
+#include "number_rational_internal.h"
 
 typedef struct {
-    number2_t numerator;
-    number2_t denominator;
+    number_t numerator;
+    number_t denominator;
     numq_t *canonical;
-    number2_t left;
-    number2_t right;
+    number_t left;
+    number_t right;
     mpz_t reference_numerator;
     mpz_t reference_denominator;
     mpq_t reference_canonical;
@@ -37,7 +37,7 @@ typedef struct {
     unsigned common_factor;
     numq_t *(*run)(const inputs_t *inputs);
     void (*reference)(mpq_ptr result, const inputs_t *inputs);
-    number2_t (*public_run)(const inputs_t *inputs);
+    number_t (*public_run)(const inputs_t *inputs);
 } operation_t;
 
 typedef struct {
@@ -97,9 +97,9 @@ static void reference_reciprocal(mpq_ptr result, const inputs_t *inputs)
     mpq_inv(result, inputs->reference_canonical);
 }
 
-static number2_t public_add(const inputs_t *inputs)
+static number_t public_add(const inputs_t *inputs)
 {
-    return num2_add(inputs->left, inputs->right);
+    return num_add(inputs->left, inputs->right);
 }
 
 static void reference_add(mpq_ptr result, const inputs_t *inputs)
@@ -107,9 +107,9 @@ static void reference_add(mpq_ptr result, const inputs_t *inputs)
     mpq_add(result, inputs->reference_canonical, inputs->reference_right);
 }
 
-static number2_t public_subtract(const inputs_t *inputs)
+static number_t public_subtract(const inputs_t *inputs)
 {
-    return num2_sub(inputs->left, inputs->right);
+    return num_sub(inputs->left, inputs->right);
 }
 
 static void reference_subtract(mpq_ptr result, const inputs_t *inputs)
@@ -117,9 +117,9 @@ static void reference_subtract(mpq_ptr result, const inputs_t *inputs)
     mpq_sub(result, inputs->reference_canonical, inputs->reference_right);
 }
 
-static number2_t public_multiply(const inputs_t *inputs)
+static number_t public_multiply(const inputs_t *inputs)
 {
-    return num2_mul(inputs->left, inputs->right);
+    return num_mul(inputs->left, inputs->right);
 }
 
 static void reference_multiply(mpq_ptr result, const inputs_t *inputs)
@@ -127,9 +127,9 @@ static void reference_multiply(mpq_ptr result, const inputs_t *inputs)
     mpq_mul(result, inputs->reference_canonical, inputs->reference_right);
 }
 
-static number2_t public_divide(const inputs_t *inputs)
+static number_t public_divide(const inputs_t *inputs)
 {
-    return num2_div(inputs->left, inputs->right);
+    return num_div(inputs->left, inputs->right);
 }
 
 static void reference_divide(mpq_ptr result, const inputs_t *inputs)
@@ -137,20 +137,20 @@ static void reference_divide(mpq_ptr result, const inputs_t *inputs)
     mpq_div(result, inputs->reference_canonical, inputs->reference_right);
 }
 
-static number2_t public_clone(const inputs_t *inputs)
+static number_t public_clone(const inputs_t *inputs)
 {
-    return num2_clone(inputs->left);
+    return num_clone(inputs->left);
 }
 
-static number2_t public_reciprocal(const inputs_t *inputs)
+static number_t public_reciprocal(const inputs_t *inputs)
 {
-    return num2_inv(inputs->left);
+    return num_inv(inputs->left);
 }
 
-static number2_t public_binomial_8(const inputs_t *inputs)
+static number_t public_binomial_8(const inputs_t *inputs)
 {
-    number2_t k = num2_create_from_long(8), result = num2_binomial(inputs->left, k);
-    num2_destroy(&k);
+    number_t k = num_create_from_long(8), result = num_binomial(inputs->left, k);
+    num_destroy(&k);
     return result;
 }
 
@@ -193,10 +193,10 @@ static timing_t measure(const operation_t *operation, const inputs_t *inputs, un
     double wall = seconds(CLOCK_MONOTONIC), cpu = seconds(CLOCK_PROCESS_CPUTIME_ID);
     if (!engine && operation->public_run) {
         for (size_t i = 0; i < repeats; ++i) {
-            number2_t result = operation->public_run(inputs);
-            require(num2_is_valid(result));
-            checksum += (unsigned long)(num2_sign(result) + 2);
-            num2_destroy(&result);
+            number_t result = operation->public_run(inputs);
+            require(num_is_valid(result));
+            checksum += (unsigned long)(num_sign(result) + 2);
+            num_destroy(&result);
         }
     } else if (!engine) {
         for (size_t i = 0; i < repeats; ++i) {
@@ -229,18 +229,18 @@ static int compare_double(const void *left, const void *right)
 static void verify(const operation_t *operation, const inputs_t *inputs)
 {
     numq_t *actual = operation->run ? operation->run(inputs) : NULL;
-    number2_t public_result = operation->public_run ? operation->public_run(inputs) : (number2_t){0};
-    require(actual || num2_is_valid(public_result));
+    number_t public_result = operation->public_run ? operation->public_run(inputs) : (number_t){0};
+    require(actual || num_is_valid(public_result));
     mpq_t expected;
     mpq_init(expected);
     operation->reference(expected, inputs);
-    char *a = actual ? numq_to_c_string(actual) : num2_to_c_string(public_result);
+    char *a = actual ? numq_to_c_string(actual) : num_to_c_string(public_result);
     char *b = mpq_get_str(NULL, 10, expected);
     require(a && b && !strcmp(a, b));
     free(a);
     free(b);
     numq_free(actual);
-    num2_destroy(&public_result);
+    num_destroy(&public_result);
     mpq_clear(expected);
 }
 
@@ -275,23 +275,23 @@ static void run_case(const operation_t *operation, unsigned bits)
     char *n = mpz_get_str(NULL, 10, inputs.reference_numerator);
     char *d = mpz_get_str(NULL, 10, inputs.reference_denominator);
     require(n && d);
-    inputs.numerator = num2_create_from_string(n);
-    inputs.denominator = num2_create_from_string(d);
+    inputs.numerator = num_create_from_string(n);
+    inputs.denominator = num_create_from_string(d);
     free(n);
     free(d);
-    require(num2_is_valid(inputs.numerator) && num2_is_valid(inputs.denominator));
+    require(num_is_valid(inputs.numerator) && num_is_valid(inputs.denominator));
     inputs.canonical = numq_create(inputs.numerator, inputs.denominator);
     reference_construct(inputs.reference_canonical, &inputs);
     require(inputs.canonical != NULL);
-    inputs.left = num2_div(inputs.numerator, inputs.denominator);
+    inputs.left = num_div(inputs.numerator, inputs.denominator);
     mpz_add_ui(mpq_numref(inputs.reference_right), inputs.reference_denominator, 17);
     mpz_add_ui(mpq_denref(inputs.reference_right), inputs.reference_numerator, 29);
     mpq_canonicalize(inputs.reference_right);
     char *other = mpq_get_str(NULL, 10, inputs.reference_right);
     require(other != NULL);
-    inputs.right = num2_create_from_string(other);
+    inputs.right = num_create_from_string(other);
     free(other);
-    require(num2_is_valid(inputs.left) && num2_is_valid(inputs.right));
+    require(num_is_valid(inputs.left) && num_is_valid(inputs.right));
     verify(operation, &inputs);
     size_t repeats[2] = {1, 1};
     for (unsigned engine = 0; engine < 2; ++engine) {
@@ -321,10 +321,10 @@ static void run_case(const operation_t *operation, unsigned bits)
     fflush(stdout);
     verify(operation, &inputs);
     numq_free(inputs.canonical);
-    num2_destroy(&inputs.left);
-    num2_destroy(&inputs.right);
-    num2_destroy(&inputs.numerator);
-    num2_destroy(&inputs.denominator);
+    num_destroy(&inputs.left);
+    num_destroy(&inputs.right);
+    num_destroy(&inputs.numerator);
+    num_destroy(&inputs.denominator);
     mpz_clears(inputs.reference_numerator, inputs.reference_denominator, common, NULL);
     mpq_clear(inputs.reference_canonical);
     mpq_clear(inputs.reference_right);
@@ -333,7 +333,7 @@ static void run_case(const operation_t *operation, unsigned bits)
 
 int main(int argc, char **argv)
 {
-    const char *milliseconds = getenv("NUMBER2_BENCH_MIN_MS");
+    const char *milliseconds = getenv("NUMBER_BENCH_MIN_MS");
     if (milliseconds) {
         char *end;
         unsigned long duration = strtoul(milliseconds, &end, 10);

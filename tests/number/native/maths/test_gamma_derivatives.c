@@ -15,18 +15,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "legacy_number-t.h"
 #include "number-t.h"
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
-#define MARS_NUMBER2_SCOPE_INTERNAL_ACCESS
-#include "number2_scope_internal.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
+#define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
+#include "number_scope_internal.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions;
 
-static number2_t (*const public_functions[])(number2_t) = {
-    num2_digamma, num2_trigamma, num2_tetragamma
+static number_t (*const public_functions[])(number_t) = {
+    num_digamma, num_trigamma, num_tetragamma
 };
 
 typedef struct {
@@ -67,27 +69,27 @@ static int current_mode = FE_TONEAREST;
 /* The established implementation is a reference only; two wider captures must agree after rounding. */
 static void established_reference(mpfr_ptr output, mpfr_srcptr input, unsigned order)
 {
-    static number_t (*const operations[])(number_t) = {num_digamma, num_trigamma, num_tetragamma};
-    size_t precision = (size_t)mpfr_get_prec(output), saved = num_get_default_prec_bits();
+    static legacy_number_t (*const operations[])(legacy_number_t) = {legacy_num_digamma, legacy_num_trigamma, legacy_num_tetragamma};
+    size_t precision = (size_t)mpfr_get_prec(output), saved = legacy_num_get_default_prec_bits();
     size_t input_precision = (size_t)mpfr_get_prec(input);
     size_t digits = (input_precision > precision ? input_precision : precision) / 3 + 32;
     char *text = NULL;
-    if (mpfr_asprintf(&text, "%.*Rg", (int)digits, input) < 0 || num_set_default_prec_bits(precision))
+    if (mpfr_asprintf(&text, "%.*Rg", (int)digits, input) < 0 || legacy_num_set_default_prec_bits(precision))
         abort();
-    number_t source = num_create_from_string(text);
+    legacy_number_t source = legacy_num_create_from_string(text);
     mpfr_free_str(text);
-    number_t result = operations[order](source);
-    string_t *rendered = num_is_finite(result) ? num_to_string(result) : NULL;
+    legacy_number_t result = operations[order](source);
+    string_t *rendered = legacy_num_is_finite(result) ? legacy_num_to_string(result) : NULL;
     if (!rendered || mpfr_set_str(output, string_c_str(rendered), 10, MPFR_RNDN))
         abort();
     string_free(rendered);
-    num_destroy(&result);
-    num_destroy(&source);
-    if (num_set_default_prec_bits(saved))
+    legacy_num_destroy(&result);
+    legacy_num_destroy(&source);
+    if (legacy_num_set_default_prec_bits(saved))
         abort();
 }
 
-static void check_public(number2_t source, mpfr_srcptr input, size_t precision)
+static void check_public(number_t source, mpfr_srcptr input, size_t precision)
 {
     mpfr_t reference, wider;
     size_t work = precision > (size_t)mpfr_get_prec(input) ? precision : (size_t)mpfr_get_prec(input);
@@ -103,19 +105,19 @@ static void check_public(number2_t source, mpfr_srcptr input, size_t precision)
         if (!mpfr_equal_p(reference, wider))
             abort();
         mpfr_get_q(expected, reference);
-        number2_t result = public_functions[order](source);
+        number_t result = public_functions[order](source);
         ++assertions;
-        if (!num2_is_valid(result) || !test_num2_to_q(result, actual) || !mpq_equal(expected, actual)) {
+        if (!num_is_valid(result) || !test_num_to_q(result, actual) || !mpq_equal(expected, actual)) {
             fprintf(stderr, "FAIL public Gamma derivative order=%u p=%zu assertion=%zu errno=%d\n",
                     order, precision, assertions, errno);
             mpfr_fprintf(stderr, "input=%.35Rg expected=%.45Rg\n", input, reference);
-            if (num2_is_valid(result))
+            if (num_is_valid(result))
                 gmp_fprintf(stderr, "actual=%Qd\n", actual);
             abort();
         }
-        if (num2_get_effective_prec_bits(result) != precision)
+        if (num_get_effective_prec_bits(result) != precision)
             abort();
-        num2_destroy(&result);
+        num_destroy(&result);
         mpfr_set_prec(reference, work + 256);
         mpfr_set_prec(wider, work + 512);
     }
@@ -126,10 +128,10 @@ static void check_public(number2_t source, mpfr_srcptr input, size_t precision)
 static void dense_public_cases(void)
 {
     const size_t precisions[] = {1, 2, 7, 31, 53, 64, 79, 105, 106, 107, 128, 256, 512, 1024};
-    size_t saved = num2_get_default_prec_bits();
+    size_t saved = num_get_default_prec_bits();
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p];
-        if (num2_set_default_prec_bits(precision))
+        if (num_set_default_prec_bits(precision))
             abort();
         mpfr_t input;
         mpfr_init2(input, precision);
@@ -140,15 +142,15 @@ static void dense_public_cases(void)
             mpfr_div_ui(input, input, 43, MPFR_RNDN);
             if (mpfr_sgn(input) <= 0 && mpfr_integer_p(input))
                 continue;
-            number2_t source = test_num2_from_mpfr(input);
+            number_t source = test_num_from_mpfr(input);
             check_public(source, input, precision);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
         mpfr_clear(input);
         printf("PASS public Gamma derivative dense p=%zu\n", precision);
         fflush(stdout);
     }
-    if (num2_set_default_prec_bits(saved))
+    if (num_set_default_prec_bits(saved))
         abort();
 }
 
@@ -156,38 +158,38 @@ static void public_domains(void)
 {
     for (unsigned order = 0; order < 3; ++order) {
         errno = 0;
-        number2_t invalid = public_functions[order]((number2_t){0});
-        if (num2_is_valid(invalid) || errno != EINVAL)
+        number_t invalid = public_functions[order]((number_t){0});
+        if (num_is_valid(invalid) || errno != EINVAL)
             abort();
         ++assertions;
         for (long i = -8; i <= 0; ++i) {
-            number2_t pole = num2_create_from_long(i);
+            number_t pole = num_create_from_long(i);
             errno = 0;
             invalid = public_functions[order](pole);
-            if (num2_is_valid(invalid) || errno != EDOM)
+            if (num_is_valid(invalid) || errno != EDOM)
                 abort();
             ++assertions;
-            num2_destroy(&pole);
+            num_destroy(&pole);
         }
-        number2_t complex = num2_create_from_parts(NUM2_ONE, NUM2_ONE);
+        number_t complex = num_create_from_parts(NUM_ONE, NUM_ONE);
         errno = 0;
-        number2_t result = public_functions[order](complex);
-        if (!num2_is_valid(result) || num2_get_effective_prec_bits(result) != num2_get_effective_prec_bits(complex))
+        number_t result = public_functions[order](complex);
+        if (!num_is_valid(result) || num_get_effective_prec_bits(result) != num_get_effective_prec_bits(complex))
             abort();
         ++assertions;
-        num2_destroy(&result);
-        num2_destroy(&complex);
+        num_destroy(&result);
+        num_destroy(&complex);
     }
 }
 
 static void exact_and_named_cases(void)
 {
     const size_t precisions[] = {1, 2, 53, 106, 256};
-    const number2_t constants[] = {NUM2_PI, NUM2_E, NUM2_EULER_MASCHERONI, NUM2_PHI, NUM2_LN2};
-    size_t saved = num2_get_default_prec_bits();
+    const number_t constants[] = {NUM_PI, NUM_E, NUM_EULER_MASCHERONI, NUM_PHI, NUM_LN2};
+    size_t saved = num_get_default_prec_bits();
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p];
-        if (num2_set_default_prec_bits(precision))
+        if (num_set_default_prec_bits(precision))
             abort();
         mpfr_t input;
         mpfr_init2(input, precision + 768);
@@ -206,41 +208,41 @@ static void exact_and_named_cases(void)
             } else
                 mpfr_const_log2(input, MPFR_RNDN);
             check_public(constants[i], input, precision);
-            if (!num2_is_immortal(constants[i]) || num2_get_default_prec_bits() != precision)
+            if (!num_is_immortal(constants[i]) || num_get_default_prec_bits() != precision)
                 abort();
             assertions += 2;
         }
         mpq_t exact;
         mpq_init(exact);
-        number2_t denominator = num2_shl(NUM2_ONE, (long)(precision + 80));
-        number2_t offset = num2_div(NUM2_ONE, denominator), centre = num2_create_from_long(-2);
+        number_t denominator = number_shl_floor(NUM_ONE, (long)(precision + 80));
+        number_t offset = num_div(NUM_ONE, denominator), centre = num_create_from_long(-2);
         for (unsigned side = 0; side < 2; ++side) {
-            number2_t source = side ? num2_add(centre, offset) : num2_sub(centre, offset);
-            if (!test_num2_to_q(source, exact))
+            number_t source = side ? num_add(centre, offset) : num_sub(centre, offset);
+            if (!test_num_to_q(source, exact))
                 abort();
             mpfr_set_q(input, exact, MPFR_RNDN);
             check_public(source, input, precision);
-            number2_t container = num2_create_from_parts(source, NUM2_ZERO);
+            number_t container = num_create_from_parts(source, NUM_ZERO);
             for (unsigned order = 0; order < 3; ++order) {
-                number2_t real = public_functions[order](source), complex = public_functions[order](container);
-                if (!num2_is_valid(real) || !num2_is_valid(complex) || !num2_eq(real, complex))
+                number_t real = public_functions[order](source), complex = public_functions[order](container);
+                if (!num_is_valid(real) || !num_is_valid(complex) || !num_eq(real, complex))
                     abort();
                 ++assertions;
-                num2_destroy(&real);
-                num2_destroy(&complex);
+                num_destroy(&real);
+                num_destroy(&complex);
             }
-            num2_destroy(&container);
-            num2_destroy(&source);
+            num_destroy(&container);
+            num_destroy(&source);
         }
-        num2_destroy(&centre);
-        num2_destroy(&offset);
-        num2_destroy(&denominator);
+        num_destroy(&centre);
+        num_destroy(&offset);
+        num_destroy(&denominator);
         mpq_clear(exact);
         mpfr_clear(input);
         printf("PASS exact/named Gamma derivatives p=%zu\n", precision);
         fflush(stdout);
     }
-    if (num2_set_default_prec_bits(saved))
+    if (num_set_default_prec_bits(saved))
         abort();
 }
 
@@ -304,33 +306,33 @@ static void check(mpfr_srcptr input, unsigned order, size_t precision)
     mpfr_prec_round(wider, precision, MPFR_RNDN);
     if (!mpfr_equal_p(expected, wider))
         abort();
-    number2_t captured = test_num2_from_mpfr(input);
-    numr_t real = num2_real_borrow(captured);
+    number_t captured = test_num_from_mpfr(input);
+    numr_t real = num_real_borrow(captured);
     numf_t *x = numr_float_copy(&real, (size_t)mpfr_get_prec(input));
     numf_t *answer = x ? finite_polygamma(x, order, precision) : NULL;
-    number2_t value = num2_float_publish(answer);
+    number_t value = num_float_publish(answer);
     mpq_t wanted, actual;
     mpq_inits(wanted, actual, (mpq_ptr)0);
     mpfr_get_q(wanted, expected);
     ++assertions;
-    if (!num2_is_valid(value) || !test_num2_to_q(value, actual) || !mpq_equal(wanted, actual)) {
+    if (!num_is_valid(value) || !test_num_to_q(value, actual) || !mpq_equal(wanted, actual)) {
         fprintf(stderr, "FAIL positive polygamma order=%u p=%zu mode=%d assertion=%zu errno=%d\n",
                 order, precision, current_mode, assertions, errno);
         mpfr_fprintf(stderr, "input=%.20Rg expected=%.40Rg\n", input, expected);
-        if (num2_is_valid(value))
+        if (num_is_valid(value))
             gmp_fprintf(stderr, "actual=%Qd\n", actual);
         abort();
     }
     if ((size_t)mpfr_get_prec(input) == precision) {
-        number2_t public_value = public_functions[order](captured);
+        number_t public_value = public_functions[order](captured);
         ++assertions;
-        if (!num2_is_valid(public_value) || !test_num2_to_q(public_value, actual) || !mpq_equal(wanted, actual))
+        if (!num_is_valid(public_value) || !test_num_to_q(public_value, actual) || !mpq_equal(wanted, actual))
             abort();
-        num2_destroy(&public_value);
+        num_destroy(&public_value);
     }
     numf_free(x);
-    num2_destroy(&value);
-    num2_destroy(&captured);
+    num_destroy(&value);
+    num_destroy(&captured);
     mpq_clears(wanted, actual, (mpq_ptr)0);
     mpfr_clears(expected, wider, source, (mpfr_ptr)0);
 }
@@ -365,19 +367,19 @@ static void compact_exponents(void)
     const size_t precisions[] = {53, 106, 256};
     const int64_t exponents[] = {512, 4096, INT64_MAX / 8};
     const uint64_t word = 1;
-    size_t saved = num2_get_default_prec_bits();
+    size_t saved = num_get_default_prec_bits();
     for (unsigned p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p];
-        if (num2_set_default_prec_bits(precision))
+        if (num_set_default_prec_bits(precision))
             abort();
         for (unsigned e = 0; e < sizeof(exponents) / sizeof(*exponents); ++e) {
             int64_t exponent = exponents[e];
-            number2_t source = num2_float_publish(numf_from_words(&word, 1, exponent, false, precision));
-            if (!num2_is_valid(source))
+            number_t source = num_float_publish(numf_from_words(&word, 1, exponent, false, precision));
+            if (!num_is_valid(source))
                 abort();
             for (unsigned order = 0; order < 3; ++order) {
-                number2_t result = public_functions[order](source);
-                if (!num2_is_valid(result) || num2_get_effective_prec_bits(result) != precision) {
+                number_t result = public_functions[order](source);
+                if (!num_is_valid(result) || num_get_effective_prec_bits(result) != precision) {
                     fprintf(stderr, "FAIL compact derivative owner p=%zu order=%u exponent=%lld errno=%d\n",
                             precision, order, (long long)exponent, errno);
                     abort();
@@ -395,7 +397,7 @@ static void compact_exponents(void)
                     mpfr_prec_round(second, precision, MPFR_RNDN);
                     mpq_t exact;
                     mpq_init(exact);
-                    if (!test_num2_to_q(result, exact))
+                    if (!test_num_to_q(result, exact))
                         abort();
                     mpfr_set_q(actual, exact, MPFR_RNDN);
                     if (!mpfr_equal_p(first, second) || !mpfr_equal_p(first, actual)) {
@@ -406,7 +408,7 @@ static void compact_exponents(void)
                     mpq_clear(exact);
                     mpfr_clears(first, second, actual, (mpfr_ptr)0);
                 } else {
-                    numr_t real = num2_real_borrow(result);
+                    numr_t real = num_real_borrow(result);
                     numf_t *copy = numr_float_copy(&real, precision);
                     numf_view_t view = {0};
                     if (!copy || !numf_borrow(copy, &view) || view.count != 1 || view.words[0] != 1 ||
@@ -419,12 +421,12 @@ static void compact_exponents(void)
                     numf_free(copy);
                 }
                 ++assertions;
-                num2_destroy(&result);
+                num_destroy(&result);
             }
-            num2_destroy(&source);
+            num_destroy(&source);
         }
     }
-    if (num2_set_default_prec_bits(saved))
+    if (num_set_default_prec_bits(saved))
         abort();
     puts("PASS compact extreme-exponent Gamma derivatives");
 }
@@ -432,67 +434,67 @@ static void compact_exponents(void)
 static void scope_lifetimes(void)
 {
     const size_t precisions[] = {53, 106, 1024};
-    size_t saved = num2_get_default_prec_bits();
-    number2_t source = num2_create_from_long(-7), divisor = num2_create_from_long(13);
-    number2_t ratio = num2_div(source, divisor);
+    size_t saved = num_get_default_prec_bits();
+    number_t source = num_create_from_long(-7), divisor = num_create_from_long(13);
+    number_t ratio = num_div(source, divisor);
     for (unsigned p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
-        if (num2_set_default_prec_bits(precisions[p]))
+        if (num_set_default_prec_bits(precisions[p]))
             abort();
         /* This bounded fixture fits the inline53-bit representation; wider results own a payload. */
         size_t expected_owners = precisions[p] <= 53 ? 0 : 1;
         for (unsigned order = 0; order < 3; ++order) {
-            number2_t expected = public_functions[order](ratio);
-            num2_scope_t *outer = num2_scope_enter(), *inner = outer ? num2_scope_enter() : NULL;
-            num2_scope_view_t view = {0};
-            if (!num2_is_valid(expected) || !inner)
+            number_t expected = public_functions[order](ratio);
+            num_scope_t *outer = num_scope_enter(), *inner = outer ? num_scope_enter() : NULL;
+            num_scope_view_t view = {0};
+            if (!num_is_valid(expected) || !inner)
                 abort();
-            number2_t value = public_functions[order](ratio);
-            if (!num2_is_valid(value) || !num2_eq(value, expected) ||
-                !num2_scope_inspect(inner, &view) || view.owned_values != expected_owners) {
+            number_t value = public_functions[order](ratio);
+            if (!num_is_valid(value) || !num_eq(value, expected) ||
+                !num_scope_inspect(inner, &view) || view.owned_values != expected_owners) {
                 fprintf(stderr, "FAIL Gamma scope registration p=%zu order=%u valid=%u owned=%zu indexed=%zu\n",
-                        precisions[p], order, num2_is_valid(value), view.owned_values, view.indexed_values);
+                        precisions[p], order, num_is_valid(value), view.owned_values, view.indexed_values);
                 abort();
             }
             ++assertions;
-            value = num2_scope_detach(value);
-            if (!num2_scope_inspect(inner, &view) || view.owned_values)
+            value = num_scope_detach(value);
+            if (!num_scope_inspect(inner, &view) || view.owned_values)
                 abort();
             ++assertions;
-            num2_scope_leave(&inner);
-            if (!num2_eq(value, expected) || !num2_scope_inspect(outer, &view) || view.owned_values)
+            num_scope_leave(&inner);
+            if (!num_eq(value, expected) || !num_scope_inspect(outer, &view) || view.owned_values)
                 abort();
             ++assertions;
-            number2_t temporary = public_functions[order](ratio);
-            if (!num2_is_valid(temporary) || !num2_eq(temporary, expected) ||
-                !num2_scope_inspect(outer, &view) || view.owned_values != expected_owners)
+            number_t temporary = public_functions[order](ratio);
+            if (!num_is_valid(temporary) || !num_eq(temporary, expected) ||
+                !num_scope_inspect(outer, &view) || view.owned_values != expected_owners)
                 abort();
             ++assertions;
-            num2_scope_leave(&outer);
-            if (num2_scope_is_active() || !num2_scope_inspect(NULL, &view) || view.indexed_values ||
-                view.index_capacity || !num2_eq(value, expected) || !num2_is_valid(ratio))
+            num_scope_leave(&outer);
+            if (num_scope_is_active() || !num_scope_inspect(NULL, &view) || view.indexed_values ||
+                view.index_capacity || !num_eq(value, expected) || !num_is_valid(ratio))
                 abort();
             if (!expected_owners) {
-                if (!num2_is_valid(temporary) || !num2_eq(temporary, expected))
+                if (!num_is_valid(temporary) || !num_eq(temporary, expected))
                     abort();
-                num2_destroy(&temporary);
+                num_destroy(&temporary);
                 ++assertions;
             }
             ++assertions;
-            num2_destroy(&value);
-            num2_destroy(&expected);
+            num_destroy(&value);
+            num_destroy(&expected);
         }
     }
-    num2_destroy(&ratio);
-    num2_destroy(&source);
-    num2_destroy(&divisor);
-    if (num2_set_default_prec_bits(saved))
+    num_destroy(&ratio);
+    num_destroy(&source);
+    num_destroy(&divisor);
+    if (num_set_default_prec_bits(saved))
         abort();
     puts("PASS nested Gamma derivative scope ownership and detached lifetimes");
 }
 
 int main(int argc, char **argv)
 {
-    const char *isolated = getenv("NUMBER2_GAMMA_DERIVATIVE_CASE");
+    const char *isolated = getenv("NUMBER_GAMMA_DERIVATIVE_CASE");
     if (isolated && !strcmp(isolated, "compact_exponents")) {
         compact_exponents();
         printf("PASS isolated compact Gamma derivatives: %zu assertions\n", assertions);

@@ -14,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_harness.h"
 #include "root_capture_fixture.h"
 #include "numeric_fixture.h"
@@ -29,7 +29,7 @@ static int saved_mode;
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     saved_mode = fegetround();
     return test_assert_true(saved_mode != -1, __FILE__, __LINE__, "original host rounding mode");
 }
@@ -44,7 +44,7 @@ static bool teardown_case(void)
     rows = NULL;
     int closed = sqlite3_close(database);
     database = NULL;
-    bool restored = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
+    bool restored = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
     return test_assert_true(finalized == SQLITE_OK && closed == SQLITE_OK && restored,
             __FILE__, __LINE__, "release persistent cursor and restore numerical policies");
 }
@@ -52,18 +52,18 @@ static bool teardown_case(void)
 TEST_FIXTURE_SETUP(setup_case);
 TEST_FIXTURE_TEARDOWN(teardown_case);
 
-static bool matches(number2_t value, size_t precision, test_root_dyadic_t expected)
+static bool matches(number_t value, size_t precision, test_root_dyadic_t expected)
 {
-    if (!num2_is_valid(value))
+    if (!num_is_valid(value))
         return false;
     if (expected.count == 1 && !expected.words[0])
-        return num2_is_zero(value);
+        return num_is_zero(value);
     return test_numeric_dyadic_matches(value, precision, expected);
 }
 
 static void check_row(void)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     TEST_ASSERT_TRUE(scope != NULL, "ordinary half-order numerical scope");
     unsigned family = (unsigned)sqlite3_column_int(rows, 1);
     long twice = (long)sqlite3_column_int64(rows, 2);
@@ -84,51 +84,53 @@ static void check_row(void)
         TEST_ASSERT_TRUE(test_root_dyadic_load_hex(rows, (int)column, expected_words + part, expected + part),
                 "complete native hexadecimal coordinate capture");
     }
-    TEST_ASSERT_TRUE(!num2_set_default_prec_bits(precision), "selected output precision");
-    number2_t real = num2_create_from_string(real_text);
-    number2_t imaginary = negative_zero ? num2_create_from_double(-0.0) : num2_create_from_string(imaginary_text);
-    number2_t order = num2_create_from_frac(twice, 2);
-    number2_t argument = cartesian ? num2_create_from_parts(real, imaginary) : num2_clone(real);
-    TEST_ASSERT_TRUE(num2_is_valid(argument) && num2_is_valid(order), "complete original source construction");
-    static number2_t (*const functions[])(number2_t, number2_t) = {
-        num2_bessel_J, num2_bessel_I, num2_struve_H, num2_struve_L, num2_bessel_Y, num2_bessel_K
+    TEST_ASSERT_TRUE(!num_set_default_prec_bits(precision), "selected output precision");
+    number_t real = num_create_from_string(real_text);
+    number_t imaginary = negative_zero ? num_create_from_double(-0.0) : num_create_from_string(imaginary_text);
+    TEST_ASSERT_TRUE(!negative_zero || !num_set_prec_bits(&imaginary, precision),
+            "signed binary64 zero explicitly adopts the fixture precision");
+    number_t order = num_create_from_frac(twice, 2);
+    number_t argument = cartesian ? num_create_from_parts(real, imaginary) : num_clone(real);
+    TEST_ASSERT_TRUE(num_is_valid(argument) && num_is_valid(order), "complete original source construction");
+    static number_t (*const functions[])(number_t, number_t) = {
+        num_bessel_J, num_bessel_I, num_struve_H, num_struve_L, num_bessel_Y, num_bessel_K
     };
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         TEST_ASSERT_TRUE(!fesetround(modes[mode]), "host rounding direction");
         errno = 0;
-        number2_t result = functions[family](order, argument);
+        number_t result = functions[family](order, argument);
         int error = errno;
-        number2_t r = num2_real_part(result), i = num2_imag_part(result);
+        number_t r = num_real_part(result), i = num_imag_part(result);
         if (!matches(r, precision, expected[0]) || !matches(i, precision, expected[1])) {
             fprintf(stderr, "closed half-order id=%lld family=%u twice=%ld bits=%zu mode=%u errno=%d\n",
                     (long long)sqlite3_column_int64(rows, 0), family, twice, precision, mode, error);
-            fprintf(stderr, "actual=(%.17g,%.17g) at (%zu,%zu) bits\n", num2_to_double(r), num2_to_double(i),
-                    num2_get_prec_bits(r), num2_get_prec_bits(i));
+            fprintf(stderr, "actual=(%.17g,%.17g) at (%zu,%zu) bits\n", num_to_double(r), num_to_double(i),
+                    num_get_prec_bits(r), num_get_prec_bits(i));
         }
         TEST_ASSERT_TRUE(matches(r, precision, expected[0]) && matches(i, precision, expected[1]),
                 "complete independently rounded coordinates and physical precision");
-        number2_t retained_real = num2_real_part(argument), retained_imaginary = num2_imag_part(argument);
-        TEST_ASSERT_TRUE(num2_eq(real, retained_real) && num2_eq(imaginary, retained_imaginary),
+        number_t retained_real = num_real_part(argument), retained_imaginary = num_imag_part(argument);
+        TEST_ASSERT_TRUE(num_eq(real, retained_real) && num_eq(imaginary, retained_imaginary),
                 "original exact operands remain unchanged");
-        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                 "evaluation preserves host mode and selected precision");
-        num2_destroy(&retained_real);
-        num2_destroy(&retained_imaginary);
-        num2_destroy(&result);
-        num2_destroy(&r);
-        num2_destroy(&i);
+        num_destroy(&retained_real);
+        num_destroy(&retained_imaginary);
+        num_destroy(&result);
+        num_destroy(&r);
+        num_destroy(&i);
     }
 }
 
 static void run_rows(unsigned family)
 {
-    const char *path = getenv("NUMBER2_BESSEL_HALF_FIXTURE");
+    const char *path = getenv("NUMBER_BESSEL_HALF_FIXTURE");
     if (!path)
         path = "tests/tests.db";
     TEST_ASSERT_TRUE(sqlite3_open_v2(path, &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK,
             "persistent half-order catalogue opened read-only");
-    const char *only = getenv("NUMBER2_BESSEL_HALF_CASE");
+    const char *only = getenv("NUMBER_BESSEL_HALF_CASE");
     const char *query = only ? "SELECT * FROM bessel_half_case WHERE id=? AND family=?" :
             "SELECT * FROM bessel_half_case WHERE family=? ORDER BY id";
     TEST_ASSERT_TRUE(sqlite3_prepare_v2(database, query, -1, &rows, NULL) == SQLITE_OK,
@@ -161,25 +163,31 @@ static void modified_second_kind(void) { run_rows(5); }
 
 static void named_zeros(void)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     TEST_ASSERT_TRUE(scope != NULL, "named half-order zero scope");
     static const size_t budgets[] = {1, 2, 53, 106, 256, 1024, 6656};
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     for (size_t mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         TEST_ASSERT_TRUE(!fesetround(modes[mode]), "named identity host mode");
         for (size_t j = 0; j < sizeof(budgets) / sizeof(*budgets); ++j) {
-            TEST_ASSERT_TRUE(!num2_set_default_prec_bits(budgets[j]), "named zero result precision");
-            number2_t half = num2_create_from_frac(1, 2), minus_half = num2_neg(half);
-            number2_t twice_pi = num2_ldexp(NUM2_PI, 1);
-            number2_t cartesian = num2_create_from_parts(NUM2_2PI, NUM2_ZERO);
-            TEST_ASSERT_TRUE(num2_is_zero(num2_bessel_J(half, NUM2_PI)), "named first-kind half-order circular zero");
-            TEST_ASSERT_TRUE(num2_is_zero(num2_bessel_Y(minus_half, NUM2_PI)), "named reflected half-order circular zero");
-            TEST_ASSERT_TRUE(num2_is_zero(num2_struve_H(minus_half, NUM2_PI)), "named negative Struve half-order zero");
-            TEST_ASSERT_TRUE(num2_is_zero(num2_struve_H(half, NUM2_2PI)), "named positive Struve full-period zero");
-            TEST_ASSERT_TRUE(num2_is_zero(num2_struve_H(half, cartesian)), "Cartesian named full-period zero");
-            /* A scaled snapshot is an ordinary dyadic, rather than the exact named period. */
-            number2_t snapshot = num2_struve_H(half, twice_pi);
-            TEST_ASSERT_TRUE(num2_is_finite(snapshot) && num2_sign(snapshot) > 0,
+            TEST_ASSERT_TRUE(!num_set_default_prec_bits(budgets[j]), "named zero result precision");
+            number_t half = num_create_from_frac(1, 2), minus_half = num_neg(half);
+            number_t twice_pi = num_ldexp(NUM_PI, 1);
+            number_t cartesian = num_create_from_parts(NUM_2PI, NUM_ZERO);
+            TEST_ASSERT_TRUE(num_is_zero(num_bessel_J(half, NUM_PI)), "named first-kind half-order circular zero");
+            TEST_ASSERT_TRUE(num_is_zero(num_bessel_Y(minus_half, NUM_PI)), "named reflected half-order circular zero");
+            TEST_ASSERT_TRUE(num_is_zero(num_struve_H(minus_half, NUM_PI)), "named negative Struve half-order zero");
+            TEST_ASSERT_TRUE(num_is_zero(num_struve_H(half, NUM_2PI)), "named positive Struve full-period zero");
+            TEST_ASSERT_TRUE(num_is_zero(num_struve_H(half, cartesian)), "Cartesian named full-period zero");
+            TEST_ASSERT_TRUE(num_is_zero(num_struve_H(half, twice_pi)),
+                    "exact scaling retains the named full-period identity");
+            /* A literal round trip captures only the rounded digits, rather than the named identity. */
+            char *period_text = num_to_c_string(twice_pi);
+            number_t rounded_period = period_text ? num_create_from_string(period_text) : (number_t){0};
+            free(period_text);
+            TEST_ASSERT_TRUE(num_is_valid(rounded_period), "capture the rounded full-period dyadic");
+            number_t snapshot = num_struve_H(half, rounded_period);
+            TEST_ASSERT_TRUE(num_is_finite(snapshot) && num_sign(snapshot) > 0,
                     "rounded full-period snapshot preserves its genuine non-zero value");
             TEST_ASSERT_TRUE(fegetround() == modes[mode], "named identities preserve the host mode");
         }
@@ -190,20 +198,20 @@ static void named_zeros(void)
 int tests_main(void)
 {
     TEST_SECTION("Exact half-order cylinder coordinates");
-    const char *only = getenv("NUMBER2_BESSEL_HALF_FAMILY");
+    const char *only = getenv("NUMBER_BESSEL_HALF_FAMILY");
     if (!only || !strcmp(only, "0"))
-        TEST_RUN_IN_GROUP(first_kind, tests, "number2,bessel,exact,first");
+        TEST_RUN_IN_GROUP(first_kind, tests, "number,bessel,exact,first");
     if (!only || !strcmp(only, "1"))
-        TEST_RUN_IN_GROUP(modified_first_kind, tests, "number2,bessel,exact,modified");
+        TEST_RUN_IN_GROUP(modified_first_kind, tests, "number,bessel,exact,modified");
     if (!only || !strcmp(only, "2"))
-        TEST_RUN_IN_GROUP(struve, tests, "number2,struve,exact");
+        TEST_RUN_IN_GROUP(struve, tests, "number,struve,exact");
     if (!only || !strcmp(only, "3"))
-        TEST_RUN_IN_GROUP(modified_struve, tests, "number2,struve,exact,modified");
+        TEST_RUN_IN_GROUP(modified_struve, tests, "number,struve,exact,modified");
     if (!only || !strcmp(only, "4"))
-        TEST_RUN_IN_GROUP(second_kind, tests, "number2,bessel,exact,second");
+        TEST_RUN_IN_GROUP(second_kind, tests, "number,bessel,exact,second");
     if (!only || !strcmp(only, "5"))
-        TEST_RUN_IN_GROUP(modified_second_kind, tests, "number2,bessel,exact,second,modified");
+        TEST_RUN_IN_GROUP(modified_second_kind, tests, "number,bessel,exact,second,modified");
     if (!only || !strcmp(only, "6"))
-        TEST_RUN_IN_GROUP(named_zeros, tests, "number2,bessel,exact,named");
+        TEST_RUN_IN_GROUP(named_zeros, tests, "number,bessel,exact,named");
     return TEST_EXIT_CODE();
 }

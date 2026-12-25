@@ -13,11 +13,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define MARS_EQUATION_INTERNAL_ACCESS
-#include "equation_internal.h"
 #include "number-t.h"
 #define MARS_SHARED_EXPR_INTERNAL_ACCESS
 #include "internal/expr_internal.h"
+#define MARS_EQUATION_INTERNAL_ACCESS
+#include "equation_internal.h"
 
 /*
  * Newton iteration finds
@@ -164,7 +164,9 @@ static number_t equ_quartic_seed(size_t index, double bound)
 
 static bool equ_quartic_newton_from(const number_t *coeffs, number_t start, number_t tolerance, number_t *root_out)
 {
-    number_t z = num_clone(start);
+    number_t z = equ_polynomial_numeric_seed(start);
+    if (!num_is_valid(z))
+        return false;
     number_t value = num_new();
     number_t derivative = num_new();
     bool converged = false;

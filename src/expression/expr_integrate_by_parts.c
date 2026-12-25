@@ -11,6 +11,8 @@
 
 #include <stdlib.h>
 
+#define MARS_EXPR_INTERNAL_ACCESS
+#include "expr_bindings.h"
 #define MARS_EXPR_INTEGRATE_INTERNAL_ACCESS
 #include "expr_integrate_internal.h"
 
@@ -229,13 +231,13 @@ static bool radical_product_collect(const expr_t *expr, radical_product_t *produ
             return true;
         }
         num_destroy(&scale);
-        {
+        if (expr_simplify_is_plain_real_const(expr)) {
             number_t coefficient = num_mul(product->coefficient, expr->c);
 
             num_destroy(&product->coefficient);
             product->coefficient = coefficient;
+            return true;
         }
-        return true;
     }
 
     factor = expr_integrate_normalize_radical_products(expr);
@@ -313,6 +315,14 @@ expr_t *expr_integrate_normalize_radical_products(const expr_t *expr)
 
     if (!expr)
         return NULL;
+    if (expr_is_unnamed_const(expr) && expr->binding_expr &&
+        expr->binding_expr->kind != EXPR_BINDING_EXPR_NUMBER &&
+        expr->binding_expr->kind != EXPR_BINDING_EXPR_CONST) {
+        expr_t *expanded = expr_binding_expr_eval_expr(expr->binding_expr);
+        expr_t *normalised = expanded ? expr_integrate_normalize_radical_products(expanded) : NULL;
+        expr_free(expanded);
+        return normalised;
+    }
     if (expr_is_op(expr, &ops_mul)) {
         radical_product_t product = {.factors = NULL,
                                      .count = 0u,

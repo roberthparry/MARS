@@ -676,10 +676,10 @@ static void check_zero_word_product(size_t count)
 static void check_positive_logical_spans(void)
 {
     static const size_t widths[] = {0, 1, 2, 3, 4, 7, 8, 9, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129};
-    static void (*const reference[NUMBER2_BITWISE_COUNT])(mpz_ptr, mpz_srcptr, mpz_srcptr) = {
-        [NUMBER2_BITWISE_AND] = mpz_and,
-        [NUMBER2_BITWISE_OR]  = mpz_ior,
-        [NUMBER2_BITWISE_XOR] = mpz_xor,
+    static void (*const reference[NUMBER_BITWISE_COUNT])(mpz_ptr, mpz_srcptr, mpz_srcptr) = {
+        [NUMBER_BITWISE_AND] = mpz_and,
+        [NUMBER_BITWISE_OR]  = mpz_ior,
+        [NUMBER_BITWISE_XOR] = mpz_xor,
     };
     const uint64_t marker = UINT64_C(0x85e9043726daf01b);
     uint64_t left[131], right[131], saved_left[131], saved_right[131], output[131];
@@ -705,9 +705,9 @@ static void check_positive_logical_spans(void)
                 memcpy(saved_right, right, sizeof(right));
                 mpz_import(a, na, -1, sizeof(*left), 0, 0, left + 1);
                 mpz_import(b, nb, -1, sizeof(*right), 0, 0, right + 1);
-                for (unsigned operation = 0; operation < NUMBER2_BITWISE_COUNT; ++operation) {
+                for (unsigned operation = 0; operation < NUMBER_BITWISE_COUNT; ++operation) {
                     reference[operation](expected, a, b);
-                    size_t limit = operation == NUMBER2_BITWISE_AND ? (na < nb ? na : nb) : (na > nb ? na : nb);
+                    size_t limit = operation == NUMBER_BITWISE_AND ? (na < nb ? na : nb) : (na > nb ? na : nb);
                     output[0] = output[limit + 1] = marker;
                     size_t count = numz_bitwise_positive(output + 1, na ? left + 1 : NULL, na,
                                                           nb ? right + 1 : NULL, nb, operation);
@@ -734,7 +734,7 @@ static void check_positive_logical_spans(void)
             }
         }
     }
-    for (unsigned operation = 0; operation < NUMBER2_BITWISE_COUNT; ++operation)
+    for (unsigned operation = 0; operation < NUMBER_BITWISE_COUNT; ++operation)
         require(numz_bitwise_positive(NULL, NULL, 0, NULL, 0, operation) == 0,
                 "empty positive logical spans permit NULL pointers");
     mpz_clears(a, b, expected, NULL);

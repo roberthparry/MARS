@@ -4862,6 +4862,12 @@ static void test_iterated_symbolic_best_effort_reduces_remaining_numeric_dims(vo
     got_value = expr_eval(result);
     num_destroy(&want_value);
     want_value = expr_eval(want);
+    if (!number_close_with_tolerance_text(got_value, want_value, "1e-20")) {
+        char *body = expr_to_string(result, style_EXPRESSION);
+        fmt_print("Iterated result {body}: actual {actual:.60n}; expected {expected:.60n}\n",
+                  FMT(body), FMT(actual, got_value), FMT(expected, want_value));
+        free(body);
+    }
     ASSERT_TRUE(number_close_with_tolerance_text(got_value, want_value, "1e-20"));
 
     num_destroy(&want_value);
@@ -4882,6 +4888,27 @@ static void test_iterated_symbolic_best_effort_reduces_remaining_numeric_dims(vo
     expr_free(want);
     expr_free(expr);
     expr_bindings_free(bindings);
+}
+
+static void test_iterated_symbolic_bounds_keep_live_parameters(void)
+{
+    NUM_SCOPE(scope);
+    expr_t *x = expr_new_named_var(num_create_from_long(2), "x");
+    expr_t *y = expr_new_named_var(NUM_NAN, "y");
+    expr_t *bound = expr_new_named_var(num_create_from_long(3), "b");
+    expr_t *source = expr_mul(x, y), *zero = expr_new_const(NUM_ZERO);
+    expr_t *variables[] = {y}, *low[] = {zero}, *high[] = {bound};
+    expr_integration_bound_kind_t kinds[] = {EXPR_INTEGRATION_BOUND_DEFINITE};
+    size_t completed = 0;
+    expr_t *result = expr_integrate_iterated(source, 1, variables, kinds, low, high, 1, &completed, NULL);
+    ASSERT_TRUE(result && completed == 1);
+    number_t first = expr_eval(result);
+    ASSERT_TRUE(num_eq(first, num_create_from_long(9)));
+    expr_set_val(x, num_create_from_long(4));
+    expr_set_val(bound, num_create_from_long(5));
+    number_t changed = expr_eval(result);
+    ASSERT_TRUE(num_eq(changed, num_create_from_long(50)));
+    expr_free(result); expr_free(zero); expr_free(source); expr_free(bound); expr_free(y); expr_free(x);
 }
 
 static void test_arbitrary_function_sums_keep_individual_coefficients(void)
@@ -5233,6 +5260,7 @@ void test_runtime_regressions(void)
     TEST_RUN_SUBTEST(test_goal_seek_large_target_uses_significant_digit_tolerance, NULL);
     TEST_RUN_SUBTEST(test_iterated_symbolic_integration_moves_out_of_lab, NULL);
     TEST_RUN_SUBTEST(test_iterated_symbolic_best_effort_reduces_remaining_numeric_dims, NULL);
+    TEST_RUN_SUBTEST(test_iterated_symbolic_bounds_keep_live_parameters, NULL);
 }
 
 /* ------------------------------------------------------------------------- */

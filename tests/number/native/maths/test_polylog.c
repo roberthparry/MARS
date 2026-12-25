@@ -17,11 +17,11 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions;
-static number2_t (*const functions[])(number2_t) = {num2_polylog1, num2_polylog1inv};
+static number_t (*const functions[])(number_t) = {num_polylog1, num_polylog1inv};
 
 static void require(bool condition, const char *message)
 {
@@ -37,14 +37,14 @@ static bool same(mpfr_srcptr a, mpfr_srcptr b)
     return mpfr_equal_p(a, b) && (mpfr_signbit(a) == mpfr_signbit(b));
 }
 
-static void export_real(mpfr_ptr out, number2_t source)
+static void export_real(mpfr_ptr out, number_t source)
 {
     mpq_t exact;
     mpq_init(exact);
-    require(test_num2_to_q(source, exact), "export exact stored component");
+    require(test_num_to_q(source, exact), "export exact stored component");
     mpfr_set_q(out, exact, MPFR_RNDN);
-    if (mpfr_zero_p(out) && !num2_is_exact(source)) {
-        char *text = num2_to_c_string(source);
+    if (mpfr_zero_p(out) && !num_is_exact(source)) {
+        char *text = num_to_c_string(source);
         require(text != NULL, "export zero sign");
         mpfr_set_zero(out, text[0] == '-' ? -1 : 1);
         free(text);
@@ -83,11 +83,11 @@ static void reference(mpc_ptr result, mpc_srcptr input, bool inverse, bool scala
     mpc_clear(value);
 }
 
-static void check(number2_t source, mpc_srcptr input, size_t p, bool inverse, bool scalar, size_t extra)
+static void check(number_t source, mpc_srcptr input, size_t p, bool inverse, bool scalar, size_t extra)
 {
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     int saved = fegetround();
-    size_t defaults = num2_get_default_prec_bits();
+    size_t defaults = num_get_default_prec_bits();
     mpc_t expected, confirmed, actual;
     mpc_init2(expected, p);
     mpc_init2(confirmed, p);
@@ -98,9 +98,9 @@ static void check(number2_t source, mpc_srcptr input, size_t p, bool inverse, bo
             same(mpc_imagref(expected), mpc_imagref(confirmed)), "independent reference agreement");
     for (size_t mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         require(!fesetround(modes[mode]), "set hardware rounding");
-        number2_t answer = functions[inverse](source);
-        require(num2_is_valid(answer), "finite owning result");
-        number2_t real = num2_real_part(answer), imaginary = num2_imag_part(answer);
+        number_t answer = functions[inverse](source);
+        require(num_is_valid(answer), "finite owning result");
+        number_t real = num_real_part(answer), imaginary = num_imag_part(answer);
         export_real(mpc_realref(actual), real);
         export_real(mpc_imagref(actual), imaginary);
         bool real_ok = same(mpc_realref(expected), mpc_realref(actual));
@@ -115,12 +115,12 @@ static void check(number2_t source, mpc_srcptr input, size_t p, bool inverse, bo
                          mpc_realref(actual), mpc_realref(expected), mpc_imagref(actual), mpc_imagref(expected));
         }
         require(real_ok && imag_ok, "correctly rounded components and branch sides");
-        require(num2_get_effective_prec_bits(answer) == p, "preserve result precision");
+        require(num_get_effective_prec_bits(answer) == p, "preserve result precision");
         require(fegetround() == modes[mode], "preserve hardware rounding");
-        require(num2_get_default_prec_bits() == defaults, "preserve default precision");
-        num2_destroy(&real);
-        num2_destroy(&imaginary);
-        num2_destroy(&answer);
+        require(num_get_default_prec_bits() == defaults, "preserve default precision");
+        num_destroy(&real);
+        num_destroy(&imaginary);
+        num_destroy(&answer);
     }
     require(!fesetround(saved), "restore hardware rounding");
     mpc_clear(expected);
@@ -135,28 +135,28 @@ static void ordinary(void)
     const double imaginaries[] = {-2.5, -.25, -0.0, 0.0, .375, 2.75};
     for (size_t n = 0; n < sizeof(precisions) / sizeof(*precisions); ++n) {
         size_t p = precisions[n];
-        require(!num2_set_default_prec_bits(p), "set ordinary precision");
+        require(!num_set_default_prec_bits(p), "set ordinary precision");
         mpc_t captured;
         mpc_init2(captured, p);
         for (unsigned op = 0; op < 2; ++op) {
             for (size_t r = 0; r < sizeof(reals) / sizeof(*reals); ++r) {
                 mpfr_set_d(mpc_realref(captured), reals[r], MPFR_RNDN);
                 mpfr_set_zero(mpc_imagref(captured), 1);
-                number2_t real = test_num2_from_mpfr(mpc_realref(captured));
+                number_t real = test_num_from_mpfr(mpc_realref(captured));
                 if (op || mpfr_cmp_ui(mpc_realref(captured), 1))
                     check(real, captured, p, op, true, 256);
                 for (size_t i = 0; i < sizeof(imaginaries) / sizeof(*imaginaries); ++i) {
                     mpfr_set_d(mpc_imagref(captured), imaginaries[i], MPFR_RNDN);
-                    number2_t imaginary = test_num2_from_mpfr(mpc_imagref(captured));
-                    number2_t source = num2_create_from_parts(real, imaginary);
+                    number_t imaginary = test_num_from_mpfr(mpc_imagref(captured));
+                    number_t source = num_create_from_parts(real, imaginary);
                     if ((op || mpfr_cmp_ui(mpc_realref(captured), 1) ||
                          !mpfr_zero_p(mpc_imagref(captured))) &&
                         (!op || mpfr_cmpabs_ui(mpc_imagref(captured), 3) <= 0))
                         check(source, captured, p, op, false, 256);
-                    num2_destroy(&imaginary);
-                    num2_destroy(&source);
+                    num_destroy(&imaginary);
+                    num_destroy(&source);
                 }
-                num2_destroy(&real);
+                num_destroy(&real);
             }
         }
         mpc_clear(captured);
@@ -171,7 +171,7 @@ static void exact_and_tiny(void)
     mpq_init(value);
     for (size_t n = 0; n < sizeof(precisions) / sizeof(*precisions); ++n) {
         size_t p = precisions[n];
-        require(!num2_set_default_prec_bits(p), "set exact-source precision");
+        require(!num_set_default_prec_bits(p), "set exact-source precision");
         for (size_t b = 0; b < sizeof(offsets) / sizeof(*offsets); ++b) {
             unsigned offset = offsets[b];
             mpc_t input;
@@ -193,25 +193,25 @@ static void exact_and_tiny(void)
                         mpq_canonicalize(value);
                         mpfr_set_q(mpc_realref(input), value, MPFR_RNDN);
                         mpfr_set_zero(mpc_imagref(input), 1);
-                        number2_t source = test_num2_from_q(value);
+                        number_t source = test_num_from_q(value);
                         for (unsigned op = 0; op < 2; ++op)
                             check(source, input, p, op, true, offset * 2 + 256);
-                        num2_destroy(&source);
+                        num_destroy(&source);
                     }
                 }
             }
             /* A short real coordinate and a tiny imaginary coordinate exercise cancellation in both outputs. */
             mpfr_set_zero(mpc_realref(input), 1);
             mpfr_set_ui_2exp(mpc_imagref(input), 1, -(long)offset, MPFR_RNDN);
-            number2_t real = test_num2_from_mpfr(mpc_realref(input));
-            number2_t imaginary = test_num2_from_mpfr(mpc_imagref(input));
-            number2_t source = num2_create_from_parts(real, imaginary);
-            require(!num2_set_prec_bits(&source, p), "capture tiny complex coordinate at result precision");
+            number_t real = test_num_from_mpfr(mpc_realref(input));
+            number_t imaginary = test_num_from_mpfr(mpc_imagref(input));
+            number_t source = num_create_from_parts(real, imaginary);
+            require(!num_set_prec_bits(&source, p), "capture tiny complex coordinate at result precision");
             for (unsigned op = 0; op < 2; ++op)
                 check(source, input, p, op, false, offset * 2 + 256);
-            num2_destroy(&real);
-            num2_destroy(&imaginary);
-            num2_destroy(&source);
+            num_destroy(&real);
+            num_destroy(&imaginary);
+            num_destroy(&source);
             mpc_clear(input);
         }
     }
@@ -223,7 +223,7 @@ static void branches(void)
     const size_t precisions[] = {2, 24, 53, 256};
     for (size_t n = 0; n < sizeof(precisions) / sizeof(*precisions); ++n) {
         size_t p = precisions[n];
-        require(!num2_set_default_prec_bits(p), "set branch precision");
+        require(!num_set_default_prec_bits(p), "set branch precision");
         mpc_t input;
         mpc_init2(input, p + 512);
         mpfr_set_d(mpc_realref(input), .5, MPFR_RNDN);
@@ -232,59 +232,59 @@ static void branches(void)
             for (unsigned sign = 0; sign < 2; ++sign) {
                 if (sign)
                     mpfr_neg(mpc_imagref(input), mpc_imagref(input), MPFR_RNDN);
-                number2_t imaginary = test_num2_from_mpfr(mpc_imagref(input));
-                number2_t source = num2_create_from_parts(NUM2_HALF, imaginary);
+                number_t imaginary = test_num_from_mpfr(mpc_imagref(input));
+                number_t source = num_create_from_parts(NUM_HALF, imaginary);
                 errno = 0;
-                number2_t result = num2_polylog1inv(source);
-                require(side ? !num2_is_valid(result) && errno == EDOM : num2_is_valid(result),
+                number_t result = num_polylog1inv(source);
+                require(side ? !num_is_valid(result) && errno == EDOM : num_is_valid(result),
                         "classify full-source pi neighbour without low-precision comparison");
-                num2_destroy(&result);
-                num2_destroy(&source);
-                num2_destroy(&imaginary);
+                num_destroy(&result);
+                num_destroy(&source);
+                num_destroy(&imaginary);
                 mpq_t exact;
                 mpq_init(exact);
                 mpfr_get_q(exact, mpc_imagref(input));
-                imaginary = test_num2_from_q(exact);
-                source = num2_create_from_parts(NUM2_HALF, imaginary);
+                imaginary = test_num_from_q(exact);
+                source = num_create_from_parts(NUM_HALF, imaginary);
                 errno = 0;
-                result = num2_polylog1inv(source);
-                require(side ? !num2_is_valid(result) && errno == EDOM : num2_is_valid(result),
+                result = num_polylog1inv(source);
+                require(side ? !num_is_valid(result) && errno == EDOM : num_is_valid(result),
                         "classify exact rational pi neighbour through adaptive source recapture");
-                num2_destroy(&result);
-                num2_destroy(&source);
-                num2_destroy(&imaginary);
+                num_destroy(&result);
+                num_destroy(&source);
+                num_destroy(&imaginary);
                 mpq_clear(exact);
             }
         }
-        number2_t boundary = num2_create_from_parts(NUM2_HALF, NUM2_PI);
+        number_t boundary = num_create_from_parts(NUM_HALF, NUM_PI);
         errno = 0;
-        number2_t result = num2_polylog1inv(boundary);
-        require(!num2_is_valid(result) && errno == EDOM, "reject exact named strip boundary");
-        num2_destroy(&boundary);
+        number_t result = num_polylog1inv(boundary);
+        require(!num_is_valid(result) && errno == EDOM, "reject exact named strip boundary");
+        num_destroy(&boundary);
         errno = 0;
-        result = num2_polylog1(NUM2_ONE);
-        require(!num2_is_valid(result) && errno == EDOM, "reject finite-only logarithm pole");
-        static number2_t (*const logarithms[])(number2_t) = {num2_log, num2_log1p, num2_log2, num2_log10};
+        result = num_polylog1(NUM_ONE);
+        require(!num_is_valid(result) && errno == EDOM, "reject finite-only logarithm pole");
+        static number_t (*const logarithms[])(number_t) = {num_log, num_log1p, num_log2, num_log10};
         for (unsigned operation = 0; operation < sizeof(logarithms) / sizeof(*logarithms); ++operation) {
             for (unsigned representation = 0; representation < 4; ++representation) {
-                number2_t endpoint = operation == 1 ? NUM2_NEG_ONE : NUM2_ZERO;
-                number2_t real = representation & 1 ? num2_create_from_double(operation == 1 ? -1 : 0) :
-                                                      num2_clone(endpoint);
-                number2_t imaginary = representation == 2 ? num2_clone(NUM2_ZERO) : num2_create_from_double(-0.0);
-                number2_t source = representation >= 2 ? num2_create_from_parts(real, imaginary) : num2_clone(real);
+                number_t endpoint = operation == 1 ? NUM_NEG_ONE : NUM_ZERO;
+                number_t real = representation & 1 ? num_create_from_double(operation == 1 ? -1 : 0) :
+                                                      num_clone(endpoint);
+                number_t imaginary = representation == 2 ? num_clone(NUM_ZERO) : num_create_from_double(-0.0);
+                number_t source = representation >= 2 ? num_create_from_parts(real, imaginary) : num_clone(real);
                 errno = 0;
-                number2_t pole = logarithms[operation](source);
-                require(!num2_is_valid(pole) && errno == EDOM,
+                number_t pole = logarithms[operation](source);
+                require(!num_is_valid(pole) && errno == EDOM,
                         "all logarithmic poles share EDOM across exact, ordinary and Cartesian representations");
-                num2_destroy(&real); num2_destroy(&imaginary); num2_destroy(&source); num2_destroy(&pole);
+                num_destroy(&real); num_destroy(&imaginary); num_destroy(&source); num_destroy(&pole);
             }
         }
         mpc_clear(input);
     }
     errno = 0;
-    require(!num2_is_valid(num2_polylog1((number2_t){0})) && errno == EINVAL, "reject invalid forward source");
+    require(!num_is_valid(num_polylog1((number_t){0})) && errno == EINVAL, "reject invalid forward source");
     errno = 0;
-    require(!num2_is_valid(num2_polylog1inv((number2_t){0})) && errno == EINVAL, "reject invalid inverse source");
+    require(!num_is_valid(num_polylog1inv((number_t){0})) && errno == EINVAL, "reject invalid inverse source");
 }
 
 static void named(void)
@@ -292,21 +292,21 @@ static void named(void)
     const size_t precisions[] = {2, 53, 106, 256, 1024};
     for (size_t n = 0; n < sizeof(precisions) / sizeof(*precisions); ++n) {
         size_t p = precisions[n];
-        require(!num2_set_default_prec_bits(p), "set named precision");
+        require(!num_set_default_prec_bits(p), "set named precision");
         mpc_t input;
         mpc_init2(input, p + 512);
         mpfr_const_pi(mpc_realref(input), MPFR_RNDN);
         mpfr_set_zero(mpc_imagref(input), 1);
         for (unsigned op = 0; op < 2; ++op)
-            check(NUM2_PI, input, p, op, true, 256);
+            check(NUM_PI, input, p, op, true, 256);
         mpfr_const_log2(mpc_realref(input), MPFR_RNDN);
         mpfr_const_pi(mpc_imagref(input), MPFR_RNDN);
         mpfr_div_2ui(mpc_imagref(input), mpc_imagref(input), 1, MPFR_RNDN);
-        number2_t source = num2_create_from_parts(NUM2_LN2, NUM2_PI_2);
+        number_t source = num_create_from_parts(NUM_LN2, NUM_PI_2);
         for (unsigned op = 0; op < 2; ++op)
             check(source, input, p, op, false, 256);
-        num2_destroy(&source);
-        const number2_t ordinates[] = {NUM2_E, NUM2_SQRT_2PI, NUM2_LN10, NUM2_2PI, NUM2_PI_SQUARED};
+        num_destroy(&source);
+        const number_t ordinates[] = {NUM_E, NUM_SQRT_2PI, NUM_LN10, NUM_2PI, NUM_PI_SQUARED};
         mpfr_t values[5];
         for (size_t c = 0; c < 5; ++c)
             mpfr_init2(values[c], p + 512);
@@ -322,21 +322,21 @@ static void named(void)
         mpfr_sqr(values[4], values[4], MPFR_RNDN);
         mpfr_set_d(mpc_realref(input), .5, MPFR_RNDN);
         for (size_t c = 0; c < 5; ++c) {
-            source = num2_create_from_parts(NUM2_HALF, ordinates[c]);
+            source = num_create_from_parts(NUM_HALF, ordinates[c]);
             if (c < 3) {
                 mpfr_set(mpc_imagref(input), values[c], MPFR_RNDN);
                 check(source, input, p, true, false, 256);
             } else {
                 errno = 0;
-                number2_t result = num2_polylog1inv(source);
-                require(!num2_is_valid(result) && errno == EDOM, "reject named ordinate outside principal strip");
-                num2_destroy(&result);
+                number_t result = num_polylog1inv(source);
+                require(!num_is_valid(result) && errno == EDOM, "reject named ordinate outside principal strip");
+                num_destroy(&result);
             }
-            require(num2_is_immortal(ordinates[c]), "strip query preserves named ordinate identity");
-            num2_destroy(&source);
+            require(num_is_immortal(ordinates[c]), "strip query preserves named ordinate identity");
+            num_destroy(&source);
             mpfr_clear(values[c]);
         }
-        require(num2_is_immortal(NUM2_PI) && num2_is_immortal(NUM2_LN2), "preserve immortal descriptors");
+        require(num_is_immortal(NUM_PI) && num_is_immortal(NUM_LN2), "preserve immortal descriptors");
         mpc_clear(input);
     }
 }
@@ -346,32 +346,32 @@ static void wide_and_cancellation(void)
     const size_t precisions[] = {511, 512, 513, 1024, 4096, 8192, 16384};
     for (size_t n = 0; n < sizeof(precisions) / sizeof(*precisions); ++n) {
         size_t p = precisions[n];
-        require(!num2_set_default_prec_bits(p), "set wide precision");
+        require(!num_set_default_prec_bits(p), "set wide precision");
         mpc_t input;
         mpc_init2(input, p);
         for (unsigned variant = 0; variant < 4; ++variant) {
             mpfr_set_si(mpc_realref(input), variant & 1 ? -23 : 17, MPFR_RNDN);
             mpfr_div_ui(mpc_realref(input), mpc_realref(input), 43, MPFR_RNDN);
             mpfr_set_zero(mpc_imagref(input), 1);
-            number2_t real = test_num2_from_mpfr(mpc_realref(input));
+            number_t real = test_num_from_mpfr(mpc_realref(input));
             for (unsigned op = 0; op < 2; ++op)
                 check(real, input, p, op, true, 256);
             mpfr_set_si(mpc_imagref(input), variant & 2 ? -97 : 11, MPFR_RNDN);
             mpfr_div_ui(mpc_imagref(input), mpc_imagref(input), 47, MPFR_RNDN);
-            number2_t imaginary = test_num2_from_mpfr(mpc_imagref(input));
-            number2_t source = num2_create_from_parts(real, imaginary);
+            number_t imaginary = test_num_from_mpfr(mpc_imagref(input));
+            number_t source = num_create_from_parts(real, imaginary);
             for (unsigned op = 0; op < 2; ++op)
                 check(source, input, p, op, false, 256);
-            num2_destroy(&real);
-            num2_destroy(&imaginary);
-            num2_destroy(&source);
+            num_destroy(&real);
+            num_destroy(&imaginary);
+            num_destroy(&source);
         }
         mpc_clear(input);
     }
     const size_t boundaries[] = {24, 53, 106, 256};
     for (size_t n = 0; n < sizeof(boundaries) / sizeof(*boundaries); ++n) {
         size_t p = boundaries[n];
-        require(!num2_set_default_prec_bits(p), "set cancellation precision");
+        require(!num_set_default_prec_bits(p), "set cancellation precision");
         mpc_t input;
         mpc_init2(input, p);
         mpfr_t boundary;
@@ -384,13 +384,13 @@ static void wide_and_cancellation(void)
         mpfr_acos(boundary, boundary, MPFR_RNDN);
         for (unsigned side = 0; side < 2; ++side) {
             mpfr_set(mpc_imagref(input), boundary, side ? MPFR_RNDU : MPFR_RNDD);
-            number2_t real = test_num2_from_mpfr(mpc_realref(input));
-            number2_t imaginary = test_num2_from_mpfr(mpc_imagref(input));
-            number2_t source = num2_create_from_parts(real, imaginary);
+            number_t real = test_num_from_mpfr(mpc_realref(input));
+            number_t imaginary = test_num_from_mpfr(mpc_imagref(input));
+            number_t source = num_create_from_parts(real, imaginary);
             check(source, input, p, true, false, p + 256);
-            num2_destroy(&real);
-            num2_destroy(&imaginary);
-            num2_destroy(&source);
+            num_destroy(&real);
+            num_destroy(&imaginary);
+            num_destroy(&source);
         }
         mpfr_clear(boundary);
         mpc_clear(input);
@@ -402,7 +402,7 @@ int main(int argc, char **argv)
     if (argc > 2 || (argc == 2 && strcmp(argv[1], "ordinary") && strcmp(argv[1], "tiny") &&
                      strcmp(argv[1], "branches") && strcmp(argv[1], "named") && strcmp(argv[1], "wide")))
         return 2;
-    size_t saved = num2_get_default_prec_bits();
+    size_t saved = num_get_default_prec_bits();
     if (argc == 1 || !strcmp(argv[1], "ordinary"))
         ordinary();
     if (argc == 1 || !strcmp(argv[1], "tiny"))
@@ -413,7 +413,7 @@ int main(int argc, char **argv)
         named();
     if (argc == 1 || !strcmp(argv[1], "wide"))
         wide_and_cancellation();
-    require(!num2_set_default_prec_bits(saved), "restore default precision");
+    require(!num_set_default_prec_bits(saved), "restore default precision");
     printf("PASS order-one polylogarithm family: %zu assertions\n", assertions);
     return 0;
 }

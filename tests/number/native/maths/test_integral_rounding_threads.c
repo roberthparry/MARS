@@ -13,7 +13,7 @@
 #include <pthread.h>
 #include <stdint.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_harness.h"
 #include "thread_fixture.h"
 
@@ -29,13 +29,13 @@ static size_t saved_precision;
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     return true;
 }
 
 static bool teardown_case(void)
 {
-    return test_assert_true(!num2_set_default_prec_bits(saved_precision), __FILE__, __LINE__,
+    return test_assert_true(!num_set_default_prec_bits(saved_precision), __FILE__, __LINE__,
             "restore original numerical precision");
 }
 
@@ -45,29 +45,30 @@ TEST_FIXTURE_TEARDOWN(teardown_case);
 static void *run(void *context)
 {
     worker_t *worker = context;
-    NUM2_SCOPE(scope);
-    number2_t real = num2_create_from_double(1.75), imaginary = num2_create_from_double(-0.25);
-    number2_t source = num2_create_from_parts(real, imaginary);
-    bool ok = scope && num2_is_valid(source);
+    NUM_SCOPE(scope);
+    number_t real = num_create_from_double(1.75), imaginary = num_create_from_double(-0.25);
+    bool constructed = !num_set_prec_bits(&real, 128) && !num_set_prec_bits(&imaginary, 128);
+    number_t source = num_create_from_parts(real, imaginary);
+    bool ok = scope && constructed && num_is_valid(source);
     int started = test_thread_gate_wait(worker->gate);
     ok = ok && started == 1;
-    static number2_t (*const functions[])(number2_t) = {num2_floor, num2_ceil, num2_round};
+    static number_t (*const functions[])(number_t) = {num_floor, num_ceil, num_round};
     for (unsigned iteration = 0; ok && iteration < 1000; ++iteration) {
         unsigned operation = (worker->identity + iteration) % 3;
-        number2_t result = functions[operation](source);
-        number2_t r = num2_real_part(result), i = num2_imag_part(result);
-        ok = num2_is_valid(result) && num2_is_valid(r) && num2_is_valid(i);
+        number_t result = functions[operation](source);
+        number_t r = num_real_part(result), i = num_imag_part(result);
+        ok = num_is_valid(result) && num_is_valid(r) && num_is_valid(i);
         if (ok) {
-            double a = num2_to_double(r), b = num2_to_double(i);
+            double a = num_to_double(r), b = num_to_double(i);
             ok = a == (operation ? 2 : 1) && b == (operation ? 0 : -1) &&
-                 (!operation || signbit(b)) && num2_get_prec_bits(r) == 128 && num2_get_prec_bits(i) == 128 &&
-                 num2_component_display(result, false) == NUM2_DISPLAY_EXACT &&
-                 num2_component_display(result, true) == NUM2_DISPLAY_EXACT;
+                 (!operation || signbit(b)) && num_get_prec_bits(r) == 128 && num_get_prec_bits(i) == 128 &&
+                 num_component_display(result, false) == NUM_DISPLAY_EXACT &&
+                 num_component_display(result, true) == NUM_DISPLAY_EXACT;
         }
         ++worker->assertions;
-        num2_destroy(&result);
-        num2_destroy(&r);
-        num2_destroy(&i);
+        num_destroy(&result);
+        num_destroy(&r);
+        num_destroy(&i);
     }
     return (void *)(uintptr_t)!ok;
 }
@@ -75,7 +76,7 @@ static void *run(void *context)
 static void first_use_publication(void)
 {
     enum {workers = 8};
-    TEST_ASSERT_TRUE(!num2_set_default_prec_bits(128), "original concurrent source precision");
+    TEST_ASSERT_TRUE(!num_set_default_prec_bits(128), "original concurrent source precision");
     test_thread_gate_t *gate = test_thread_gate_new();
     TEST_ASSERT_TRUE(gate != NULL, "coordinated first-use start gate");
     pthread_t threads[workers];
@@ -132,7 +133,7 @@ static void cancelled_partial_cohort(void)
 int tests_main(void)
 {
     TEST_SECTION("Native simultaneous integral-rounding publication");
-    TEST_RUN_IN_GROUP(first_use_publication, tests, "number2,rounding,threads");
-    TEST_RUN_IN_GROUP(cancelled_partial_cohort, tests, "number2,threads,cancellation");
+    TEST_RUN_IN_GROUP(first_use_publication, tests, "number,rounding,threads");
+    TEST_RUN_IN_GROUP(cancelled_partial_cohort, tests, "number,threads,cancellation");
     return TEST_EXIT_CODE();
 }

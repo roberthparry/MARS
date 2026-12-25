@@ -4,7 +4,7 @@
  *
  * Ordinary reusable test support imports exact stored source values and uses MPFR/MPC arithmetic.
  * No candidate coefficients or mathematical results enter the oracle. Native implementation sources
- * must not include or link this interface; public numerical callers use number2-t.h.
+ * must not include or link this interface; public numerical callers use number-t.h.
  */
 #pragma once
 
@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Evaluate an independently widened Euler--Maclaurin Gamma derivative.
@@ -34,4 +34,4 @@
  * direct-power algorithm; they never supply candidate digits or relax the final rounding comparison.
  * Every temporary is released, defaults and host mode are unchanged, and independent calls are reentrant.
  */
-bool test_polygamma_complex_reference(number2_t source, unsigned order, size_t guard, mpc_ptr output);
+bool test_polygamma_complex_reference(number_t source, unsigned order, size_t guard, mpc_ptr output);

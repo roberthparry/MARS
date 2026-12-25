@@ -17,11 +17,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_FLOAT_INTERNAL_ACCESS
-#include "number2_float_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
+#include "number_float_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions, inspected;
@@ -38,14 +38,14 @@ static void require(bool condition, const char *message)
 }
 
 typedef struct {
-    number2_t source;
-    number2_t answer;
+    number_t source;
+    number_t answer;
 } root_request_t;
 
 static void *nested_root(void *context)
 {
     root_request_t *request = context;
-    request->answer = num2_sqrt(request->source);
+    request->answer = num_sqrt(request->source);
     return context;
 }
 
@@ -68,7 +68,7 @@ static void check(sqlite3_stmt *row)
     uint64_t words[2][17], state = (UINT64_C(0xa9f31e76b12d4057) ^ selected) | 1;
     unsigned high_bits = (unsigned)((bits - 1) % 64 + 1);
     uint64_t mask = high_bits == 64 ? UINT64_MAX : (UINT64_C(1) << high_bits) - 1;
-    number2_t parts[2] = {0};
+    number_t parts[2] = {0};
     mpz_t integer;
     mpz_init(integer);
     mpc_t input, work, expected, wider;
@@ -76,7 +76,7 @@ static void check(sqlite3_stmt *row)
     mpc_init2(work, precision + 512);
     mpc_init2(expected, precision);
     mpc_init2(wider, precision);
-    require(!num2_set_default_prec_bits(precision), "selected output precision");
+    require(!num_set_default_prec_bits(precision), "selected output precision");
     for (unsigned axis = 0; axis < 2; ++axis) {
         for (size_t i = 0; i < count; ++i)
             words[axis][i] = pattern ? UINT64_MAX : next_word(&state);
@@ -84,15 +84,15 @@ static void check(sqlite3_stmt *row)
         words[axis][count - 1] = (words[axis][count - 1] & mask) | (UINT64_C(1) << (high_bits - 1));
         int64_t scale = 1 - (int64_t)bits - (axis ? gap : 0);
         bool negative = (signs & (1u << axis)) != 0;
-        parts[axis] = num2_float_publish(numf_from_words(words[axis], count, scale, negative, precision));
-        require(num2_is_valid(parts[axis]), "exact original dense component");
+        parts[axis] = num_float_publish(numf_from_words(words[axis], count, scale, negative, precision));
+        require(num_is_valid(parts[axis]), "exact original dense component");
         mpz_import(integer, count, -1, sizeof(uint64_t), 0, 0, words[axis]);
         if (negative)
             mpz_neg(integer, integer);
         mpfr_set_z_2exp(axis ? mpc_imagref(input) : mpc_realref(input), integer, scale, MPFR_RNDN);
     }
-    number2_t source = num2_create_from_parts(parts[0], parts[1]);
-    require(num2_is_valid(source), "owning original Cartesian source");
+    number_t source = num_create_from_parts(parts[0], parts[1]);
+    require(num_is_valid(source), "owning original Cartesian source");
     for (unsigned guard = 0; guard < 2; ++guard) {
         mpc_set_prec(work, precision + (guard ? 512 : 256));
         mpc_sqrt(work, input, MPC_RNDNN);
@@ -112,17 +112,17 @@ static void check(sqlite3_stmt *row)
                 require(numf_workspace_run_sized(nested_root, &request, 128) == &request, "nested workspace");
             else
                 nested_root(&request);
-            require(num2_is_valid(request.answer), "persistent owning root");
+            require(num_is_valid(request.answer), "persistent owning root");
             for (unsigned axis = 0; axis < 2; ++axis) {
-                number2_t component = axis ? num2_imag_part(request.answer) : num2_real_part(request.answer);
+                number_t component = axis ? num_imag_part(request.answer) : num_real_part(request.answer);
                 mpfr_srcptr target = axis ? mpc_imagref(expected) : mpc_realref(expected);
-                require(num2_get_prec_bits(component) == precision, "physical output precision");
-                require(test_num2_real_to_mpfr(component, observed) && mpfr_equal_p(observed, target),
+                require(num_get_prec_bits(component) == precision, "physical output precision");
+                require(test_num_real_to_mpfr(component, observed) && mpfr_equal_p(observed, target),
                         "complete persistent coordinate");
                 require(!!mpfr_signbit(observed) == !!mpfr_signbit(target), "coordinate sign");
-                num2_destroy(&component);
+                num_destroy(&component);
             }
-            num2_destroy(&request.answer);
+            num_destroy(&request.answer);
             require(fegetround() == modes[mode], "hardware direction preserved");
         }
     }
@@ -130,15 +130,15 @@ static void check(sqlite3_stmt *row)
     mpfr_clear(observed);
     mpc_clear(input); mpc_clear(work); mpc_clear(expected); mpc_clear(wider);
     mpz_clear(integer);
-    num2_destroy(&source); num2_destroy(parts); num2_destroy(parts + 1);
+    num_destroy(&source); num_destroy(parts); num_destroy(parts + 1);
     ++inspected;
 }
 
 /* Read stable fixture identities; neither a build nor the test creates or changes its database. */
 int main(void)
 {
-    size_t saved_precision = num2_get_default_prec_bits();
-    const char *selection = getenv("NUMBER2_DENSE_ROOT_CASE");
+    size_t saved_precision = num_get_default_prec_bits();
+    const char *selection = getenv("NUMBER_DENSE_ROOT_CASE");
     sqlite3 *database = NULL;
     sqlite3_stmt *rows = NULL;
     require(sqlite3_open_v2("tests/tests.db", &database,
@@ -151,7 +151,7 @@ int main(void)
         check(rows);
     require(status == SQLITE_DONE && inspected, "complete selected catalogue");
     sqlite3_finalize(rows); sqlite3_close(database);
-    require(!num2_set_default_prec_bits(saved_precision), "restore original default precision");
+    require(!num_set_default_prec_bits(saved_precision), "restore original default precision");
     printf("PASS dense complex roots: %zu cases, %zu assertions\n", inspected, assertions);
     return 0;
 }

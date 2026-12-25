@@ -26,6 +26,8 @@
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_internal.h"
 #define MARS_EXPR_INTERNAL_ACCESS
+#include "expr_bindings.h"
+#define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_stringout.h"
 #define MARS_EXPR_STRINGOUT_INTERNAL_ACCESS
 #include "expr_stringout_internal.h"
@@ -358,6 +360,22 @@ const TeX_model_node_t *expr_notation_name(notation_build_t *build, const char *
     return result;
 }
 
+/* Preserve symbolic constants when removing a displayed leading minus. */
+static const TeX_model_node_t *positive_constant(notation_build_t *build, const expr_t *expression)
+{
+    if (expr_tostring_should_emit_binding_expr(expression)) {
+        expr_binding_expr_t *positive = expr_binding_expr_simplify(
+            expr_binding_expr_new_neg(expr_binding_expr_clone(expression->binding_expr)));
+        const TeX_model_node_t *result = expr_notation_binding(build, positive);
+        expr_binding_expr_free(positive);
+        return result;
+    }
+    number_t magnitude = num_neg(expression->c);
+    const TeX_model_node_t *result = notation_build_number(build, magnitude);
+    num_destroy(&magnitude);
+    return result;
+}
+
 static const TeX_model_node_t *build_expression(notation_build_t *build, const expr_t *expression)
 {
     if (expression == build->detached_distribution)
@@ -413,6 +431,11 @@ static const TeX_model_node_t *build_expression(notation_build_t *build, const e
         return notation_build_node(build, (TeX_node_view_t){.kind = presentation, .child_count = 1u}, &child);
     }
     if (kind == EXPR_KIND_NEG || kind == EXPR_KIND_SQRT) {
+        if (kind == EXPR_KIND_NEG && expr_is_neg(expression->a))
+            return notation_build_expr(build, expression->a->a);
+        if (kind == EXPR_KIND_NEG && expr_tostring_is_negative_const(expression->a) &&
+            (!expression->a->binding_expr || !expression->a->binding_expr->has_samples))
+            return positive_constant(build, expression->a);
         const TeX_model_node_t *children[] = {notation_build_expr(build, expression->a)};
         return notation_build_node(build, (TeX_node_view_t){
             .kind = kind == EXPR_KIND_NEG ? TeX_NODE_NEGATIVE : TeX_NODE_ROOT, .child_count = 1u}, children);

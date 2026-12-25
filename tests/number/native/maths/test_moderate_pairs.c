@@ -16,7 +16,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_harness.h"
 #include "numeric_fixture.h"
 
@@ -27,7 +29,7 @@ static sqlite3_stmt *rows, *answers;
 static uint64_t *expected_words[2][2][2];
 static test_root_dyadic_t expected[2][2][2];
 static char *pending_text[4];
-static number2_t pending_answers[2];
+static number_t pending_answers[2];
 static size_t saved_precision, selected_precision;
 static unsigned selected_identity;
 static int saved_mode;
@@ -52,7 +54,7 @@ static void release_expected(void)
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     saved_mode = fegetround();
     return test_assert_true(saved_mode != -1, __FILE__, __LINE__, "original host rounding mode");
 }
@@ -60,7 +62,7 @@ static bool setup_case(void)
 static bool teardown_case(void)
 {
     for (unsigned result = 0; result < 2; ++result)
-        num2_destroy(pending_answers + result);
+        num_destroy(pending_answers + result);
     release_expected();
     for (unsigned slot = 0; slot < sizeof(pending_text) / sizeof(*pending_text); ++slot)
         keep_text(NULL, slot);
@@ -68,7 +70,7 @@ static bool teardown_case(void)
     answers = rows = NULL;
     int closed = sqlite3_close(database);
     database = NULL;
-    bool restored = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
+    bool restored = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
     return test_assert_true(finalized_answers == SQLITE_OK && finalized_rows == SQLITE_OK && closed == SQLITE_OK && restored,
             __FILE__, __LINE__, "release paired fixtures and restore caller numerical policies");
 }
@@ -76,18 +78,18 @@ static bool teardown_case(void)
 TEST_FIXTURE_SETUP(setup_case);
 TEST_FIXTURE_TEARDOWN(teardown_case);
 
-static void check_source(number2_t source, unsigned first)
+static void check_source(number_t source, unsigned first)
 {
-    number2_t numerator = {0}, denominator = {0};
-    TEST_ASSERT_TRUE(num2_get_fraction_parts(source, &numerator, &denominator), "complete original coordinate ratio");
-    char *top = keep_text(num2_to_c_string(numerator), 2);
-    char *bottom = keep_text(num2_to_c_string(denominator), 3);
+    number_t numerator = {0}, denominator = {0};
+    TEST_ASSERT_TRUE(number_real_fraction_parts(source, &numerator, &denominator), "complete original coordinate ratio");
+    char *top = keep_text(num_to_c_string(numerator), 2);
+    char *bottom = keep_text(num_to_c_string(denominator), 3);
     const char *wanted_top = (const char *)sqlite3_column_text(rows, first);
     const char *wanted_bottom = (const char *)sqlite3_column_text(rows, first + 1);
     TEST_ASSERT_TRUE(top && bottom && wanted_top && wanted_bottom &&
             !strcmp(top, wanted_top) && !strcmp(bottom, wanted_bottom), "independently captured exact source coordinate");
-    num2_destroy(&numerator);
-    num2_destroy(&denominator);
+    num_destroy(&numerator);
+    num_destroy(&denominator);
 }
 
 static void load_answers(unsigned identity, size_t precision)
@@ -112,39 +114,39 @@ static void load_answers(unsigned identity, size_t precision)
 
 static void fixture(void)
 {
-    NUM2_SCOPE(outer);
+    NUM_SCOPE(outer);
     TEST_ASSERT_TRUE(outer != NULL, "ordinary paired source lifetime scope");
     unsigned identity = (unsigned)sqlite3_column_int(rows, 0);
     size_t precision = (size_t)sqlite3_column_int64(rows, 1);
     bool cartesian = sqlite3_column_type(rows, 3) != SQLITE_NULL;
-    TEST_ASSERT_TRUE(identity && precision && !fesetround(FE_TONEAREST) && !num2_set_default_prec_bits(precision),
+    TEST_ASSERT_TRUE(identity && precision && !fesetround(FE_TONEAREST) && !num_set_default_prec_bits(precision),
             "retained source precision and capture rounding");
-    number2_t real = num2_create_from_string((const char *)sqlite3_column_text(rows, 2));
-    number2_t imaginary = cartesian ? num2_create_from_string((const char *)sqlite3_column_text(rows, 3)) : NUM2_ZERO;
-    number2_t source = cartesian ? num2_create_from_parts(real, imaginary) : num2_clone(real);
-    number2_t original = num2_clone(source);
-    TEST_ASSERT_TRUE(num2_is_valid(source) && num2_is_valid(original), "original source and independent comparison copy");
+    number_t real = num_create_from_string((const char *)sqlite3_column_text(rows, 2));
+    number_t imaginary = cartesian ? num_create_from_string((const char *)sqlite3_column_text(rows, 3)) : NUM_ZERO;
+    number_t source = cartesian ? num_create_from_parts(real, imaginary) : num_clone(real);
+    number_t original = num_clone(source);
+    TEST_ASSERT_TRUE(num_is_valid(source) && num_is_valid(original), "original source and independent comparison copy");
     check_source(real, 4);
     check_source(imaginary, 6);
-    char *before = keep_text(num2_to_c_string(source), 0);
+    char *before = keep_text(num_to_c_string(source), 0);
     TEST_ASSERT_TRUE(before != NULL, "complete original source snapshot");
     load_answers(identity, precision);
     for (unsigned family = 0; family < 2; ++family)
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             TEST_ASSERT_TRUE(!fesetround(modes[mode]), "host rounding selection");
-            num2_scope_t *scope = num2_scope_enter();
+            num_scope_t *scope = num_scope_enter();
             TEST_ASSERT_TRUE(scope != NULL, "paired temporary lifetime scope");
-            int status = family ? num2_sinhcosh(source, pending_answers, pending_answers + 1) :
-                                  num2_sincos(source, pending_answers, pending_answers + 1);
+            int status = family ? num_sinhcosh(source, pending_answers, pending_answers + 1) :
+                                  num_sincos(source, pending_answers, pending_answers + 1);
             for (unsigned result = 0; result < 2; ++result)
-                pending_answers[result] = num2_scope_detach(pending_answers[result]);
-            num2_scope_leave(&scope);
+                pending_answers[result] = num_scope_detach(pending_answers[result]);
+            num_scope_leave(&scope);
             TEST_ASSERT_TRUE(!status, "both paired answers returned successfully");
             for (unsigned result = 0; result < 2; ++result) {
-                number2_t answer = pending_answers[result];
-                TEST_ASSERT_TRUE(num2_is_valid(answer) && num2_get_prec_bits(answer) == precision,
+                number_t answer = pending_answers[result];
+                TEST_ASSERT_TRUE(num_is_valid(answer) && num_get_prec_bits(answer) == precision,
                         "escaped physical answer precision");
-                number2_t parts[] = {num2_real_part(answer), num2_imag_part(answer)};
+                number_t parts[] = {num_real_part(answer), num_imag_part(answer)};
                 for (unsigned component = 0; component < (cartesian ? 2u : 1u); ++component) {
                     bool matched = test_numeric_dyadic_matches(parts[component], precision,
                             expected[family][result][component]);
@@ -153,20 +155,20 @@ static void fixture(void)
                                 identity, precision, family, mode, result, component, errno);
                     TEST_ASSERT_TRUE(matched, "complete correctly rounded paired coordinate and signed zero");
                 }
-                num2_destroy(parts);
-                num2_destroy(parts + 1);
-                num2_destroy(pending_answers + result);
+                num_destroy(parts);
+                num_destroy(parts + 1);
+                num_destroy(pending_answers + result);
             }
-            char *after = keep_text(num2_to_c_string(source), 1);
-            TEST_ASSERT_TRUE(after && !strcmp(before, after) && num2_eq(source, original), "source preservation");
-            TEST_ASSERT_TRUE(fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+            char *after = keep_text(num_to_c_string(source), 1);
+            TEST_ASSERT_TRUE(after && !strcmp(before, after) && num_eq(source, original), "source preservation");
+            TEST_ASSERT_TRUE(fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                     "caller policy preservation");
         }
 }
 
 static void run_rows(void)
 {
-    const char *path = getenv("NUMBER2_MODERATE_PAIR_DATABASE");
+    const char *path = getenv("NUMBER_MODERATE_PAIR_DATABASE");
     const char *query = "SELECT c.id,c.bits,c.real_text,c.imaginary_text,r.numerator,r.denominator,i.numerator,i.denominator "
         "FROM paired_moderate_case c JOIN moderate_pair_source_expected r ON r.id=c.id AND r.component=0 "
         "JOIN moderate_pair_source_expected i ON i.id=c.id AND i.component=1 "
@@ -224,21 +226,21 @@ int tests_main(void)
         {513, "budget_513"},
         {1024, "budget_1024"},
     };
-    const char *choice = getenv("NUMBER2_MODERATE_PAIR_CASE");
+    const char *choice = getenv("NUMBER_MODERATE_PAIR_CASE");
     char *end = NULL;
     unsigned long requested = choice ? strtoul(choice, &end, 10) : 0;
     TEST_SECTION("Native complete-bit circular and hyperbolic pairs");
     if (choice && (!*choice || *end || requested > UINT_MAX))
-        TEST_RUN_IN_GROUP(invalid_selection, tests, "number2,paired,isolated");
+        TEST_RUN_IN_GROUP(invalid_selection, tests, "number,paired,isolated");
     else if (requested) {
         selected_identity = (unsigned)requested;
         selected_precision = 0;
-        TEST_RUN_IN_GROUP(run_rows, tests, "number2,paired,isolated");
+        TEST_RUN_IN_GROUP(run_rows, tests, "number,paired,isolated");
     } else
         for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
             selected_identity = 0;
             selected_precision = cases[i].precision;
-            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number2,paired", run_rows);
+            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number,paired", run_rows);
         }
     return TEST_EXIT_CODE();
 }

@@ -321,6 +321,10 @@ char *expr_number_to_string_local(number_t value)
         return text;
     }
 
+    if (num_is_nan(value)) {
+        num_destroy(&value);
+        return expr_tostring_xstrdup("NAN");
+    }
     if (num_is_inf(value)) {
         if (num_get_sign(value) < 0) {
             num_destroy(&value);

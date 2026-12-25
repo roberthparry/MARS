@@ -1381,6 +1381,20 @@ static void test_trig_group(void)
     TEST_RUN_SUBTEST(test_hyperbolic, NULL);
 }
 
+static void test_cylinder_axis_compatibility(void)
+{
+    static qcomplex_t (*const functions[])(qcomplex_t, qcomplex_t) = {
+        qc_bessel_J, qc_bessel_I, qc_bessel_Y, qc_struve_H, qc_struve_L
+    };
+    qcomplex_t order = qcz(0.25, 0.375);
+    qcomplex_t upper = qcz(-1.25, 0.0), signed_axis = qcz(-1.25, -0.0);
+    for (size_t i = 0; i < sizeof functions / sizeof *functions; ++i)
+        check_qc("cylinder signed axis retains documented upper bank", functions[i](order, signed_axis),
+                 functions[i](order, upper), 1e-28);
+    check_qc("Lommel signed axis retains documented upper bank", qc_lommel_S(order, qcr(0.5), signed_axis),
+             qc_lommel_S(order, qcr(0.5), upper), 1e-28);
+}
+
 static void test_bessel_i(void)
 {
     qcomplex_t points[] = {qcz(1.25, 0.75), qcz(-1.25, 0.75), qcz(-1.25, -0.75), qci(3.0)};
@@ -1561,6 +1575,7 @@ static void example_sgn(void)
 static void test_special_group(void)
 {
     TEST_RUN_SUBTEST(test_sgn, "qcomplex,signal,sgn");
+    TEST_RUN_SUBTEST(test_cylinder_axis_compatibility, NULL);
     TEST_RUN_SUBTEST(test_bessel_i, NULL);
     TEST_RUN_SUBTEST(test_struve_l, NULL);
     TEST_RUN_SUBTEST(test_struve_h, NULL);
@@ -1835,7 +1850,8 @@ static void test_transcendental_reference_case(const void *data)
     static qcomplex_t (*const operations[])(qcomplex_t) = {
         qc_exp, qc_sin, qc_cos, qc_sinh, qc_cosh, qc_tanh, qc_coth, qc_atan, qc_log, qc_log10, qc_asin, qc_acos,
         qc_asinh, qc_acosh, qc_atanh, qc_tan, qc_cot, reference_from_polar,
-        qc_sinc, qc_normal_pdf, qc_normal_logpdf, qc_cubrt, qci_inv, qc_sec, qc_cosec, qc_sech, qc_cosech
+        qc_sinc, qc_normal_pdf, qc_normal_logpdf, qc_cubrt, qci_inv, qc_sec, qc_cosec, qc_sech, qc_cosech,
+        qc_digamma, qc_trigamma, qc_tetragamma
     };
     const test_database_case_t *row = data;
     unsigned operation = 0;

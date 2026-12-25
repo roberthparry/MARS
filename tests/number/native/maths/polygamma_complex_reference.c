@@ -16,7 +16,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "polygamma_complex_reference.h"
 
@@ -72,18 +72,18 @@ static size_t reference_shift_guard(mpq_t *source, unsigned order)
     return extra;
 }
 
-/* All mathematics belongs to the independent oracle; Number2 supplies only original stored inputs. */
-bool test_polygamma_complex_reference(number2_t source, unsigned order, size_t guard, mpc_ptr output)
+/* All mathematics belongs to the independent oracle; Number supplies only original stored inputs. */
+bool test_polygamma_complex_reference(number_t source, unsigned order, size_t guard, mpc_ptr output)
 {
-    if (!output || order > 4096 || guard < 128 || guard > 32768 || !num2_is_finite(source)) return false;
-    number2_t component[] = {num2_real_part(source), num2_imag_part(source)};
+    if (!output || order > 4096 || guard < 128 || guard > 32768 || !num_is_finite(source)) return false;
+    number_t component[] = {num_real_part(source), num_imag_part(source)};
     mpq_t ratio[2];
     mpq_inits(ratio[0], ratio[1], NULL);
     bool ok = true;
     size_t span = 0, target = (size_t)mpfr_get_prec(mpc_realref(output));
     for (unsigned part = 0; part < 2; ++part) {
-        ok = ok && (num2_is_exact(component[part]) || !num2_constant_name(component[part])) &&
-             test_num2_to_q(component[part], ratio[part]);
+        ok = ok && (num_is_exact(component[part]) || !num_constant_name(component[part])) &&
+             test_num_to_q(component[part], ratio[part]);
         if (ok) {
             size_t numerator = mpz_sizeinbase(mpq_numref(ratio[part]), 2);
             size_t denominator = mpz_sizeinbase(mpq_denref(ratio[part]), 2);
@@ -93,7 +93,7 @@ bool test_polygamma_complex_reference(number2_t source, unsigned order, size_t g
                 if (bits > span) span = bits;
             }
         }
-        num2_destroy(component + part);
+        num_destroy(component + part);
     }
     bool pole = !mpq_sgn(ratio[1]) && mpq_sgn(ratio[0]) <= 0 && mpz_cmp_ui(mpq_denref(ratio[0]), 1) == 0;
     bool reflected = order <= 3 && mpq_cmp_si(ratio[0], -100000, 1) < 0 &&

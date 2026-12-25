@@ -16,7 +16,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_harness.h"
 #include "numeric_fixture.h"
 
@@ -26,7 +28,7 @@ static sqlite3 *database;
 static sqlite3_stmt *rows;
 static uint64_t *expected_words[2];
 static char *pending_text[4];
-static number2_t pending_answer;
+static number_t pending_answer;
 static size_t saved_precision, selected_precision;
 static unsigned selected_identity;
 static int saved_mode;
@@ -41,14 +43,14 @@ static char *keep_text(char *text, unsigned slot)
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     saved_mode = fegetround();
     return test_assert_true(saved_mode != -1, __FILE__, __LINE__, "original host rounding mode");
 }
 
 static bool teardown_case(void)
 {
-    num2_destroy(&pending_answer);
+    num_destroy(&pending_answer);
     for (unsigned i = 0; i < sizeof(expected_words) / sizeof(*expected_words); ++i) {
         free(expected_words[i]);
         expected_words[i] = NULL;
@@ -59,7 +61,7 @@ static bool teardown_case(void)
     rows = NULL;
     int closed = sqlite3_close(database);
     database = NULL;
-    bool restored = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
+    bool restored = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
     return test_assert_true(finalized == SQLITE_OK && closed == SQLITE_OK && restored,
             __FILE__, __LINE__, "release Cartesian fixtures and restore numerical policies");
 }
@@ -67,37 +69,37 @@ static bool teardown_case(void)
 TEST_FIXTURE_SETUP(setup_case);
 TEST_FIXTURE_TEARDOWN(teardown_case);
 
-static void check_source(number2_t component, unsigned first)
+static void check_source(number_t component, unsigned first)
 {
-    number2_t numerator = {0}, denominator = {0};
-    TEST_ASSERT_TRUE(num2_get_fraction_parts(component, &numerator, &denominator), "complete original coordinate ratio");
-    char *top = keep_text(num2_to_c_string(numerator), 2);
-    char *bottom = keep_text(num2_to_c_string(denominator), 3);
+    number_t numerator = {0}, denominator = {0};
+    TEST_ASSERT_TRUE(number_real_fraction_parts(component, &numerator, &denominator), "complete original coordinate ratio");
+    char *top = keep_text(num_to_c_string(numerator), 2);
+    char *bottom = keep_text(num_to_c_string(denominator), 3);
     const char *expected_top = (const char *)sqlite3_column_text(rows, first);
     const char *expected_bottom = (const char *)sqlite3_column_text(rows, first + 1);
     TEST_ASSERT_TRUE(top && bottom && expected_top && expected_bottom &&
             !strcmp(top, expected_top) && !strcmp(bottom, expected_bottom),
             "original exact fraction or captured decimal agrees with independent complete source ratio");
-    num2_destroy(&numerator);
-    num2_destroy(&denominator);
+    num_destroy(&numerator);
+    num_destroy(&denominator);
 }
 
 static void fixture(void)
 {
-    num2_destroy(&pending_answer);
-    NUM2_SCOPE(outer);
+    num_destroy(&pending_answer);
+    NUM_SCOPE(outer);
     TEST_ASSERT_TRUE(outer != NULL, "ordinary Cartesian fixture lifetime scope");
     unsigned identity = (unsigned)sqlite3_column_int(rows, 0);
     size_t precision = (size_t)sqlite3_column_int64(rows, 1);
-    TEST_ASSERT_TRUE(identity && precision && !fesetround(FE_TONEAREST) && !num2_set_default_prec_bits(precision),
+    TEST_ASSERT_TRUE(identity && precision && !fesetround(FE_TONEAREST) && !num_set_default_prec_bits(precision),
             "retained fixture precision and original capture environment");
-    number2_t real = num2_create_from_string((const char *)sqlite3_column_text(rows, 2));
-    number2_t imaginary = num2_create_from_string((const char *)sqlite3_column_text(rows, 3));
-    number2_t source = num2_create_from_parts(real, imaginary), original = num2_clone(source);
-    TEST_ASSERT_TRUE(num2_is_valid(source) && num2_is_valid(original), "live source and independent comparison copy");
+    number_t real = num_create_from_string((const char *)sqlite3_column_text(rows, 2));
+    number_t imaginary = num_create_from_string((const char *)sqlite3_column_text(rows, 3));
+    number_t source = num_create_from_parts(real, imaginary), original = num_clone(source);
+    TEST_ASSERT_TRUE(num_is_valid(source) && num_is_valid(original), "live source and independent comparison copy");
     check_source(real, 4);
     check_source(imaginary, 6);
-    char *before = keep_text(num2_to_c_string(source), 0);
+    char *before = keep_text(num_to_c_string(source), 0);
     TEST_ASSERT_TRUE(before != NULL, "complete original Cartesian snapshot");
     test_root_dyadic_t expected[2];
     TEST_ASSERT_TRUE(test_root_dyadic_load_hex(rows, 8, expected_words, expected) &&
@@ -105,32 +107,32 @@ static void fixture(void)
             "both independently widened complete expected coordinates");
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         TEST_ASSERT_TRUE(!fesetround(modes[mode]), "host rounding selection");
-        num2_scope_t *scope = num2_scope_enter();
+        num_scope_t *scope = num_scope_enter();
         TEST_ASSERT_TRUE(scope != NULL, "ordinary source scope");
-        pending_answer = num2_scope_detach(num2_exp(source));
-        num2_scope_leave(&scope);
-        TEST_ASSERT_TRUE(num2_is_valid(pending_answer) && num2_get_prec_bits(pending_answer) == precision,
+        pending_answer = num_scope_detach(num_exp(source));
+        num_scope_leave(&scope);
+        TEST_ASSERT_TRUE(num_is_valid(pending_answer) && num_get_prec_bits(pending_answer) == precision,
                 "escaped physical result precision");
-        number2_t part[] = {num2_real_part(pending_answer), num2_imag_part(pending_answer)};
+        number_t part[] = {num_real_part(pending_answer), num_imag_part(pending_answer)};
         for (unsigned coordinate = 0; coordinate < 2; ++coordinate) {
             bool matched = test_numeric_dyadic_matches(part[coordinate], precision, expected[coordinate]);
             if (!matched)
                 fprintf(stderr, "Cartesian exponential case=%u bits=%zu mode=%u coordinate=%u errno=%d\n",
                         identity, precision, mode, coordinate, errno);
             TEST_ASSERT_TRUE(matched, "complete correctly rounded result coordinate and signed zero");
-            num2_destroy(part + coordinate);
+            num_destroy(part + coordinate);
         }
-        char *after = keep_text(num2_to_c_string(source), 1);
-        TEST_ASSERT_TRUE(after && !strcmp(before, after) && num2_eq(source, original), "original source preservation");
-        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+        char *after = keep_text(num_to_c_string(source), 1);
+        TEST_ASSERT_TRUE(after && !strcmp(before, after) && num_eq(source, original), "original source preservation");
+        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                 "caller policy preservation");
-        num2_destroy(&pending_answer);
+        num_destroy(&pending_answer);
     }
 }
 
 static void run_rows(void)
 {
-    const char *path = getenv("NUMBER2_COMPLEX_EXP_DATABASE");
+    const char *path = getenv("NUMBER_COMPLEX_EXP_DATABASE");
     const char *query = "SELECT c.id,c.bits,c.real_text,c.imaginary_text,"
         "r.source_numerator,r.source_denominator,i.source_numerator,i.source_denominator,"
         "r.significand,r.scale,r.negative,i.significand,i.scale,i.negative "
@@ -180,21 +182,21 @@ int tests_main(void)
         {6656, "budget_6656"},
         {8192, "budget_8192"},
     };
-    const char *choice = getenv("NUMBER2_COMPLEX_EXP_CASE");
+    const char *choice = getenv("NUMBER_COMPLEX_EXP_CASE");
     char *end = NULL;
     unsigned long requested = choice ? strtoul(choice, &end, 10) : 0;
     TEST_SECTION("Native complete-bit Cartesian exponential fixtures");
     if (choice && (!*choice || *end || requested > UINT_MAX))
-        TEST_RUN_IN_GROUP(invalid_selection, tests, "number2,complex,exp,isolated");
+        TEST_RUN_IN_GROUP(invalid_selection, tests, "number,complex,exp,isolated");
     else if (requested) {
         selected_identity = (unsigned)requested;
         selected_precision = 0;
-        TEST_RUN_IN_GROUP(run_rows, tests, "number2,complex,exp,isolated");
+        TEST_RUN_IN_GROUP(run_rows, tests, "number,complex,exp,isolated");
     } else
         for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
             selected_identity = 0;
             selected_precision = cases[i].precision;
-            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number2,complex,exp", run_rows);
+            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number,complex,exp", run_rows);
         }
     return TEST_EXIT_CODE();
 }

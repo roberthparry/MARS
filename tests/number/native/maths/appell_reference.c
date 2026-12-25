@@ -12,48 +12,48 @@
 #include <mpfr.h>
 #include <mpc.h>
 
+#include "legacy_number-t.h"
 #include "number-t.h"
-#include "number2-t.h"
 #include "test_numeric_reference.h"
-#define MARS_NUMBER2_BENCH_VALUES_ACCESS
+#define MARS_NUMBER_BENCH_VALUES_ACCESS
 #include "bench_reference_values.h"
 #include "appell_reference.h"
 #include "appell_family_reference.h"
 
-static bool coordinate(number2_t source, mpfr_ptr result)
+static bool coordinate(number_t source, mpfr_ptr result)
 {
-    const char *name = num2_constant_name(source);
+    const char *name = num_constant_name(source);
     if (name && !strcmp(name, "π")) { mpfr_const_pi(result, MPFR_RNDN); return true; }
-    return test_num2_real_to_mpfr(source, result);
+    return test_num_real_to_mpfr(source, result);
 }
 
-static bool capture(number2_t source, mpc_ptr result)
+static bool capture(number_t source, mpc_ptr result)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
     bool ok = coordinate(real, mpc_realref(result)) && coordinate(imaginary, mpc_imagref(result));
-    num2_destroy(&real); num2_destroy(&imaginary);
+    num_destroy(&real); num_destroy(&imaginary);
     return ok;
 }
 
 /* Unnamed stored floats fit exactly at this reference budget; rounded rationals do not qualify. */
-static bool exact_stored_capture(number2_t source, mpc_srcptr captured, size_t working)
+static bool exact_stored_capture(number_t source, mpc_srcptr captured, size_t working)
 {
     bool ok = true;
     for (unsigned c = 0; ok && c < 2; ++c) {
-        number2_t part = c ? num2_imag_part(source) : num2_real_part(source);
+        number_t part = c ? num_imag_part(source) : num_real_part(source);
         mpfr_srcptr ordinate = c ? mpc_imagref(captured) : mpc_realref(captured);
-        ok = num2_is_zero(part) ? mpfr_zero_p(ordinate) :
-             !num2_is_exact(part) && !num2_constant_name(part) &&
-             num2_get_prec_bits(part) <= working && !mpfr_zero_p(ordinate);
-        num2_destroy(&part);
+        ok = num_is_zero(part) ? mpfr_zero_p(ordinate) :
+             !num_is_exact(part) && !num_constant_name(part) &&
+             num_get_prec_bits(part) <= working && !mpfr_zero_p(ordinate);
+        num_destroy(&part);
     }
     return ok;
 }
 
 /* Conjugate original binomial factors have real Taylor coefficients throughout the admitted disc. */
-static bool real_conjugate_pair(const number2_t *inputs, mpc_t *sources, size_t variables, size_t working)
+static bool real_conjugate_pair(const number_t *inputs, mpc_t *sources, size_t variables, size_t working)
 {
-    if (variables != 2 || !num2_is_real(inputs[0]) || !num2_is_real(inputs[1])) return false;
+    if (variables != 2 || !num_is_real(inputs[0]) || !num_is_real(inputs[1])) return false;
     mpfr_t temporary;
     mpfr_init2(temporary, working);
     bool ok = true;
@@ -77,16 +77,16 @@ static size_t terminating_degree(mpc_srcptr source)
 
 static bool established(mpc_t *sources, size_t working, mpfr_ptr real, mpfr_ptr imaginary)
 {
-    size_t saved = num_get_default_prec_bits();
-    number_t captured[6];
+    size_t saved = legacy_num_get_default_prec_bits();
+    legacy_number_t captured[6];
     for (unsigned k = 0; k < 6; ++k) captured[k] = bench_number_from_mpc(sources[k], working);
-    num_set_default_prec_bits(working);
-    number_t value = num_appell_F1(captured[0], captured[2], captured[4], captured[1], captured[3], captured[5]);
-    number_t x = num_real_part(value), y = num_imag_part(value);
-    bool ok = num_is_finite(value) && bench_number_to_mpfr(x, real) && bench_number_to_mpfr(y, imaginary);
-    num_destroy(&x); num_destroy(&y); num_destroy(&value);
-    for (unsigned k = 0; k < 6; ++k) num_destroy(captured + k);
-    num_set_default_prec_bits(saved);
+    legacy_num_set_default_prec_bits(working);
+    legacy_number_t value = legacy_num_appell_F1(captured[0], captured[2], captured[4], captured[1], captured[3], captured[5]);
+    legacy_number_t x = legacy_num_real_part(value), y = legacy_num_imag_part(value);
+    bool ok = legacy_num_is_finite(value) && bench_number_to_mpfr(x, real) && bench_number_to_mpfr(y, imaginary);
+    legacy_num_destroy(&x); legacy_num_destroy(&y); legacy_num_destroy(&value);
+    for (unsigned k = 0; k < 6; ++k) legacy_num_destroy(captured + k);
+    legacy_num_set_default_prec_bits(saved);
     return ok;
 }
 
@@ -181,7 +181,7 @@ static bool convolution(mpc_t *sources, size_t variables, size_t degree, size_t 
 }
 
 /* Rebuild independent reference inputs for every wider attempt; no native mathematical answer is used. */
-bool test_appell_reference(const number2_t *inputs, size_t variables, size_t working,
+bool test_appell_reference(const number_t *inputs, size_t variables, size_t working,
                            mpfr_ptr real, mpfr_ptr imaginary)
 {
     if (!inputs || variables > 16 || working < 512 || working > 16384 || !real || !imaginary || real == imaginary)
@@ -223,12 +223,12 @@ bool test_appell_reference(const number2_t *inputs, size_t variables, size_t wor
     return ok;
 }
 
-static size_t original_degree(number2_t source, mpc_srcptr captured)
+static size_t original_degree(number_t source, mpc_srcptr captured)
 {
-    return num2_is_real(source) && num2_is_integer(source) ? terminating_degree(captured) : SIZE_MAX;
+    return num_is_real(source) && num_is_integer(source) ? terminating_degree(captured) : SIZE_MAX;
 }
 
-static bool family_real_symmetry(unsigned family, const number2_t *inputs, mpc_t *sources, size_t working)
+static bool family_real_symmetry(unsigned family, const number_t *inputs, mpc_t *sources, size_t working)
 {
     static const unsigned left[5][3] = {
         [2] = {1, 3, 5},
@@ -240,8 +240,8 @@ static bool family_real_symmetry(unsigned family, const number2_t *inputs, mpc_t
         [3] = {1, 3, 6},
         [4] = {3, 5, 0}
     };
-    bool ok = family == 2 ? num2_is_real(inputs[0]) : family == 3 ? num2_is_real(inputs[4]) :
-        num2_is_real(inputs[0]) && num2_is_real(inputs[1]);
+    bool ok = family == 2 ? num_is_real(inputs[0]) : family == 3 ? num_is_real(inputs[4]) :
+        num_is_real(inputs[0]) && num_is_real(inputs[1]);
     mpfr_t temporary;
     mpfr_init2(temporary, working);
     for (unsigned k = 0; ok && k < (family == 4 ? 2u : 3u); ++k) {
@@ -296,7 +296,7 @@ static bool family_reference_bounds(unsigned family, mpc_t *z, const size_t axis
 }
 
 /* F3 deliberately uses unnormalised2F0 coefficients, independently of the candidate fallback's binomial weights. */
-bool test_appell_family_reference(unsigned family, const number2_t *inputs, size_t working,
+bool test_appell_family_reference(unsigned family, const number_t *inputs, size_t working,
                                    mpfr_ptr real, mpfr_ptr imaginary)
 {
     if (family < 2 || family > 4 || !inputs || working < 512 || working > 16384 ||
@@ -313,7 +313,7 @@ bool test_appell_family_reference(unsigned family, const number2_t *inputs, size
         if (other < degree) degree = other;
     }
     for (unsigned axis = 0; ok && axis < 2; ++axis) {
-        if (num2_is_zero(inputs[argument + axis])) axis_degree[axis] = 0;
+        if (num_is_zero(inputs[argument + axis])) axis_degree[axis] = 0;
         else if (family != 4) {
             unsigned upper = family == 2 ? axis + 1 : axis;
             axis_degree[axis] = original_degree(inputs[upper], z[upper]);

@@ -85,6 +85,16 @@ static void number_angle_identity_controls(void)
               num_is_immortal(half) && num_eq(half, NUM_HALF) && num_is_immortal(quarter) &&
               num_eq(quarter, NUM_SQRT2_OVER_TWO) && num_is_zero(cardinal) && num_is_exact(cancelled) &&
               num_is_zero(cancelled) && num_is_exact(ratio) && num_eq(ratio, NUM_TWO) && num_is_zero(hyperbolic);
+    test_detail_output("identity controls: offsets=%d/%d/%d; inverse aliases=%d/%d/%d; named outputs=%d/%d/%d; "
+                        "sum=%d; cancellation=%d/%d; ratio=%d/%d; imaginary angle=%d",
+                        !num_is_zero(residual) && num_get_sign(residual) < 0, !num_is_zero(ordinary),
+                        !num_is_zero(small) && num_get_sign(small) > 0,
+                        num_is_immortal(a) && num_eq(a, NUM_PI_4), num_is_immortal(b) && num_eq(b, NUM_PI_2),
+                        num_is_immortal(c) && num_eq(c, NUM_PI_2), num_is_immortal(zero) && num_is_zero(zero),
+                        num_is_immortal(half) && num_eq(half, NUM_HALF),
+                        num_is_immortal(quarter) && num_eq(quarter, NUM_SQRT2_OVER_TWO), num_is_zero(cardinal),
+                        num_is_exact(cancelled), num_is_zero(cancelled), num_is_exact(ratio), num_eq(ratio, NUM_TWO),
+                        num_is_zero(hyperbolic));
     num_set_default_prec_bits(saved);
     TEST_ASSERT_TRUE(ok, "special values return native constants while genuine offsets and approximate π stay numerical");
 }
@@ -98,6 +108,7 @@ static void number_result_display_controls(void)
     number_t fibonacci = num_fibonacci(10), partition = num_partition(five);
     number_t two = num_create_from_long(2), three = num_create_from_long(3);
     number_t floating_two = num_create_from_double(2), floating_three = num_create_from_double(3);
+    number_t magnitude = num_abs(num_create_from_string("3+4i"));
     const struct { number_t value; num_display_t display; long expected; } cases[] = {
         [ 0] = {cosine,                               NUM_DISPLAY_FLOATING,   1},
         [ 1] = {factorial,                            NUM_DISPLAY_EXACT,    120},
@@ -114,6 +125,9 @@ static void number_result_display_controls(void)
         [12] = {num_pow(two, floating_three),          NUM_DISPLAY_FLOATING,   8},
         [13] = {num_pow(floating_two, three),          NUM_DISPLAY_FLOATING,   8},
         [14] = {num_pow(floating_two, floating_three), NUM_DISPLAY_FLOATING,   8},
+        [15] = {num_pow(cosine, three),                NUM_DISPLAY_FLOATING,   1},
+        [16] = {num_pow_int(cosine, 3),                NUM_DISPLAY_FLOATING,   1},
+        [17] = {magnitude,                            NUM_DISPLAY_FLOATING,   5},
     };
     bool ok = num_is_exact(cosine) && num_is_immortal(cosine) && num_eq(cosine, NUM_ONE) &&
               num_display_kind(NUM_ONE) == NUM_DISPLAY_EXACT;
@@ -125,6 +139,10 @@ static void number_result_display_controls(void)
         ok = num_eq(cases[i].value, expected) && num_display_kind(cases[i].value) == cases[i].display &&
              num_display_kind(copy) == cases[i].display && num_display_kind(precise) == cases[i].display &&
              num_eq(loaded, expected) && num_display_kind(loaded) == cases[i].display && ok;
+        test_detail_output("display control %zu: original=%d, clone=%d, widened=%d, saved=%d; expected=%d; equal=%d/%d",
+                            i, num_display_kind(cases[i].value), num_display_kind(copy), num_display_kind(precise),
+                            num_display_kind(loaded), cases[i].display, num_eq(cases[i].value, expected),
+                            num_eq(loaded, expected));
         string_free(record);
     }
     number_t rational_power = num_pow(two, NUM_NEG_ONE);
@@ -146,6 +164,14 @@ static void number_result_display_controls(void)
          num_is_exact(tagged_mixed) && num_display_kind(tagged_mixed) == NUM_DISPLAY_MIXED &&
          num_component_display(tagged_copy, false) == NUM_DISPLAY_FLOATING &&
          num_component_display(tagged_copy, true) == NUM_DISPLAY_EXACT && num_eq(tagged_copy, tagged_mixed) && ok;
+    test_detail_output("display controls: rational power=%d/%d/%d; root=%d; mixed=%d/%d/%d/%d/%d; "
+                        "mixed copy=%d/%d; tagged=%d/%d/%d/%d/%d",
+                        num_eq(rational_power, NUM_HALF), num_is_exact(rational_power), num_display_kind(rational_power),
+                        num_display_kind(root), num_display_kind(mixed), !num_is_exact(mixed),
+                        num_is_exact(exact_complex), num_component_display(mixed, false), num_component_display(mixed, true),
+                        num_display_kind(mixed_copy), num_eq(mixed_copy, mixed), num_is_exact(tagged_mixed),
+                        num_display_kind(tagged_mixed), num_component_display(tagged_copy, false),
+                        num_component_display(tagged_copy, true), num_eq(tagged_copy, tagged_mixed));
     string_free(mixed_record);
     string_free(tagged_record);
     TEST_ASSERT_TRUE(ok, "native display categories survive copies, precision, arithmetic and storage without changing values");

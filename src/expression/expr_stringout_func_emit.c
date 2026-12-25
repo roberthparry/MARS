@@ -12,7 +12,6 @@
 /* Recursive executable Function body rendering. */
 
 #include <ctype.h>
-#include <gmp.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>

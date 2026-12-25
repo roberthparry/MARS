@@ -13,16 +13,16 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "bessel_reference.h"
 
-static bool capture(number2_t source, mpc_ptr output)
+static bool capture(number_t source, mpc_ptr output)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
-    bool ok = test_num2_real_to_mpfr(real, mpc_realref(output)) &&
-              test_num2_real_to_mpfr(imaginary, mpc_imagref(output));
-    num2_destroy(&real); num2_destroy(&imaginary);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
+    bool ok = test_num_real_to_mpfr(real, mpc_realref(output)) &&
+              test_num_real_to_mpfr(imaginary, mpc_imagref(output));
+    num_destroy(&real); num_destroy(&imaginary);
     return ok;
 }
 
@@ -131,12 +131,12 @@ static bool half_k_reference(mpc_ptr output, long twice, mpc_srcptr z, size_t wo
 }
 
 /* Independent source captures, two distinct guard budgets and separate engines precede candidate work. */
-bool test_bessel_second_reference(number2_t order, number2_t argument, bool modified, size_t guard, mpc_ptr output)
+bool test_bessel_second_reference(number_t order, number_t argument, bool modified, size_t guard, mpc_ptr output)
 {
     if (!output || !guard || guard > 32768) return false;
-    number2_t re = num2_real_part(argument), im = num2_imag_part(argument);
-    double size = fabs(num2_to_double(re)) + fabs(num2_to_double(im));
-    num2_destroy(&re); num2_destroy(&im);
+    number_t re = num_real_part(argument), im = num_imag_part(argument);
+    double size = fabs(num_to_double(re)) + fabs(num_to_double(im));
+    num_destroy(&re); num_destroy(&im);
     if (!isfinite(size) || size > 2000) return false;
     size_t working = (size_t)mpc_get_prec(output) + guard + 512 + (size_t)ceil(4 * size);
     if (working > 131072) return false;
@@ -167,12 +167,12 @@ bool test_bessel_second_reference(number2_t order, number2_t argument, bool modi
         if (complete && !modified && index < 0 && (magnitude & 1)) mpc_neg(answer, answer, MPC_RNDNN);
     } else if (ok && half && modified) complete = half_k_reference(answer, half_index, z, working);
     else if (ok) {
-        number2_t opposite = num2_neg(order);
+        number_t opposite = num_neg(order);
         if (half) {
-            complete = num2_is_valid(opposite) && test_bessel_reference(opposite, argument, false, 128, answer);
+            complete = num_is_valid(opposite) && test_bessel_reference(opposite, argument, false, 128, answer);
             if (complete && (half_index % 4 + 4) % 4 == 1) mpc_neg(answer, answer, MPC_RNDNN);
         } else {
-            complete = num2_is_valid(opposite) && test_bessel_reference(order, argument, modified, 128, a) &&
+            complete = num_is_valid(opposite) && test_bessel_reference(order, argument, modified, 128, a) &&
                        test_bessel_reference(opposite, argument, modified, 128, b);
             if (complete) {
                 mpfr_const_pi(pi, MPFR_RNDN); mpc_mul_fr(phase, nu, pi, MPC_RNDNN);
@@ -186,7 +186,7 @@ bool test_bessel_second_reference(number2_t order, number2_t argument, bool modi
                 }
             }
         }
-        num2_destroy(&opposite);
+        num_destroy(&opposite);
     }
     complete = complete && mpfr_number_p(mpc_realref(answer)) && mpfr_number_p(mpc_imagref(answer));
     if (complete) mpc_set(output, answer, MPC_RNDNN);

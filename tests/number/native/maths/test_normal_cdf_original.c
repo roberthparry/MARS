@@ -15,7 +15,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #define MARS_COMPLEX_ERROR_FORWARD_REFERENCE_ACCESS
 #include "complex_error_forward_reference.h"
@@ -45,11 +45,11 @@ static void require(bool condition, const char *message)
     }
 }
 
-static number2_t source_coordinate(coordinate_t fixture)
+static number_t source_coordinate(coordinate_t fixture)
 {
-    static const number2_t *const named[] = {&NUM2_PI, &NUM2_E, &NUM2_SQRT_HALF, &NUM2_INV_E, &NUM2_LN2};
-    return fixture.kind ? num2_clone(*named[fixture.kind - 1]) :
-        num2_create_from_frac(fixture.numerator, fixture.denominator);
+    static const number_t *const named[] = {&NUM_PI, &NUM_E, &NUM_SQRT_HALF, &NUM_INV_E, &NUM_LN2};
+    return fixture.kind ? num_clone(*named[fixture.kind - 1]) :
+        num_create_from_frac(fixture.numerator, fixture.denominator);
 }
 
 static void reference_e(mpfr_ptr value)
@@ -121,9 +121,9 @@ static void reference(mpc_ptr output, const fixture_t *fixture, unsigned extra)
 
 int main(void)
 {
-    const char *selected = getenv("NUMBER2_CDF_PRECISION");
+    const char *selected = getenv("NUMBER_CDF_PRECISION");
     precision = selected ? strtoul(selected, NULL, 10) : 53;
-    require(!num2_set_default_prec_bits(precision), "requested effective precision");
+    require(!num_set_default_prec_bits(precision), "requested effective precision");
     static const fixture_t fixtures[] = {
         {{0, 1, 3}, {0, 0, 1}, false}, {{0, -7, 11}, {0, 0, 1}, false},
         {{0, 200, 3}, {0, 0, 1}, false}, {{0, -200, 3}, {0, 0, 1}, false},
@@ -135,7 +135,7 @@ int main(void)
         {{0, 0, 1}, {0, 2, 3}, true}, {{0, 1, 3}, {0, 0, 1}, true}
     };
     static const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
-    const char *case_text = getenv("NUMBER2_CDF_CASE");
+    const char *case_text = getenv("NUMBER_CDF_CASE");
     int original_mode = fegetround();
     mpc_t expected, confirmed, actual;
     mpc_init2(expected, precision);
@@ -145,40 +145,40 @@ int main(void)
         if (case_text && strtoul(case_text, NULL, 10) != current_case)
             continue;
         const fixture_t *fixture = fixtures + current_case;
-        number2_t real = source_coordinate(fixture->real), imaginary = source_coordinate(fixture->imaginary);
-        number2_t source = fixture->cartesian ? num2_create_from_parts(real, imaginary) : num2_clone(real);
-        number2_t snapshot = num2_clone(source);
-        require(num2_is_valid(source) && num2_is_valid(snapshot), "original exact or named owner");
+        number_t real = source_coordinate(fixture->real), imaginary = source_coordinate(fixture->imaginary);
+        number_t source = fixture->cartesian ? num_create_from_parts(real, imaginary) : num_clone(real);
+        number_t snapshot = num_clone(source);
+        require(num_is_valid(source) && num_is_valid(snapshot), "original exact or named owner");
         reference(expected, fixture, 512);
         reference(confirmed, fixture, 1024);
         require(!mpc_cmp(expected, confirmed), "independent wider source recaptures agree");
         for (current_mode = 0; current_mode < sizeof(modes) / sizeof(*modes); ++current_mode) {
             require(!fesetround(modes[current_mode]), "select host rounding mode");
-            number2_t result = num2_normal_cdf(source);
-            require(num2_is_valid(result), "native original-source cumulative owner");
-            number2_t r = num2_real_part(result), i = num2_imag_part(result);
-            require(test_num2_to_mpfr(r, mpc_realref(actual)), "stored final real coordinate");
+            number_t result = num_normal_cdf(source);
+            require(num_is_valid(result), "native original-source cumulative owner");
+            number_t r = num_real_part(result), i = num_imag_part(result);
+            require(test_num_to_mpfr(r, mpc_realref(actual)), "stored final real coordinate");
             if (fixture->cartesian)
-                require(test_num2_to_mpfr(i, mpc_imagref(actual)) &&
-                        num2_get_prec_bits(i) == precision, "stored final imaginary coordinate and precision");
+                require(test_num_to_mpfr(i, mpc_imagref(actual)) &&
+                        num_get_prec_bits(i) == precision, "stored final imaginary coordinate and precision");
             else
                 mpfr_set_zero(mpc_imagref(actual), 1);
             if (mpc_cmp(actual, expected))
                 mpfr_fprintf(stderr, "observed=(%Ra,%Ra) expected=(%Ra,%Ra)\n",
                              mpc_realref(actual), mpc_imagref(actual),
                              mpc_realref(expected), mpc_imagref(expected));
-            require(!mpc_cmp(actual, expected) && num2_get_prec_bits(r) == precision,
+            require(!mpc_cmp(actual, expected) && num_get_prec_bits(r) == precision,
                     "both final coordinates match wider mathematical sources");
-            require(num2_eq(source, snapshot) && fegetround() == modes[current_mode] &&
-                    num2_get_default_prec_bits() == precision, "source, mode and defaults remain unchanged");
-            num2_destroy(&i);
-            num2_destroy(&r);
-            num2_destroy(&result);
+            require(num_eq(source, snapshot) && fegetround() == modes[current_mode] &&
+                    num_get_default_prec_bits() == precision, "source, mode and defaults remain unchanged");
+            num_destroy(&i);
+            num_destroy(&r);
+            num_destroy(&result);
         }
-        num2_destroy(&snapshot);
-        num2_destroy(&source);
-        num2_destroy(&imaginary);
-        num2_destroy(&real);
+        num_destroy(&snapshot);
+        num_destroy(&source);
+        num_destroy(&imaginary);
+        num_destroy(&real);
     }
     require(!fesetround(original_mode), "restore original host mode");
     mpc_clear(actual);

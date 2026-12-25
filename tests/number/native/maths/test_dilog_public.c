@@ -14,9 +14,11 @@
 #include <stdlib.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
 #include "test_numeric_reference.h"
-#define MARS_NUMBER2_DILOG_REFERENCE_ACCESS
+#define MARS_NUMBER_DILOG_REFERENCE_ACCESS
 #include "dilog_reference.h"
 
 static size_t precision, selected, assertions;
@@ -30,24 +32,24 @@ static void require(bool condition, const char *message)
     }
 }
 
-static bool capture(number2_t source, mpfr_ptr lower, mpfr_ptr upper)
+static bool capture(number_t source, mpfr_ptr lower, mpfr_ptr upper)
 {
-    if (num2_is_immortal(source) && (source.storage[0] == NUM2_PI.storage[0] ||
-        source.storage[0] == NUM2_PI_3.storage[0])) {
+    if (num_is_immortal(source) && (source.storage[0] == NUM_PI.storage[0] ||
+        source.storage[0] == NUM_PI_3.storage[0])) {
         mpfr_const_pi(lower, MPFR_RNDD);
         mpfr_const_pi(upper, MPFR_RNDU);
-        if (source.storage[0] == NUM2_PI_3.storage[0]) {
+        if (source.storage[0] == NUM_PI_3.storage[0]) {
             mpfr_div_ui(lower, lower, 3, MPFR_RNDD);
             mpfr_div_ui(upper, upper, 3, MPFR_RNDU);
         }
         return true;
     }
-    if (num2_is_immortal(source) && source.storage[0] == NUM2_LN2.storage[0]) {
+    if (num_is_immortal(source) && source.storage[0] == NUM_LN2.storage[0]) {
         mpfr_const_log2(lower, MPFR_RNDD);
         mpfr_const_log2(upper, MPFR_RNDU);
         return true;
     }
-    return test_num2_real_enclose_mpfr(source, lower, upper);
+    return test_num_real_enclose_mpfr(source, lower, upper);
 }
 
 static void rounded_endpoints(mpfr_ptr output, mpfr_srcptr lower, mpfr_srcptr upper)
@@ -60,7 +62,7 @@ static void rounded_endpoints(mpfr_ptr output, mpfr_srcptr lower, mpfr_srcptr up
     mpfr_clear(other);
 }
 
-static void axis_reference(number2_t source, bool cut, int side, size_t offset,
+static void axis_reference(number_t source, bool cut, int side, size_t offset,
                             size_t working, mpfr_ptr real, mpfr_ptr imaginary)
 {
     mpfr_t x, y, a, b, lower, upper, other, pi;
@@ -102,9 +104,9 @@ static void axis_reference(number2_t source, bool cut, int side, size_t offset,
     mpfr_clears(x, y, a, b, lower, upper, other, pi, (mpfr_ptr)0);
 }
 
-static void check_axis(number2_t source, bool cut, int side, size_t offset)
+static void check_axis(number_t source, bool cut, int side, size_t offset)
 {
-    const char *selection = getenv("NUMBER2_DILOG_CASE");
+    const char *selection = getenv("NUMBER_DILOG_CASE");
     if (selection && selected != strtoul(selection, NULL, 10))
         return;
     mpfr_t expected[2], confirmed[2], actual, zero;
@@ -114,20 +116,20 @@ static void check_axis(number2_t source, bool cut, int side, size_t offset)
     require(mpfr_equal_p(expected[0], confirmed[0]) && mpfr_equal_p(expected[1], confirmed[1]),
             "two independent widened references agree");
     mpfr_set_zero(zero, side < 0 ? -1 : 1);
-    number2_t ordinate = side ? test_num2_from_mpfr(zero) : (number2_t){0};
-    number2_t argument = side ? num2_create_from_parts(source, ordinate) : num2_clone(source);
-    number2_t snapshot = num2_clone(argument);
-    require(num2_is_valid(argument) && num2_is_valid(snapshot), "original scalar/axis fixture");
+    number_t ordinate = side ? test_num_from_mpfr(zero) : (number_t){0};
+    number_t argument = side ? num_create_from_parts(source, ordinate) : num_clone(source);
+    number_t snapshot = num_clone(argument);
+    require(num_is_valid(argument) && num_is_valid(snapshot), "original scalar/axis fixture");
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     int saved_mode = fegetround();
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         require(!fesetround(modes[mode]), "set host mode");
-        number2_t result = num2_dilog(argument);
-        require(num2_is_valid(result), "public principal result");
-        number2_t components[2] = {num2_real_part(result), num2_imag_part(result)};
+        number_t result = num_dilog(argument);
+        require(num_is_valid(result), "public principal result");
+        number_t components[2] = {num_real_part(result), num_imag_part(result)};
         for (unsigned component = 0; component < (side || cut ? 2u : 1u); ++component) {
-            require(num2_get_effective_prec_bits(components[component]) == precision, "component target precision");
-            require(test_num2_real_to_mpfr(components[component], actual), "export public coordinate");
+            require(num_get_effective_prec_bits(components[component]) == precision, "component target precision");
+            require(test_num_real_to_mpfr(components[component], actual), "export public coordinate");
             if (!mpfr_equal_p(actual, expected[component]) || (mpfr_zero_p(actual) &&
                 mpfr_signbit(actual) != mpfr_signbit(expected[component]))) {
                 mpfr_fprintf(stderr, "component=%u actual=%Ra expected=%Ra\n", component, actual, expected[component]);
@@ -135,60 +137,60 @@ static void check_axis(number2_t source, bool cut, int side, size_t offset)
             }
             ++assertions;
         }
-        require(num2_eq(argument, snapshot), "source unchanged");
-        require(num2_get_default_prec_bits() == precision && fegetround() == modes[mode], "defaults and host mode");
-        num2_destroy(components);
-        num2_destroy(components + 1);
-        num2_destroy(&result);
+        require(num_eq(argument, snapshot), "source unchanged");
+        require(num_get_default_prec_bits() == precision && fegetround() == modes[mode], "defaults and host mode");
+        num_destroy(components);
+        num_destroy(components + 1);
+        num_destroy(&result);
     }
     require(!fesetround(saved_mode), "restore host mode");
-    num2_destroy(&ordinate);
-    num2_destroy(&argument);
-    num2_destroy(&snapshot);
+    num_destroy(&ordinate);
+    num_destroy(&argument);
+    num_destroy(&snapshot);
     mpfr_clears(expected[0], expected[1], confirmed[0], confirmed[1], actual, zero, (mpfr_ptr)0);
 }
 
 int main(void)
 {
-    NUM2_SCOPE(scope);
-    const char *budget = getenv("NUMBER2_DILOG_PRECISION");
+    NUM_SCOPE(scope);
+    const char *budget = getenv("NUMBER_DILOG_PRECISION");
     precision = budget ? strtoul(budget, NULL, 10) : 53;
-    require(scope && !num2_set_default_prec_bits(precision), "scope and precision");
+    require(scope && !num_set_default_prec_bits(precision), "scope and precision");
     static const double values[] = {.5, -0.0, 0, -1, 1, 1.5, 2, -2, -10, 10,
                                     .999, 1.001, .99999, 1.00001, .501, .75, 1.25, 1e-30, -1e-30};
     mpfr_t stored;
     mpfr_init2(stored, precision);
     for (size_t index = 0; index < sizeof(values) / sizeof(*values); ++index) {
         mpfr_set_d(stored, values[index], MPFR_RNDN);
-        number2_t source = test_num2_from_mpfr(stored);
+        number_t source = test_num_from_mpfr(stored);
         bool cut = mpfr_cmp_ui(stored, 1) > 0;
         for (unsigned bank = 0; bank < 3; ++bank) {
             selected = 3 * index + bank;
             check_axis(source, cut, bank == 0 ? 0 : bank == 1 ? 1 : -1, 0);
         }
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     selected = 100;
-    check_axis(NUM2_PI, true, 0, 0);
+    check_axis(NUM_PI, true, 0, 0);
     selected = 101;
-    check_axis(NUM2_PI_3, true, 0, 0);
+    check_axis(NUM_PI_3, true, 0, 0);
     selected = 102;
-    check_axis(NUM2_LN2, false, 0, 0);
+    check_axis(NUM_LN2, false, 0, 0);
     selected = 103;
-    check_axis(NUM2_PI_3, true, 1, 0);
+    check_axis(NUM_PI_3, true, 1, 0);
     selected = 104;
-    check_axis(NUM2_PI_3, true, -1, 0);
+    check_axis(NUM_PI_3, true, -1, 0);
     if (precision <= 256) {
         static const size_t distances[] = {32, 1024, 1000000};
         for (size_t index = 0; index < sizeof(distances) / sizeof(*distances); ++index) {
             selected = 200 + index;
-            number2_t denominator = num2_shl(NUM2_ONE, distances[index]);
-            number2_t epsilon = num2_div(NUM2_ONE, denominator);
-            number2_t source = num2_add(NUM2_ONE, epsilon);
+            number_t denominator = number_shl_floor(NUM_ONE, distances[index]);
+            number_t epsilon = num_div(NUM_ONE, denominator);
+            number_t source = num_add(NUM_ONE, epsilon);
             check_axis(source, true, 0, distances[index]);
-            num2_destroy(&denominator);
-            num2_destroy(&epsilon);
-            num2_destroy(&source);
+            num_destroy(&denominator);
+            num_destroy(&epsilon);
+            num_destroy(&source);
         }
     }
     mpfr_clear(stored);

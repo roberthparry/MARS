@@ -12,7 +12,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#define MARS_NUMBER2_LAMBERT_COMPLEX_REFERENCE_ACCESS
+#define MARS_NUMBER_LAMBERT_COMPLEX_REFERENCE_ACCESS
 #include "lambert_complex_reference.h"
 
 /* A contraction enclosure is independent of the candidate's derivative and cubic trial policy. */

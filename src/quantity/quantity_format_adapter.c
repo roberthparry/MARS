@@ -26,7 +26,7 @@ typedef struct {
     quantity_fmt_kind_t kind;
     style_t style;
     int places;
-    bool target, attached, refresh;
+    bool target, attached, refresh, masked;
 } quantity_fmt_plan_t;
 
 static bool quantity_fmt_error(fmt_error_t *error, fmt_code_t code, const char *message)
@@ -203,6 +203,7 @@ static bool quantity_fmt_prepare(const fmt_options_t *options, void **prepared, 
     }
     if (token == 2)
         length = 0;
+    plan->masked = length != 0;
     string_t *pattern = string_new_with("{value");
     bool ok = pattern && (!length || (string_append_cstr(pattern, ":mask:") >= 0 &&
                string_append_bytes(pattern, text, length) == 0)) && string_append_cstr(pattern, "}") >= 0;
@@ -239,6 +240,8 @@ static string_t *quantity_fmt_render(const void *data, const fmt_options_t *opti
     string_t *out = NULL;
     if (!valid || !num_is_finite(value))
         quantity_fmt_error(error, FMT_ERROR_TYPE, "quantity target unit is incompatible with its dimensions or kind");
+    else if (plan->masked && !num_is_real(value))
+        quantity_fmt_error(error, FMT_ERROR_TYPE, "quantity numeric masks require a real scalar");
     else if (plan->kind == QUANTITY_FMT_DMS) {
         if (!num_is_real(value))
             quantity_fmt_error(error, FMT_ERROR_TYPE, "DMS requires a finite real angle");

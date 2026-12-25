@@ -14,7 +14,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 static size_t precision, assertions, selected;
@@ -30,26 +30,26 @@ static void require(bool condition, const char *message)
     }
 }
 
-static bool scalar_capture(number2_t source, mpfr_ptr output)
+static bool scalar_capture(number_t source, mpfr_ptr output)
 {
-    if (!num2_is_exact(source))
-        return test_num2_to_mpfr(source, output);
+    if (!num_is_exact(source))
+        return test_num_to_mpfr(source, output);
     mpq_t exact;
     mpq_init(exact);
-    bool ok = test_num2_to_q(source, exact);
+    bool ok = test_num_to_q(source, exact);
     if (ok)
         mpfr_set_q(output, exact, MPFR_RNDN);
     mpq_clear(exact);
     return ok;
 }
 
-static void capture(number2_t source, mpc_ptr output)
+static void capture(number_t source, mpc_ptr output)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
     require(scalar_capture(real, mpc_realref(output)) && scalar_capture(imaginary, mpc_imagref(output)),
             "original or result Cartesian capture");
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+    num_destroy(&real);
+    num_destroy(&imaginary);
 }
 
 static void reference(mpc_ptr output, mpc_srcptr source, size_t extra)
@@ -83,10 +83,10 @@ finish:
 
 int main(void)
 {
-    NUM2_SCOPE(scope);
-    const char *chosen = getenv("NUMBER2_SINC_PRECISION"), *case_choice = getenv("NUMBER2_SINC_CASE");
+    NUM_SCOPE(scope);
+    const char *chosen = getenv("NUMBER_SINC_PRECISION"), *case_choice = getenv("NUMBER_SINC_CASE");
     precision = chosen ? strtoul(chosen, NULL, 10) : 53;
-    require(scope && !num2_set_default_prec_bits(precision), "caller scope and requested precision");
+    require(scope && !num_set_default_prec_bits(precision), "caller scope and requested precision");
     const double inputs[][2] = {{.125, .25}, {.25, .125}, {.5, .25}, {1, .125}, {-1, .125},
         {.75, -.25}, {-.75, -.125}, {.0625, .0625}, {1.25, .25}, {-.25, -.25}, {.015625, .015625},
         {0, .25}, {0, -.25}, {0, 2}, {0, -2}, {.25, 0}, {.25, -0.0}, {1.25, 0},
@@ -103,35 +103,35 @@ int main(void)
     for (selected = 0; selected < sizeof(inputs) / sizeof(*inputs); ++selected) {
         if (case_choice && selected != strtoul(case_choice, NULL, 10))
             continue;
-        number2_t real = num2_create_from_double(inputs[selected][0]);
-        number2_t imaginary = num2_create_from_double(inputs[selected][1]);
-        number2_t source = num2_create_from_parts(real, imaginary), snapshot = num2_clone(source);
-        require(num2_is_valid(source) && num2_is_valid(snapshot), "original Cartesian owner");
+        number_t real = num_create_from_double(inputs[selected][0]);
+        number_t imaginary = num_create_from_double(inputs[selected][1]);
+        number_t source = num_create_from_parts(real, imaginary), snapshot = num_clone(source);
+        require(num_is_valid(source) && num_is_valid(snapshot), "original Cartesian owner");
         capture(source, original);
         reference(expected, original, 512);
         reference(confirmed, original, 1024);
         require(mpc_cmp(expected, confirmed) == 0, "two widened final reference roundings");
         for (mode = 0; mode < 4; ++mode) {
             require(!fesetround(modes[mode]), "set host mode");
-            number2_t result = num2_sinc(source);
-            require(num2_is_valid(result), "native owning complex sinc");
+            number_t result = num_sinc(source);
+            require(num_is_valid(result), "native owning complex sinc");
             capture(result, actual);
             if (mpc_cmp(actual, expected)) {
                 mpfr_fprintf(stderr, "real observed=%Ra expected=%Ra\n", mpc_realref(actual), mpc_realref(expected));
                 mpfr_fprintf(stderr, "imag observed=%Ra expected=%Ra\n", mpc_imagref(actual), mpc_imagref(expected));
             }
             require(mpc_cmp(actual, expected) == 0 &&
-                    (num2_is_exact(result) || num2_get_prec_bits(result) == precision),
+                    (num_is_exact(result) || num_get_prec_bits(result) == precision),
                     "independent component rounding and final precision");
-            require(num2_eq(source, snapshot) && num2_get_default_prec_bits() == precision &&
+            require(num_eq(source, snapshot) && num_get_default_prec_bits() == precision &&
                     fegetround() == modes[mode], "source, default and host mode unchanged");
-            num2_destroy(&result);
+            num_destroy(&result);
         }
         require(!fesetround(saved), "restore host mode");
-        num2_destroy(&snapshot);
-        num2_destroy(&source);
-        num2_destroy(&imaginary);
-        num2_destroy(&real);
+        num_destroy(&snapshot);
+        num_destroy(&source);
+        num_destroy(&imaginary);
+        num_destroy(&real);
     }
     mpc_clear(original);
     mpc_clear(expected);

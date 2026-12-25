@@ -16,19 +16,19 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_FLOAT_INTERNAL_ACCESS
-#include "number2_float_internal.h"
-#define MARS_NUMBER2_COMPLEX_INTERNAL_ACCESS
-#include "number2_complex_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
+#include "number_float_internal.h"
+#define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
+#include "number_complex_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_numeric_reference.h"
-#define MARS_NUMBER2_LAMBERT_COMPLEX_REFERENCE_ACCESS
+#define MARS_NUMBER_LAMBERT_COMPLEX_REFERENCE_ACCESS
 #include "lambert_complex_reference.h"
-#define MARS_NUMBER2_LAMBERT_BRANCH_REFERENCE_ACCESS
+#define MARS_NUMBER_LAMBERT_BRANCH_REFERENCE_ACCESS
 #include "lambert_branch_reference.h"
-#define MARS_NUMBER2_LAMBERT_REFERENCE_ACCESS
+#define MARS_NUMBER_LAMBERT_REFERENCE_ACCESS
 #include "lambert_w_reference.h"
 
 static size_t precision, assertions, selected;
@@ -44,20 +44,20 @@ static void require(bool condition, const char *message)
     }
 }
 
-static bool reference(mpc_ptr output, number2_t real, number2_t imaginary, size_t extra, size_t cancellation)
+static bool reference(mpc_ptr output, number_t real, number_t imaginary, size_t extra, size_t cancellation)
 {
     size_t working = 2 * precision + extra + cancellation;
     mpc_t source;
     mpc_init2(source, working);
-    bool ok = test_num2_real_to_mpfr(real, mpc_realref(source)) && test_num2_real_to_mpfr(imaginary, mpc_imagref(source)) &&
+    bool ok = test_num_real_to_mpfr(real, mpc_realref(source)) && test_num_real_to_mpfr(imaginary, mpc_imagref(source)) &&
               lambert_complex_reference(output, source, working);
     mpc_clear(source);
     return ok;
 }
 
-static void check(number2_t real, number2_t imaginary, size_t cancellation)
+static void check(number_t real, number_t imaginary, size_t cancellation)
 {
-    const char *choice = getenv("NUMBER2_LAMBERT_COMPLEX_CASE");
+    const char *choice = getenv("NUMBER_LAMBERT_COMPLEX_CASE");
     if (choice && selected != strtoul(choice, NULL, 10))
         return;
     mpc_t expected, confirmed, actual;
@@ -67,52 +67,52 @@ static void check(number2_t real, number2_t imaginary, size_t cancellation)
     require(reference(expected, real, imaginary, 512, cancellation) &&
             reference(confirmed, real, imaginary, 1024, cancellation), "two independent Picard enclosures");
     require(mpc_cmp(expected, confirmed) == 0, "independent reference roundings agree");
-    number2_t snapshots[2] = {num2_clone(real), num2_clone(imaginary)};
-    number2_t cartesian = num2_create_from_parts(real, imaginary);
-    numr_t source[2] = {num2_real_borrow(real), num2_real_borrow(imaginary)};
+    number_t snapshots[2] = {num_clone(real), num_clone(imaginary)};
+    number_t cartesian = num_create_from_parts(real, imaginary);
+    numr_t source[2] = {num_real_borrow(real), num_real_borrow(imaginary)};
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     int saved = fegetround();
-    bool general_principal = getenv("NUMBER2_LAMBERT_GENERAL_PRINCIPAL") != NULL;
+    bool general_principal = getenv("NUMBER_LAMBERT_GENERAL_PRINCIPAL") != NULL;
     for (mode = 0; mode < 4; ++mode) {
         require(!fesetround(modes[mode]), "set host mode");
         numc_t *native = general_principal ? numc_lambert_branch(source, source + 1, 0, precision) :
                                             numc_lambert_principal(source, source + 1, precision);
-        number2_t value = num2_complex_publish(native);
-        require(num2_is_valid(value) && num2_get_prec_bits(value) == precision, "native requested owner precision");
-        number2_t r = num2_real_part(value), i = num2_imag_part(value);
-        require(test_num2_real_to_mpfr(r, mpc_realref(actual)) &&
-                test_num2_real_to_mpfr(i, mpc_imagref(actual)), "native component export");
+        number_t value = num_complex_publish(native);
+        require(num_is_valid(value) && num_get_prec_bits(value) == precision, "native requested owner precision");
+        number_t r = num_real_part(value), i = num_imag_part(value);
+        require(test_num_real_to_mpfr(r, mpc_realref(actual)) &&
+                test_num_real_to_mpfr(i, mpc_imagref(actual)), "native component export");
         if (mpc_cmp(expected, actual))
             mpfr_fprintf(stderr, "observed=(%Ra,%Ra) expected=(%Ra,%Ra)\n", mpc_realref(actual),
                          mpc_imagref(actual), mpc_realref(expected), mpc_imagref(expected));
         require(mpc_cmp(expected, actual) == 0, "independent component rounding");
-        require(num2_eq(real, snapshots[0]) && num2_eq(imaginary, snapshots[1]) &&
-                num2_get_default_prec_bits() == precision && fegetround() == modes[mode],
+        require(num_eq(real, snapshots[0]) && num_eq(imaginary, snapshots[1]) &&
+                num_get_default_prec_bits() == precision && fegetround() == modes[mode],
                 "immutable original coordinates, default and host mode");
-        if (num2_get_effective_prec_bits(cartesian) == precision) {
-            number2_t published = num2_lambert_W0(cartesian), alias = num2_productlog(cartesian);
-            number2_t published_real = num2_real_part(published), published_imaginary = num2_imag_part(published);
-            require(num2_is_valid(published) && test_num2_real_to_mpfr(published_real, mpc_realref(actual)),
+        if (num_get_effective_prec_bits(cartesian) == precision) {
+            number_t published = num_lambert_W0(cartesian), alias = num_productlog(cartesian);
+            number_t published_real = num_real_part(published), published_imaginary = num_imag_part(published);
+            require(num_is_valid(published) && test_num_real_to_mpfr(published_real, mpc_realref(actual)),
                     "public principal real component");
-            require(test_num2_real_to_mpfr(published_imaginary, mpc_imagref(actual)) && mpc_cmp(expected, actual) == 0 &&
-                    num2_get_prec_bits(published) == precision, "public principal component rounding and precision");
-            require(num2_is_valid(alias) && num2_eq(alias, published), "public productlog Cartesian alias");
-            require(num2_eq(real, snapshots[0]) && num2_eq(imaginary, snapshots[1]) &&
-                    num2_get_default_prec_bits() == precision && fegetround() == modes[mode],
+            require(test_num_real_to_mpfr(published_imaginary, mpc_imagref(actual)) && mpc_cmp(expected, actual) == 0 &&
+                    num_get_prec_bits(published) == precision, "public principal component rounding and precision");
+            require(num_is_valid(alias) && num_eq(alias, published), "public productlog Cartesian alias");
+            require(num_eq(real, snapshots[0]) && num_eq(imaginary, snapshots[1]) &&
+                    num_get_default_prec_bits() == precision && fegetround() == modes[mode],
                     "public immutable originals, default and host mode");
-            num2_destroy(&published_real);
-            num2_destroy(&published_imaginary);
-            num2_destroy(&published);
-            num2_destroy(&alias);
+            num_destroy(&published_real);
+            num_destroy(&published_imaginary);
+            num_destroy(&published);
+            num_destroy(&alias);
         }
-        num2_destroy(&r);
-        num2_destroy(&i);
-        num2_destroy(&value);
+        num_destroy(&r);
+        num_destroy(&i);
+        num_destroy(&value);
     }
     require(!fesetround(saved), "restore host mode");
-    num2_destroy(snapshots);
-    num2_destroy(snapshots + 1);
-    num2_destroy(&cartesian);
+    num_destroy(snapshots);
+    num_destroy(snapshots + 1);
+    num_destroy(&cartesian);
     mpc_clear(expected);
     mpc_clear(confirmed);
     mpc_clear(actual);
@@ -138,18 +138,18 @@ static void check_trial_estimate(void)
     require(!fesetround(saved), "restore trial host mode");
 }
 
-static void check_continuation(number2_t real, number2_t imaginary, int branch)
+static void check_continuation(number_t real, number_t imaginary, int branch)
 {
-    number2_t source = num2_create_from_parts(real, imaginary);
-    size_t output_precision = num2_get_effective_prec_bits(source);
+    number_t source = num_create_from_parts(real, imaginary);
+    size_t output_precision = num_get_effective_prec_bits(source);
     mpc_t input, expected, confirmed, actual;
     mpc_init2(input, 2 * output_precision + 1024);
     mpc_init2(expected, output_precision);
     mpc_init2(confirmed, output_precision);
     mpc_init2(actual, output_precision);
-    require(test_num2_real_to_mpfr(real, mpc_realref(input)) && test_num2_real_to_mpfr(imaginary, mpc_imagref(input)),
+    require(test_num_real_to_mpfr(real, mpc_realref(input)) && test_num_real_to_mpfr(imaginary, mpc_imagref(input)),
             "original continuation coordinates captured independently");
-    bool real_root = !branch && num2_is_zero(imaginary) && num2_gt(real, NUM2_ZERO);
+    bool real_root = !branch && num_is_zero(imaginary) && num_gt(real, NUM_ZERO);
     bool verified;
     if (real_root) {
         verified = lambert_w_reference(mpc_realref(expected), mpc_realref(input), false,
@@ -162,15 +162,15 @@ static void check_continuation(number2_t real, number2_t imaginary, int branch)
         verified = lambert_branch_reference(expected, input, branch, 2 * output_precision + 512) &&
                    lambert_branch_reference(confirmed, input, branch, 2 * output_precision + 1024);
     require(verified && !mpc_cmp(expected, confirmed), "independent continuation and component enclosures");
-    number2_t result = branch ? num2_lambert_Wm1(source) : num2_lambert_W0(source);
-    number2_t parts[2] = {num2_real_part(result), num2_imag_part(result)};
-    require(num2_is_valid(result) && num2_get_prec_bits(result) == output_precision &&
-            test_num2_real_to_mpfr(parts[0], mpc_realref(actual)) && test_num2_real_to_mpfr(parts[1], mpc_imagref(actual)) &&
+    number_t result = branch ? num_lambert_Wm1(source) : num_lambert_W0(source);
+    number_t parts[2] = {num_real_part(result), num_imag_part(result)};
+    require(num_is_valid(result) && num_get_prec_bits(result) == output_precision &&
+            test_num_real_to_mpfr(parts[0], mpc_realref(actual)) && test_num_real_to_mpfr(parts[1], mpc_imagref(actual)) &&
             !mpc_cmp(actual, expected), "public continuation retains original digits and enclosing precision");
-    num2_destroy(parts);
-    num2_destroy(parts + 1);
-    num2_destroy(&result);
-    num2_destroy(&source);
+    num_destroy(parts);
+    num_destroy(parts + 1);
+    num_destroy(&result);
+    num_destroy(&source);
     mpc_clear(input);
     mpc_clear(expected);
     mpc_clear(confirmed);
@@ -180,16 +180,16 @@ static void check_continuation(number2_t real, number2_t imaginary, int branch)
 static void check_outer_bound(mpfr_srcptr coordinate, unsigned index, bool rational, bool imaginary_axis)
 {
     selected = 310 + index;
-    const char *choice = getenv("NUMBER2_LAMBERT_COMPLEX_CASE");
+    const char *choice = getenv("NUMBER_LAMBERT_COMPLEX_CASE");
     if (choice && selected != strtoul(choice, NULL, 10))
         return;
     mpq_t exact;
     mpq_init(exact);
     mpfr_get_q(exact, coordinate);
-    number2_t value = rational ? test_num2_from_q(exact) : test_num2_from_mpfr(coordinate);
-    number2_t small = num2_create_from_frac(1, 16), snapshot = num2_clone(value);
-    numr_t source[2] = {num2_real_borrow(imaginary_axis ? small : value),
-                        num2_real_borrow(imaginary_axis ? value : small)};
+    number_t value = rational ? test_num_from_q(exact) : test_num_from_mpfr(coordinate);
+    number_t small = num_create_from_frac(1, 16), snapshot = num_clone(value);
+    numr_t source[2] = {num_real_borrow(imaginary_axis ? small : value),
+                        num_real_borrow(imaginary_axis ? value : small)};
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     int saved = fegetround();
     for (mode = 0; mode < 4; ++mode) {
@@ -200,12 +200,12 @@ static void check_outer_bound(mpfr_srcptr coordinate, unsigned index, bool ratio
         numc_free(result);
         errno = 0;
         check_continuation(imaginary_axis ? small : value, imaginary_axis ? value : small, 0);
-        require(num2_eq(value, snapshot) && fegetround() == modes[mode], "outer-bound source and host mode unchanged");
+        require(num_eq(value, snapshot) && fegetround() == modes[mode], "outer-bound source and host mode unchanged");
     }
     require(!fesetround(saved), "restore outer-bound host mode");
-    num2_destroy(&value);
-    num2_destroy(&small);
-    num2_destroy(&snapshot);
+    num_destroy(&value);
+    num_destroy(&small);
+    num_destroy(&snapshot);
     mpq_clear(exact);
 }
 
@@ -234,14 +234,14 @@ static void check_midpoint_neighbours(void)
             mpq_t exact;
             mpq_init(exact);
             mpfr_get_q(exact, mpc_realref(input));
-            number2_t real = test_num2_from_q(exact);
+            number_t real = test_num_from_q(exact);
             mpfr_get_q(exact, mpc_imagref(input));
-            number2_t imaginary = test_num2_from_q(exact);
+            number_t imaginary = test_num_from_q(exact);
             mpq_clear(exact);
             selected = 400 + 2 * component + side;
             check(real, imaginary, 0);
-            num2_destroy(&real);
-            num2_destroy(&imaginary);
+            num_destroy(&real);
+            num_destroy(&imaginary);
         }
     }
     mpfr_clears(half, delta, (mpfr_ptr)0);
@@ -252,28 +252,28 @@ static void check_midpoint_neighbours(void)
 
 int main(void)
 {
-    NUM2_SCOPE(scope);
-    const char *budget = getenv("NUMBER2_LAMBERT_COMPLEX_PRECISION");
+    NUM_SCOPE(scope);
+    const char *budget = getenv("NUMBER_LAMBERT_COMPLEX_PRECISION");
     precision = budget ? strtoul(budget, NULL, 10) : 53;
-    require(scope && !num2_set_default_prec_bits(precision), "scope and precision");
+    require(scope && !num_set_default_prec_bits(precision), "scope and precision");
     check_trial_estimate();
     const double coordinates[][2] = {
         {.125, .125}, {.125, -.0625}, {-.125, .125}, {-.125, -.125},
         {.03125, .0625}, {-.0625, .03125}, {-.125, -.001}, {.001, .125}
     };
     for (size_t i = 0; i < sizeof(coordinates) / sizeof(*coordinates); ++i) {
-        number2_t real = num2_create_from_double(coordinates[i][0]);
-        number2_t imaginary = num2_create_from_double(coordinates[i][1]);
+        number_t real = num_create_from_double(coordinates[i][0]);
+        number_t imaginary = num_create_from_double(coordinates[i][1]);
         selected = i;
         check(real, imaginary, 0);
-        num2_destroy(&real);
-        num2_destroy(&imaginary);
+        num_destroy(&real);
+        num_destroy(&imaginary);
     }
-    number2_t real = num2_create_from_frac(-1, 10), imaginary = num2_create_from_frac(1, 12);
+    number_t real = num_create_from_frac(-1, 10), imaginary = num_create_from_frac(1, 12);
     selected = 100;
     check(real, imaginary, 0);
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+    num_destroy(&real);
+    num_destroy(&imaginary);
     mpfr_t coordinate, delta;
     mpfr_inits2(precision + 192, coordinate, delta, (mpfr_ptr)0);
     gmp_randstate_t random;
@@ -285,28 +285,28 @@ int main(void)
         mpfr_div_2ui(coordinate, coordinate, 5, MPFR_RNDN);
         if (index & 1)
             mpfr_neg(coordinate, coordinate, MPFR_RNDN);
-        real = test_num2_from_mpfr(coordinate);
+        real = test_num_from_mpfr(coordinate);
         mpfr_urandomb(coordinate, random);
         mpfr_add_ui(coordinate, coordinate, 1, MPFR_RNDN);
         mpfr_div_2ui(coordinate, coordinate, 5, MPFR_RNDN);
         if (index & 2)
             mpfr_neg(coordinate, coordinate, MPFR_RNDN);
-        imaginary = test_num2_from_mpfr(coordinate);
+        imaginary = test_num_from_mpfr(coordinate);
         selected = 200 + index;
         check(real, imaginary, 0);
-        num2_destroy(&real);
-        num2_destroy(&imaginary);
+        num_destroy(&real);
+        num_destroy(&imaginary);
     }
     gmp_randclear(random);
     mpfr_set_ui_2exp(coordinate, 1, -3, MPFR_RNDN);
     mpfr_set_ui_2exp(delta, 1, -(mpfr_exp_t)precision - 137, MPFR_RNDN);
     mpfr_sub(coordinate, coordinate, delta, MPFR_RNDN);
-    real = test_num2_from_mpfr(coordinate);
-    imaginary = num2_create_from_frac(-1, 16);
+    real = test_num_from_mpfr(coordinate);
+    imaginary = num_create_from_frac(-1, 16);
     selected = 101;
     check(real, imaginary, 0);
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+    num_destroy(&real);
+    num_destroy(&imaginary);
     mpfr_set_ui_2exp(coordinate, 1, -3, MPFR_RNDN);
     mpfr_add(coordinate, coordinate, delta, MPFR_RNDN);
     for (unsigned sign = 0; sign < 2; ++sign) {
@@ -321,17 +321,17 @@ int main(void)
         if (i && precision > 512)
             continue;
         mpfr_set_ui_2exp(coordinate, 1, -(mpfr_exp_t)cancellations[i], MPFR_RNDN);
-        real = num2_create_from_frac(1, 16);
-        imaginary = test_num2_from_mpfr(coordinate);
+        real = num_create_from_frac(1, 16);
+        imaginary = test_num_from_mpfr(coordinate);
         selected = 102 + i;
         check(real, imaginary, cancellations[i]);
-        num2_destroy(&real);
-        num2_destroy(&imaginary);
+        num_destroy(&real);
+        num_destroy(&imaginary);
     }
     mpfr_clears(coordinate, delta, (mpfr_ptr)0);
-    real = num2_create_from_frac(1, 4);
-    imaginary = num2_create_from_frac(1, 16);
-    numr_t r = num2_real_borrow(real), i = num2_real_borrow(imaginary), zero = num2_real_borrow(NUM2_ZERO);
+    real = num_create_from_frac(1, 4);
+    imaginary = num_create_from_frac(1, 16);
+    numr_t r = num_real_borrow(real), i = num_real_borrow(imaginary), zero = num_real_borrow(NUM_ZERO);
     errno = 0;
     numc_t *invalid = numc_lambert_principal(&r, &i, precision);
     require(!invalid && errno == EDOM, "explicit prototype source bound");
@@ -341,10 +341,10 @@ int main(void)
     require(!invalid && errno == EDOM, "prototype axes remain separate");
     numc_free(invalid);
     check_continuation(imaginary, imaginary, -1);
-    check_continuation(NUM2_ZERO, imaginary, 0);
-    check_continuation(imaginary, NUM2_ZERO, 0);
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+    check_continuation(NUM_ZERO, imaginary, 0);
+    check_continuation(imaginary, NUM_ZERO, 0);
+    num_destroy(&real);
+    num_destroy(&imaginary);
     printf("PASS %zu complex Lambert principal assertions p=%zu\n", assertions, precision);
     return 0;
 }

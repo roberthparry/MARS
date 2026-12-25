@@ -15,7 +15,7 @@
 #include <mpc.h>
 #include <sqlite3.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "hypergeometric_reference.h"
 
@@ -38,33 +38,33 @@ bool test_pfq_fixture_next(unsigned after, unsigned *id)
 }
 
 /* Export only original coordinates; the reference owns all arithmetic thereafter. */
-bool test_pfq_export(number2_t value, mpc_ptr result)
+bool test_pfq_export(number_t value, mpc_ptr result)
 {
-    number2_t re = num2_real_part(value), im = num2_imag_part(value);
-    bool ok = test_num2_real_to_mpfr(re, mpc_realref(result)) &&
-              test_num2_real_to_mpfr(im, mpc_imagref(result));
-    num2_destroy(&re); num2_destroy(&im);
+    number_t re = num_real_part(value), im = num_imag_part(value);
+    bool ok = test_num_real_to_mpfr(re, mpc_realref(result)) &&
+              test_num_real_to_mpfr(im, mpc_imagref(result));
+    num_destroy(&re); num_destroy(&im);
     return ok;
 }
 
-static number2_t scalar(const char *text, bool stored, size_t bits)
+static number_t scalar(const char *text, bool stored, size_t bits)
 {
-    number2_t value = num2_create_from_string(text);
-    if (!stored || !num2_is_valid(value)) return value;
+    number_t value = num_create_from_string(text);
+    if (!stored || !num_is_valid(value)) return value;
     mpfr_t point;
     mpfr_init2(point, bits);
-    number2_t result = test_num2_real_to_mpfr(value, point) ? test_num2_from_mpfr(point) : (number2_t){0};
+    number_t result = test_num_real_to_mpfr(value, point) ? test_num_from_mpfr(point) : (number_t){0};
     mpfr_clear(point);
-    num2_destroy(&value);
+    num_destroy(&value);
     return result;
 }
 
-static number2_t coordinate(const char *real, const char *imaginary, bool container, bool stored, size_t bits)
+static number_t coordinate(const char *real, const char *imaginary, bool container, bool stored, size_t bits)
 {
-    number2_t re = scalar(real, stored, bits), im = scalar(imaginary, stored, bits), result = {0};
-    if (num2_is_valid(re) && num2_is_valid(im))
-        result = container || !num2_is_zero(im) ? num2_create_from_parts(re, im) : num2_clone(re);
-    num2_destroy(&re); num2_destroy(&im);
+    number_t re = scalar(real, stored, bits), im = scalar(imaginary, stored, bits), result = {0};
+    if (num_is_valid(re) && num_is_valid(im))
+        result = container || !num_is_zero(im) ? num_create_from_parts(re, im) : num_clone(re);
+    num_destroy(&re); num_destroy(&im);
     return result;
 }
 
@@ -73,10 +73,10 @@ void test_pfq_fixture_clear(test_pfq_fixture_t *fixture)
 {
     if (!fixture) return;
     for (size_t i = 0; i < 8; ++i) {
-        num2_destroy(fixture->upper + i);
-        num2_destroy(fixture->lower + i);
+        num_destroy(fixture->upper + i);
+        num_destroy(fixture->lower + i);
     }
-    num2_destroy(&fixture->argument); num2_destroy(&fixture->expected);
+    num_destroy(&fixture->argument); num_destroy(&fixture->expected);
     memset(fixture, 0, sizeof(*fixture));
 }
 
@@ -104,7 +104,7 @@ bool test_pfq_fixture_load(unsigned id, bool stored, size_t precision, test_pfq_
     if (specified)
         next.expected = coordinate((const char *)sqlite3_column_text(statement, 5),
                                    (const char *)sqlite3_column_text(statement, 6), container, false, precision);
-    if (!num2_is_valid(next.argument) || (specified && !num2_is_valid(next.expected))) goto finish;
+    if (!num_is_valid(next.argument) || (specified && !num_is_valid(next.expected))) goto finish;
     sqlite3_finalize(statement); statement = NULL;
     query = "SELECT side,ordinal,real,imaginary FROM hyper_parameter WHERE case_id=?1 ORDER BY side,ordinal";
     if (sqlite3_prepare_v2(database, query, -1, &statement, NULL) != SQLITE_OK ||
@@ -115,9 +115,9 @@ bool test_pfq_fixture_load(unsigned id, bool stored, size_t precision, test_pfq_
         size_t ordinal = (size_t)sqlite3_column_int64(statement, 1);
         size_t *count = side ? &next.lower_count : &next.upper_count;
         if (side > 1 || ordinal != *count || ordinal >= 8) goto finish;
-        number2_t value = coordinate((const char *)sqlite3_column_text(statement, 2),
+        number_t value = coordinate((const char *)sqlite3_column_text(statement, 2),
                                      (const char *)sqlite3_column_text(statement, 3), container, stored, precision);
-        if (!num2_is_valid(value)) goto finish;
+        if (!num_is_valid(value)) goto finish;
         (side ? next.lower : next.upper)[(*count)++] = value;
     }
     if (status != SQLITE_DONE || next.identity > 7) goto finish;

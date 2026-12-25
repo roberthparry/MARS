@@ -112,9 +112,6 @@ tools/render/
 docs/books/Applied Differential Equations/img
 AGENTS.md
 
-# Local migration evidence and temporary orchestration; active numerical sources live under src/.
-/number2/
-
 # Retained geographic inputs and prepared candidates survive make clean.
 /packaging/globe-db/source-cache/
 

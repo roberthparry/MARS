@@ -13,11 +13,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
-#define MARS_NUMBER2_CLAUSEN_INTERNAL_ACCESS
-#include "number2_clausen_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
+#define MARS_NUMBER_CLAUSEN_INTERNAL_ACCESS
+#include "number_clausen_internal.h"
 #include "test_harness.h"
 #include "numeric_fixture.h"
 
@@ -26,11 +26,11 @@ TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 static sqlite3 *database;
 static sqlite3_stmt *rows, *answers;
 static uint64_t *expected_words;
-static number2_t pending_answer;
+static number_t pending_answer;
 
 static bool teardown_case(void)
 {
-    num2_destroy(&pending_answer);
+    num_destroy(&pending_answer);
     free(expected_words);
     expected_words = NULL;
     int finalized_answers = sqlite3_finalize(answers), finalized_rows = sqlite3_finalize(rows);
@@ -56,13 +56,13 @@ static void check_coefficients(const numf_t *const *values, unsigned identity, s
                 precision && test_root_dyadic_load_hex(answers, 2, &expected_words, &expected),
                 "complete original coefficient identity and independent answer");
         TEST_ASSERT_TRUE(numf_precision(values[k]) == precision, "original coefficient physical precision");
-        pending_answer = num2_float_publish(numf_with_precision(values[k], precision));
+        pending_answer = num_float_publish(numf_with_precision(values[k], precision));
         bool matched = test_numeric_dyadic_matches(pending_answer, precision, expected);
         if (!matched)
             fprintf(stderr, "Reciprocal coefficient case=%u k=%zu bits=%zu errno=%d\n",
                     identity, k + 1, precision, errno);
         TEST_ASSERT_TRUE(matched, "complete independently rounded reciprocal-power coefficient");
-        num2_destroy(&pending_answer);
+        num_destroy(&pending_answer);
         ++k;
     }
     TEST_ASSERT_TRUE(status == SQLITE_DONE && k == count, "every original coefficient is checked");
@@ -70,7 +70,7 @@ static void check_coefficients(const numf_t *const *values, unsigned identity, s
 
 static void coefficient_growth(void)
 {
-    const char *path = getenv("NUMBER2_POLYLOG_COEFFICIENT_DATABASE");
+    const char *path = getenv("NUMBER_POLYLOG_COEFFICIENT_DATABASE");
     TEST_ASSERT_TRUE(sqlite3_open_v2(path ? path : "tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
             sqlite3_prepare_v2(database, "SELECT id,orders,working,count,minimum,maximum "
                     "FROM polylog_integer_coefficient_case ORDER BY id", -1, &rows, NULL) == SQLITE_OK &&
@@ -93,10 +93,10 @@ static void coefficient_growth(void)
         if (!first)
             first = values[0];
         TEST_ASSERT_TRUE(numf_precision(first) == 192, "old immutable borrowed view survives both growth kinds");
-        pending_answer = num2_float_publish(numf_with_precision(first, 192));
+        pending_answer = num_float_publish(numf_with_precision(first, 192));
         TEST_ASSERT_TRUE(test_limit_matches(pending_answer, (test_limit_t){.one = true}, 192),
                 "old borrowed generation retains every original unit-value bit after growth");
-        num2_destroy(&pending_answer);
+        num_destroy(&pending_answer);
         check_coefficients(values, identity, degree);
         ++count;
     }
@@ -107,6 +107,6 @@ static void coefficient_growth(void)
 int tests_main(void)
 {
     TEST_SECTION("Native reciprocal-power coefficients and immutable growth");
-    TEST_RUN_IN_GROUP(coefficient_growth, tests, "number2,polylog,coefficients");
+    TEST_RUN_IN_GROUP(coefficient_growth, tests, "number,polylog,coefficients");
     return TEST_EXIT_CODE();
 }

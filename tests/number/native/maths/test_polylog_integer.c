@@ -13,8 +13,8 @@
 #include <sqlite3.h>
 #include <mpfr.h>
 
+#include "legacy_number-t.h"
 #include "number-t.h"
-#include "number2-t.h"
 #include "test_numeric_reference.h"
 #include "polylog_integer_reference.h"
 
@@ -38,34 +38,34 @@ int main(void)
             sqlite3_prepare_v2(database, "SELECT id,bits,orders,real,imaginary,chi,domain_error "
                               "FROM polylog_integer_case ORDER BY id", -1, &query, NULL) == SQLITE_OK,
             "persistent original-source fixtures");
-    size_t saved = num2_get_default_prec_bits(), reference_saved = num_get_default_prec_bits();
+    size_t saved = num_get_default_prec_bits(), reference_saved = legacy_num_get_default_prec_bits();
     int row;
     while ((row = sqlite3_step(query)) == SQLITE_ROW) {
         selected = (unsigned)sqlite3_column_int(query, 0);
-        const char *only = getenv("NUMBER2_POLYLOG_INTEGER_CASE");
+        const char *only = getenv("NUMBER_POLYLOG_INTEGER_CASE");
         if (only && selected != strtoul(only, NULL, 10)) continue;
         size_t bits = (size_t)sqlite3_column_int(query, 1);
-        require(!num2_set_default_prec_bits(bits), "source precision");
-        number2_t order = num2_create_from_string((const char *)sqlite3_column_text(query, 2));
-        number2_t source = num2_create_from_string((const char *)sqlite3_column_text(query, 3));
+        require(!num_set_default_prec_bits(bits), "source precision");
+        number_t order = num_create_from_string((const char *)sqlite3_column_text(query, 2));
+        number_t source = num_create_from_string((const char *)sqlite3_column_text(query, 3));
         bool cartesian = sqlite3_column_type(query, 4) != SQLITE_NULL;
         bool chi = sqlite3_column_int(query, 5), invalid = sqlite3_column_int(query, 6);
         if (cartesian) {
-            number2_t imaginary = num2_create_from_string((const char *)sqlite3_column_text(query, 4));
-            number2_t joined = num2_create_from_parts(source, imaginary);
-            num2_destroy(&source); num2_destroy(&imaginary); source = joined;
+            number_t imaginary = num_create_from_string((const char *)sqlite3_column_text(query, 4));
+            number_t joined = num_create_from_parts(source, imaginary);
+            num_destroy(&source); num_destroy(&imaginary); source = joined;
         }
-        require(num2_is_valid(order) && num2_is_valid(source), "complete original operands");
-        number2_t before = num2_clone(source), order_before = num2_clone(order);
+        require(num_is_valid(order) && num_is_valid(source), "complete original operands");
+        number_t before = num_clone(source), order_before = num_clone(order);
         if (invalid) {
-            number2_t result = chi ? num2_legendre_chi(order, source) : num2_polylog(order, source);
-            require(!num2_is_valid(result), "finite-only order/domain rejection");
-            num2_destroy(&result);
+            number_t result = chi ? num_legendre_chi(order, source) : num_polylog(order, source);
+            require(!num_is_valid(result), "finite-only order/domain rejection");
+            num_destroy(&result);
         } else {
             long index = strtol((const char *)sqlite3_column_text(query, 2), NULL, 10);
-            number2_t exact_index = num2_create_from_long(index);
-            require(num2_eq(order, exact_index), "exact mathematical fixture order, including floating storage");
-            num2_destroy(&exact_index);
+            number_t exact_index = num_create_from_long(index);
+            require(num_eq(order, exact_index), "exact mathematical fixture order, including floating storage");
+            num_destroy(&exact_index);
             mpfr_t expected[2], wider[2], actual;
             mpfr_inits2(bits, expected[0], expected[1], wider[0], wider[1], actual, (mpfr_ptr)0);
             require(test_polylog_integer_reference(expected[0], expected[1], source, (unsigned)index, chi, cartesian, 512) &&
@@ -76,31 +76,31 @@ int main(void)
             int initial = fegetround();
             for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
                 require(!fesetround(modes[mode]), "host rounding selection");
-                number2_t result = chi ? num2_legendre_chi(order, source) : num2_polylog(order, source);
-                require(num2_is_valid(result), "complete native owning result");
+                number_t result = chi ? num_legendre_chi(order, source) : num_polylog(order, source);
+                require(num_is_valid(result), "complete native owning result");
                 for (unsigned c = 0; c < 2; ++c) {
-                    number2_t component = c ? num2_imag_part(result) : num2_real_part(result);
-                    require(test_num2_real_to_mpfr(component, actual), "complete final native component");
+                    number_t component = c ? num_imag_part(result) : num_real_part(result);
+                    require(test_num_real_to_mpfr(component, actual), "complete final native component");
                     if (!mpfr_equal_p(actual, expected[c]))
                         mpfr_fprintf(stderr, "component=%u native=%.55Rg expected=%.55Rg\n", c, actual, expected[c]);
                     require(mpfr_equal_p(actual, expected[c]), "final rounding agrees with independent reference");
                     if (cartesian && mpfr_zero_p(expected[c]))
                         require(mpfr_signbit(actual) == mpfr_signbit(expected[c]), "explicit zero side retained");
-                    if (!num2_is_exact(component)) require(num2_get_prec_bits(component) == bits, "physical result budget");
-                    num2_destroy(&component);
+                    if (!num_is_exact(component)) require(num_get_prec_bits(component) == bits, "physical result budget");
+                    num_destroy(&component);
                 }
-                require(num2_eq(source, before) && num2_eq(order, order_before) &&
-                        num2_get_default_prec_bits() == bits && fegetround() == modes[mode],
+                require(num_eq(source, before) && num_eq(order, order_before) &&
+                        num_get_default_prec_bits() == bits && fegetround() == modes[mode],
                         "source/order/default/host context unchanged");
-                num2_destroy(&result);
+                num_destroy(&result);
             }
             require(!fesetround(initial), "host rounding restored");
             mpfr_clears(expected[0], expected[1], wider[0], wider[1], actual, (mpfr_ptr)0);
         }
-        num2_destroy(&order); num2_destroy(&source); num2_destroy(&before); num2_destroy(&order_before);
+        num_destroy(&order); num_destroy(&source); num_destroy(&before); num_destroy(&order_before);
         printf("PASS integer polylog case %u\n", selected); fflush(stdout);
     }
-    require(row == SQLITE_DONE && !num2_set_default_prec_bits(saved) && !num_set_default_prec_bits(reference_saved),
+    require(row == SQLITE_DONE && !num_set_default_prec_bits(saved) && !legacy_num_set_default_prec_bits(reference_saved),
             "complete fixtures and restore defaults");
     sqlite3_finalize(query); sqlite3_close(database); mpfr_free_cache();
     printf("PASS integer polylog: %u assertions\n", assertions);

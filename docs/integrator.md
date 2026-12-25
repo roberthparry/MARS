@@ -234,6 +234,8 @@ Integral and error outputs receive newly owned numbers; the integrator does
 not release a previous value in either output slot. Initialise fresh outputs
 with the allocation-free `NUM_ZERO`, and destroy previous results before
 reusing their slots. Destroy returned numbers when they are no longer needed.
+Subinterval counts and estimated errors in these examples are numerical diagnostics;
+they can change between numerical paths even when the displayed integral agrees.
 
 ### Basic integration
 
@@ -280,7 +282,7 @@ int main(void) {
 ```text
 ∫₋₃³ exp(-x²) dx ≈ 1.7724146965190424677889691558236911591392838694905668116893266525E+00
   error estimate   ≈ 3.829382E-290
-  subintervals used: 3205
+  subintervals used: 3225
 ```
 
 ### Expression-backed integration
@@ -439,7 +441,7 @@ int main(void) {
 
 ```text
 ∫₀¹ x^2.5 dx ≈ 2.8571428571428571428571428571428571428571428571428571428571428571E-01
-  error estimate   ≈ 2.254686E-356
+  error estimate   ≈ 1.863164E-359
 ```
 
 ---

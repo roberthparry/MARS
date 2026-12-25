@@ -1239,56 +1239,6 @@ static size_t deriv_poly_degree_local(const number_t *coeffs, size_t n)
     return degree;
 }
 
-static long deriv_long_gcd_local(long a, long b)
-{
-    a = labs(a);
-    b = labs(b);
-    while (b != 0L) {
-        long r = a % b;
-
-        a = b;
-        b = r;
-    }
-    return a;
-}
-
-static long deriv_poly_integer_content_local(const number_t *coeffs, size_t n)
-{
-    long content = 0L;
-
-    for (size_t i = 0u; i < n; ++i) {
-        long numerator = 0L;
-        long denominator = 0L;
-
-        if (num_is_zero(coeffs[i]))
-            continue;
-        if (!num_get_small_rational(coeffs[i], &numerator, &denominator) || denominator != 1L) {
-            return 0L;
-        }
-        content = content == 0L ? labs(numerator) : deriv_long_gcd_local(content, numerator);
-    }
-    return content > 1L ? content : 0L;
-}
-
-static bool deriv_poly_divide_integer_local(const number_t *src, long divisor, number_t *out, size_t n)
-{
-    number_t d = num_create_from_long(divisor);
-
-    if (divisor == 0L) {
-        num_destroy(&d);
-        return false;
-    }
-
-    for (size_t i = 0u; i < n; ++i) {
-        number_t value = num_div(src[i], d);
-
-        num_destroy(&out[i]);
-        out[i] = value;
-    }
-    num_destroy(&d);
-    return true;
-}
-
 static expr_t *deriv_build_flat_poly_local(const expr_t *var, const number_t *coeffs, size_t n)
 {
     expr_t *sum = NULL;
@@ -1434,13 +1384,11 @@ expr_t *expr_deriv_rational_over_polynomial_power(const expr_t *expr, const expr
     number_t scale = num_new();
     number_t exponent = num_new();
     expr_t *numer_expr = NULL;
-    expr_t *scaled_numer_expr = NULL;
     expr_t *denom_expr = NULL;
     expr_t *out = NULL;
     size_t numerator_degree = 0u;
     size_t denominator_degree = 0u;
     size_t coefficient_count = 0u;
-    long content = 0L;
 
     if (!expr || !expr_is_div(expr) || !expr->a || !expr->b || !wrt)
         goto cleanup;
@@ -1500,34 +1448,16 @@ expr_t *expr_deriv_rational_over_polynomial_power(const expr_t *expr, const expr
         numer[i] = value;
     }
 
-    content = deriv_poly_integer_content_local(numer, coefficient_count);
-    if (content != 0L) {
-        number_t *reduced = deriv_alloc_number_array_local(coefficient_count);
-        number_t content_num = num_create_from_long(content);
-        expr_t *content_expr = NULL;
-
-        if (reduced && deriv_poly_divide_integer_local(numer, content, reduced, coefficient_count)) {
-            numer_expr = deriv_build_poly_local(wrt, reduced, coefficient_count);
-            content_expr = expr_new_const(content_num);
-            scaled_numer_expr = (content_expr && numer_expr) ? expr_mul(content_expr, numer_expr) : NULL;
-        }
-        expr_free(content_expr);
-        deriv_free_number_array_local(reduced, coefficient_count);
-        num_destroy(&content_num);
-    } else {
-        numer_expr = deriv_build_poly_local(wrt, numer, coefficient_count);
-    }
+    /* Retain coefficient form independently of exact/inexact storage, factoring only a common variable power. */
+    numer_expr = deriv_build_poly_local(wrt, numer, coefficient_count);
     num_destroy(&exponent);
     exponent = num_create_from_long((long)denom_power + 1L);
     denom_expr = expr_pow(denom_base, &exponent);
-    out = ((scaled_numer_expr ? scaled_numer_expr : numer_expr) && denom_expr)
-              ? expr_div(scaled_numer_expr ? scaled_numer_expr : numer_expr, denom_expr)
-              : NULL;
+    out = numer_expr && denom_expr ? expr_div(numer_expr, denom_expr) : NULL;
     deriv_mark_simplified_local(out);
 
 cleanup:
     expr_free(denom_expr);
-    expr_free(scaled_numer_expr);
     expr_free(numer_expr);
     deriv_free_number_array_local(numer, coefficient_count);
     deriv_free_number_array_local(right, coefficient_count);

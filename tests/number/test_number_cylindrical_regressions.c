@@ -8,17 +8,18 @@
 #include <mpc.h>
 
 #include "number-t.h"
-#define MARS_NUMBER_INTERNAL_ACCESS
-#include "number/number_internal.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "number_internal.h"
+#include "test_number_reference.h"
+#include "test_numeric_reference.h"
+#define MARS_NUMBER_REFERENCE_INTERNAL_ACCESS
+#include "number_oracle_internal.h"
 #include "test_number.h"
 
 /* Retain exact rational and multiprecision inputs when constructing an independent MPC reference. */
 static bool regression_mpc_input(mpc_ptr out, number_t input)
 {
-    number_t *converted = number_coerce(&input, NUMBER_COMPLEX);
-    bool ok = converted && !number_complex_get_mpc(out, number_impl_const(converted)->value.cx, mpc_get_prec(out));
-    number_box_free(converted);
-    return ok;
+    return test_number_to_mpc(out, input);
 }
 
 /* Reject a finite answer whose representation silently narrowed before checking its mathematics. */
@@ -80,7 +81,7 @@ static number_t regression_cylinder_reference(const number_t *a, bool struve, bo
     number_t power = struve ? num_add(a[0], NUM_ONE) : a[0];
     number_t prefactor = num_div(num_pow(num_div(a[1], NUM_TWO), power),
                                  num_mul(num_gamma(shift), num_gamma(num_add(a[0], shift))));
-    number_t reference = ok ? num_mul(prefactor, number_take(number_wrap_complex_mpc(sum, precision))) : NUM_NAN;
+    number_t reference = ok ? num_mul(prefactor, test_number_from_mpc(sum, precision)) : NUM_NAN;
     number_t value = struve ? (alternating ? num_struve_H(a[0], a[1]) : num_struve_L(a[0], a[1])) :
                               (alternating ? num_bessel_J(a[0], a[1]) : num_bessel_I(a[0], a[1]));
     number_t error = num_sub(regression_resolved(value), reference);
@@ -147,7 +148,7 @@ number_t test_number_lommel_reference(const number_t *a)
     }
     number_t value = derivative ? num_lommel_S_derivative_internal(a[0], a[1], a[2]) :
                                   num_lommel_S(a[0], a[1], a[2]);
-    number_t reference = converged ? number_take(number_wrap_complex_mpc(sum, precision)) : NUM_NAN;
+    number_t reference = converged ? test_number_from_mpc(sum, precision) : NUM_NAN;
     number_t error = num_sub(regression_resolved(value), reference);
     if (!num_is_zero(reference)) error = num_div(error, num_abs(reference));
     mpfr_clears(size, scale, (mpfr_ptr)0);
@@ -168,7 +169,7 @@ number_t test_number_two_lower_reject(const number_t *a)
     for (unsigned alias = 0; ok && alias < 4u; ++alias) {
         for (unsigned j = 0; j < 4u; ++j) ok = regression_mpc_input(values[j], a[j]) && ok;
         mpc_set(before, values[alias], MPC_RNDNN);
-        ok = ok && !number_mpc_two_lower_series(values[alias], values[0], values[1], values[2], values[3], target)
+        ok = ok && !legacy_number_mpc_two_lower_series(values[alias], values[0], values[1], values[2], values[3], target)
                 && mpc_cmp(before, values[alias]) == 0;
     }
     for (unsigned j = 0; j < 4u; ++j) mpc_clear(values[j]);
@@ -193,7 +194,7 @@ number_t test_number_two_lower_alias(const number_t *a)
     for (unsigned j = 0; j < 4u; ++j) mpc_set_prec(values[j], work);
     for (unsigned alias = 0; ok && alias < 4u; ++alias) {
         for (unsigned j = 0; j < 4u; ++j) ok = regression_mpc_input(values[j], a[j]) && ok;
-        ok = ok && number_mpc_two_lower_series(values[alias], values[0], values[1], values[2], values[3], target);
+        ok = ok && legacy_number_mpc_two_lower_series(values[alias], values[0], values[1], values[2], values[3], target);
         mpc_sub(difference, values[alias], reference, MPC_RNDNN);
         mpc_abs(error, difference, MPFR_RNDU);
         ok = ok && mpfr_number_p(error) && mpfr_lessequal_p(error, tolerance);

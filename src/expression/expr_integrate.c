@@ -392,6 +392,17 @@ static expr_t *expr_apply_symbolic_bound_step_local(expr_t *anti, expr_integrati
         next = expr_simplify(anti);
     }
 
+    if (next) {
+        /* Substitution owns cloned leaves. Restore the live bindings of both the primitive and
+         * its supplied bounds, including parameters introduced only by a bound expression. */
+        expr_t *bounds = expr_new_binary_internal(&ops_argument_list, expr_retain_expr(lo), expr_retain_expr(hi));
+        expr_t *sources = expr_new_binary_internal(&ops_argument_list, expr_retain_expr(anti), bounds);
+        expr_t *linked = expr_clone_linked_symbols(next, sources);
+        expr_free(sources);
+        expr_free(next);
+        next = linked;
+    }
+
     expr_free(diff);
     expr_free(lower);
     expr_free(upper);

@@ -16,9 +16,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_FLOAT_INTERNAL_ACCESS
-#include "number2_float_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
+#include "number_float_internal.h"
 #define MARS_NUMF_ARITHMETIC_INTERNAL_ACCESS
 #include "numf_arithmetic.h"
 

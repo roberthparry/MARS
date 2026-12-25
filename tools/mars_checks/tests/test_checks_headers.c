@@ -48,7 +48,9 @@ static bool test_headers_preprocess(const string_t *root, const string_t *input,
                                     const string_t *expected_error, const string_t *flags)
 {
     const char *const options[] = {
-        "cc", "-E", "-x", "c", "-D_GNU_SOURCE", "-I.", "-Iinclude", "-Isrc", "-Itests", "-Itests/include",
+        "cc", "-E", "-x", "c", "-D_GNU_SOURCE", "-I.", "-Iinclude", "-Isrc", "-Isrc/internal", "-Itests", "-Itests/include",
+        "-Isrc/number/numz/internal", "-Isrc/number/numq/internal", "-Isrc/number/numf/internal",
+        "-Isrc/number/numc/internal", "-Itests/number/native/include", "-Itests/number/native/numz/include",
         "-Itools/mars_checks/include", "-Itools/mars_config/include", "-Itools/mars_lab/include",
         "-Itools/mars_lab/wasm/include", "-Itools/mars_calc/include", "-Itools/mars_calc/internal",
         "-Itools/to_be_announced_lab/include", "-o", "/dev/null"
@@ -79,7 +81,7 @@ static bool test_headers_probe(const string_t *root, const string_t *temporary, 
 {
     string_t *path = checks_path(root, string_c_str(header));
     string_t *source = checks_read(path), *macro = NULL;
-    bool ok = source && checks_match(source, "^#if !defined\\((MARS_[A-Za-z_]+_INTERNAL_ACCESS)\\)", 1, &macro);
+    bool ok = source && checks_match(source, "^#if !defined\\((MARS_[A-Za-z0-9_]+_ACCESS)\\)", 1, &macro);
     string_t *probe = checks_path(temporary, "probe.c");
     string_t *allowed = macro ? string_sprintf("#define %S\n#include \"%S\"\n", macro, header) : NULL;
     string_t *denied = string_sprintf("#include \"%S\"\n", header);

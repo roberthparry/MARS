@@ -7,7 +7,7 @@
  * result; a third engine separately measures ordinary MPFR destination reuse. The latter has a different
  * lifetime contract and is labelled as a diagnostic, never a like-for-like owning result. Source integers
  * are prepared outside timing. Raw scheduling observations and all samples are retained. This measures
- * private numf by default; NUMBER2_BENCH_API=public separately times the complete owning number2 API.
+ * private numf by default; NUMBER_BENCH_API=public separately times the complete owning number API.
  * Arithmetic and binary64-input modes retain the same exact inputs and independently checked outputs.
  * Public binary64-input cases also match the reference operands' precision metadata to the public owners;
  * the optional precision argument selects each result budget rather than always selecting 106 bits.
@@ -25,11 +25,11 @@
 #include <sys/resource.h>
 #include <time.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_FLOAT_INTERNAL_ACCESS
-#include "number2_float_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
+#include "number_float_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "bench_reference.h"
 
 static volatile size_t checksum;
@@ -49,8 +49,8 @@ typedef struct {
     bool square_root;
     numf_t *left;
     numf_t *right;
-    number2_t public_left;
-    number2_t public_right;
+    number_t public_left;
+    number_t public_right;
     mpfr_t reference_left;
     mpfr_t reference_right;
 } workload_t;
@@ -61,8 +61,8 @@ static int (*const reference_operations[NUMF_OPERATION_COUNT])(mpfr_ptr, mpfr_sr
 
 static const char *const names[NUMF_OPERATION_COUNT] = {"add", "subtract", "multiply", "divide"};
 
-static number2_t (*const public_operations[NUMF_OPERATION_COUNT])(number2_t, number2_t) = {
-    num2_add, num2_sub, num2_mul, num2_div
+static number_t (*const public_operations[NUMF_OPERATION_COUNT])(number_t, number_t) = {
+    num_add, num_sub, num_mul, num_div
 };
 
 static void require(bool ok)
@@ -93,10 +93,10 @@ static void run(unsigned engine, const workload_t *input, size_t repeats)
         mpfr_init2(reused, input->precision);
     for (size_t i = 0; i < repeats; ++i) {
         if (!engine && public_api) {
-            number2_t value = public_operations[input->operation](input->public_left, input->public_right);
-            require(num2_is_valid(value));
+            number_t value = public_operations[input->operation](input->public_left, input->public_right);
+            require(num_is_valid(value));
             checksum ^= value.storage[0];
-            num2_destroy(&value);
+            num_destroy(&value);
         } else if (!engine) {
             numf_t *value = input->square_root ? numf_sqrt(input->left, input->precision) :
                 input->operation == NUMF_OPERATION_COUNT ?
@@ -133,11 +133,11 @@ static void verify(const workload_t *input)
         numf_binary(input->left, input->right, input->operation, input->precision);
     numf_view_t view;
     require(value && numf_borrow(value, &view));
-    number2_t public_value = {0};
+    number_t public_value = {0};
     if (public_api) {
         public_value = public_operations[input->operation](input->public_left, input->public_right);
-        require(num2_is_valid(public_value));
-        numr_t real = num2_real_borrow(public_value);
+        require(num_is_valid(public_value));
+        numr_t real = num_real_borrow(public_value);
         require(numr_borrow_float(&real, &view) && view.precision == input->precision);
     }
     mpz_t integer;
@@ -159,7 +159,7 @@ static void verify(const workload_t *input)
     mpfr_clears(actual, expected, (mpfr_ptr)0);
     mpz_clear(integer);
     numf_free(value);
-    num2_destroy(&public_value);
+    num_destroy(&public_value);
 }
 
 static void reference_from_owner(mpfr_ptr result, const numf_t *value)
@@ -214,9 +214,9 @@ static void measure(size_t precision, int64_t scale, numf_operation_t operation,
         reference_from_owner(input.reference_right, input.right);
     }
     if (public_api) {
-        input.public_left = num2_float_publish(numf_with_precision(input.left, precision));
-        input.public_right = num2_float_publish(numf_with_precision(input.right, precision));
-        require(num2_is_valid(input.public_left) && num2_is_valid(input.public_right));
+        input.public_left = num_float_publish(numf_with_precision(input.left, precision));
+        input.public_right = num_float_publish(numf_with_precision(input.right, precision));
+        require(num_is_valid(input.public_left) && num_is_valid(input.public_right));
     }
     const char *name = square_root ? "sqrt" : operation != NUMF_OPERATION_COUNT ? names[operation] :
                          scale ? "construct_wide_exponent" : "construct_ordinary";
@@ -268,8 +268,8 @@ static void measure(size_t precision, int64_t scale, numf_operation_t operation,
     verify(&input);
     numf_free(input.left);
     numf_free(input.right);
-    num2_destroy(&input.public_left);
-    num2_destroy(&input.public_right);
+    num_destroy(&input.public_left);
+    num_destroy(&input.public_right);
     mpfr_clears(input.reference_left, input.reference_right, (mpfr_ptr)0);
     mpz_clear(source);
     free(words);
@@ -277,13 +277,13 @@ static void measure(size_t precision, int64_t scale, numf_operation_t operation,
 
 int main(int argc, char **argv)
 {
-    const char *api = getenv("NUMBER2_BENCH_API");
+    const char *api = getenv("NUMBER_BENCH_API");
     if (api) {
         require(!strcmp(api, "public") || !strcmp(api, "private"));
         public_api = !strcmp(api, "public");
         require(!public_api || (argc >= 2 && (!strcmp(argv[1], "arithmetic") || !strcmp(argv[1], "qfloat"))));
     }
-    const char *variant = getenv("NUMBER2_BENCH_INPUT_CASE");
+    const char *variant = getenv("NUMBER_BENCH_INPUT_CASE");
     if (variant) {
         char *end;
         unsigned long parsed = strtoul(variant, &end, 10);
@@ -295,7 +295,7 @@ int main(int argc, char **argv)
     require(!bench_reference_pass(1.0, 0.0) && !bench_reference_pass(-1.0, 100.0));
     require(!bench_reference_pass(INFINITY, INFINITY) && !bench_reference_pass(NAN, 1.0));
     require(!bench_reference_pass(DBL_MAX, DBL_MAX / 2.0) && bench_reference_pass(DBL_MIN, DBL_MIN));
-    const char *duration = getenv("NUMBER2_BENCH_MIN_MS");
+    const char *duration = getenv("NUMBER_BENCH_MIN_MS");
     if (duration) {
         char *end;
         unsigned long milliseconds = strtoul(duration, &end, 10);
@@ -306,7 +306,7 @@ int main(int argc, char **argv)
     printf("# nine rotating samples; reference %s; calibration %.0f ms\n", mpfr_get_version(), minimum * 1000);
     printf("# input_case %u; historical digits=0, independent high digits=1/2\n", input_case);
     printf("# engine0=%s owning, engine1=MPFR owning, engine2=MPFR reused destination (different contract)\n",
-           public_api ? "public number2" : "private numf");
+           public_api ? "public number" : "private numf");
     puts("# time_gate: CPU ratio <= 1.01; fields case bits owning_ratio reused_ratio owning_gate reused_gate");
     puts("# median fields: case bits numf_cpu mpfr_cpu numf_wall mpfr_wall owning_cpu_ratio owning_wall_ratio "
          "mpfr_reused_cpu mpfr_reused_wall reused_cpu_ratio reused_wall_ratio");
@@ -315,7 +315,7 @@ int main(int argc, char **argv)
     if (argc == 3) {
         char *end;
         wanted_precision = strtoul(argv[2], &end, 10);
-        require(*argv[2] && !*end && num2_precision_valid(wanted_precision));
+        require(*argv[2] && !*end && num_precision_valid(wanted_precision));
     }
     size_t precision_count = wanted_precision ? 1 : sizeof(precisions) / sizeof(*precisions);
     if (argc == 1) {

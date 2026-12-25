@@ -122,7 +122,10 @@
         "tetragammainv_notation": true,
         "trigammainv_notation": true,
         "zetainv_notation": true,
-        "zetapinv_notation": true
+        "zetapinv_notation": true,
+        "zetainvn_alias_notation": true,
+        "zetainvn_notation": true,
+        "zetainvn_symbol_notation": true
       },
       "test_TeX_from_expression": true,
       "test_TeX_from_expression_invalid": true,
@@ -2276,7 +2279,18 @@
         "zetapinv_derivative": true,
         "zetapinv_primitive": true,
         "zetapinv_render": true,
-        "zetapinv_value": true
+        "zetapinv_value": true,
+        "zetainv_discontinuous_derivative": true,
+        "zetainvn_alias": true,
+        "zetainvn_derivative": true,
+        "zetainvn_discontinuous_derivative": true,
+        "zetainvn_invalid_complex_index": true,
+        "zetainvn_invalid_fraction": true,
+        "zetainvn_invalid_zero": true,
+        "zetainvn_primitive": true,
+        "zetainvn_sum": true,
+        "zetainvn_symbol": true,
+        "zetainvn_zero_residual": true
       }
     }
   },
@@ -2544,7 +2558,22 @@
         "symbolic_bit_edit": true,
         "symbolic_divmod": true,
         "symbolic_gcdext": true,
-        "symbolic_powmod": true
+        "symbolic_powmod": true,
+        "binomial_complex_upper": true,
+        "binomial_constant_derivative": true,
+        "binomial_fraction_three": true,
+        "binomial_fraction_two": true,
+        "binomial_negative_upper": true,
+        "calculus_fixed_factorial_derivative": true,
+        "calculus_fixed_factorial_integral": true,
+        "calculus_fixed_gcd_derivative": true,
+        "differentiability_bound_discrete_variable": true,
+        "differentiability_constant_discrete_nested": true,
+        "differentiability_constant_discrete_pack": true,
+        "differentiability_constant_factorial": true,
+        "differentiability_constant_factorial_nested": true,
+        "differentiability_named_discrete_constant": true,
+        "differentiability_standalone_discrete_constant": true
       }
     }
   },
@@ -2752,7 +2781,8 @@
         "test_unit_complex_square_root_keeps_conjugate_surds_together": true,
         "test_unresolved_zero_over_zero_returns_nan_without_recursing": true,
         "test_unset_constant_clones_combine_symbolically": true,
-        "test_updated_decimal_binding_stays_decimal": true
+        "test_updated_decimal_binding_stays_decimal": true,
+        "test_iterated_symbolic_bounds_keep_live_parameters": true
       }
     }
   },
@@ -3359,7 +3389,8 @@
       "test_reverse_mode": true,
       "test_runtime_regressions": true,
       "test_second_derivatives": true,
-      "test_symbolic_integration": true
+      "test_symbolic_integration": true,
+      "test_expression_undefined_rewrite_state": true
     }
   },
   "tests/file/test_file.c": {
@@ -6634,7 +6665,10 @@
       "zetainv_similarity": true,
       "zetapinv_diagonal": true,
       "zetapinv_nonsquare": true,
-      "zetapinv_similarity": true
+      "zetapinv_similarity": true,
+      "first_zero": true,
+      "lower_zero": true,
+      "zero_jordan": true
     },
     "test_mat_special_unary_square_extensions": true,
     "test_mat_sqrt_d": true,
@@ -6660,7 +6694,10 @@
     "test_mat_format_entry_array_allocation_failure": true,
     "test_mat_format_function_constant_failure": true,
     "test_mat_numeric_storage_survives_scope": true,
-    "test_mat_parse_row_transfer_allocation_failure": true
+    "test_mat_parse_row_transfer_allocation_failure": true,
+    "tests": {
+      "enabled": true
+    }
   },
   "tests/matrix/test_matrix_output.c": {
     "test_mat_printf_smoke": true,
@@ -7408,6 +7445,51 @@
           "too_wide_17": true,
           "too_wide_300": true,
           "too_wide_80": true
+        },
+        "binomial": {
+          "complex_three": true,
+          "complex_three_qcomplex": true,
+          "complex_two": true,
+          "complex_two_qcomplex": true,
+          "enabled": true,
+          "half225_double": true,
+          "half225_native": true,
+          "half225_qcomplex": true,
+          "half225_qfloat": true,
+          "half_three_double": true,
+          "half_three_exact": true,
+          "half_three_qcomplex": true,
+          "half_three_qfloat": true,
+          "half_two_double": true,
+          "half_two_exact": true,
+          "half_two_qcomplex": true,
+          "half_two_qfloat": true,
+          "negative_half_three_double": true,
+          "negative_half_three_exact": true,
+          "negative_half_three_qcomplex": true,
+          "negative_half_three_qfloat": true,
+          "negative_integer_three_double": true,
+          "negative_integer_three_exact": true,
+          "negative_integer_three_qcomplex": true,
+          "negative_integer_three_qfloat": true,
+          "negative_order_double": true,
+          "negative_order_exact": true,
+          "negative_order_qcomplex": true,
+          "negative_order_qfloat": true,
+          "pi3_double": true,
+          "pi3_native": true,
+          "pi3_native_300": true,
+          "pi3_qcomplex": true,
+          "pi3_qfloat": true,
+          "wide_upper_exact": true,
+          "zero_coefficient_double": true,
+          "zero_coefficient_exact": true,
+          "zero_coefficient_qcomplex": true,
+          "zero_coefficient_qfloat": true,
+          "zero_order_double": true,
+          "zero_order_exact": true,
+          "zero_order_qcomplex": true,
+          "zero_order_qfloat": true
         }
       }
     }
@@ -8479,7 +8561,29 @@
         "zetapinv_real_80_1": true,
         "zetapinv_real_80_2": true,
         "zetapinv_real_80_3": true,
-        "zetapinv_real_80_4": true
+        "zetapinv_real_80_4": true,
+        "complex_near_real_lower": true,
+        "complex_near_real_upper": true,
+        "fallback_zero": true,
+        "fifteenth_zero": true,
+        "fiftieth_zero": true,
+        "first_zero": true,
+        "index_limit": true,
+        "left_boundary_root": true,
+        "lower_fifteenth": true,
+        "lower_first": true,
+        "lower_second": true,
+        "lower_third": true,
+        "maximum_precision": true,
+        "near_one_exclusion": true,
+        "nonfinite_target": true,
+        "qcomplex_first": true,
+        "qcomplex_zero_index": true,
+        "qfloat_nonreal": true,
+        "second_zero": true,
+        "third_zero": true,
+        "unit_target": true,
+        "zero_index": true
       }
     }
   },
@@ -8524,7 +8628,15 @@
       "enabled": true,
       "run_number_public_api_tests": {
         "enabled": true,
-        "test_scoped_payload_index": true
+        "test_scoped_payload_index": true,
+        "test_dyadic_angle_provenance": true,
+        "test_exact_power_float_exponents": true,
+        "test_exact_radical_identity": true,
+        "test_immortal_output_owners": true,
+        "test_mixed_comparison_precision": true,
+        "test_named_comparison_precision": true,
+        "test_named_reciprocal_identity": true,
+        "test_native_pair_capture": true
       }
     }
   },
@@ -10293,7 +10405,19 @@
         "zetap_zero_1234": true,
         "zetap_zero_300": true,
         "zetap_zero_34": true,
-        "zetap_zero_80": true
+        "zetap_zero_80": true,
+        "hurwitz_shift_cut_fractional_lower_300": true,
+        "hurwitz_shift_cut_fractional_lower_34": true,
+        "hurwitz_shift_cut_fractional_lower_80": true,
+        "hurwitz_shift_cut_fractional_upper_300": true,
+        "hurwitz_shift_cut_fractional_upper_34": true,
+        "hurwitz_shift_cut_fractional_upper_80": true,
+        "hurwitz_shift_cut_slope_lower_300": true,
+        "hurwitz_shift_cut_slope_lower_34": true,
+        "hurwitz_shift_cut_slope_lower_80": true,
+        "hurwitz_shift_cut_slope_upper_300": true,
+        "hurwitz_shift_cut_slope_upper_34": true,
+        "hurwitz_shift_cut_slope_upper_80": true
       }
     }
   },
@@ -14831,7 +14955,8 @@
           "sgn_zero": true
         },
         "test_struve_h": true,
-        "test_struve_l": true
+        "test_struve_l": true,
+        "test_cylinder_axis_compatibility": true
       },
       "test_sqrt_references": {
         "enabled": true,
@@ -17187,7 +17312,25 @@
         "transcendental_tanh_081": true,
         "transcendental_tanh_088": true,
         "transcendental_tanh_095": true,
-        "transcendental_tanh_102": true
+        "transcendental_tanh_102": true,
+        "polygamma_0_0": true,
+        "polygamma_0_1": true,
+        "polygamma_0_2": true,
+        "polygamma_0_3": true,
+        "polygamma_0_4": true,
+        "polygamma_0_5": true,
+        "polygamma_1_0": true,
+        "polygamma_1_1": true,
+        "polygamma_1_2": true,
+        "polygamma_1_3": true,
+        "polygamma_1_4": true,
+        "polygamma_1_5": true,
+        "polygamma_2_0": true,
+        "polygamma_2_1": true,
+        "polygamma_2_2": true,
+        "polygamma_2_3": true,
+        "polygamma_2_4": true,
+        "polygamma_2_5": true
       },
       "test_trig_group": {
         "enabled": true,
@@ -23987,7 +24130,12 @@
       },
       "test_strings": true,
       "test_trigonometric": true,
-      "test_vsprintf": true
+      "test_vsprintf": true,
+      "test_qf_constant_references": {
+        "constant_pi_squared": true,
+        "constant_two_pi_cubed": true,
+        "enabled": true
+      }
     }
   },
   "tests/qfloat/test_qfloat_arithmetic.c": {
@@ -25192,7 +25340,12 @@
           "reject_zero_precision": true,
           "factorial_above_old_record_limit": true,
           "factorial_below_old_record_limit": true,
-          "factorial_maximum_input": true
+          "factorial_maximum_input": true,
+          "captured_extra_bit": true,
+          "captured_extra_bit_negative": true,
+          "reject_capture_identity": true,
+          "reject_capture_without_extra_bits": true,
+          "reject_unknown_extended_tag": true
         },
         "test_session_large_integer_rounding": true
       }
@@ -25830,7 +25983,21 @@
         "zetainv_infix": true,
         "zetainv_rpn": true,
         "zetapinv_infix": true,
-        "zetapinv_rpn": true
+        "zetapinv_rpn": true,
+        "binomial_complex": true,
+        "binomial_half_two_infix": true,
+        "binomial_half_two_rpn": true,
+        "binomial_negative_half": true,
+        "binomial_negative_integer": true,
+        "binomial_pi_infix": true,
+        "binomial_pi_rpn": true,
+        "zetainv_zero_fallback": true,
+        "zetainvn_alias": true,
+        "zetainvn_fractional_index": true,
+        "zetainvn_infix": true,
+        "zetainvn_rpn": true,
+        "zetainvn_symbol": true,
+        "zetainvn_zero_index": true
       },
       "test_calculator_catalogue": true,
       "test_calculator_constant_push": true,
@@ -26566,7 +26733,21 @@
         "zetainv_infix": true,
         "zetainv_rpn": true,
         "zetapinv_infix": true,
-        "zetapinv_rpn": true
+        "zetapinv_rpn": true,
+        "binomial_complex": true,
+        "binomial_half_two_infix": true,
+        "binomial_half_two_rpn": true,
+        "binomial_negative_half": true,
+        "binomial_negative_integer": true,
+        "binomial_pi_infix": true,
+        "binomial_pi_rpn": true,
+        "zetainv_zero_fallback": true,
+        "zetainvn_alias": true,
+        "zetainvn_fractional_index": true,
+        "zetainvn_infix": true,
+        "zetainvn_rpn": true,
+        "zetainvn_symbol": true,
+        "zetainvn_zero_index": true
       },
       "test_calculator_roll_state": true,
       "test_calculator_shortcut_catalogue": true,
@@ -27400,7 +27581,19 @@
       "test_lab_extra_surface_slices": true,
       "test_lab_extra_unsafe_TeX_environment": true,
       "test_lab_extra_unsafe_TeX_escape": true,
-      "test_lab_extra_unsafe_TeX_input": true
+      "test_lab_extra_unsafe_TeX_input": true,
+      "test_lab_extra_integer_display_scope": true,
+      "test_lab_extra_large_integer_display": {
+        "enabled": true,
+        "large_integer_complex_components": true,
+        "large_integer_exact_cancellation": true,
+        "large_integer_factorial_million_17": true,
+        "large_integer_factorial_million_58": true,
+        "large_integer_matrix_trace": true,
+        "large_integer_ordinary_exact": true,
+        "large_integer_power_negative": true,
+        "large_integer_power_positive": true
+      }
     }
   },
   "tools/mars_lab/tests/test_lab_expression_values.c": {
@@ -27426,7 +27619,8 @@
         "expression_zero_negative_zero": true,
         "expression_zero_precise": true,
         "expression_zeta_zero_argument": true
-      }
+      },
+      "test_lab_expression_calculus_controls": true
     }
   },
   "tools/mars_lab/tests/test_lab_forms.c": {
@@ -28367,6 +28561,37 @@
       "test_tba_rows": true,
       "test_tba_stream": true,
       "test_tba_worker": true
+    }
+  },
+  "tests/number/native/maths/test_exponential_range.c": {
+    "range_limits": {
+      "enabled": true
+    },
+    "tests": {
+      "enabled": true
+    }
+  },
+  "tests/number/native/number/test_number_fractions.c": {
+    "tests": {
+      "arithmetic_cases": true,
+      "binomial_cases": true,
+      "capture_kernel_cases": true,
+      "conversion_cases": true,
+      "dispatch_cases": true,
+      "enabled": true,
+      "integer_domain_parity_cases": true,
+      "ownership_cases": true,
+      "owning_division_cases": true,
+      "owning_division_failures": true,
+      "rounding_cases": true,
+      "short_component_cases": true,
+      "unicode_cases": true,
+      "wide_cases": true
+    }
+  },
+  "tools/mars_checks/tests/test_checks.c": {
+    "tests": {
+      "enabled": true
     }
   }
 }

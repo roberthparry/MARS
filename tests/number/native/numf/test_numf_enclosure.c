@@ -16,11 +16,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_FLOAT_INTERNAL_ACCESS
-#include "number2_float_internal.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
+#include "number_float_internal.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
 
 static size_t assertions, accepted, declined;
 static size_t roots_accepted, roots_declined;

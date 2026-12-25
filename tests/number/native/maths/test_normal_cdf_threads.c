@@ -14,7 +14,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_harness.h"
 #include "numeric_fixture.h"
 #include "thread_fixture.h"
@@ -23,7 +23,7 @@ TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 
 typedef struct {
     test_thread_gate_t *gate;
-    number2_t source;
+    number_t source;
     test_root_dyadic_t expected[2];
     int mode;
     size_t checks;
@@ -39,7 +39,7 @@ static int saved_mode;
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     saved_mode = fegetround();
     return test_assert_true(saved_mode != -1, __FILE__, __LINE__, "original host rounding mode");
 }
@@ -55,7 +55,7 @@ static bool teardown_case(void)
     rows = NULL;
     int closed = sqlite3_close(database);
     database = NULL;
-    bool restored = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
+    bool restored = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
     return test_assert_true(finalized == SQLITE_OK && closed == SQLITE_OK && restored,
             __FILE__, __LINE__, "release Gaussian expectations and restore numerical policies");
 }
@@ -66,18 +66,18 @@ TEST_FIXTURE_TEARDOWN(teardown_case);
 static void *evaluate(void *context)
 {
     request_t *request = context;
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     int saved = fegetround();
     request->ok = scope && saved != -1 && !fesetround(request->mode);
     int started = test_thread_gate_wait(request->gate);
     request->ok = started == 1 && request->ok;
     for (unsigned repeat = 0; repeat < 200 && request->ok; ++repeat) {
         for (unsigned operation = 0; operation < 2; ++operation) {
-            number2_t result = operation ? num2_normal_cdf(request->source) : num2_erf(request->source);
+            number_t result = operation ? num_normal_cdf(request->source) : num_erf(request->source);
             request->ok = test_numeric_dyadic_matches(result, 106, request->expected[operation]) &&
                 fegetround() == request->mode;
             ++request->checks;
-            num2_destroy(&result);
+            num_destroy(&result);
             if (!request->ok)
                 break;
         }
@@ -88,11 +88,13 @@ static void *evaluate(void *context)
 
 static void simultaneous_first_use(void)
 {
-    NUM2_SCOPE(scope);
-    TEST_ASSERT_TRUE(scope != NULL && !num2_set_default_prec_bits(106), "original Gaussian source precision");
-    number2_t source = num2_create_from_double(.125), snapshot = num2_clone(source);
-    TEST_ASSERT_TRUE(num2_is_valid(source) && num2_is_valid(snapshot), "immutable shared original input");
-    const char *path = getenv("NUMBER2_THREADED_GAUSSIAN_DATABASE");
+    NUM_SCOPE(scope);
+    TEST_ASSERT_TRUE(scope != NULL && !num_set_default_prec_bits(106), "original Gaussian source precision");
+    number_t source = num_create_from_double(.125);
+    TEST_ASSERT_TRUE(!num_set_prec_bits(&source, 106), "original shared source explicitly retains 106 bits");
+    number_t snapshot = num_clone(source);
+    TEST_ASSERT_TRUE(num_is_valid(source) && num_is_valid(snapshot), "immutable shared original input");
+    const char *path = getenv("NUMBER_THREADED_GAUSSIAN_DATABASE");
     TEST_ASSERT_TRUE(sqlite3_open_v2(path ? path : "tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
             sqlite3_prepare_v2(database, "SELECT id,bits,significand,scale,negative "
                               "FROM threaded_gaussian_expected ORDER BY id", -1, &rows, NULL) == SQLITE_OK,
@@ -130,7 +132,7 @@ static void simultaneous_first_use(void)
     }
     test_thread_gate_free(&gate);
     TEST_ASSERT_TRUE(valid && checks == 3200, "all original concurrent values, precision, modes and complete joins");
-    TEST_ASSERT_TRUE(num2_eq(source, snapshot) && num2_get_default_prec_bits() == 106 && fegetround() == saved_mode,
+    TEST_ASSERT_TRUE(num_eq(source, snapshot) && num_get_default_prec_bits() == 106 && fegetround() == saved_mode,
             "shared original source, calling budget and controlling host mode unchanged");
 }
 
@@ -138,6 +140,6 @@ static void simultaneous_first_use(void)
 int tests_main(void)
 {
     TEST_SECTION("Native simultaneous Gaussian prefix publication");
-    TEST_RUN_IN_GROUP(simultaneous_first_use, tests, "number2,gaussian,threads");
+    TEST_RUN_IN_GROUP(simultaneous_first_use, tests, "number,gaussian,threads");
     return TEST_EXIT_CODE();
 }

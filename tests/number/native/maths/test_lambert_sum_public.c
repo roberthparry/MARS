@@ -17,7 +17,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "lambert_sum_reference.h"
 
@@ -33,48 +33,48 @@ static void require(bool condition, const char *message)
     }
 }
 
-static number2_t component(const char *literal, size_t bits, bool floating)
+static number_t component(const char *literal, size_t bits, bool floating)
 {
-    number2_t exact = num2_create_from_string(literal);
-    if (!floating || !num2_is_finite(exact)) return exact;
+    number_t exact = num_create_from_string(literal);
+    if (!floating || !num_is_finite(exact)) return exact;
     mpfr_t reference;
     mpfr_init2(reference, bits);
-    require(test_num2_real_to_mpfr(exact, reference), "independent selected-precision source import");
-    number2_t result = test_num2_from_mpfr(reference);
-    num2_destroy(&exact); mpfr_clear(reference);
+    require(test_num_real_to_mpfr(exact, reference), "independent selected-precision source import");
+    number_t result = test_num_from_mpfr(reference);
+    num_destroy(&exact); mpfr_clear(reference);
     return result;
 }
 
-static number2_t operand(const char *real, const char *imaginary, size_t bits, bool floating)
+static number_t operand(const char *real, const char *imaginary, size_t bits, bool floating)
 {
-    number2_t r = component(real, bits, floating);
+    number_t r = component(real, bits, floating);
     if (!imaginary) return r;
-    number2_t i = component(imaginary, bits, floating);
-    number2_t result = num2_create_from_parts(r, i);
-    num2_destroy(&r); num2_destroy(&i);
+    number_t i = component(imaginary, bits, floating);
+    number_t result = num_create_from_parts(r, i);
+    num_destroy(&r); num_destroy(&i);
     return result;
 }
 
 static void check(sqlite3_stmt *row, size_t bits, bool floating)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     require(scope != NULL, "ordinary public Lambert fixture scope");
-    require(!num2_set_default_prec_bits(bits), "fixture precision");
-    number2_t inputs[3], held[3];
+    require(!num_set_default_prec_bits(bits), "fixture precision");
+    number_t inputs[3], held[3];
     bool cartesian = false;
     for (unsigned k = 0; k < 3; ++k) {
         const char *real = (const char *)sqlite3_column_text(row, 1 + 2 * k);
         const char *imaginary = (const char *)sqlite3_column_text(row, 2 + 2 * k);
         cartesian = cartesian || imaginary;
-        inputs[k] = operand(real, imaginary, bits, floating); held[k] = num2_clone(inputs[k]);
-        require(num2_is_valid(inputs[k]) && num2_is_valid(held[k]), "original source and independent clone");
+        inputs[k] = operand(real, imaginary, bits, floating); held[k] = num_clone(inputs[k]);
+        require(num_is_valid(inputs[k]) && num_is_valid(held[k]), "original source and independent clone");
     }
     unsigned weight = (unsigned)sqlite3_column_int(row, 7);
     int order = sqlite3_column_int(row, 8);
     const char *count_text = (const char *)sqlite3_column_text(row, 9);
     size_t count = !strcmp(count_text, "inf") ? SIZE_MAX : (size_t)strtoull(count_text, NULL, 10);
-    number2_t selectors[3] = {num2_create_from_long((long)weight), num2_create_from_long(order),
-                               num2_create_from_string(count_text)};
+    number_t selectors[3] = {num_create_from_long((long)weight), num_create_from_long(order),
+                               num_create_from_string(count_text)};
     bool valid = sqlite3_column_int(row, 10);
     const char *exact_real = (const char *)sqlite3_column_text(row, 11);
     const char *exact_imaginary = (const char *)sqlite3_column_text(row, 12);
@@ -105,43 +105,43 @@ static void check(sqlite3_stmt *row, size_t bits, bool floating)
         if (selector_style) {
             for (unsigned k = 0; k < 3; ++k) {
                 const char *literal = (const char *)sqlite3_column_text(row, 7 + (int)k);
-                number2_t wide = component(literal, bits + 512, true);
-                if (num2_is_inf(wide)) {
-                    number2_t snapshot = num2_const_prec(wide, bits + 512);
-                    num2_destroy(&wide); wide = snapshot;
+                number_t wide = component(literal, bits + 512, true);
+                if (num_is_inf(wide)) {
+                    number_t snapshot = num_const_prec(wide, bits + 512);
+                    num_destroy(&wide); wide = snapshot;
                 }
-                require(num2_is_valid(wide) && num2_get_prec_bits(wide) == bits + 512,
+                require(num_is_valid(wide) && num_get_prec_bits(wide) == bits + 512,
                         "selector has a separately wider physical precision");
-                num2_destroy(selectors + k); selectors[k] = wide;
+                num_destroy(selectors + k); selectors[k] = wide;
             }
         }
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             require(!fesetround(modes[mode]), "selected host rounding"); errno = 0;
-            number2_t answer = num2_lambert_S(inputs[0], inputs[1], inputs[2], selectors[0], selectors[1], selectors[2]);
-            require(num2_is_valid(answer) == valid, "public domain admission");
+            number_t answer = num_lambert_S(inputs[0], inputs[1], inputs[2], selectors[0], selectors[1], selectors[2]);
+            require(num_is_valid(answer) == valid, "public domain admission");
             if (valid) {
-                number2_t copy = num2_clone(answer);
-                require(num2_is_valid(copy), "independent public result clone");
-                num2_destroy(&answer);
-                number2_t coordinates[2] = {num2_real_part(copy), num2_imag_part(copy)};
-                num2_destroy(&copy);
+                number_t copy = num_clone(answer);
+                require(num_is_valid(copy), "independent public result clone");
+                num_destroy(&answer);
+                number_t coordinates[2] = {num_real_part(copy), num_imag_part(copy)};
+                num_destroy(&copy);
                 for (unsigned c = 0; c < 2; ++c) {
-                    require(test_num2_real_to_mpfr(coordinates[c], actual), "independent complete result coordinate");
+                    require(test_num_real_to_mpfr(coordinates[c], actual), "independent complete result coordinate");
                     if (!mpfr_equal_p(actual, expected[c])) {
                         mpfr_fprintf(stderr, "bits=%zu floating=%d coordinate=%u actual=%.60Rg expected=%.60Rg\n",
                                      bits, floating, c, actual, expected[c]);
                         require(false, "complete final coordinate matches the independent reference");
                     }
-                    if (num2_get_prec_bits(coordinates[c]))
-                        require(num2_get_prec_bits(coordinates[c]) == bits, "actual stored precision matches result budget");
-                    num2_destroy(coordinates + c);
+                    if (num_get_prec_bits(coordinates[c]))
+                        require(num_get_prec_bits(coordinates[c]) == bits, "actual stored precision matches result budget");
+                    num_destroy(coordinates + c);
                 }
-                if (!floating && literal) require(num2_is_exact(inputs[0]), "original exact operand remains exact");
+                if (!floating && literal) require(num_is_exact(inputs[0]), "original exact operand remains exact");
             } else require(errno == EDOM || errno == ERANGE, "domain or bounded-convergence failure errno");
-            num2_destroy(&answer);
+            num_destroy(&answer);
             for (unsigned k = 0; k < 3; ++k)
-                require(num2_is_nan(inputs[k]) || num2_eq(inputs[k], held[k]), "original sources unchanged");
-            require(fegetround() == modes[mode] && num2_get_default_prec_bits() == bits,
+                require(num_is_nan(inputs[k]) || num_eq(inputs[k], held[k]), "original sources unchanged");
+            require(fegetround() == modes[mode] && num_get_default_prec_bits() == bits,
                     "host mode and default precision unchanged");
         }
     }
@@ -152,9 +152,9 @@ static void check(sqlite3_stmt *row, size_t bits, bool floating)
 
 int main(void)
 {
-    size_t saved = num2_get_default_prec_bits();
-    const char *only = getenv("NUMBER2_LAMBERT_SUM_CASE");
-    const char *budget = getenv("NUMBER2_LAMBERT_SUM_BITS");
+    size_t saved = num_get_default_prec_bits();
+    const char *only = getenv("NUMBER_LAMBERT_SUM_CASE");
+    const char *budget = getenv("NUMBER_LAMBERT_SUM_BITS");
     size_t selected_bits = budget ? (size_t)strtoull(budget, NULL, 10) : 0;
     require(!budget || (selected_bits > 0 && selected_bits <= 8192), "selected result budget");
     sqlite3 *database = NULL;
@@ -177,7 +177,7 @@ int main(void)
     }
     require(status == SQLITE_DONE && inspected, "complete selected public fixture inventory");
     sqlite3_finalize(rows); sqlite3_close(database);
-    require(!num2_set_default_prec_bits(saved), "restore original precision default");
+    require(!num_set_default_prec_bits(saved), "restore original precision default");
     printf("Public Lambert: %u fixtures; %u ordinary assertions passed\n", inspected, assertions);
     return 0;
 }

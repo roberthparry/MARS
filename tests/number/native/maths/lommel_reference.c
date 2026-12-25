@@ -10,20 +10,20 @@
 #include <sqlite3.h>
 #include <string.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "lommel_reference.h"
 
-static number2_t operand(const char *real_text, const char *imaginary_text)
+static number_t operand(const char *real_text, const char *imaginary_text)
 {
-    number2_t real = {0};
-    if (real_text[0] == '@') num2_constant_value(real_text + 1, &real);
-    else real = num2_create_from_string(real_text);
+    number_t real = {0};
+    if (real_text[0] == '@') num_constant_value(real_text + 1, &real);
+    else real = num_create_from_string(real_text);
     if (!imaginary_text) return real;
-    number2_t imaginary = num2_create_from_string(imaginary_text);
-    number2_t result = num2_is_valid(real) && num2_is_valid(imaginary) ?
-                       num2_create_from_parts(real, imaginary) : (number2_t){0};
-    num2_destroy(&real); num2_destroy(&imaginary);
+    number_t imaginary = num_create_from_string(imaginary_text);
+    number_t result = num_is_valid(real) && num_is_valid(imaginary) ?
+                       num_create_from_parts(real, imaginary) : (number_t){0};
+    num_destroy(&real); num_destroy(&imaginary);
     return result;
 }
 
@@ -42,35 +42,35 @@ bool test_lommel_fixture_load(unsigned id, lommel_fixture_t *fixture)
         fixture->id = id;
         fixture->precision = (size_t)sqlite3_column_int64(row, 0);
         fixture->domain_error = sqlite3_column_int(row, 7) != 0;
-        ok = !num2_set_default_prec_bits(fixture->precision);
+        ok = !num_set_default_prec_bits(fixture->precision);
         for (unsigned i = 0; i < 3 && ok; ++i) {
             fixture->cartesian[i] = sqlite3_column_type(row, 2 * i + 2) != SQLITE_NULL;
             fixture->source[i] = operand((const char *)sqlite3_column_text(row, 2 * i + 1),
                                         (const char *)sqlite3_column_text(row, 2 * i + 2));
-            ok = num2_is_valid(fixture->source[i]);
+            ok = num_is_valid(fixture->source[i]);
         }
     }
     sqlite3_finalize(row); sqlite3_close(database);
-    if (!ok) for (unsigned i = 0; i < 3; ++i) num2_destroy(fixture->source + i);
+    if (!ok) for (unsigned i = 0; i < 3; ++i) num_destroy(fixture->source + i);
     return ok;
 }
 
-static bool real_capture(number2_t source, mpfr_ptr output)
+static bool real_capture(number_t source, mpfr_ptr output)
 {
-    const char *name = num2_constant_name(source);
+    const char *name = num_constant_name(source);
     if (name && !strcmp(name, "π")) { mpfr_const_pi(output, MPFR_RNDN); return true; }
     if (name && !strcmp(name, "e")) {
         mpfr_set_ui(output, 1, MPFR_RNDN); mpfr_exp(output, output, MPFR_RNDN); return true;
     }
-    return test_num2_real_to_mpfr(source, output);
+    return test_num_real_to_mpfr(source, output);
 }
 
 /* Numerical source conversion is independent of native special-function work. */
-bool test_lommel_capture(number2_t source, mpc_ptr output)
+bool test_lommel_capture(number_t source, mpc_ptr output)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
     bool ok = real_capture(real, mpc_realref(output)) && real_capture(imaginary, mpc_imagref(output));
-    num2_destroy(&real); num2_destroy(&imaginary);
+    num_destroy(&real); num_destroy(&imaginary);
     return ok;
 }
 
@@ -95,13 +95,13 @@ static void principal_power(mpc_ptr output, mpc_srcptr source, mpc_srcptr expone
 }
 
 /* Direct cylinder coefficients provide a separately widened reference for principal Lommel s. */
-bool test_lommel_reference(const number2_t *source, size_t guard, mpc_ptr output)
+bool test_lommel_reference(const number_t *source, size_t guard, mpc_ptr output)
 {
     size_t target = output ? (size_t)mpfr_get_prec(mpc_realref(output)) : 0;
     if (!source || !target || !guard || guard > 32768 || target + guard > 130000) return false;
-    number2_t real_z = num2_real_part(source[2]), imaginary_z = num2_imag_part(source[2]);
-    double magnitude = fabs(num2_to_double(real_z)) + fabs(num2_to_double(imaginary_z));
-    num2_destroy(&real_z); num2_destroy(&imaginary_z);
+    number_t real_z = num_real_part(source[2]), imaginary_z = num_imag_part(source[2]);
+    double magnitude = fabs(num_to_double(real_z)) + fabs(num_to_double(imaginary_z));
+    num_destroy(&real_z); num_destroy(&imaginary_z);
     if (!isfinite(magnitude) || magnitude > 2000) return false;
     size_t working = target + guard + 64 + (size_t)(4 * magnitude);
     if (working > 131072) return false;

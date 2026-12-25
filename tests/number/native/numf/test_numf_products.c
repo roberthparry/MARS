@@ -15,9 +15,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_harness.h"
 #include "root_capture_fixture.h"
 
@@ -53,7 +53,7 @@ static void release_work(void)
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     saved_mode = fegetround();
     return test_assert_true(saved_mode != -1 && !fesetround(modes[selected_mode]),
             __FILE__, __LINE__, "original caller policy and selected host rounding mode");
@@ -75,7 +75,7 @@ static bool teardown_case(void)
     source_rows = answer_rows = rows = NULL;
     int closed = sqlite3_close(database);
     database = NULL;
-    bool restored = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
+    bool restored = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
     return test_assert_true(finalized_sources == SQLITE_OK && finalized_answers == SQLITE_OK &&
             finalized_rows == SQLITE_OK && closed == SQLITE_OK && restored,
             __FILE__, __LINE__, "release fused-product observations and restore caller policy");
@@ -135,15 +135,15 @@ static void *temporary(void *context)
 static void fixture(void)
 {
     release_work();
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     unsigned identity = (unsigned)sqlite3_column_int(rows, 0);
     size_t input_bits = (size_t)sqlite3_column_int64(rows, 1), bits = (size_t)sqlite3_column_int64(rows, 2);
-    TEST_ASSERT_TRUE(scope && identity && input_bits && bits && !num2_set_default_prec_bits(input_bits),
+    TEST_ASSERT_TRUE(scope && identity && input_bits && bits && !num_set_default_prec_bits(input_bits),
             "original source budget and ordinary lifetime scope");
     load_expected(identity, input_bits, bits);
     for (unsigned i = 0; i < 4; ++i) {
-        number2_t original = num2_create_from_string((const char *)sqlite3_column_text(rows, 3 + i));
-        numr_t real = num2_real_borrow(original);
+        number_t original = num_create_from_string((const char *)sqlite3_column_text(rows, 3 + i));
+        numr_t real = num_real_borrow(original);
         const numf_t *part = numr_float_operand(&real, input_bits, &owned_source);
         sources[i] = part ? numf_scaled(part, sqlite3_column_int64(rows, 7 + i), false, input_bits) : NULL;
         numf_free(owned_source);
@@ -172,14 +172,14 @@ static void fixture(void)
             "invalid source failure");
     TEST_ASSERT_TRUE(!numf_product_sum(answer, answer, answer, answer, false, 0) && errno == EINVAL,
             "invalid budget failure");
-    TEST_ASSERT_TRUE(fegetround() == modes[selected_mode] && num2_get_default_prec_bits() == input_bits,
+    TEST_ASSERT_TRUE(fegetround() == modes[selected_mode] && num_get_default_prec_bits() == input_bits,
             "complete selected host mode and precision default survive");
     release_work();
 }
 
 static void run_rows(void)
 {
-    const char *path = getenv("NUMBER2_NUMF_PRODUCT_DATABASE");
+    const char *path = getenv("NUMBER_NUMF_PRODUCT_DATABASE");
     TEST_ASSERT_TRUE(sqlite3_open_v2(path ? path : "tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
             sqlite3_prepare_v2(database, "SELECT * FROM numf_product_case WHERE ?1=0 OR id=?1 ORDER BY id",
                     -1, &rows, NULL) == SQLITE_OK && sqlite3_bind_int64(rows, 1, selected_identity) == SQLITE_OK &&
@@ -204,17 +204,17 @@ static void invalid_selection(void) { TEST_ASSERT_TRUE(false, "select a retained
 /* Report all original operands sequentially in each of the four host rounding modes. */
 int tests_main(void)
 {
-    const char *choice = getenv("NUMBER2_NUMF_PRODUCT_CASE");
+    const char *choice = getenv("NUMBER_NUMF_PRODUCT_CASE");
     char *end = NULL;
     unsigned long requested = choice ? strtoul(choice, &end, 10) : 0;
     static const char *names[] = {"nearest", "upward", "downward", "towards_zero"};
     TEST_SECTION("Native singly rounded finite products and workspace escape");
     if (choice && (!*choice || *end || requested > UINT_MAX))
-        TEST_RUN_IN_GROUP(invalid_selection, tests, "number2,fused,isolated");
+        TEST_RUN_IN_GROUP(invalid_selection, tests, "number,fused,isolated");
     else {
         selected_identity = (unsigned)requested;
         for (selected_mode = 0; selected_mode < sizeof(modes) / sizeof(*modes); ++selected_mode)
-            test_run_in_group(__FILE__, __LINE__, names[selected_mode], "tests", "number2,fused,products", run_rows);
+            test_run_in_group(__FILE__, __LINE__, names[selected_mode], "tests", "number,fused,products", run_rows);
     }
     return TEST_EXIT_CODE();
 }

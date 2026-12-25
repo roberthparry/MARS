@@ -14,9 +14,9 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_numeric_reference.h"
 
 static size_t precision, selected, assertions;
@@ -32,7 +32,7 @@ static void require(bool condition, const char *message)
     }
 }
 
-static bool reference(mpfr_ptr output, number2_t original, int kind, int sign, size_t working)
+static bool reference(mpfr_ptr output, number_t original, int kind, int sign, size_t working)
 {
     mpfr_t lower, upper, other;
     mpfr_inits2(working, lower, upper, (mpfr_ptr)0);
@@ -43,7 +43,7 @@ static bool reference(mpfr_ptr output, number2_t original, int kind, int sign, s
          * boundary distance. The actual positive Li2 tail has the same proved property. This
          * independent MPFR addition resolves open midpoint endpoints that a closed enclosure at
          * any modest work precision cannot distinguish. Direct target Li2 must agree as well. */
-        valid = test_num2_real_to_mpfr(original, lower);
+        valid = test_num_real_to_mpfr(original, lower);
         if (valid) {
             mpfr_set_ui_2exp(upper, 1, mpfr_get_exp(lower) - (mpfr_exp_t)precision - 16, MPFR_RNDN);
             mpfr_add(other, lower, upper, MPFR_RNDN);
@@ -60,7 +60,7 @@ static bool reference(mpfr_ptr output, number2_t original, int kind, int sign, s
         if (kind == 1)
             mpq_set_si(exact, sign, 3);
         else
-            valid = test_num2_to_q(original, exact);
+            valid = test_num_to_q(original, exact);
         if (valid) {
             mpfr_set_q(lower, exact, MPFR_RNDD);
             mpfr_set_q(upper, exact, MPFR_RNDU);
@@ -75,7 +75,7 @@ static bool reference(mpfr_ptr output, number2_t original, int kind, int sign, s
         mpfr_neg(upper, upper, MPFR_RNDD);
         mpfr_swap(lower, upper);
     } else {
-        valid = test_num2_real_enclose_mpfr(original, lower, upper);
+        valid = test_num_real_enclose_mpfr(original, lower, upper);
     }
     if (valid) {
         if (mpfr_cmp_ui(lower, 2) >= 0)
@@ -123,10 +123,10 @@ static void check_short_radius(const numr_t *source)
     if (status > 0) {
         mpfr_t argument, actual, lower, upper, error, radius;
         mpfr_inits2(512, argument, actual, lower, upper, error, radius, (mpfr_ptr)0);
-        number2_t input = num2_float_publish(numf_from_words(view.words, view.count, view.scale,
+        number_t input = num_float_publish(numf_from_words(view.words, view.count, view.scale,
                                                             view.negative, view.precision));
-        number2_t output = num2_float_publish(work);
-        require(test_num2_real_to_mpfr(input, argument) && test_num2_real_to_mpfr(output, actual),
+        number_t output = num_float_publish(work);
+        require(test_num_real_to_mpfr(input, argument) && test_num_real_to_mpfr(output, actual),
                 "export complete short source and work significands");
         require(exponent >= -10000000 && exponent < 0, "bounded independent short work radius");
         mpfr_set_ui_2exp(radius, 1, (mpfr_exp_t)exponent, MPFR_RNDN);
@@ -136,19 +136,19 @@ static void check_short_radius(const numr_t *source)
         require(mpfr_cmpabs(error, radius) < 0, "directed lower endpoint fits short germ radius");
         mpfr_sub(error, actual, upper, MPFR_RNDA);
         require(mpfr_cmpabs(error, radius) < 0, "directed upper endpoint fits short germ radius");
-        num2_destroy(&input);
-        num2_destroy(&output);
+        num_destroy(&input);
+        num_destroy(&output);
         mpfr_clears(argument, actual, lower, upper, error, radius, (mpfr_ptr)0);
     }
     numf_free(owned);
 }
 
-static void check(number2_t source, int kind, int sign)
+static void check(number_t source, int kind, int sign)
 {
-    const char *choice = getenv("NUMBER2_DILOG_CASE");
+    const char *choice = getenv("NUMBER_DILOG_CASE");
     if (choice && selected != strtoul(choice, NULL, 10))
         return;
-    number2_t snapshot = num2_clone(source);
+    number_t snapshot = num_clone(source);
     mpfr_t expected, confirmed, actual;
     mpfr_inits2(precision, expected, confirmed, actual, (mpfr_ptr)0);
     require(reference(expected, source, kind, sign, 2 * precision + 512) &&
@@ -156,31 +156,31 @@ static void check(number2_t source, int kind, int sign)
             mpfr_equal_p(expected, confirmed),
             kind == 4 ? "independent infinitesimal witness agrees with direct Li2" :
                         "two independent directed reference enclosures");
-    numr_t original = num2_real_borrow(source);
+    numr_t original = num_real_borrow(source);
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     int saved = fegetround();
     for (mode = 0; mode < 4; ++mode) {
         require(!fesetround(modes[mode]), "set host rounding mode");
-        numf_t *value = getenv("NUMBER2_DILOG_REAL") ? numf_dilog_real(&original, precision) :
+        numf_t *value = getenv("NUMBER_DILOG_REAL") ? numf_dilog_real(&original, precision) :
                                                    numf_dilog_germ(&original, precision);
-        number2_t result = num2_float_publish(value);
-        require(num2_is_valid(result) && num2_get_prec_bits(result) == precision,
+        number_t result = num_float_publish(value);
+        require(num_is_valid(result) && num_get_prec_bits(result) == precision,
                 "private owning result at the requested precision");
-        require(test_num2_real_to_mpfr(result, actual), "stored result export");
+        require(test_num_real_to_mpfr(result, actual), "stored result export");
         if (!mpfr_equal_p(expected, actual))
             mpfr_fprintf(stderr, "observed=%Ra expected=%Ra\n", actual, expected);
         require(mpfr_equal_p(expected, actual), "independent nearest-even value");
         require(!mpfr_zero_p(expected) || !!mpfr_signbit(expected) == !!mpfr_signbit(actual),
                 "signed-zero identity");
-        require(num2_eq(source, snapshot) && num2_get_default_prec_bits() == precision &&
+        require(num_eq(source, snapshot) && num_get_default_prec_bits() == precision &&
                 fegetround() == modes[mode], "source, precision default and host mode unchanged");
-        num2_destroy(&result);
+        num_destroy(&result);
         if (precision <= 106)
             check_short_radius(&original);
     }
     require(!fesetround(saved), "restore host rounding mode");
     mpfr_clears(expected, confirmed, actual, (mpfr_ptr)0);
-    num2_destroy(&snapshot);
+    num_destroy(&snapshot);
 }
 
 static void check_full_width(void)
@@ -202,9 +202,9 @@ static void check_full_width(void)
         if (index & 1)
             mpfr_neg(input, input, MPFR_RNDN);
         selected = 100 + index;
-        number2_t source = test_num2_from_mpfr(input);
+        number_t source = test_num_from_mpfr(input);
         check(source, 0, 0);
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     mpfr_clears(input, piece, (mpfr_ptr)0);
 }
@@ -244,7 +244,7 @@ static void check_midpoint_at(mpfr_exp_t exponent, unsigned block)
             else
                 mpfr_sub(value, point, delta, MPFR_RNDN);
             mpfr_get_q(exact, value);
-            number2_t source = test_num2_from_q(exact);
+            number_t source = test_num_from_q(exact);
             selected = 200 + 20 * block + 2 * negative + upper;
             mpfr_t expected;
             mpfr_init2(expected, precision);
@@ -252,7 +252,7 @@ static void check_midpoint_at(mpfr_exp_t exponent, unsigned block)
                     mpfr_equal_p(expected, upper ? next : rounded), "exact source straddles the output midpoint");
             mpfr_clear(expected);
             check(source, 3, 0);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
     }
     mpq_clear(exact);
@@ -279,40 +279,40 @@ static void check_cached_prefixes(void)
     mpfr_init2(input, 53);
     for (size_t budget = 0; budget < sizeof(budgets) / sizeof(*budgets); ++budget) {
         precision = budgets[budget];
-        require(!num2_set_default_prec_bits(precision), "change precision for immutable coefficient prefixes");
+        require(!num_set_default_prec_bits(precision), "change precision for immutable coefficient prefixes");
         for (size_t index = 0; index < sizeof(arguments) / sizeof(*arguments); ++index) {
             mpfr_set_d(input, arguments[index], MPFR_RNDN);
-            number2_t source = test_num2_from_mpfr(input);
+            number_t source = test_num_from_mpfr(input);
             selected = 300 + budget * 10 + index;
             check(source, 0, 0);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
-        if (getenv("NUMBER2_DILOG_REAL")) {
+        if (getenv("NUMBER_DILOG_REAL")) {
             mpfr_set_ui(input, 1, MPFR_RNDN);
-            number2_t source = test_num2_from_mpfr(input);
+            number_t source = test_num_from_mpfr(input);
             selected = 900 + budget;
             check(source, 0, 0);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
     }
     precision = saved;
-    require(!num2_set_default_prec_bits(precision), "restore precision after wider-cache reuse");
+    require(!num_set_default_prec_bits(precision), "restore precision after wider-cache reuse");
     mpfr_clear(input);
 }
 
 static void check_tiny_variant(mpfr_srcptr input, size_t label)
 {
     selected = label;
-    number2_t source = test_num2_from_mpfr(input);
+    number_t source = test_num_from_mpfr(input);
     check(source, 4, 0);
-    num2_destroy(&source);
+    num_destroy(&source);
     mpq_t exact;
     mpq_init(exact);
     mpfr_get_q(exact, input);
-    source = test_num2_from_q(exact);
+    source = test_num_from_q(exact);
     selected = label + 1000;
     check(source, 4, 0);
-    num2_destroy(&source);
+    num_destroy(&source);
     mpq_clear(exact);
 }
 
@@ -364,9 +364,9 @@ static void check_small_sources(void)
             if (negative)
                 mpfr_neg(input, input, MPFR_RNDN);
             selected = 600 + 2 * exponent + negative;
-            number2_t source = test_num2_from_mpfr(input);
+            number_t source = test_num_from_mpfr(input);
             check(source, 0, 0);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
     }
     mpfr_clears(input, piece, (mpfr_ptr)0);
@@ -374,16 +374,16 @@ static void check_small_sources(void)
     for (unsigned index = 0; index < sizeof(denominators) / sizeof(*denominators); ++index) {
         for (int sign = -1; sign <= 1; sign += 2) {
             selected = 610 + 2 * index + (sign > 0);
-            number2_t source = num2_create_from_frac(sign, denominators[index]);
+            number_t source = num_create_from_frac(sign, denominators[index]);
             check(source, 3, 0);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
     }
 }
 
 static void check_real_offsets(void)
 {
-    if (!getenv("NUMBER2_DILOG_REAL"))
+    if (!getenv("NUMBER_DILOG_REAL"))
         return;
     const mpfr_exp_t distances[] = {(mpfr_exp_t)precision + 32, 1024, 1000000};
     const long centres[] = {1, 2, -1};
@@ -407,14 +407,14 @@ static void check_real_offsets(void)
                 else
                     mpfr_sub(input, input, delta, MPFR_RNDN);
                 selected = 2000 + 100 * distance + 10 * centre + 2 * upper;
-                number2_t source = test_num2_from_mpfr(input);
+                number_t source = test_num_from_mpfr(input);
                 check(source, 0, 0);
-                num2_destroy(&source);
+                num_destroy(&source);
                 mpfr_get_q(exact, input);
-                source = test_num2_from_q(exact);
+                source = test_num_from_q(exact);
                 ++selected;
                 check(source, 3, 0);
-                num2_destroy(&source);
+                num_destroy(&source);
             }
         }
     }
@@ -424,7 +424,7 @@ static void check_real_offsets(void)
 
 static void check_real_wide(void)
 {
-    if (!getenv("NUMBER2_DILOG_REAL"))
+    if (!getenv("NUMBER_DILOG_REAL"))
         return;
     const mpfr_exp_t exponents[] = {80, 1024, 1000000};
     mpfr_t input;
@@ -435,15 +435,15 @@ static void check_real_wide(void)
         for (unsigned negative = 0; negative < 2; ++negative) {
             mpfr_set_si_2exp(input, negative ? -1 : 1, exponents[index], MPFR_RNDN);
             selected = 2400 + 10 * index + 2 * negative;
-            number2_t source = test_num2_from_mpfr(input);
+            number_t source = test_num_from_mpfr(input);
             check(source, 0, 0);
-            num2_destroy(&source);
+            num_destroy(&source);
             if (index < 2) {
                 mpfr_get_q(exact, input);
-                source = test_num2_from_q(exact);
+                source = test_num_from_q(exact);
                 ++selected;
                 check(source, 3, 0);
-                num2_destroy(&source);
+                num_destroy(&source);
             }
         }
     }
@@ -453,7 +453,7 @@ static void check_real_wide(void)
 
 static void check_real_zero(void)
 {
-    if (!getenv("NUMBER2_DILOG_REAL") || (precision > 256 && !getenv("NUMBER2_DILOG_ZERO_HIGH")))
+    if (!getenv("NUMBER_DILOG_REAL") || (precision > 256 && !getenv("NUMBER_DILOG_ZERO_HIGH")))
         return;
     mpfr_t point, value, slope, correction, input;
     mpfr_inits2(2 * precision + 1024, point, value, slope, correction, (mpfr_ptr)0);
@@ -477,14 +477,14 @@ static void check_real_zero(void)
         else
             mpfr_nextbelow(input);
         selected = 2500 + 2 * upper;
-        number2_t source = test_num2_from_mpfr(input);
+        number_t source = test_num_from_mpfr(input);
         check(source, 0, 0);
-        num2_destroy(&source);
+        num_destroy(&source);
         mpfr_get_q(exact, input);
-        source = test_num2_from_q(exact);
+        source = test_num_from_q(exact);
         ++selected;
         check(source, 3, 0);
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     mpq_clear(exact);
     mpfr_clears(point, value, slope, correction, input, (mpfr_ptr)0);
@@ -493,10 +493,10 @@ static void check_real_zero(void)
 /* Run precision-dependent, exact-source and host-mode fixtures sequentially. */
 int main(void)
 {
-    NUM2_SCOPE(scope);
-    const char *budget = getenv("NUMBER2_DILOG_PRECISION");
+    NUM_SCOPE(scope);
+    const char *budget = getenv("NUMBER_DILOG_PRECISION");
     precision = budget ? strtoul(budget, NULL, 10) : 53;
-    require(scope && !num2_set_default_prec_bits(precision), "scope and precision");
+    require(scope && !num_set_default_prec_bits(precision), "scope and precision");
     static const double arguments[] = {-.5, -.375, -.125, -.015625, .015625, .03125, .125, .375, .5, 0, -0.0,
                                        -.0078125, .0078125, -.01, .01, -.0012345678901234567, .0012345678901234567,
                                        -1e-30, 1e-30, -.75, -1, .75, .999, 1, 1.001, 1.5, 2,
@@ -504,21 +504,21 @@ int main(void)
     mpfr_t original;
     mpfr_init2(original, precision < 53 ? 53 : precision);
     for (selected = 0; selected < sizeof(arguments) / sizeof(*arguments); ++selected) {
-        if (selected >= 21 && !getenv("NUMBER2_DILOG_REAL"))
+        if (selected >= 21 && !getenv("NUMBER_DILOG_REAL"))
             continue;
         mpfr_set_d(original, arguments[selected], MPFR_RNDN);
-        number2_t source = test_num2_from_mpfr(original);
+        number_t source = test_num_from_mpfr(original);
         check(source, 0, 0);
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     for (int sign = -1; sign <= 1; sign += 2) {
         selected = sign < 0 ? 80 : 81;
-        number2_t source = num2_create_from_frac(sign, 3);
+        number_t source = num_create_from_frac(sign, 3);
         check(source, 1, sign);
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     selected = 90;
-    check(NUM2_NEG_INV_E, 2, -1);
+    check(NUM_NEG_INV_E, 2, -1);
     check_full_width();
     check_midpoints();
     check_cached_prefixes();

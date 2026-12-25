@@ -19,9 +19,9 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
 #define MARS_NUMZ_SHIFT_INTERNAL_ACCESS
 #include "numz_shift.h"
 
@@ -73,7 +73,7 @@ static void check_span(uint64_t *output, uint64_t *input, size_t count, bool ali
                 if (!alias)
                     require(!memcmp(input, saved, count * sizeof(*input)));
                 memcpy(input, saved, count * sizeof(*input));
-                num2_integer_shift_right_span(destination, input, count, shift);
+                num_integer_shift_right_span(destination, input, count, shift);
                 for (size_t i = 0; i < count; ++i)
                     require(destination[i] == expected[i]);
                 if (!alias)
@@ -109,7 +109,7 @@ static void check_overlap(uint64_t *buffer, size_t count, size_t gap, bool left,
             numz_shift_right_words_discard(buffer + destination, buffer + source, count, bits);
             require(!memcmp(buffer, expected, footprint * sizeof(*buffer)));
             memcpy(buffer, saved, footprint * sizeof(*buffer));
-            num2_integer_shift_right_span(buffer + destination, buffer + source, count, bits);
+            num_integer_shift_right_span(buffer + destination, buffer + source, count, bits);
             require(!memcmp(buffer, expected, footprint * sizeof(*buffer)));
         }
     }
@@ -128,7 +128,7 @@ static void check_controlled_left_spans(void)
     mpz_inits(original, expected, NULL);
     for (size_t count = 0; count <= 16; ++count) {
         mpz_import(original, count, -1, sizeof(uint64_t), 0, 0, input);
-        number2_integer_view_t view = {.words = input, .count = count};
+        number_integer_view_t view = {.words = input, .count = count};
         for (size_t s = 0; s < sizeof(shifts) / sizeof(*shifts); ++s) {
             size_t shift = shifts[s], capacity = count ? count + shift / 64 + (shift % 64 != 0) : 0;
             mpz_mul_2exp(expected, original, shift);
@@ -136,8 +136,8 @@ static void check_controlled_left_spans(void)
                 for (size_t i = 0; i < 24; ++i)
                     output[i] = sentinel;
                 errno = EBUSY;
-                size_t used = checked ? num2_integer_shift_left_words(output + 1, &view, shift) :
-                    num2_integer_shift_left_span(output + 1, input, count, shift);
+                size_t used = checked ? num_integer_shift_left_words(output + 1, &view, shift) :
+                    num_integer_shift_left_span(output + 1, input, count, shift);
                 require(used == mpz_size(expected) && errno == EBUSY);
                 require(!memcmp(input, saved, sizeof(input)));
                 for (size_t i = 0; i < capacity; ++i)
@@ -149,9 +149,9 @@ static void check_controlled_left_spans(void)
         }
     }
     errno = EBUSY;
-    require(num2_integer_shift_left_span(NULL, NULL, 0, SIZE_MAX) == 0 && errno == EBUSY);
-    number2_integer_view_t empty = {0};
-    require(num2_integer_shift_left_words(NULL, &empty, SIZE_MAX) == 0 && errno == EBUSY);
+    require(num_integer_shift_left_span(NULL, NULL, 0, SIZE_MAX) == 0 && errno == EBUSY);
+    number_integer_view_t empty = {0};
+    require(num_integer_shift_left_words(NULL, &empty, SIZE_MAX) == 0 && errno == EBUSY);
     mpz_clears(original, expected, NULL);
 }
 
@@ -198,7 +198,7 @@ int main(void)
     require(numz_shift_left_words(NULL, NULL, 0, 1) == 0);
     require(numz_shift_right_words(NULL, NULL, 0, 63) == 0);
     numz_shift_right_words_discard(NULL, NULL, 0, 63);
-    num2_integer_shift_right_span(NULL, NULL, 0, 63);
+    num_integer_shift_right_span(NULL, NULL, 0, 63);
     uint64_t input[259], output[259];
     const uint64_t sentinel = UINT64_C(0xb3fc124d795ea068);
     for (size_t count = 1; count <= 257; ++count) {

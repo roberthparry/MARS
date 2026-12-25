@@ -4,18 +4,18 @@
  *
  * Only developer tests and benchmarks consume this reference. Directed source capture and an
  * independently summed even-zeta expansion provide final rounding windows; native coefficients,
- * work budgets and acceptance decisions are not reused. Public callers use number2-t.h.
+ * work budgets and acceptance decisions are not reused. Public callers use number-t.h.
  */
 #pragma once
-#if !defined(MARS_NUMBER2_CLAUSEN_REFERENCE_ACCESS)
-#error "Define MARS_NUMBER2_CLAUSEN_REFERENCE_ACCESS immediately before this header"
+#if !defined(MARS_NUMBER_CLAUSEN_REFERENCE_ACCESS)
+#error "Define MARS_NUMBER_CLAUSEN_REFERENCE_ACCESS immediately before this header"
 #endif
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Independently round a finite real order-two Clausen fixture.
@@ -28,7 +28,7 @@
  * unsupported source, ambiguous endpoint or numerical/allocation error. No native Clausen call or
  * cache participates. Temporary reference storage is released; immutable fixtures are reentrant.
  */
-bool test_clausen2_reference(number2_t source, size_t extra, mpfr_ptr output);
+bool test_clausen2_reference(number_t source, size_t extra, mpfr_ptr output);
 
 /**
  * @brief Independently round a non-real principal order-two Clausen fixture.
@@ -44,7 +44,7 @@ bool test_clausen2_reference(number2_t source, size_t extra, mpfr_ptr output);
  * or acceptance decision supplies reference digits. All reference scratch is released; immutable
  * fixtures and independent destinations permit reentrant calls outside timed numerical operations.
  */
-bool test_clausen2_complex_reference(number2_t real, number2_t imaginary, size_t extra,
+bool test_clausen2_complex_reference(number_t real, number_t imaginary, size_t extra,
                                      mpfr_ptr output_real, mpfr_ptr output_imaginary);
 
 /**
@@ -58,7 +58,7 @@ bool test_clausen2_complex_reference(number2_t real, number2_t imaginary, size_t
  * root proposal or acceptance budget supplies reference digits. All scratch is released; independent
  * immutable fixture calls are reentrant and belong outside competitive timing intervals.
  */
-bool test_clausen2_inverse_reference(number2_t source, size_t extra, mpfr_ptr output);
+bool test_clausen2_inverse_reference(number_t source, size_t extra, mpfr_ptr output);
 
 /**
  * @brief Independently enclose a selected inverse Clausen fixture inside the injective complex strip.
@@ -75,5 +75,5 @@ bool test_clausen2_inverse_reference(number2_t source, size_t extra, mpfr_ptr ou
  * cache, trial or output supplies reference digits. All reference scratch is released; immutable
  * fixture calls with independent destinations are reentrant and remain outside competitive timing.
  */
-bool test_clausen2_complex_inverse_reference(number2_t real, number2_t imaginary, size_t extra,
+bool test_clausen2_complex_inverse_reference(number_t real, number_t imaginary, size_t extra,
                                              mpfr_ptr output_real, mpfr_ptr output_imaginary);

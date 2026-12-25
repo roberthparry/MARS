@@ -102,7 +102,7 @@ static void collect_mul_factors_borrowed(const expr_t *expr, number_t *c_acc, co
                                          size_t *cap)
 {
     NUM_SCOPE(scope);
-    if (expr_is_unnamed_const(expr) && num_is_real(expr->c) &&
+    if (expr_simplify_is_plain_real_const(expr) &&
         (!expr->binding_expr || expr->binding_expr->kind == EXPR_BINDING_EXPR_NUMBER)) {
         number_t product = num_mul(*c_acc, expr->c);
 

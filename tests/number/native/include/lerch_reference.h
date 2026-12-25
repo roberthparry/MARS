@@ -3,14 +3,14 @@
  * @brief Independent ordinary Lerch references for local tests and owning timing qualification.
  *
  * Only test programmes consume this interface; no implementation layout or numerical reference
- * enters the Number2 archive. Every source is imported independently before established evaluation.
+ * enters the Number archive. Every source is imported independently before established evaluation.
  */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Evaluate an independently widened established Lerch function from original stored sources.
@@ -23,4 +23,4 @@
  * MPFR, and other sources import their complete actual stored values. Native defaults remain unchanged;
  * established defaults can change and callers restore them outside timing. Independent calls are serialised.
  */
-bool test_lerch_reference(const number2_t inputs[3], size_t working, mpfr_ptr real, mpfr_ptr imaginary);
+bool test_lerch_reference(const number_t inputs[3], size_t working, mpfr_ptr real, mpfr_ptr imaginary);

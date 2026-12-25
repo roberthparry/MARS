@@ -16,11 +16,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_FLOAT_INTERNAL_ACCESS
-#include "number2_float_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
+#include "number_float_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_harness.h"
 #include "root_capture_fixture.h"
 
@@ -30,13 +30,13 @@ static sqlite3 *database;
 static sqlite3_stmt *rows;
 static test_root_capture_fixture_t fixture;
 static numf_t *source, *left, *right;
-static number2_t answer;
+static number_t answer;
 static int saved_mode;
 static size_t saved_precision, inspected, arithmetic;
 
 static void release_values(void)
 {
-    num2_destroy(&answer);
+    num_destroy(&answer);
     numf_free(source);
     numf_free(left);
     numf_free(right);
@@ -47,7 +47,7 @@ static void release_values(void)
 static bool setup_capture_case(void)
 {
     saved_mode = fegetround();
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     return test_assert_true(saved_mode != -1, __FILE__, __LINE__, "capture caller rounding direction");
 }
 
@@ -59,7 +59,7 @@ static bool teardown_capture_case(void)
     int database_status = sqlite3_close(database);
     database = NULL;
     bool mode_restored = !fesetround(saved_mode);
-    bool precision_restored = !num2_set_default_prec_bits(saved_precision);
+    bool precision_restored = !num_set_default_prec_bits(saved_precision);
     return test_assert_true(mode_restored && precision_restored && row_status == SQLITE_OK &&
             database_status == SQLITE_OK, __FILE__, __LINE__, "release fixtures and restore caller policies");
 }
@@ -67,11 +67,11 @@ static bool teardown_capture_case(void)
 TEST_FIXTURE_SETUP(setup_capture_case);
 TEST_FIXTURE_TEARDOWN(teardown_capture_case);
 
-static bool matches(number2_t value, size_t precision, test_root_dyadic_t expected)
+static bool matches(number_t value, size_t precision, test_root_dyadic_t expected)
 {
-    if (!num2_is_valid(value) || num2_get_prec_bits(value) != precision)
+    if (!num_is_valid(value) || num_get_prec_bits(value) != precision)
         return false;
-    numr_t real = num2_real_borrow(value);
+    numr_t real = num_real_borrow(value);
     numf_view_t view;
     if (!numr_borrow_float(&real, &view) || view.precision != precision)
         return false;
@@ -89,17 +89,17 @@ static void check_root(sqlite3_stmt *row)
     const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     for (unsigned mode = 0; mode < 4; ++mode) {
         TEST_ASSERT_TRUE(!fesetround(modes[mode]), "hardware direction");
-        answer = num2_float_publish(numf_sqrt(source, fixture.precision));
-        TEST_ASSERT_TRUE(num2_is_valid(answer) && num2_get_prec_bits(answer) == fixture.precision,
+        answer = num_float_publish(numf_sqrt(source, fixture.precision));
+        TEST_ASSERT_TRUE(num_is_valid(answer) && num_get_prec_bits(answer) == fixture.precision,
                 "owning selected precision");
         TEST_ASSERT_TRUE(matches(answer, fixture.precision, expected),
                 "complete nearest-even result, including leading carry");
-        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num2_get_default_prec_bits() == saved_precision,
+        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num_get_default_prec_bits() == saved_precision,
                 "hardware direction and calling precision preserved");
-        num2_destroy(&answer);
+        num_destroy(&answer);
     }
     TEST_ASSERT_TRUE(!fesetround(saved_mode), "restore hardware direction");
-    answer = num2_float_publish(numf_clone(source));
+    answer = num_float_publish(numf_clone(source));
     test_root_dyadic_t input = {fixture.source_words, fixture.source_count, fixture.source_scale, false};
     TEST_ASSERT_TRUE(matches(answer, fixture.source_bits, input), "original source retained exactly");
     release_values();
@@ -133,12 +133,12 @@ static void check_native_halfway(sqlite3_stmt *row)
     const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     for (unsigned mode = 0; mode < 4; ++mode) {
         TEST_ASSERT_TRUE(!fesetround(modes[mode]), "native halfway hardware mode");
-        answer = num2_float_publish(numf_binary(left, right, (numf_operation_t)operation, 1));
+        answer = num_float_publish(numf_binary(left, right, (numf_operation_t)operation, 1));
         TEST_ASSERT_TRUE(matches(answer, 1, expected),
                 "shared native arithmetic uses the implicit leading bit for exact one-bit ties");
-        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num2_get_default_prec_bits() == saved_precision,
+        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num_get_default_prec_bits() == saved_precision,
                 "native arithmetic preserves the hardware direction and precision default");
-        num2_destroy(&answer);
+        num_destroy(&answer);
     }
     TEST_ASSERT_TRUE(!fesetround(saved_mode), "restore native arithmetic hardware direction");
     release_values();
@@ -147,7 +147,7 @@ static void check_native_halfway(sqlite3_stmt *row)
 
 static void root_capture_cases(void)
 {
-    const char *selection = getenv("NUMBER2_ROOT_CAPTURE_CASE");
+    const char *selection = getenv("NUMBER_ROOT_CAPTURE_CASE");
     TEST_ASSERT_TRUE(sqlite3_open_v2("tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
             sqlite3_prepare_v2(database, "SELECT id,bits,kind,position,extra,delta,scale "
                 "FROM numf_root_capture_case WHERE ?1=0 OR id=?1 ORDER BY id", -1, &rows, NULL) == SQLITE_OK &&
@@ -237,12 +237,12 @@ static void norm_view_cases(void)
                         values[i].negative = (signs & (1u << i)) != 0;
                     for (unsigned mode = 0; mode < 4; ++mode) {
                         TEST_ASSERT_TRUE(!fesetround(modes[mode]), "view norm host direction");
-                        answer = num2_float_publish(numf_norm_views(values, count, precision));
+                        answer = num_float_publish(numf_norm_views(values, count, precision));
                         TEST_ASSERT_TRUE(matches(answer, precision, expected),
                                 "analytic Pythagorean norm, complete bits and exponent-safe scaling");
                         TEST_ASSERT_TRUE(fegetround() == modes[mode] &&
-                                num2_get_default_prec_bits() == saved_precision, "view norm preserves caller policy");
-                        num2_destroy(&answer);
+                                num_get_default_prec_bits() == saved_precision, "view norm preserves caller policy");
+                        num_destroy(&answer);
                     }
                 }
             }
@@ -250,9 +250,9 @@ static void norm_view_cases(void)
     }
     numf_view_t zeros[4] = {{0}};
     zeros[1].negative = zeros[3].negative = true;
-    answer = num2_float_publish(numf_norm_views(zeros, 4, 106));
+    answer = num_float_publish(numf_norm_views(zeros, 4, 106));
     TEST_ASSERT_TRUE(matches(answer, 106, (test_root_dyadic_t){0}), "zero norm has a positive zero sign");
-    num2_destroy(&answer);
+    num_destroy(&answer);
     left = numf_from_words(&one, 1, 0, false, 64);
     TEST_ASSERT_TRUE(left != NULL, "live destination for bounded norm decline");
     numf_view_t small = {.words = &one, .count = 1, .precision = 64};
@@ -271,11 +271,11 @@ static void norm_view_cases(void)
 int tests_main(void)
 {
     TEST_SECTION("Analytic root capture and native arithmetic");
-    TEST_RUN_IN_GROUP(dyadic_view_cases, tests, "number2,roots,fixtures");
-    TEST_RUN_IN_GROUP(norm_view_cases, tests, "number2,roots,norms,views");
-    TEST_RUN_IN_GROUP(root_capture_cases, tests, "number2,roots,rounding,database");
-    if (!getenv("NUMBER2_ROOT_CAPTURE_CASE") && !TEST_EXIT_CODE())
-        TEST_RUN_IN_GROUP(native_halfway_cases, tests, "number2,arithmetic,rounding,database");
+    TEST_RUN_IN_GROUP(dyadic_view_cases, tests, "number,roots,fixtures");
+    TEST_RUN_IN_GROUP(norm_view_cases, tests, "number,roots,norms,views");
+    TEST_RUN_IN_GROUP(root_capture_cases, tests, "number,roots,rounding,database");
+    if (!getenv("NUMBER_ROOT_CAPTURE_CASE") && !TEST_EXIT_CODE())
+        TEST_RUN_IN_GROUP(native_halfway_cases, tests, "number,arithmetic,rounding,database");
     printf("Root capture fixtures: %zu roots, %zu arithmetic cases\n", inspected, arithmetic);
     return TEST_EXIT_CODE();
 }

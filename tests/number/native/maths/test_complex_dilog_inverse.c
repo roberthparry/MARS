@@ -14,13 +14,15 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_COMPLEX_INTERNAL_ACCESS
-#include "number2_complex_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
+#define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
+#include "number_complex_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_numeric_reference.h"
-#define MARS_NUMBER2_DILOG_REFERENCE_ACCESS
+#define MARS_NUMBER_DILOG_REFERENCE_ACCESS
 #include "dilog_reference.h"
 
 static size_t precision, selected, assertions;
@@ -35,18 +37,18 @@ static void require(bool condition, const char *message)
     }
 }
 
-static void check(number2_t real, number2_t imaginary)
+static void check(number_t real, number_t imaginary)
 {
-    const char *selection = getenv("NUMBER2_DILOGINV_CASE");
+    const char *selection = getenv("NUMBER_DILOGINV_CASE");
     if (selection && selected != strtoul(selection, NULL, 10))
         return;
-    numr_t components[2] = {num2_real_borrow(real), num2_real_borrow(imaginary)};
+    numr_t components[2] = {num_real_borrow(real), num_real_borrow(imaginary)};
     numc_t *source = numc_create(components, components + 1);
     require(source, "original Numr pair");
-    number2_t snapshot = num2_complex_publish(numc_clone(source));
-    require(num2_is_valid(snapshot), "independent original snapshot");
-    bool frontend = getenv("NUMBER2_DILOGINV_PUBLIC") != NULL;
-    size_t target = frontend ? num2_get_effective_prec_bits(snapshot) : precision;
+    number_t snapshot = num_complex_publish(numc_clone(source));
+    require(num_is_valid(snapshot), "independent original snapshot");
+    bool frontend = getenv("NUMBER_DILOGINV_PUBLIC") != NULL;
+    size_t target = frontend ? num_get_effective_prec_bits(snapshot) : precision;
     size_t reference_bits = selected >= 400 ? 2 * target + 512 : target + 192;
     mpfr_t expected[2], confirmed[2], observed;
     mpfr_inits2(target, expected[0], expected[1], confirmed[0], confirmed[1], observed, (mpfr_ptr)0);
@@ -60,28 +62,28 @@ static void check(number2_t real, number2_t imaginary)
     int saved_mode = fegetround();
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         require(!fesetround(modes[mode]), "set host mode");
-        number2_t result = frontend ? num2_diloginv(snapshot) :
-            num2_complex_publish(numc_dilog_inverse(source, precision));
-        require(num2_is_valid(result), "native enclosed inverse germ");
-        number2_t parts[2] = {num2_real_part(result), num2_imag_part(result)};
+        number_t result = frontend ? num_diloginv(snapshot) :
+            num_complex_publish(numc_dilog_inverse(source, precision));
+        require(num_is_valid(result), "native enclosed inverse germ");
+        number_t parts[2] = {num_real_part(result), num_imag_part(result)};
         for (unsigned coordinate = 0; coordinate < 2; ++coordinate) {
-            require(num2_get_effective_prec_bits(parts[coordinate]) == target, "component result precision");
-            require(test_num2_real_to_mpfr(parts[coordinate], observed), "independent component export");
+            require(num_get_effective_prec_bits(parts[coordinate]) == target, "component result precision");
+            require(test_num_real_to_mpfr(parts[coordinate], observed), "independent component export");
             if (!mpfr_equal_p(observed, expected[coordinate]))
                 mpfr_fprintf(stderr, "coordinate=%u actual=%Ra expected=%Ra\n",
                               coordinate, observed, expected[coordinate]);
             require(mpfr_equal_p(observed, expected[coordinate]), "independent nearest-even component");
-            num2_destroy(parts + coordinate);
+            num_destroy(parts + coordinate);
         }
-        number2_t after = num2_complex_publish(numc_clone(source));
-        require(num2_eq(snapshot, after) && num2_get_effective_prec_bits(snapshot) ==
-                num2_get_effective_prec_bits(after) && fegetround() == modes[mode] &&
-                num2_get_default_prec_bits() == precision, "source, host mode and default unchanged");
-        num2_destroy(&after);
-        num2_destroy(&result);
+        number_t after = num_complex_publish(numc_clone(source));
+        require(num_eq(snapshot, after) && num_get_effective_prec_bits(snapshot) ==
+                num_get_effective_prec_bits(after) && fegetround() == modes[mode] &&
+                num_get_default_prec_bits() == precision, "source, host mode and default unchanged");
+        num_destroy(&after);
+        num_destroy(&result);
     }
     require(!fesetround(saved_mode), "restore host mode");
-    num2_destroy(&snapshot);
+    num_destroy(&snapshot);
     numc_free(source);
     mpfr_clears(expected[0], expected[1], confirmed[0], confirmed[1], observed, (mpfr_ptr)0);
 }
@@ -107,27 +109,27 @@ static void full_width(void)
             if (index & (1u << coordinate))
                 mpfr_neg(values[coordinate], values[coordinate], MPFR_RNDN);
         }
-        number2_t real = test_num2_from_mpfr(values[0]), imaginary = test_num2_from_mpfr(values[1]);
+        number_t real = test_num_from_mpfr(values[0]), imaginary = test_num_from_mpfr(values[1]);
         check(real, imaginary);
-        num2_destroy(&real);
-        num2_destroy(&imaginary);
+        num_destroy(&real);
+        num_destroy(&imaginary);
     }
     mpfr_clears(values[0], values[1], piece, (mpfr_ptr)0);
     selected = 300;
-    number2_t fraction = num2_create_from_string("1/7");
-    number2_t ordinary = num2_const_prec(fraction, precision + 64);
-    number2_t imaginary = num2_create_from_string("1/32");
+    number_t fraction = num_create_from_string("1/7");
+    number_t ordinary = num_const_prec(fraction, precision + 64);
+    number_t imaginary = num_create_from_string("1/32");
     check(ordinary, imaginary);
-    num2_destroy(&fraction);
-    num2_destroy(&ordinary);
-    num2_destroy(&imaginary);
+    num_destroy(&fraction);
+    num_destroy(&ordinary);
+    num_destroy(&imaginary);
 }
 
 /* Inputs are independently rounded Li2(i/8) coordinates, so their inverse's
  * tiny real coordinate tests cancellation rather than an exact zero identity. */
 static void near_imaginary_curve(void)
 {
-    const char *selection = getenv("NUMBER2_DILOGINV_CASE");
+    const char *selection = getenv("NUMBER_DILOGINV_CASE");
     size_t requested = selection ? strtoul(selection, NULL, 10) : 0;
     bool curve = requested == 400 || requested == 401 || requested == 410 || requested == 411;
     if ((selection && !curve) || (!selection && precision > 256))
@@ -135,36 +137,36 @@ static void near_imaginary_curve(void)
     size_t stored = precision + 128;
     mpfr_t real_part, imaginary_part;
     mpfr_inits2(stored, real_part, imaginary_part, (mpfr_ptr)0);
-    number2_t eighth = num2_create_from_string("1/8");
-    require(test_dilog_complex_reference(NUM2_ZERO, eighth, stored + 192, real_part, imaginary_part),
+    number_t eighth = num_create_from_string("1/8");
+    require(test_dilog_complex_reference(NUM_ZERO, eighth, stored + 192, real_part, imaginary_part),
             "independent near-imaginary-curve source");
     mpq_t exact;
     mpq_init(exact);
     for (unsigned kind = 0; kind < 2; ++kind) {
         for (unsigned sign = 0; sign < 2; ++sign) {
             selected = 400 + 10 * kind + sign;
-            number2_t real, imaginary;
+            number_t real, imaginary;
             if (kind) {
                 mpfr_get_q(exact, real_part);
-                real = test_num2_from_q(exact);
+                real = test_num_from_q(exact);
                 mpfr_get_q(exact, imaginary_part);
-                imaginary = test_num2_from_q(exact);
+                imaginary = test_num_from_q(exact);
             } else {
-                real = test_num2_from_mpfr(real_part);
-                imaginary = test_num2_from_mpfr(imaginary_part);
+                real = test_num_from_mpfr(real_part);
+                imaginary = test_num_from_mpfr(imaginary_part);
             }
             if (sign) {
-                number2_t opposite = num2_neg(imaginary);
-                num2_destroy(&imaginary);
+                number_t opposite = num_neg(imaginary);
+                num_destroy(&imaginary);
                 imaginary = opposite;
             }
             check(real, imaginary);
-            num2_destroy(&real);
-            num2_destroy(&imaginary);
+            num_destroy(&real);
+            num_destroy(&imaginary);
         }
     }
     mpq_clear(exact);
-    num2_destroy(&eighth);
+    num_destroy(&eighth);
     mpfr_clears(real_part, imaginary_part, (mpfr_ptr)0);
 }
 
@@ -174,22 +176,22 @@ static void tiny_imaginary(void)
 {
     static const size_t shifts[] = {512, 20000};
     for (unsigned shift = 0; shift < sizeof(shifts) / sizeof(*shifts); ++shift) {
-        number2_t denominator = num2_shl(NUM2_ONE, shifts[shift]);
+        number_t denominator = number_shl_floor(NUM_ONE, shifts[shift]);
         for (unsigned kind = 0; kind < 3; ++kind) {
-            number2_t factor = num2_create_from_string(kind == 2 ? "5/7" : "3");
-            number2_t exact = num2_div(factor, denominator);
-            number2_t original = kind == 1 ? num2_const_prec(exact, precision + 64) : num2_clone(exact);
+            number_t factor = num_create_from_string(kind == 2 ? "5/7" : "3");
+            number_t exact = num_div(factor, denominator);
+            number_t original = kind == 1 ? num_const_prec(exact, precision + 64) : num_clone(exact);
             for (unsigned sign = 0; sign < 2; ++sign) {
                 selected = 500 + 10 * shift + 2 * kind + sign;
-                number2_t ordinate = sign ? num2_neg(original) : num2_clone(original);
-                check(NUM2_ZERO, ordinate);
-                num2_destroy(&ordinate);
+                number_t ordinate = sign ? num_neg(original) : num_clone(original);
+                check(NUM_ZERO, ordinate);
+                num_destroy(&ordinate);
             }
-            num2_destroy(&factor);
-            num2_destroy(&exact);
-            num2_destroy(&original);
+            num_destroy(&factor);
+            num_destroy(&exact);
+            num_destroy(&original);
         }
-        num2_destroy(&denominator);
+        num_destroy(&denominator);
     }
     static const struct {
         size_t shift;
@@ -202,56 +204,56 @@ static void tiny_imaginary(void)
         {20000, 3, false, 1}, {20000, 1, false, 3}
     };
     for (unsigned group = 0; group < sizeof(groups) / sizeof(*groups); ++group) {
-        number2_t denominator = num2_shl(NUM2_ONE, groups[group].shift);
-        number2_t numerator = num2_create_from_long(groups[group].numerator);
-        number2_t fraction = num2_div(numerator, denominator);
-        number2_t small = groups[group].ordinary ? num2_const_prec(fraction, precision + 64) : num2_clone(fraction);
-        number2_t imaginary_numerator = num2_create_from_long(groups[group].imaginary_numerator);
-        number2_t imaginary_fraction = num2_div(imaginary_numerator, denominator);
-        number2_t small_imaginary = groups[group].ordinary ?
-            num2_const_prec(imaginary_fraction, precision + 64) : num2_clone(imaginary_fraction);
+        number_t denominator = number_shl_floor(NUM_ONE, groups[group].shift);
+        number_t numerator = num_create_from_long(groups[group].numerator);
+        number_t fraction = num_div(numerator, denominator);
+        number_t small = groups[group].ordinary ? num_const_prec(fraction, precision + 64) : num_clone(fraction);
+        number_t imaginary_numerator = num_create_from_long(groups[group].imaginary_numerator);
+        number_t imaginary_fraction = num_div(imaginary_numerator, denominator);
+        number_t small_imaginary = groups[group].ordinary ?
+            num_const_prec(imaginary_fraction, precision + 64) : num_clone(imaginary_fraction);
         for (unsigned sign = 0; sign < 4; ++sign) {
             selected = 600 + 10 * group + sign;
-            number2_t real = sign & 1 ? num2_neg(small) : num2_clone(small);
-            number2_t imaginary = sign & 2 ? num2_neg(small_imaginary) : num2_clone(small_imaginary);
+            number_t real = sign & 1 ? num_neg(small) : num_clone(small);
+            number_t imaginary = sign & 2 ? num_neg(small_imaginary) : num_clone(small_imaginary);
             check(real, imaginary);
-            num2_destroy(&real);
-            num2_destroy(&imaginary);
+            num_destroy(&real);
+            num_destroy(&imaginary);
         }
-        num2_destroy(&small);
-        num2_destroy(&small_imaginary);
-        num2_destroy(&imaginary_fraction);
-        num2_destroy(&imaginary_numerator);
-        num2_destroy(&fraction);
-        num2_destroy(&numerator);
-        num2_destroy(&denominator);
+        num_destroy(&small);
+        num_destroy(&small_imaginary);
+        num_destroy(&imaginary_fraction);
+        num_destroy(&imaginary_numerator);
+        num_destroy(&fraction);
+        num_destroy(&numerator);
+        num_destroy(&denominator);
     }
     for (unsigned shift = 0; shift < 2; ++shift) {
-        number2_t denominator = num2_shl(NUM2_ONE, shift ? 20000 : 512);
-        number2_t seventh = num2_create_from_string("1/7"), eleventh = num2_create_from_string("1/11");
-        number2_t components[2] = {num2_div(seventh, denominator), num2_div(eleventh, denominator)};
+        number_t denominator = number_shl_floor(NUM_ONE, shift ? 20000 : 512);
+        number_t seventh = num_create_from_string("1/7"), eleventh = num_create_from_string("1/11");
+        number_t components[2] = {num_div(seventh, denominator), num_div(eleventh, denominator)};
         for (unsigned sign = 0; sign < 4; ++sign) {
             selected = 680 + 10 * shift + sign;
-            number2_t real = sign & 1 ? num2_neg(components[0]) : num2_clone(components[0]);
-            number2_t imaginary = sign & 2 ? num2_neg(components[1]) : num2_clone(components[1]);
+            number_t real = sign & 1 ? num_neg(components[0]) : num_clone(components[0]);
+            number_t imaginary = sign & 2 ? num_neg(components[1]) : num_clone(components[1]);
             check(real, imaginary);
-            num2_destroy(&real);
-            num2_destroy(&imaginary);
+            num_destroy(&real);
+            num_destroy(&imaginary);
         }
-        num2_destroy(components);
-        num2_destroy(components + 1);
-        num2_destroy(&seventh);
-        num2_destroy(&eleventh);
-        num2_destroy(&denominator);
+        num_destroy(components);
+        num_destroy(components + 1);
+        num_destroy(&seventh);
+        num_destroy(&eleventh);
+        num_destroy(&denominator);
     }
 }
 
 /* Keep exact and independently rounded original coordinates across the local inverse neighbourhood. */
 int main(void)
 {
-    const char *budget = getenv("NUMBER2_DILOGINV_PRECISION");
+    const char *budget = getenv("NUMBER_DILOGINV_PRECISION");
     precision = budget ? strtoul(budget, NULL, 10) : 53;
-    require(!num2_set_default_prec_bits(precision), "select test precision");
+    require(!num_set_default_prec_bits(precision), "select test precision");
     static const struct {
         const char *real;
         const char *imaginary;
@@ -263,16 +265,16 @@ int main(void)
     for (unsigned index = 0; index < sizeof(arguments) / sizeof(*arguments); ++index) {
         for (unsigned sign = 0; sign < 2; ++sign) {
             selected = 2 * index + sign;
-            number2_t real = num2_create_from_string(arguments[index].real);
-            number2_t imaginary = num2_create_from_string(arguments[index].imaginary);
+            number_t real = num_create_from_string(arguments[index].real);
+            number_t imaginary = num_create_from_string(arguments[index].imaginary);
             if (sign) {
-                number2_t opposite = num2_neg(imaginary);
-                num2_destroy(&imaginary);
+                number_t opposite = num_neg(imaginary);
+                num_destroy(&imaginary);
                 imaginary = opposite;
             }
             check(real, imaginary);
-            num2_destroy(&real);
-            num2_destroy(&imaginary);
+            num_destroy(&real);
+            num_destroy(&imaginary);
         }
     }
     for (unsigned index = 0; index < 4; ++index) {
@@ -280,12 +282,12 @@ int main(void)
         mpfr_t value;
         mpfr_init2(value, precision);
         mpfr_set_si_2exp(value, index & 1 ? -1 : 1, -3, MPFR_RNDN);
-        number2_t real = test_num2_from_mpfr(value);
+        number_t real = test_num_from_mpfr(value);
         mpfr_set_si_2exp(value, index > 1 ? -1 : 1, -4, MPFR_RNDN);
-        number2_t imaginary = test_num2_from_mpfr(value);
+        number_t imaginary = test_num_from_mpfr(value);
         check(real, imaginary);
-        num2_destroy(&real);
-        num2_destroy(&imaginary);
+        num_destroy(&real);
+        num_destroy(&imaginary);
         mpfr_clear(value);
     }
     full_width();
@@ -293,12 +295,12 @@ int main(void)
     tiny_imaginary();
     errno = 0;
     require(!numc_dilog_inverse(NULL, precision) && errno == EINVAL, "invalid original rejected");
-    numr_t unit = num2_real_borrow(NUM2_ONE);
+    numr_t unit = num_real_borrow(NUM_ONE);
     numc_t *outside = numc_create(&unit, &unit);
     errno = 0;
     require(!numc_dilog_inverse(outside, precision) && errno == EDOM, "distant target declined");
     numc_free(outside);
     printf("PASS %zu %s complex inverse Li2 assertions p=%zu\n", assertions,
-            getenv("NUMBER2_DILOGINV_PUBLIC") ? "public" : "private", precision);
+            getenv("NUMBER_DILOGINV_PUBLIC") ? "public" : "private", precision);
     return 0;
 }

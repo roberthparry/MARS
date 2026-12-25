@@ -11,6 +11,10 @@ C17 includes the C11 facilities used by MARS: atomic operations, thread-local
 storage, compile-time assertions and fundamental alignment through `max_align_t`.
 The build does not rely on the compiler's default language version.
 
+The independent Number implementation changes the binary layout of `number_t`.
+Recompile MARS and its C consumers against the current headers and libraries;
+objects built against the previous Number layout must be rebuilt together.
+
 Make keeps compiler temporary files in the active build tree: `build/release/tmp`
 or `build/debug/tmp`. It creates the directory before compilation and dependency
 probes. An explicit `TMPDIR` still takes precedence. This avoids relying on spare
@@ -50,8 +54,14 @@ The shared library has soname `libmarscalc.so` and does not depend on `libmars.s
 For a shared-library client, add the library directory with `-L`, link with
 `-lmarscalc`, and make that directory available to the dynamic loader, for example
 through a development `rpath` or an installed library search path. For a static
-client, pass `libmarscalc.a` followed by its backend libraries: `-lmpc -lmpfr -lgmp
--lsodium -lm -pthread`, and `-lunistring` when Unicode support is enabled.
+client, pass `libmarscalc.a` followed by `-lsodium -lm -pthread`, and `-lunistring`
+when Unicode support is enabled. Its numerical arithmetic does not require GMP,
+MPFR or MPC.
+
+Full `libmars` also links the system libcurl. Its indirect dependencies depend on
+the distribution: the development machine's libcurl uses librtmp and GnuTLS,
+which load GMP. This is separate from MARS's native numerical arithmetic and does
+not require the GNU numerical development packages to build production MARS.
 
 `libmarscalc` has no jurisdiction or database dependency and does not require
 SQLCipher. Number masks, percentages, colours and Unicode formatting remain
@@ -388,9 +398,6 @@ Required libraries:
 
 - `libm`
 - pthreads (`-pthread` during both compilation and linking; checked by `make check-deps`)
-- GMP
-- MPFR
-- MPC
 - SQLCipher
 - Zstandard, with the streaming `ZSTD_compressStream2` API
 - libsodium, with the XChaCha20-Poly1305 secretstream API
@@ -399,11 +406,12 @@ Required libraries:
 Optional libraries:
 
 - libunistring, enabled by default with `ENABLE_UNISTRING=1`
+- GMP, MPFR and MPC for numerical reference verification tests and comparative benchmarks
 
 On Debian/Ubuntu, install the packaged requirements used by the default build with:
 
 ```sh
-sudo apt install build-essential pkg-config clang lld wasi-libc libgmp-dev libmpfr-dev libmpc-dev libsqlcipher-dev libunistring-dev libzstd-dev libsodium-dev zlib1g-dev libcurl4-openssl-dev libssl-dev
+sudo apt install build-essential pkg-config clang lld wasi-libc libsqlcipher-dev libunistring-dev libzstd-dev libsodium-dev zlib1g-dev libcurl4-openssl-dev libssl-dev
 ```
 
 Install the [standalone native TypeScript compiler](#native-typescript-compiler)
@@ -414,7 +422,7 @@ MARS Lab alone.
 If you disable libunistring support, it is not required:
 
 ```sh
-sudo apt install build-essential pkg-config clang lld wasi-libc libgmp-dev libmpfr-dev libmpc-dev libsqlcipher-dev libzstd-dev libsodium-dev zlib1g-dev libcurl4-openssl-dev libssl-dev
+sudo apt install build-essential pkg-config clang lld wasi-libc libsqlcipher-dev libzstd-dev libsodium-dev zlib1g-dev libcurl4-openssl-dev libssl-dev
 make ENABLE_UNISTRING=0
 ```
 
@@ -439,7 +447,7 @@ compiler installation commands described below. Compilation and typechecking
 targets perform the same check before invoking the compiler.
 
 If a required C dependency is missing, the check prints the Debian/Ubuntu package
-name to install, for example `sudo apt install libmpfr-dev`. For library-only
+name to install, for example `sudo apt install libsqlcipher-dev`. For library-only
 work, `make check-native-deps` checks just these C dependencies and is quiet on
 success. Native library, maintenance-tool and database-installation targets use
 that narrower check and do not require TypeScript.
@@ -852,8 +860,9 @@ The normal build also runs `check-native-numeric-boundaries`. This guard checks
 both source references and undefined object symbols to ensure that the qfloat
 and qcomplex modules do not include MPFR/MPC headers or call their APIs directly.
 Bessel Y/I/K and Struve H/L deliberately delegate through the public number API;
-their kernels use MPFR/MPC inside the number module. The guard enforces that
-module boundary, not independence from transitive multiprecision dependencies:
+their kernels use native arithmetic inside the number module. GMP, MPFR and MPC
+are confined to optional numerical reference verification and benchmarks. The
+guard checks the qfloat/qcomplex source boundary:
 
 ```sh
 make check-native-numeric-boundaries
@@ -895,10 +904,10 @@ make help
   `__attribute__`, so GCC or Clang is required.
 - The Linux system toolchain is the supported path; MSVC/Windows builds are not
   currently guaranteed.
-- `libm`, pthreads, GMP, MPFR, MPC, SQLCipher, Zstandard, libsodium and libcurl are required.
+- `libm`, pthreads, SQLCipher, Zstandard, libsodium and libcurl are required.
 - `libunistring` is optional but enabled by default through `ENABLE_UNISTRING=1`.
 - `make install` installs MARS headers and libraries only. It does not install
-  external dependencies such as GMP, MPFR, MPC, SQLCipher, Zstandard, libsodium, libcurl or libunistring;
+  external dependencies such as SQLCipher, Zstandard, libsodium, libcurl or libunistring;
   install those through your OS package manager before building MARS.
 - Benchmarks are discovered automatically from `bench/bench_*.c`.
 - Current benchmark targets include `bench_integrator` and

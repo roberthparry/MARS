@@ -890,6 +890,7 @@ static void test_lab_integrator_error_text(void)
         {"0.625", "1e-1000", "1×10⁻¹⁰⁰⁰", 1100},
         {"0.625", "0", "", 40},
         {"0.625", "-0.12387654321", "-0.124", 40},
+        {"0.625", "0.333333333333+0.666666666667i", "0.333 + 0.667i", 40},
     };
     size_t saved = num_get_default_prec_bits();
     num_set_default_prec_digits(80);

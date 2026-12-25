@@ -15,7 +15,7 @@
 #include <gmp.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "dms_reference.h"
 
@@ -63,29 +63,29 @@ static void exact_arcseconds(mpz_ptr result, mpq_srcptr source, mpz_srcptr power
 }
 
 /* Reference arithmetic and output ownership remain wholly outside the candidate numerical archive. */
-string_t *test_dms_reference(number2_t source, const char *named_real, bool radians, int places, size_t extra)
+string_t *test_dms_reference(number_t source, const char *named_real, bool radians, int places, size_t extra)
 {
-    if (!num2_is_valid(source) || !num2_is_real(source) || places < -1 || places > 100000 || extra < 256) {
+    if (!num_is_valid(source) || !num_is_real(source) || places < -1 || places > 100000 || extra < 256) {
         errno = EINVAL; return NULL;
     }
-    size_t bits = num2_get_effective_prec_bits(source), defaults = num2_get_default_prec_bits();
+    size_t bits = num_get_effective_prec_bits(source), defaults = num_get_default_prec_bits();
     if (bits < defaults) bits = defaults;
     if (places < 0) {
         size_t digits = (size_t)floorl((long double)bits * 0.301029995663981195213738894724493027L);
         places = digits > 6 ? (int)(digits - 6) : 0;
         if (places > 100000) places = 100000;
     }
-    number2_t real = num2_real_part(source);
-    bool negative = num2_sign(real) < 0 || (num2_is_zero(real) && signbit(num2_to_double(real)));
+    number_t real = num_real_part(source);
+    bool negative = num_sign(real) < 0 || (num_is_zero(real) && signbit(num_to_double(real)));
     mpq_t captured;
     mpq_init(captured);
-    bool ok = named_real || test_num2_to_q(real, captured);
+    bool ok = named_real || test_num_to_q(real, captured);
     mpz_t power, total;
     mpz_inits(power, total, NULL);
     mpz_ui_pow_ui(power, 10, (unsigned)places);
     if (ok && !radians && !named_real) exact_arcseconds(total, captured, power);
     else if (ok) {
-        long exponent = num2_get_exponent2(real);
+        long exponent = num_get_exponent2(real);
         size_t positive_exponent = exponent > 0 ? (size_t)exponent : 0;
         size_t working = bits + positive_exponent + (size_t)(places + 16) * 4 + extra;
         if (working > 4194304) { errno = EOVERFLOW; ok = false; }
@@ -108,6 +108,6 @@ string_t *test_dms_reference(number2_t source, const char *named_real, bool radi
         }
     }
     string_t *result = ok ? reference_components(total, power, places, negative) : NULL;
-    mpz_clears(power, total, NULL); mpq_clear(captured); num2_destroy(&real);
+    mpz_clears(power, total, NULL); mpq_clear(captured); num_destroy(&real);
     return result;
 }

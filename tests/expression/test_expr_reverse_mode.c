@@ -412,6 +412,10 @@ static void test_reverse_qdigamma_arguments(void)
     num_destroy(&gradients[0]);
     num_destroy(&value);
     expr_free(function);
+    number_t retained_q = expr_eval(q), retained_z = expr_eval(z);
+    ASSERT_TRUE(num_to_double(retained_q) == 0.5 && num_to_double(retained_z) == 1.2);
+    num_destroy(&retained_z);
+    num_destroy(&retained_q);
     expr_free(z);
     expr_free(q);
 }

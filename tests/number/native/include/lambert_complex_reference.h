@@ -7,8 +7,8 @@
  * is linked into the numerical library or supplies a native seed, coefficient or acceptance decision.
  */
 #pragma once
-#if !defined(MARS_NUMBER2_LAMBERT_COMPLEX_REFERENCE_ACCESS)
-#error "Define MARS_NUMBER2_LAMBERT_COMPLEX_REFERENCE_ACCESS immediately before this header"
+#if !defined(MARS_NUMBER_LAMBERT_COMPLEX_REFERENCE_ACCESS)
+#error "Define MARS_NUMBER_LAMBERT_COMPLEX_REFERENCE_ACCESS immediately before this header"
 #endif
 
 #include <stdbool.h>

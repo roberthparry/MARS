@@ -17,7 +17,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "number2-t.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
 #include "test_harness.h"
 #include "numeric_fixture.h"
 
@@ -50,30 +52,30 @@ static bool check(sqlite3_stmt *row, test_root_dyadic_t expected)
     unsigned operation = (unsigned)sqlite3_column_int(row, 2);
     unsigned numerator = (unsigned)sqlite3_column_int(row, 3);
     long exponent = (long)sqlite3_column_int64(row, 4);
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     if (!test_assert_true(scope && operation <= 1 && exponent <= 0 &&
-            !fesetround(FE_TONEAREST) && !num2_set_default_prec_bits(precision),
+            !fesetround(FE_TONEAREST) && !num_set_default_prec_bits(precision),
             __FILE__, __LINE__, "cold fixture environment and original exact dimensions"))
         return false;
-    number2_t integer = num2_create_from_long(numerator), one = num2_create_from_long(1);
-    number2_t divisor = num2_shl(one, -exponent), source = num2_div(integer, divisor);
-    number2_t unchanged = num2_clone(source);
-    if (!test_assert_true(num2_is_valid(source) && num2_is_valid(unchanged) && num2_is_exact(source),
+    number_t integer = num_create_from_long(numerator), one = num_create_from_long(1);
+    number_t divisor = number_shl_floor(one, -exponent), source = num_div(integer, divisor);
+    number_t unchanged = num_clone(source);
+    if (!test_assert_true(num_is_valid(source) && num_is_valid(unchanged) && num_is_exact(source),
             __FILE__, __LINE__, "original exact source construction"))
         return false;
     static const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         if (!test_assert_true(!fesetround(modes[mode]), __FILE__, __LINE__, "host rounding selection"))
             return false;
-        number2_t value = operation ? num2_exp(source) : num2_const_prec(NUM2_LN2, precision);
+        number_t value = operation ? num_exp(source) : num_const_prec(NUM_LN2, precision);
         bool valid = test_numeric_dyadic_matches(value, precision, expected);
         if (!valid)
             fprintf(stderr, "cold constant case=%u bits=%zu operation=%u mode=%u errno=%d\n",
                     (unsigned)sqlite3_column_int(row, 0), precision, operation, mode, errno);
         bool matched = test_assert_true(valid, __FILE__, __LINE__, "every independently rounded result bit and physical budget");
-        bool preserved = test_assert_true(num2_eq(source, unchanged) && fegetround() == modes[mode] &&
-                num2_get_default_prec_bits() == precision, __FILE__, __LINE__, "original source and caller policies unchanged");
-        num2_destroy(&value);
+        bool preserved = test_assert_true(num_eq(source, unchanged) && fegetround() == modes[mode] &&
+                num_get_default_prec_bits() == precision, __FILE__, __LINE__, "original source and caller policies unchanged");
+        num_destroy(&value);
         if (!matched || !preserved)
             return false;
     }
@@ -82,7 +84,7 @@ static bool check(sqlite3_stmt *row, test_root_dyadic_t expected)
 
 static void run_rows(void)
 {
-    const char *path = getenv("NUMBER2_CONSTANT_SEED_DATABASE");
+    const char *path = getenv("NUMBER_CONSTANT_SEED_DATABASE");
     const char *query = "SELECT c.id,c.bits,c.operation,c.numerator,c.exponent,e.significand,e.scale,e.negative "
         "FROM constant_seed_case c JOIN constant_seed_expected e ON e.id=c.id AND e.bits=c.bits "
         "WHERE (?1=0 OR c.id=?1) AND (?2=0 OR c.bits=?2) ORDER BY c.id";
@@ -140,23 +142,23 @@ int tests_main(void)
         {16448, "budget_16448", 4},
         {32768, "budget_32768", 4},
     };
-    const char *choice = getenv("NUMBER2_CONSTANT_SEED_CASE");
+    const char *choice = getenv("NUMBER_CONSTANT_SEED_CASE");
     char *end = NULL;
     unsigned long requested = choice ? strtoul(choice, &end, 10) : 0;
     TEST_SECTION("Native isolated cold constant and exponential fixtures");
     if (choice && (!*choice || *end || requested > UINT_MAX))
-        TEST_RUN_IN_GROUP(invalid_selection, tests, "number2,constants,cold,isolated");
+        TEST_RUN_IN_GROUP(invalid_selection, tests, "number,constants,cold,isolated");
     else if (requested) {
         selected_identity = (unsigned)requested;
         selected_precision = 0;
         selected_count = 1;
-        TEST_RUN_IN_GROUP(run_rows, tests, "number2,constants,cold,isolated");
+        TEST_RUN_IN_GROUP(run_rows, tests, "number,constants,cold,isolated");
     } else
         for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
             selected_identity = 0;
             selected_precision = cases[i].precision;
             selected_count = cases[i].count;
-            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number2,constants,cold", run_rows);
+            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number,constants,cold", run_rows);
         }
     return TEST_EXIT_CODE();
 }

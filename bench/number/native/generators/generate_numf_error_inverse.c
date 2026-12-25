@@ -2,7 +2,7 @@
  * @file generate_numf_error_inverse.c
  * @brief Native coefficient generator for the real inverse-error Taylor grids.
  *
- * Independent Number2 root enclosures supply centres; the differential identity
+ * Independent Number root enclosures supply centres; the differential identity
  * f'=sqrt(pi)/2*exp(f*f) generates ordinary Taylor coefficients at320 bits. No reference
  * numerical engine supplies digits. Generated native prefixes remain experimental until
  * separate wider references verify their rounding and residual bounds across the grid.
@@ -13,11 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
 
 enum { grid_precision = 320, grid_rows = 15, grid_terms = 100 };
 
@@ -63,10 +63,10 @@ static void pair_prefix(const numf_t *source, unsigned order, uint64_t words[2])
     numf_view_t view;
     require(numf_borrow(source, &view));
     uint64_t temporary[8] = {0};
-    number2_integer_view_t value = {.words = view.words, .count = view.count};
+    number_integer_view_t value = {.words = view.words, .count = view.count};
     __int128 shift = (__int128)view.scale + 124 - 5 * order;
-    size_t count = shift < 0 ? num2_integer_shift_right_words(temporary, &value, (size_t)-shift, NULL, NULL) :
-                               num2_integer_shift_left_words(temporary, &value, (size_t)shift);
+    size_t count = shift < 0 ? num_integer_shift_right_words(temporary, &value, (size_t)-shift, NULL, NULL) :
+                               num_integer_shift_left_words(temporary, &value, (size_t)shift);
     require(count != SIZE_MAX && count <= 2 && !view.negative);
     words[0] = temporary[0];
     words[1] = temporary[1];
@@ -96,7 +96,10 @@ int main(int argc, char **argv)
         offsets[row + 1] = offsets[row] + terms;
     }
     printf("/** @file numf_error_inverse%s_data.h\n * @brief Native-generated local inverse-error Taylor prefixes; regenerate with generate_numf_error_inverse.c.\n */\n", pairs ? "_pair" : "");
-    printf("#if !defined(MARS_ERROR_INVERSE_GRID%s_ACCESS)\n#error \"Private inverse grid access required\"\n#endif\n\n", pairs ? "_PAIR" : "");
+    printf("#if !defined(MARS_ERROR_INVERSE_GRID%s_ACCESS) && \\\n"
+           "    (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)\n"
+           "#error \"Define MARS_ERROR_INVERSE_GRID%s_ACCESS immediately before this private header\"\n#endif\n\n",
+           pairs ? "_PAIR" : "", pairs ? "_PAIR" : "");
     if (pairs)
         printf("#include <stddef.h>\n#include <stdint.h>\n\n");
     printf("/** @brief Prefix offsets of the15 immutable dyadic-centre coefficient rows. */\n");

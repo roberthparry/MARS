@@ -15,17 +15,19 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_numeric_reference.h"
 #include "gamma_inc_reference.h"
 
 static size_t assertions, precision, selected, selection = SIZE_MAX;
 static unsigned active_kind, kind_selection = UINT32_MAX;
 
-static number2_t (*const functions[])(number2_t, number2_t) = {
-    num2_gammainc_lower, num2_gammainc_upper, num2_gammainc_P, num2_gammainc_Q
+static number_t (*const functions[])(number_t, number_t) = {
+    num_gammainc_lower, num_gammainc_upper, num_gammainc_P, num_gammainc_Q
 };
 
 static void require(bool condition, const char *message)
@@ -38,23 +40,23 @@ static void require(bool condition, const char *message)
     }
 }
 
-static bool export(number2_t source, mpc_ptr result)
+static bool export(number_t source, mpc_ptr result)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
-    bool ok = test_num2_real_to_mpfr(real, mpc_realref(result)) &&
-              test_num2_real_to_mpfr(imaginary, mpc_imagref(result));
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
+    bool ok = test_num_real_to_mpfr(real, mpc_realref(result)) &&
+              test_num_real_to_mpfr(imaginary, mpc_imagref(result));
+    num_destroy(&real);
+    num_destroy(&imaginary);
     return ok;
 }
 
-static void check(number2_t shape, number2_t coordinate, bool lower_pole)
+static void check(number_t shape, number_t coordinate, bool lower_pole)
 {
     if (selection != SIZE_MAX && selection != selected)
         return;
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     int saved = fegetround();
-    size_t saved_default = num2_get_default_prec_bits();
+    size_t saved_default = num_get_default_prec_bits();
     mpc_t expected, confirmed, actual;
     mpc_init2(expected, precision); mpc_init2(confirmed, precision); mpc_init2(actual, precision);
     for (active_kind = 0; active_kind < 4; ++active_kind) {
@@ -62,9 +64,9 @@ static void check(number2_t shape, number2_t coordinate, bool lower_pole)
             continue;
         if (lower_pole && !active_kind) {
             errno = 0;
-            number2_t invalid = functions[active_kind](shape, coordinate);
-            require(!num2_is_valid(invalid) && errno == EDOM, "original lower pole rejected");
-            num2_destroy(&invalid);
+            number_t invalid = functions[active_kind](shape, coordinate);
+            require(!num_is_valid(invalid) && errno == EDOM, "original lower pole rejected");
+            num_destroy(&invalid);
             continue;
         }
         require(test_gamma_inc_reference(shape, coordinate, active_kind, 160, expected) &&
@@ -72,14 +74,14 @@ static void check(number2_t shape, number2_t coordinate, bool lower_pole)
                 !mpc_cmp(expected, confirmed), "independently widened defining reference agreement");
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             require(!fesetround(modes[mode]), "select host mode");
-            num2_scope_t *scope = num2_scope_enter();
+            num_scope_t *scope = num_scope_enter();
             require(scope != NULL, "source temporary scope");
-            number2_t a = num2_clone(shape), z = num2_clone(coordinate);
-            number2_t result = functions[active_kind](a, z);
-            require(num2_is_valid(result), "finite public result");
-            result = num2_scope_detach(result);
-            num2_scope_leave(&scope);
-            require(num2_is_valid(result) && num2_get_effective_prec_bits(result) == precision,
+            number_t a = num_clone(shape), z = num_clone(coordinate);
+            number_t result = functions[active_kind](a, z);
+            require(num_is_valid(result), "finite public result");
+            result = num_scope_detach(result);
+            num_scope_leave(&scope);
+            require(num_is_valid(result) && num_get_effective_prec_bits(result) == precision,
                     "result outlives both sources at selected precision");
             require(export(result, actual), "Cartesian source-independent export");
             if (mpc_cmp(actual, expected)) {
@@ -87,8 +89,8 @@ static void check(number2_t shape, number2_t coordinate, bool lower_pole)
                              mpc_realref(expected), mpc_imagref(expected));
             }
             require(!mpc_cmp(actual, expected), "independent nearest-even components");
-            num2_destroy(&result);
-            require(fegetround() == modes[mode] && num2_get_default_prec_bits() == saved_default,
+            num_destroy(&result);
+            require(fegetround() == modes[mode] && num_get_default_prec_bits() == saved_default,
                     "defaults and host mode unchanged");
         }
     }
@@ -109,11 +111,11 @@ static void real_cases(void)
         selected = index;
         if (selection != SIZE_MAX && selection != selected)
             continue;
-        number2_t a = num2_create_from_frac(cases[index][0], cases[index][1]);
-        number2_t x = num2_create_from_frac(cases[index][2], cases[index][3]);
+        number_t a = num_create_from_frac(cases[index][0], cases[index][1]);
+        number_t x = num_create_from_frac(cases[index][2], cases[index][3]);
         check(a, x, index >= 10 && index <= 12);
-        num2_destroy(&a);
-        num2_destroy(&x);
+        num_destroy(&a);
+        num_destroy(&x);
     }
 }
 
@@ -123,24 +125,24 @@ static void tiny_cases(void)
         selected = 20 + index;
         if (selection != SIZE_MAX && selection != selected)
             continue;
-        number2_t denominator = num2_shl(NUM2_ONE, 80);
-        number2_t x = index == 2 ? num2_create_from_long(4096) : num2_div(NUM2_ONE, denominator);
-        number2_t a = index ? num2_create_from_long(5) : num2_create_from_frac(17, 43);
+        number_t denominator = number_shl_floor(NUM_ONE, 80);
+        number_t x = index == 2 ? num_create_from_long(4096) : num_div(NUM_ONE, denominator);
+        number_t a = index ? num_create_from_long(5) : num_create_from_frac(17, 43);
         check(a, x, false);
-        num2_destroy(&a);
-        num2_destroy(&x);
-        num2_destroy(&denominator);
+        num_destroy(&a);
+        num_destroy(&x);
+        num_destroy(&denominator);
     }
 }
 
-static number2_t exact_component(mpfr_srcptr source)
+static number_t exact_component(mpfr_srcptr source)
 {
-    number2_t stored = test_num2_from_mpfr(source), numerator = {0}, denominator = {0}, result = {0};
-    if (num2_is_valid(stored) && num2_get_fraction_parts(stored, &numerator, &denominator))
-        result = num2_div(numerator, denominator);
-    num2_destroy(&stored);
-    num2_destroy(&numerator);
-    num2_destroy(&denominator);
+    number_t stored = test_num_from_mpfr(source), numerator = {0}, denominator = {0}, result = {0};
+    if (num_is_valid(stored) && number_real_fraction_parts(stored, &numerator, &denominator))
+        result = num_div(numerator, denominator);
+    num_destroy(&stored);
+    num_destroy(&numerator);
+    num_destroy(&denominator);
     return result;
 }
 
@@ -163,13 +165,13 @@ static void midpoint_cases(void)
     mpfr_sqrt(correction, correction, MPFR_RNDN);
     mpfr_mul_2si(mpc_realref(z), correction, -80, MPFR_RNDN);
     mpfr_set_ui_2exp(mpc_imagref(z), 1, -80, MPFR_RNDN);
-    number2_t a = num2_create_from_long(5), imaginary = exact_component(mpc_imagref(z));
+    number_t a = num_create_from_long(5), imaginary = exact_component(mpc_imagref(z));
     for (unsigned iteration = 0; iteration < 6; ++iteration) {
-        number2_t real = exact_component(mpc_realref(z));
-        number2_t coordinate = num2_create_from_parts(real, imaginary);
+        number_t real = exact_component(mpc_realref(z));
+        number_t coordinate = num_create_from_parts(real, imaginary);
         require(test_gamma_inc_reference(a, coordinate, 0, 160, value), "independent midpoint source refinement");
-        num2_destroy(&real);
-        num2_destroy(&coordinate);
+        num_destroy(&real);
+        num_destroy(&coordinate);
         mpc_pow_ui(derivative, z, 4, MPC_RNDNN);
         mpc_neg(exponential, z, MPC_RNDNN); mpc_exp(exponential, exponential, MPC_RNDNN);
         mpc_mul(derivative, derivative, exponential, MPC_RNDNN);
@@ -181,13 +183,13 @@ static void midpoint_cases(void)
         if (selection != SIZE_MAX && selection != selected)
             continue;
         mpfr_set(rounded, mpc_realref(z), side ? MPFR_RNDU : MPFR_RNDD);
-        number2_t real = exact_component(rounded), coordinate = num2_create_from_parts(real, imaginary);
+        number_t real = exact_component(rounded), coordinate = num_create_from_parts(real, imaginary);
         check(a, coordinate, false);
-        num2_destroy(&real);
-        num2_destroy(&coordinate);
+        num_destroy(&real);
+        num_destroy(&coordinate);
     }
-    num2_destroy(&a);
-    num2_destroy(&imaginary);
+    num_destroy(&a);
+    num_destroy(&imaginary);
     mpfr_clear(correction); mpfr_clear(rounded);
     mpc_clear(z); mpc_clear(value); mpc_clear(derivative); mpc_clear(exponential);
 }
@@ -207,10 +209,10 @@ static void stored_cases(void)
             continue;
         mpfr_set_si(a, cases[index][0], MPFR_RNDN); mpfr_div_ui(a, a, cases[index][1], MPFR_RNDN);
         mpfr_set_si(x, cases[index][2], MPFR_RNDN); mpfr_div_ui(x, x, cases[index][3], MPFR_RNDN);
-        number2_t shape = test_num2_from_mpfr(a), coordinate = test_num2_from_mpfr(x);
+        number_t shape = test_num_from_mpfr(a), coordinate = test_num_from_mpfr(x);
         check(shape, coordinate, false);
-        num2_destroy(&shape);
-        num2_destroy(&coordinate);
+        num_destroy(&shape);
+        num_destroy(&coordinate);
     }
     mpfr_clears(a, x, (mpfr_ptr)0);
 }
@@ -231,11 +233,11 @@ static void integer_transition_cases(void)
                 continue;
             mpfr_set_si(shape, cases[index][0], MPFR_RNDN);
             mpfr_set_si(coordinate, cases[index][1], MPFR_RNDN);
-            number2_t a = storage ? test_num2_from_mpfr(shape) : num2_create_from_long(cases[index][0]);
-            number2_t x = storage ? test_num2_from_mpfr(coordinate) : num2_create_from_long(cases[index][1]);
+            number_t a = storage ? test_num_from_mpfr(shape) : num_create_from_long(cases[index][0]);
+            number_t x = storage ? test_num_from_mpfr(coordinate) : num_create_from_long(cases[index][1]);
             check(a, x, false);
-            num2_destroy(&a);
-            num2_destroy(&x);
+            num_destroy(&a);
+            num_destroy(&x);
         }
     }
     mpfr_clears(shape, coordinate, (mpfr_ptr)0);
@@ -261,10 +263,10 @@ static void integer_transition_boundaries(void)
             mpfr_nextabove(coordinate);
         else
             mpfr_nextbelow(coordinate);
-        number2_t a = test_num2_from_mpfr(shape), x = test_num2_from_mpfr(coordinate);
+        number_t a = test_num_from_mpfr(shape), x = test_num_from_mpfr(coordinate);
         check(a, x, false);
-        num2_destroy(&a);
-        num2_destroy(&x);
+        num_destroy(&a);
+        num_destroy(&x);
     }
     mpfr_clears(shape, coordinate, (mpfr_ptr)0);
 }
@@ -284,16 +286,16 @@ static void complex_cases(void)
         selected = 100 + index;
         if (selection != SIZE_MAX && selection != selected)
             continue;
-        number2_t parts[4];
+        number_t parts[4];
         for (unsigned part = 0; part < 4; ++part)
-            parts[part] = num2_create_from_frac(cases[index][2 * part], cases[index][2 * part + 1]);
-        number2_t a = num2_create_from_parts(parts[0], parts[1]);
-        number2_t z = num2_create_from_parts(parts[2], parts[3]);
+            parts[part] = num_create_from_frac(cases[index][2 * part], cases[index][2 * part + 1]);
+        number_t a = num_create_from_parts(parts[0], parts[1]);
+        number_t z = num_create_from_parts(parts[2], parts[3]);
         check(a, z, index == 10 || index == 11);
-        num2_destroy(&a);
-        num2_destroy(&z);
+        num_destroy(&a);
+        num_destroy(&z);
         for (unsigned part = 0; part < 4; ++part)
-            num2_destroy(parts + part);
+            num_destroy(parts + part);
     }
 }
 
@@ -307,55 +309,55 @@ static void policies(void)
         if (!index) {
             for (active_kind = 0; active_kind < 4; ++active_kind) {
                 errno = 0;
-                number2_t invalid = functions[active_kind]((number2_t){0}, NUM2_ONE);
-                require(!num2_is_valid(invalid) && errno == EINVAL, "missing original shape rejected");
-                num2_destroy(&invalid);
+                number_t invalid = functions[active_kind]((number_t){0}, NUM_ONE);
+                require(!num_is_valid(invalid) && errno == EINVAL, "missing original shape rejected");
+                num_destroy(&invalid);
                 errno = 0;
-                invalid = functions[active_kind](NUM2_ONE, (number2_t){0});
-                require(!num2_is_valid(invalid) && errno == EINVAL, "missing original coordinate rejected");
-                num2_destroy(&invalid);
+                invalid = functions[active_kind](NUM_ONE, (number_t){0});
+                require(!num_is_valid(invalid) && errno == EINVAL, "missing original coordinate rejected");
+                num_destroy(&invalid);
                 errno = 0;
-                invalid = functions[active_kind](NUM2_ZERO, NUM2_ZERO);
-                require(!num2_is_valid(invalid) && errno == EDOM, "joint pole and zero rejected");
-                num2_destroy(&invalid);
+                invalid = functions[active_kind](NUM_ZERO, NUM_ZERO);
+                require(!num_is_valid(invalid) && errno == EDOM, "joint pole and zero rejected");
+                num_destroy(&invalid);
             }
             continue;
         }
-        number2_t a = {0}, x = {0};
+        number_t a = {0}, x = {0};
         if (index <= 3) {
-            a = index == 1 ? num2_clone(NUM2_HALF) : index == 2 ? num2_neg(NUM2_HALF) :
-                num2_create_from_parts(NUM2_HALF, NUM2_ONE);
-            x = num2_clone(NUM2_ZERO);
+            a = index == 1 ? num_clone(NUM_HALF) : index == 2 ? num_neg(NUM_HALF) :
+                num_create_from_parts(NUM_HALF, NUM_ONE);
+            x = num_clone(NUM_ZERO);
         } else if (index == 4 || index == 5) {
-            a = num2_create_from_frac(index == 4 ? 1 : -1, 2);
+            a = num_create_from_frac(index == 4 ? 1 : -1, 2);
             mpfr_t zero;
             mpfr_init2(zero, precision);
             mpfr_set_zero(zero, -1);
-            number2_t imaginary = test_num2_from_mpfr(zero);
-            x = num2_create_from_parts(NUM2_NEG_ONE, imaginary);
-            num2_destroy(&imaginary);
+            number_t imaginary = test_num_from_mpfr(zero);
+            x = num_create_from_parts(NUM_NEG_ONE, imaginary);
+            num_destroy(&imaginary);
             mpfr_clear(zero);
         } else if (index == 6) {
-            a = num2_clone(NUM2_PI);
-            x = num2_clone(NUM2_LN2);
+            a = num_clone(NUM_PI);
+            x = num_clone(NUM_LN2);
         } else if (index == 7) {
-            a = num2_create_from_frac(17, 43);
-            x = num2_clone(NUM2_E);
+            a = num_create_from_frac(17, 43);
+            x = num_clone(NUM_E);
         } else {
             mpfr_t first, second;
             mpfr_init2(first, saved_precision + 7); mpfr_init2(second, saved_precision + 13);
             mpfr_set_d(first, .5, MPFR_RNDN); mpfr_set_ui(second, 1, MPFR_RNDN);
-            a = test_num2_from_mpfr(first);
-            x = test_num2_from_mpfr(second);
-            require(num2_get_prec_bits(a) == saved_precision + 7 &&
-                    num2_get_prec_bits(x) == saved_precision + 13, "mixed stored source budgets");
+            a = test_num_from_mpfr(first);
+            x = test_num_from_mpfr(second);
+            require(num_get_prec_bits(a) == saved_precision + 7 &&
+                    num_get_prec_bits(x) == saved_precision + 13, "mixed stored source budgets");
             mpfr_clear(first); mpfr_clear(second);
             precision = saved_precision + 13;
         }
         check(a, x, false);
         precision = saved_precision;
-        num2_destroy(&a);
-        num2_destroy(&x);
+        num_destroy(&a);
+        num_destroy(&x);
     }
 }
 
@@ -372,10 +374,10 @@ static void source_grid(void)
         mpfr_div_2ui(a, a, 1 + index % 5, MPFR_RNDN);
         mpfr_set_ui(x, 1 + (index * 17) % 31, MPFR_RNDN);
         mpfr_mul_2si(x, x, (long)(index % 9) - 5, MPFR_RNDN);
-        number2_t shape = test_num2_from_mpfr(a), coordinate = test_num2_from_mpfr(x);
+        number_t shape = test_num_from_mpfr(a), coordinate = test_num_from_mpfr(x);
         check(shape, coordinate, false);
-        num2_destroy(&shape);
-        num2_destroy(&coordinate);
+        num_destroy(&shape);
+        num_destroy(&coordinate);
     }
     mpfr_clears(a, x, (mpfr_ptr)0);
 }
@@ -408,22 +410,22 @@ static void source_boundaries(void)
             mpfr_nextabove(changed);
         else
             mpfr_nextbelow(changed);
-        number2_t shape = test_num2_from_mpfr(a), coordinate = test_num2_from_mpfr(x);
+        number_t shape = test_num_from_mpfr(a), coordinate = test_num_from_mpfr(x);
         check(shape, coordinate, false);
-        num2_destroy(&shape);
-        num2_destroy(&coordinate);
+        num_destroy(&shape);
+        num_destroy(&coordinate);
     }
     mpfr_clears(a, x, (mpfr_ptr)0);
 }
 
 /* The independent defining-series reference is transformed back to the unrounded Pochhammer
  * sum. Both wider constructions must lie inside the candidate's claimed absolute component radius. */
-static void short_radius(number2_t a, number2_t z, const number2_t components[4])
+static void short_radius(number_t a, number_t z, const number_t components[4])
 {
     active_kind = 0;
     numr_t sources[4];
     for (unsigned part = 0; part < 4; ++part)
-        sources[part] = num2_real_borrow(components[part]);
+        sources[part] = num_real_borrow(components[part]);
     numf_t *work[2] = {0};
     __int128 error = 12345;
     int status = numc_gamma_inc_series_short(sources, work, &error);
@@ -436,11 +438,11 @@ static void short_radius(number2_t a, number2_t z, const number2_t components[4]
     mpc_init2(actual, 320); mpc_init2(reference, 320); mpc_init2(shape, 320);
     mpc_init2(coordinate, 320); mpc_init2(exponential, 320); mpc_init2(inverse, 320);
     for (unsigned part = 0; part < 2; ++part) {
-        number2_t point = num2_float_publish(work[part]);
+        number_t point = num_float_publish(work[part]);
         work[part] = NULL;
-        require(test_num2_real_to_mpfr(point, part ? mpc_imagref(actual) : mpc_realref(actual)),
+        require(test_num_real_to_mpfr(point, part ? mpc_imagref(actual) : mpc_realref(actual)),
                 "exact unrounded short component export");
-        num2_destroy(&point);
+        num_destroy(&point);
     }
     require(export(a, shape) && export(z, coordinate), "independent original series source capture");
     mpc_neg(inverse, shape, MPC_RNDNN); mpc_pow(inverse, coordinate, inverse, MPC_RNDNN);
@@ -481,38 +483,38 @@ static void cartesian_grid(void)
         selected = (floating ? 700 : 600) + index;
         if (selection != SIZE_MAX && selection != selected)
             continue;
-        number2_t parts[4];
+        number_t parts[4];
         for (unsigned part = 0; part < 4; ++part) {
             if (floating) {
                 mpfr_set_si(stored, choices[index][2 * part], MPFR_RNDN);
                 mpfr_div_ui(stored, stored, choices[index][2 * part + 1], MPFR_RNDN);
-                parts[part] = test_num2_from_mpfr(stored);
+                parts[part] = test_num_from_mpfr(stored);
             } else
-                parts[part] = num2_create_from_frac(choices[index][2 * part], choices[index][2 * part + 1]);
+                parts[part] = num_create_from_frac(choices[index][2 * part], choices[index][2 * part + 1]);
         }
-        number2_t a = num2_create_from_parts(parts[0], parts[1]);
-        number2_t z = num2_create_from_parts(parts[2], parts[3]);
+        number_t a = num_create_from_parts(parts[0], parts[1]);
+        number_t z = num_create_from_parts(parts[2], parts[3]);
         check(a, z, false);
         if (floating && precision >= 53)
             short_radius(a, z, parts);
-        num2_destroy(&a);
-        num2_destroy(&z);
+        num_destroy(&a);
+        num_destroy(&z);
         for (unsigned part = 0; part < 4; ++part)
-            num2_destroy(parts + part);
+            num_destroy(parts + part);
     }
     mpfr_clear(stored);
 }
 
 int main(void)
 {
-    const char *bits = getenv("NUMBER2_GAMMA_INC_PRECISION"), *filter = getenv("NUMBER2_GAMMA_INC_CASE");
-    const char *kind = getenv("NUMBER2_GAMMA_INC_KIND");
+    const char *bits = getenv("NUMBER_GAMMA_INC_PRECISION"), *filter = getenv("NUMBER_GAMMA_INC_CASE");
+    const char *kind = getenv("NUMBER_GAMMA_INC_KIND");
     precision = bits ? strtoul(bits, NULL, 10) : 53;
     if (filter)
         selection = strtoul(filter, NULL, 10);
     if (kind)
         kind_selection = (unsigned)strtoul(kind, NULL, 10);
-    require(!num2_set_default_prec_bits(precision), "set precision");
+    require(!num_set_default_prec_bits(precision), "set precision");
     real_cases();
     tiny_cases();
     complex_cases();

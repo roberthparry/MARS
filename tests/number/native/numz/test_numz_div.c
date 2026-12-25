@@ -15,11 +15,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
 #define MARS_NUMZ_DIVIDE_INTERNAL_ACCESS
 #include "numz_divide.h"
 #define MARS_NUMZ_WORDS_INTERNAL_ACCESS
@@ -46,47 +46,47 @@ static uint64_t random_word(void)
     return state;
 }
 
-static void set_reference(number2_t *out, const mpz_t value)
+static void set_reference(number_t *out, const mpz_t value)
 {
     uint64_t words[1024];
     size_t count = 0;
     require(mpz_sizeinbase(value, 2) <= 65536, "fixture fits export storage");
     mpz_export(words, &count, -1, sizeof(*words), 0, 0, value);
-    require(num2_set_words(out, words, count, mpz_cmp_d(value, 0.0) < 0), "import reference");
+    require(num_set_words(out, words, count, mpz_cmp_d(value, 0.0) < 0), "import reference");
 }
 
-static void equal(const number2_t *actual, const mpz_t expected)
+static void equal(const number_t *actual, const mpz_t expected)
 {
     int order = mpz_cmp_d(expected, 0.0);
     int sign = (order > 0) - (order < 0);
-    require(num2_sign_of(actual) == sign, "division sign");
+    require(num_sign_of(actual) == sign, "division sign");
     size_t count = sign ? (mpz_sizeinbase(expected, 2) + 63) / 64 : 0;
-    require(num2_word_count(actual) == count, "division result size");
+    require(num_word_count(actual) == count, "division result size");
     for (size_t i = 0; i < count; ++i)
-        require(num2_word(actual, i) == mpz_getlimbn(expected, (mp_size_t)i), "division result word");
+        require(num_word(actual, i) == mpz_getlimbn(expected, (mp_size_t)i), "division result word");
 }
 
 static void check_pair(const mpz_t a, const mpz_t b)
 {
-    number2_t left_value = test_numz_new(), right_value = test_numz_new();
-    number2_t *left = &left_value, *right = &right_value;
-    require(num2_is_valid(left_value) && num2_is_valid(right_value), "construct live numerical handles");
-    number2_t quotient_value = test_numz_new(), remainder_value = test_numz_new();
-    number2_t *quotient = &quotient_value, *remainder = &remainder_value;
-    require(num2_is_valid(quotient_value) && num2_is_valid(remainder_value), "construct live numerical handles");
+    number_t left_value = test_numz_new(), right_value = test_numz_new();
+    number_t *left = &left_value, *right = &right_value;
+    require(num_is_valid(left_value) && num_is_valid(right_value), "construct live numerical handles");
+    number_t quotient_value = test_numz_new(), remainder_value = test_numz_new();
+    number_t *quotient = &quotient_value, *remainder = &remainder_value;
+    require(num_is_valid(quotient_value) && num_is_valid(remainder_value), "construct live numerical handles");
     require(left && right && quotient && remainder, "fixture allocation");
     mpz_t q, r;
     mpz_inits(q, r, NULL);
     mpz_tdiv_qr(q, r, a, b);
-    number2_t *quotients[] = {quotient, left, right};
-    number2_t *remainders[] = {remainder, left, right};
+    number_t *quotients[] = {quotient, left, right};
+    number_t *remainders[] = {remainder, left, right};
     for (size_t qi = 0; qi < 3; ++qi) {
         for (size_t ri = 0; ri < 3; ++ri) {
             if (quotients[qi] == remainders[ri])
                 continue;
             set_reference(left, a);
             set_reference(right, b);
-            require(num2_divmod_into(left, right, quotients[qi], remainders[ri]), "division succeeds");
+            require(num_divmod_into(left, right, quotients[qi], remainders[ri]), "division succeeds");
             equal(quotients[qi], q);
             equal(remainders[ri], r);
             if (quotients[qi] != left && remainders[ri] != left)
@@ -97,19 +97,19 @@ static void check_pair(const mpz_t a, const mpz_t b)
     }
     set_reference(left, a);
     set_reference(right, b);
-    require(!num2_divmod_into(left, right, left, left), "reject identical destinations");
+    require(!num_divmod_into(left, right, left, left), "reject identical destinations");
     equal(left, a);
-    require(num2_set_words(right, NULL, 0, false), "construct zero divisor");
+    require(num_set_words(right, NULL, 0, false), "construct zero divisor");
     set_reference(quotient, a);
     set_reference(remainder, b);
-    require(!num2_divmod_into(left, right, quotient, remainder), "reject zero divisor");
+    require(!num_divmod_into(left, right, quotient, remainder), "reject zero divisor");
     equal(quotient, a);
     equal(remainder, b);
     mpz_clears(q, r, NULL);
-    num2_destroy(left);
-    num2_destroy(right);
-    num2_destroy(quotient);
-    num2_destroy(remainder);
+    num_destroy(left);
+    num_destroy(right);
+    num_destroy(quotient);
+    num_destroy(remainder);
 }
 
 /* Independent quotient/remainder expectations also check exact raw aliases,
@@ -248,34 +248,34 @@ static void check_wide_carry(uint64_t divisor, uint64_t q_high, uint64_t q_low, 
 
 static void check_nulls(void)
 {
-    number2_t a_value = test_numz_new(), b_value = test_numz_new(), q_value = test_numz_new(), r_value = test_numz_new();
-    number2_t *a = &a_value, *b = &b_value, *q = &q_value, *r = &r_value;
-    require(num2_is_valid(a_value) && num2_is_valid(b_value) && num2_is_valid(q_value) && num2_is_valid(r_value),
+    number_t a_value = test_numz_new(), b_value = test_numz_new(), q_value = test_numz_new(), r_value = test_numz_new();
+    number_t *a = &a_value, *b = &b_value, *q = &q_value, *r = &r_value;
+    require(num_is_valid(a_value) && num_is_valid(b_value) && num_is_valid(q_value) && num_is_valid(r_value),
             "construct live numerical handles");
     require(a && b && q && r, "allocate rejected-argument values");
     uint64_t av = 7, bv = 3, qv = 11, rv = 13;
-    require(num2_set_words(a, &av, 1, false) && num2_set_words(b, &bv, 1, false) &&
-            num2_set_words(q, &qv, 1, false) && num2_set_words(r, &rv, 1, false), "set null fixtures");
-    require(!num2_divmod_into(a, b, NULL, r) && !num2_divmod_into(a, b, q, NULL) &&
-            !num2_divmod_into(NULL, b, q, r) && !num2_divmod_into(a, NULL, q, r), "reject each NULL argument");
-    require(num2_word_count(q) == 1 && num2_word(q, 0) == qv && num2_sign_of(q) == 1 &&
-            num2_word_count(r) == 1 && num2_word(r, 0) == rv && num2_sign_of(r) == 1,
+    require(num_set_words(a, &av, 1, false) && num_set_words(b, &bv, 1, false) &&
+            num_set_words(q, &qv, 1, false) && num_set_words(r, &rv, 1, false), "set null fixtures");
+    require(!num_divmod_into(a, b, NULL, r) && !num_divmod_into(a, b, q, NULL) &&
+            !num_divmod_into(NULL, b, q, r) && !num_divmod_into(a, NULL, q, r), "reject each NULL argument");
+    require(num_word_count(q) == 1 && num_word(q, 0) == qv && num_sign_of(q) == 1 &&
+            num_word_count(r) == 1 && num_word(r, 0) == rv && num_sign_of(r) == 1,
             "NULL rejections preserve both results");
-    require(num2_divmod_into(a, a, q, r), "identical positive input object");
-    require(num2_word(q, 0) == 1 && num2_sign_of(q) == 1 && num2_word_count(r) == 0,
+    require(num_divmod_into(a, a, q, r), "identical positive input object");
+    require(num_word(q, 0) == 1 && num_sign_of(q) == 1 && num_word_count(r) == 0,
             "identical inputs produce one and zero");
-    require(num2_set_words(a, &av, 1, true) && num2_divmod_into(a, a, a, r),
+    require(num_set_words(a, &av, 1, true) && num_divmod_into(a, a, a, r),
             "identical negative input object aliases quotient");
-    require(num2_word(a, 0) == 1 && num2_sign_of(a) == 1 && num2_word_count(r) == 0,
+    require(num_word(a, 0) == 1 && num_sign_of(a) == 1 && num_word_count(r) == 0,
             "negative identical inputs produce positive one");
-    require(num2_set_words(a, &av, 1, true) && num2_divmod_into(a, a, q, a),
+    require(num_set_words(a, &av, 1, true) && num_divmod_into(a, a, q, a),
             "identical negative input object aliases remainder");
-    require(num2_word(q, 0) == 1 && num2_sign_of(q) == 1 && num2_word_count(a) == 0,
+    require(num_word(q, 0) == 1 && num_sign_of(q) == 1 && num_word_count(a) == 0,
             "identical aliased remainder is zero");
-    num2_destroy(a);
-    num2_destroy(b);
-    num2_destroy(q);
-    num2_destroy(r);
+    num_destroy(a);
+    num_destroy(b);
+    num_destroy(q);
+    num_destroy(r);
 }
 
 /* A separate seed preserves the existing signed and word-division fixture sequence. */
@@ -398,9 +398,9 @@ static void check_small_span_kernel(void)
                 for (unsigned route = 0; route < 2; ++route) {
                     memcpy(alias + 1, source, count * sizeof(*source));
                     output[0] = output[count + 1] = alias[0] = alias[count + 1] = sentinel;
-                    uint64_t direct = route ? num2_integer_divide_word_span(output + 1, source, count, divisor) :
+                    uint64_t direct = route ? num_integer_divide_word_span(output + 1, source, count, divisor) :
                                               numz_divide_small_span(output + 1, source, count, divisor);
-                    uint64_t inplace = route ? num2_integer_divide_word_span(alias + 1, alias + 1, count, divisor) :
+                    uint64_t inplace = route ? num_integer_divide_word_span(alias + 1, alias + 1, count, divisor) :
                                                numz_divide_small_span(alias + 1, alias + 1, count, divisor);
                     require(direct == remainder && inplace == remainder, "small-divisor exact remainders");
                     require(output[0] == sentinel && output[count + 1] == sentinel &&
@@ -457,7 +457,7 @@ static void check_normalised_case(const uint64_t *input, size_t count, const uin
     }
     if (divisor_count >= 3 && divisor_count <= 16 && !input[count]) {
         memcpy(dividend + 1, input, (count + 1) * sizeof(*input));
-        size_t used = num2_integer_divide_normalised_words(quotient + 1, dividend + 1, count,
+        size_t used = num_integer_divide_normalised_words(quotient + 1, dividend + 1, count,
                                                            divisor, divisor_count);
         mpz_import(actual, used, -1, sizeof(*quotient), 0, 0, quotient + 1);
         require(mpz_cmp(actual, expected_q) == 0, "prepared finite quotient agrees with independent reference");
@@ -474,7 +474,7 @@ static void check_normalised_case(const uint64_t *input, size_t count, const uin
     if (divisor_count >= 3 && divisor_count <= 128 && !input[count]) {
         typedef size_t (*bounded_kernel_t)(uint64_t *, uint64_t *, size_t, const uint64_t *, size_t);
         static const bounded_kernel_t kernels[] = {
-            num2_integer_divide_bounded_words,
+            num_integer_divide_bounded_words,
             numz_divide_bounded_recursive,
 #if defined(MARS_NUMZ_SHORT_DIVIDE_NATIVE)
             numz_divide_bounded_x86_64, numz_divide_bounded_bmi2,

@@ -6,21 +6,21 @@
  * widened MPC reference calculations. This test-support interface exposes no numerical implementation
  * layout. Databases are synchronised explicitly from their maintained SQL and survive make clean.
  */
-#ifndef MARS_NUMBER2_TEST_HYPERGEOMETRIC_REFERENCE_H
-#define MARS_NUMBER2_TEST_HYPERGEOMETRIC_REFERENCE_H
+#ifndef MARS_NUMBER_TEST_HYPERGEOMETRIC_REFERENCE_H
+#define MARS_NUMBER_TEST_HYPERGEOMETRIC_REFERENCE_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /** @brief Owning test operands; initialise with zero and release with test_pfq_fixture_clear(). */
 typedef struct {
-    number2_t upper[8]; /**< Owned bounded fixture upper parameters, valid through upper_count. */
-    number2_t lower[8]; /**< Owned bounded fixture lower parameters, valid through lower_count. */
-    number2_t argument; /**< Owned original argument, including its stored precision/container. */
-    number2_t expected; /**< Optional independently specified exact value, otherwise invalid. */
+    number_t upper[8]; /**< Owned bounded fixture upper parameters, valid through upper_count. */
+    number_t lower[8]; /**< Owned bounded fixture lower parameters, valid through lower_count. */
+    number_t argument; /**< Owned original argument, including its stored precision/container. */
+    number_t expected; /**< Optional independently specified exact value, otherwise invalid. */
     size_t upper_count; /**< Number of populated upper entries, no more than eight. */
     size_t lower_count; /**< Number of populated lower entries, no more than eight. */
     unsigned identity; /**< Direct reference-policy index, not an implementation dispatch tag. */
@@ -64,7 +64,7 @@ void test_pfq_fixture_clear(test_pfq_fixture_t *fixture);
  * independently at the destination precision; stored dyadics retain all source bits before rounding.
  * Inputs and defaults remain unchanged; callers retain and clear result with mpc_clear().
  */
-bool test_pfq_export(number2_t value, mpc_ptr result);
+bool test_pfq_export(number_t value, mpc_ptr result);
 
 /**
  * @brief Independently evaluate the fixture using closed identities or a widened MPC defining series.
@@ -72,7 +72,7 @@ bool test_pfq_export(number2_t value, mpc_ptr result);
  * @param extra Additional reference bits beyond result precision, at least128.
  * @param[out] result Required initialised MPC destination at the final requested precision.
  * @return True after convergence, false for invalid fixture, allocation failure or exhausted reference
- * work, preserving result. No Number2 mathematical function supplies expected digits. Reference owners
+ * work, preserving result. No Number mathematical function supplies expected digits. Reference owners
  * are released before return; independent inputs/destinations permit concurrent use outside timed work.
  */
 bool test_pfq_reference(const test_pfq_fixture_t *fixture, size_t extra, mpc_ptr result);

@@ -379,6 +379,33 @@ static bool gaussian_same(gaussian_context_t *c, const expr_t *a, const expr_t *
     return difference && expr_const_is_zero(g_clean(c, difference));
 }
 
+/* Combine the same bounded kernel expansion before division as well as before inversion. */
+static void gaussian_combine_terms(gaussian_context_t *c, gaussian_terms_t *terms)
+{
+    expr_t *zero = g_integer(c, 0);
+    for (size_t i = 0; i < terms->count; ++i) {
+        gaussian_term_t *left = &terms->terms[i];
+        if (gaussian_same(c, left->coefficient, zero))
+            continue;
+        for (size_t j = i + 1u; j < terms->count; ++j) {
+            gaussian_term_t *right = &terms->terms[j];
+            bool same_kernel = (!left->complement && !right->complement) ||
+                               (left->complement && right->complement &&
+                                gaussian_same(c, left->complement, right->complement));
+            if (left->power != right->power || !same_kernel ||
+                !gaussian_same(c, left->exponential, right->exponential))
+                continue;
+            left->coefficient = g_add(c, left->coefficient, right->coefficient);
+            right->coefficient = zero;
+        }
+    }
+    size_t count = 0;
+    for (size_t i = 0; i < terms->count; ++i)
+        if (!gaussian_same(c, terms->terms[i].coefficient, zero))
+            terms->terms[count++] = terms->terms[i];
+    terms->count = count;
+}
+
 /* The limit is on the small algebraic expansion of a pair (normally one or two terms),
  * not a scan of a growing transform catalogue. Products of two erfc kernels are rejected. */
 static bool gaussian_terms(gaussian_context_t *c, const expr_t *f, const expr_t *s,
@@ -442,6 +469,8 @@ static bool gaussian_terms(gaussian_context_t *c, const expr_t *f, const expr_t 
             return true;
         }
         bool divide = f->ops == &ops_div;
+        if (divide && right.count > 1u)
+            gaussian_combine_terms(c, &right);
         if ((divide && (right.count != 1u || right.terms[0].complement)) ||
             left.count * right.count > gaussian_term_limit)
             return false;
@@ -562,20 +591,7 @@ static expr_t *gaussian_inverse_formula(gaussian_context_t *c, const expr_t *f,
         return NULL;
     /* The expansion has a fixed small bound. Combine identical kernels before
      * inversion so the unwanted half of an Euler sine/cosine pair cancels exactly. */
-    for (size_t i = 0; i < terms.count; ++i) {
-        gaussian_term_t *left = &terms.terms[i];
-        for (size_t j = i + 1u; j < terms.count; ++j) {
-            gaussian_term_t *right = &terms.terms[j];
-            bool same_kernel = (!left->complement && !right->complement) ||
-                               (left->complement && right->complement &&
-                                gaussian_same(c, left->complement, right->complement));
-            if (left->power != right->power || !same_kernel ||
-                !gaussian_same(c, left->exponential, right->exponential))
-                continue;
-            left->coefficient = g_add(c, left->coefficient, right->coefficient);
-            right->coefficient = g_integer(c, 0);
-        }
-    }
+    gaussian_combine_terms(c, &terms);
     for (size_t i = 0; i < terms.count; ++i) {
         if (gaussian_same(c, terms.terms[i].coefficient, g_integer(c, 0)))
             continue;

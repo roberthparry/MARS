@@ -24,6 +24,8 @@ static bool guide_result(const char *label, string_t *text, const char *expected
 {
     bool ok = text && !strcmp(string_c_str(text), expected);
     fmt_print("{label:<22}: {text}\n", FMT(label), FMT(text));
+    if (!ok)
+        test_detail_output("%s: expected=%s; actual=%s", label, expected, text ? string_c_str(text) : "invalid");
     string_free(text);
     return ok;
 }

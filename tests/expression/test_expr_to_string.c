@@ -3053,7 +3053,11 @@ static void negative_sum_row(const void *data)
             number_t original = expression ? expr_eval(expression) : num_clone(NUM_NAN);
             number_t reparsed = round_trip ? expr_eval(round_trip) : num_clone(NUM_NAN);
             ASSERT_NOT_NULL(round_trip);
-            TEST_ASSERT_EXPR_NUMBER_CLOSE(reparsed, original);
+            if (num_is_nan(original))
+                TEST_ASSERT_TRUE(num_is_valid(reparsed) && num_is_nan(reparsed),
+                                 "an unevaluated infinite sum retains its NaN classification across parsing");
+            else
+                TEST_ASSERT_EXPR_NUMBER_CLOSE(reparsed, original);
             num_destroy(&reparsed); num_destroy(&original);
             expr_free(round_trip);
         }

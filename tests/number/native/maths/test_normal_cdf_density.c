@@ -13,11 +13,11 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
 
 #include "test_numeric_reference.h"
 
@@ -50,7 +50,7 @@ static void reference(mpfr_ptr output, mpfr_srcptr input, mpfr_prec_t working)
 
 int main(void)
 {
-    require(!num2_set_default_prec_bits(106), "requested source precision");
+    require(!num_set_default_prec_bits(106), "requested source precision");
     static const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     int original_mode = fegetround();
     mpfr_t input, low, expected, confirmed, actual, difference, radius;
@@ -74,8 +74,8 @@ int main(void)
         reference(expected, input, 512);
         reference(confirmed, input, 768);
         require(mpfr_equal_p(expected, confirmed), "independent density roundings agree");
-        number2_t source = test_num2_from_mpfr(input);
-        numr_t original = num2_real_borrow(source);
+        number_t source = test_num_from_mpfr(input);
+        numr_t original = num_real_borrow(source);
         numf_t *owned = NULL;
         const numf_t *finite = numr_float_operand(&original, 192, &owned);
         require(finite != NULL, "capture original source");
@@ -84,8 +84,8 @@ int main(void)
             numf_t *square = numf_binary(finite, finite, NUMF_MULTIPLY, 192), *density = NULL;
             require(square && numf_replace(&square, numf_take_scaled(&square, -1, false)), "guarded squared half");
             require(numf_normal_density_pair(square, &density) == 1, "bounded density work");
-            number2_t value = num2_float_publish(density);
-            require(num2_is_valid(value) && test_num2_to_mpfr(value, actual), "capture native work digits");
+            number_t value = num_float_publish(density);
+            require(num_is_valid(value) && test_num_to_mpfr(value, actual), "capture native work digits");
             mpfr_sub(difference, actual, expected, MPFR_RNDN);
             mpfr_abs(difference, difference, MPFR_RNDN);
             mpfr_div(difference, difference, expected, MPFR_RNDU);
@@ -94,11 +94,11 @@ int main(void)
             long double relative = mpfr_get_ld(difference, MPFR_RNDU);
             if (relative > worst)
                 worst = relative;
-            num2_destroy(&value);
+            num_destroy(&value);
             numf_free(square);
         }
         numf_free(owned);
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     require(!fesetround(original_mode), "restore original mode");
     mpfr_clears(input, low, expected, confirmed, actual, difference, radius, (mpfr_ptr)0);

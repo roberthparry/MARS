@@ -14,11 +14,11 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_numeric_reference.h"
-#define MARS_NUMBER2_CLAUSEN_REFERENCE_ACCESS
+#define MARS_NUMBER_CLAUSEN_REFERENCE_ACCESS
 #include "clausen_reference.h"
 
 typedef struct {
@@ -28,11 +28,11 @@ typedef struct {
 } reference_t;
 
 /* Named identities select independent MPFR definitions; no captured native constant digits enter. */
-static bool capture(number2_t source, mpfr_ptr lower, mpfr_ptr upper)
+static bool capture(number_t source, mpfr_ptr lower, mpfr_ptr upper)
 {
-    numr_t real = num2_real_borrow(source);
+    numr_t real = num_real_borrow(source);
     if (!numr_is_named(&real))
-        return test_num2_real_enclose_mpfr(source, lower, upper);
+        return test_num_real_enclose_mpfr(source, lower, upper);
     numf_t *owned = NULL;
     const numf_t *value = numr_float_operand(&real, 64, &owned);
     numf_constant_t identity;
@@ -158,7 +158,7 @@ static bool cell(const reference_t *work, mpfr_srcptr point, mpfr_srcptr target_
 }
 
 /* Build a separate positive-term reference and accept only its independently enclosed rounding cell. */
-bool test_clausen2_inverse_reference(number2_t source, size_t extra, mpfr_ptr output)
+bool test_clausen2_inverse_reference(number_t source, size_t extra, mpfr_ptr output)
 {
     if (!output || extra < 128 || extra > 65536 || mpfr_get_prec(output) > 16000)
         return false;
@@ -324,7 +324,7 @@ static bool complex_cell(mpc_srcptr point, mpc_srcptr value, mpc_srcptr target, 
 /* This separate near-axis reference obtains its real root from exact output-cell signs,
  * bounds both slope endpoints with directed MPFR sine/logarithm, and then uses the analytic
  * inverse disk's even/odd tails. It never needs a unit absolute radius around a tiny ordinate. */
-static int axis_reference_attempt(number2_t real, number2_t imaginary, size_t q,
+static int axis_reference_attempt(number_t real, number_t imaginary, size_t q,
                                    mpfr_ptr output_real, mpfr_ptr output_imaginary)
 {
     mpfr_t root, x_lower, x_upper, b_lower, b_upper, d_lower, d_upper, endpoint, gap, ulp, tail, lower, upper, a, b;
@@ -425,7 +425,7 @@ finish:
 /* A stationary inverse has a small slope even when its real coordinate is already well
  * resolved. Refine the directed root/slope intervals independently until both coordinates
  * round alike; an analytically insufficient Taylor model still declines to the MPC solver. */
-static bool axis_reference(number2_t real, number2_t imaginary, size_t extra,
+static bool axis_reference(number_t real, number_t imaginary, size_t extra,
                             mpfr_ptr output_real, mpfr_ptr output_imaginary)
 {
     for (size_t q = (size_t)mpfr_get_prec(output_real) + extra + 32; q <= 16000;) {
@@ -443,7 +443,7 @@ static bool axis_reference(number2_t real, number2_t imaginary, size_t extra,
 }
 
 /* Direct MPC proposals are accepted only by the independently enclosed inverse disk. */
-bool test_clausen2_complex_inverse_reference(number2_t real, number2_t imaginary, size_t extra,
+bool test_clausen2_complex_inverse_reference(number_t real, number_t imaginary, size_t extra,
                                              mpfr_ptr output_real, mpfr_ptr output_imaginary)
 {
     if (!output_real || !output_imaginary || output_real == output_imaginary || extra < 128 || extra > 65536 ||

@@ -2,7 +2,7 @@
  * @file test_numf_periodic.c
  * @brief Independent pi-scaled sine/cosine work checks at exact periods and tiny complementary distances.
  *
- * Persistent rational fixtures are constructed independently with Number2 and reference rational
+ * Persistent rational fixtures are constructed independently with Number and reference rational
  * arithmetic. MPFR sinpi/cospi supply independent values without multiplying a rounded pi by a large
  * argument. Tests check a guarded work-error allowance, exact zero/unit identities, physical precision,
  * source preservation and all four hardware rounding directions. These are ordinary numerical tests.
@@ -16,11 +16,11 @@
 #include <mpfr.h>
 #include <sqlite3.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
-#define MARS_NUMBER2_REAL_INTERNAL_ACCESS
-#include "number2_real_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
+#define MARS_NUMBER_REAL_INTERNAL_ACCESS
+#include "number_real_internal.h"
 
 static unsigned selected;
 static size_t assertions, precision;
@@ -55,11 +55,11 @@ static void check(sqlite3_stmt *row)
     const char *base_text = (const char *)sqlite3_column_text(row, 1);
     unsigned bits = (unsigned)sqlite3_column_int(row, 2);
     bool subtract = sqlite3_column_int(row, 3) < 0;
-    NUM2_SCOPE(scope);
-    require(scope && !num2_set_default_prec_bits(precision), "independent original source scope and precision");
-    number2_t base = num2_create_from_string(base_text), delta = bits ? num2_ldexp(NUM2_ONE, -(int)bits) : NUM2_ZERO;
-    number2_t exact = subtract ? num2_sub(base, delta) : num2_add(base, delta);
-    require(num2_is_valid(exact) && num2_is_exact(exact), "exact dyadic original before floating capture");
+    NUM_SCOPE(scope);
+    require(scope && !num_set_default_prec_bits(precision), "independent original source scope and precision");
+    number_t base = num_create_from_string(base_text), delta = bits ? num_ldexp(NUM_ONE, -(int)bits) : NUM_ZERO;
+    number_t exact = subtract ? num_sub(base, delta) : num_add(base, delta);
+    require(num_is_valid(exact) && num_is_exact(exact), "exact dyadic original before floating capture");
     size_t source_precision = bits + 512 > precision + 64 ? bits + 512 : precision + 64;
     numr_t real = numr_from_exact(exact);
     numf_t *source = numr_float_copy(&real, source_precision);
@@ -104,7 +104,7 @@ static void check(sqlite3_stmt *row)
         }
         require(capture(source, actual) && mpfr_equal_p(input, actual) &&
                 numf_precision(source) == source_precision && fegetround() == modes[mode] &&
-                num2_get_default_prec_bits() == precision, "source, defaults and host direction unchanged");
+                num_get_default_prec_bits() == precision, "source, defaults and host direction unchanged");
         numf_free(sine); numf_free(cosine);
     }
     require(!fesetround(previous), "restore host direction");
@@ -131,9 +131,9 @@ static void controls(void)
 
 int main(void)
 {
-    size_t previous = num2_get_default_prec_bits();
+    size_t previous = num_get_default_prec_bits();
     int mode = fegetround();
-    const char *selection = getenv("NUMBER2_PERIODIC_CASE"), *bits = getenv("NUMBER2_PERIODIC_BITS");
+    const char *selection = getenv("NUMBER_PERIODIC_CASE"), *bits = getenv("NUMBER_PERIODIC_BITS");
     sqlite3 *database = NULL;
     sqlite3_stmt *rows = NULL;
     require(sqlite3_open_v2("tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
@@ -153,7 +153,7 @@ int main(void)
     require(status == SQLITE_DONE && count, "complete selected periodic fixture inventory");
     sqlite3_finalize(rows); sqlite3_close(database);
     controls();
-    require(!num2_set_default_prec_bits(previous) && !fesetround(mode), "restore calling defaults and host mode");
+    require(!num_set_default_prec_bits(previous) && !fesetround(mode), "restore calling defaults and host mode");
     printf("PASS pi-scaled periodic work: %u fixtures, %zu assertions\n", count, assertions);
     return 0;
 }

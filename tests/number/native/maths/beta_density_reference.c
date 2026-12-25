@@ -14,18 +14,18 @@
 #include <gmp.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "beta_density_reference.h"
 
-static bool named_irrational(number2_t source)
+static bool named_irrational(number_t source)
 {
-    return num2_constant_name(source) && !num2_is_exact(source);
+    return num_constant_name(source) && !num_is_exact(source);
 }
 
-static bool capture(number2_t source, mpfr_ptr output)
+static bool capture(number_t source, mpfr_ptr output)
 {
-    const char *name = num2_constant_name(source);
+    const char *name = num_constant_name(source);
     /* This bounded fixture vocabulary selects independent definitions, never native digits. */
     if (name && !strcmp(name, "π")) {
         mpfr_const_pi(output, MPFR_RNDN);
@@ -40,17 +40,17 @@ static bool capture(number2_t source, mpfr_ptr output)
         mpfr_const_log2(output, MPFR_RNDN);
         return true;
     }
-    return !named_irrational(source) && test_num2_real_to_mpfr(source, output);
+    return !named_irrational(source) && test_num_real_to_mpfr(source, output);
 }
 
-static size_t source_width(number2_t source)
+static size_t source_width(number_t source)
 {
     if (named_irrational(source))
         return 0;
     mpq_t exact;
     mpq_init(exact);
     size_t width = 0;
-    if (test_num2_to_q(source, exact)) {
+    if (test_num_to_q(source, exact)) {
         size_t numerator = mpz_sizeinbase(mpq_numref(exact), 2);
         size_t denominator = mpz_sizeinbase(mpq_denref(exact), 2);
         width = numerator > denominator ? numerator : denominator;
@@ -60,11 +60,11 @@ static size_t source_width(number2_t source)
 }
 
 /* Keep a tiny1-x in rational storage instead of subtracting a rounded MPFR coordinate from one. */
-static bool endpoint(number2_t source, mpfr_ptr value, bool *mirrored)
+static bool endpoint(number_t source, mpfr_ptr value, bool *mirrored)
 {
     mpq_t exact, opposite;
     mpq_inits(exact, opposite, NULL);
-    bool captured = !named_irrational(source) && test_num2_to_q(source, exact), valid = false;
+    bool captured = !named_irrational(source) && test_num_to_q(source, exact), valid = false;
     if (captured) {
         if (mpq_sgn(exact) > 0 && mpq_cmp_ui(exact, 1, 1) < 0) {
             *mirrored = mpq_cmp_ui(exact, 1, 2) > 0;
@@ -86,13 +86,13 @@ static bool endpoint(number2_t source, mpfr_ptr value, bool *mirrored)
 }
 
 /* Integer shapes make the density a rational polynomial: settle exact halfway results before logs. */
-static int polynomial(const number2_t sources[3], bool logarithmic, size_t guard, mpfr_ptr output)
+static int polynomial(const number_t sources[3], bool logarithmic, size_t guard, mpfr_ptr output)
 {
     mpq_t x, a, b, complement, result, power, delta;
     mpq_inits(x, a, b, complement, result, power, delta, NULL);
     bool valid = !named_irrational(sources[0]) && !named_irrational(sources[1]) &&
-        !named_irrational(sources[2]) && test_num2_to_q(sources[0], x) && test_num2_to_q(sources[1], a) &&
-        test_num2_to_q(sources[2], b) && mpq_sgn(x) > 0 && mpq_cmp_ui(x, 1, 1) < 0 &&
+        !named_irrational(sources[2]) && test_num_to_q(sources[0], x) && test_num_to_q(sources[1], a) &&
+        test_num_to_q(sources[2], b) && mpq_sgn(x) > 0 && mpq_cmp_ui(x, 1, 1) < 0 &&
         mpz_cmp_ui(mpq_denref(a), 1) == 0 && mpz_cmp_ui(mpq_denref(b), 1) == 0 &&
         mpq_sgn(a) > 0 && mpq_sgn(b) > 0 && mpq_cmp_ui(a, 64, 1) <= 0 && mpq_cmp_ui(b, 64, 1) <= 0;
     int status = 0;
@@ -152,7 +152,7 @@ finish:
 }
 
 /* References remain ordinary developer code, with no retained numerical or source ownership. */
-bool test_beta_density_reference(const number2_t sources[3], bool logarithmic, size_t guard, mpfr_ptr output)
+bool test_beta_density_reference(const number_t sources[3], bool logarithmic, size_t guard, mpfr_ptr output)
 {
     if (!sources || !output || !guard || guard > 65536 ||
         (size_t)mpfr_get_prec(output) > 131072 - guard)
@@ -166,7 +166,7 @@ bool test_beta_density_reference(const number2_t sources[3], bool logarithmic, s
         width = right;
     mpq_t coordinate;
     mpq_init(coordinate);
-    if (!named_irrational(sources[0]) && test_num2_to_q(sources[0], coordinate) && mpq_cmp_ui(coordinate, 1, 4) >= 0 &&
+    if (!named_irrational(sources[0]) && test_num_to_q(sources[0], coordinate) && mpq_cmp_ui(coordinate, 1, 4) >= 0 &&
         mpq_cmp_ui(coordinate, 3, 4) <= 0) {
         size_t central = source_width(sources[0]);
         if (central > width)

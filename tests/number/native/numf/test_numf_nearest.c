@@ -16,13 +16,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
-#define MARS_NUMBER2_FLOAT_INTERNAL_ACCESS
-#include "number2_float_internal.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
+#define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
+#include "number_float_internal.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
 #include "test_harness.h"
 #include "root_capture_fixture.h"
 
@@ -32,7 +32,7 @@ static sqlite3 *database;
 static sqlite3_stmt *rows;
 static uint64_t *source_words, *answer_words;
 static numf_t *source;
-static number2_t pending_answer;
+static number_t pending_answer;
 static char *answer_text;
 static int saved_mode;
 static size_t selected_budget;
@@ -49,7 +49,7 @@ static bool teardown_case(void)
 {
     numf_free(source);
     source = NULL;
-    num2_destroy(&pending_answer);
+    num_destroy(&pending_answer);
     free(source_words);
     free(answer_words);
     free(answer_text);
@@ -78,8 +78,8 @@ static void fixture(void)
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         TEST_ASSERT_TRUE(!fesetround(modes[mode]), "host mode selection");
         pending_answer = numf_nearest_integer(source);
-        number2_integer_view_t view;
-        TEST_ASSERT_TRUE(num2_is_valid(pending_answer) && num2_integer_borrow(&pending_answer, &view),
+        number_integer_view_t view;
+        TEST_ASSERT_TRUE(num_is_valid(pending_answer) && num_integer_borrow(&pending_answer, &view),
                 "owning exact integer result");
         bool matched = test_root_dyadic_equal(
                 (test_root_dyadic_t){view.words, view.count, 0, view.negative}, expected);
@@ -87,13 +87,13 @@ static void fixture(void)
             fprintf(stderr, "Nearest-even case=%u source_bits=%zu mode=%u errno=%d\n",
                     identity, precision, mode, errno);
         TEST_ASSERT_TRUE(matched, "complete independently computed nearest-even integer and canonical sign");
-        answer_text = num2_to_c_string(pending_answer);
+        answer_text = num_to_c_string(pending_answer);
         const char *decimal = (const char *)sqlite3_column_text(rows, 11);
         TEST_ASSERT_TRUE(answer_text && decimal && !strcmp(answer_text, decimal), "canonical independent decimal answer");
         TEST_ASSERT_TRUE(fegetround() == modes[mode], "unchanged caller host rounding mode");
         free(answer_text);
         answer_text = NULL;
-        num2_destroy(&pending_answer);
+        num_destroy(&pending_answer);
     }
     numf_free(source);
     source = NULL;
@@ -101,7 +101,7 @@ static void fixture(void)
 
 static void run_rows(void)
 {
-    const char *path = getenv("NUMBER2_NEAREST_DATABASE");
+    const char *path = getenv("NUMBER_NEAREST_DATABASE");
     TEST_ASSERT_TRUE(sqlite3_open_v2(path ? path : "tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
             sqlite3_prepare_v2(database, "SELECT id,budget,sample,top,significand,scale,negative,bits,"
                     "answer_significand,answer_scale,answer_negative,answer_decimal FROM nearest_integer_case "
@@ -139,21 +139,21 @@ int tests_main(void)
         {1024, "budget_1024"},
         {6656, "budget_6656"},
     };
-    const char *choice = getenv("NUMBER2_NEAREST_CASE");
+    const char *choice = getenv("NUMBER_NEAREST_CASE");
     char *end = NULL;
     unsigned long requested = choice ? strtoul(choice, &end, 10) : 0;
     TEST_SECTION("Native complete-bit nearest-even integer extraction");
     if (choice && (!*choice || *end || requested > UINT_MAX))
-        TEST_RUN_IN_GROUP(invalid_selection, tests, "number2,nearest,isolated");
+        TEST_RUN_IN_GROUP(invalid_selection, tests, "number,nearest,isolated");
     else if (requested) {
         selected_identity = (unsigned)requested;
         selected_budget = 0;
-        TEST_RUN_IN_GROUP(run_rows, tests, "number2,nearest,isolated");
+        TEST_RUN_IN_GROUP(run_rows, tests, "number,nearest,isolated");
     } else
         for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
             selected_identity = 0;
             selected_budget = cases[i].budget;
-            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number2,nearest", run_rows);
+            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number,nearest", run_rows);
         }
     return TEST_EXIT_CODE();
 }

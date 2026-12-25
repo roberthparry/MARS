@@ -280,6 +280,7 @@ static void example_equation_quadratic_solve(void)
 
 static void example_equation_sextic_solve(void)
 {
+    /* README example: docs/equation.md; retain 72 working digits and show 50-digit approximations. */
     size_t saved_digits = num_get_default_prec_digits();
 
     num_set_default_prec_digits(72u);
@@ -289,8 +290,11 @@ static void example_equation_sextic_solve(void)
 
     for (size_t i = 0; i < equ_solutions_count(solutions); ++i) {
         const equation_t *solution = equ_solutions_at(solutions, i);
-        if (solution)
-            fmt_print("solution[{i}] = {solution:unbound}\n", FMT(i), FMT(solution));
+        if (solution) {
+            number_t root = expr_eval(equ_rhs(solution));
+            fmt_print("solution[{i}] = x ≈ {root:.50n}\n", FMT(i), FMT(root));
+            num_destroy(&root);
+        }
     }
 
     equ_solutions_free(solutions);
@@ -2832,9 +2836,14 @@ static void test_equation_complex_power_family_row(const void *data)
         number_t residual = num_sub(left, right), magnitude = num_abs(residual);
         ok = ok && num_is_finite(actual) && num_is_finite(error) && num_lt(error, tolerance) &&
              num_is_finite(magnitude) && num_lt(magnitude, tolerance);
-        if (!ok)
+        if (!ok) {
             printf("%s: branch %ld failed; family %s\n", string_c_str(row->name), indices[i],
                    plain ? string_c_str(plain) : "unavailable");
+            printf("  closed-form error %.9e; residual %.9e; bits actual=%zu wanted=%zu left=%zu right=%zu\n",
+                   num_to_double(error), num_to_double(magnitude), num_get_effective_prec_bits(actual),
+                   num_get_effective_prec_bits(wanted), num_get_effective_prec_bits(left),
+                   num_get_effective_prec_bits(right));
+        }
         num_destroy(&magnitude);
         num_destroy(&residual);
         num_destroy(&right);

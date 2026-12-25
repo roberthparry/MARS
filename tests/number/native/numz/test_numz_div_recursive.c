@@ -41,8 +41,8 @@ static uint64_t random_word(void)
 static void check_bounded(const mpz_t a, const mpz_t b)
 {
     size_t divisor_count = mpz_size(b);
-    if (divisor_count < 3 || divisor_count > NUM2_INTEGER_BOUNDED_DIVISOR_WORDS ||
-        mpz_size(a) > NUM2_INTEGER_BOUNDED_DIVIDEND_WORDS)
+    if (divisor_count < 3 || divisor_count > NUM_INTEGER_BOUNDED_DIVISOR_WORDS ||
+        mpz_size(a) > NUM_INTEGER_BOUNDED_DIVIDEND_WORDS)
         return;
     mpz_t left, right, reference, actual, excess;
     mpz_inits(left, right, reference, actual, excess, NULL);
@@ -50,7 +50,7 @@ static void check_bounded(const mpz_t a, const mpz_t b)
     mpz_mul_2exp(left, a, shift);
     mpz_mul_2exp(right, b, shift);
     size_t count = mpz_size(left);
-    if (count > NUM2_INTEGER_BOUNDED_DIVIDEND_WORDS) {
+    if (count > NUM_INTEGER_BOUNDED_DIVIDEND_WORDS) {
         mpz_clears(left, right, reference, actual, excess, NULL);
         return;
     }
@@ -63,7 +63,7 @@ static void check_bounded(const mpz_t a, const mpz_t b)
     mpz_export(divisor, &used, -1, sizeof(*divisor), 0, 0, right);
     const uint64_t guard = UINT64_C(0xac1789402edf593b);
     dividend[0] = dividend[count + 2] = quotient[0] = quotient[digits + 2] = guard;
-    used = num2_integer_divide_bounded_words(quotient + 1, dividend + 1, count, divisor, divisor_count);
+    used = num_integer_divide_bounded_words(quotient + 1, dividend + 1, count, divisor, divisor_count);
     require(used <= digits + 1, "bounded quotient length");
     mpz_import(actual, used, -1, sizeof(*quotient), 0, 0, quotient + 1);
     mpz_fdiv_q(reference, a, b);

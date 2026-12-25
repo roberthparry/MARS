@@ -172,6 +172,10 @@ static bool constant_complex_equal(const string_t *record, mpfr_srcptr reference
         fmt_string("{real} {sign} {imaginary}i", FMT(real), FMT(sign, mpfr_sgn(reference) < 0 ? "-" : "+"),
                    FMT(imaginary)) : NULL;
     bool ok = text && expected && !strcmp(string_c_str(text), string_c_str(expected));
+    if (!ok)
+        test_detail_output("complex constant: actual=%.96s; expected=%.96s; precision=%zu",
+                            text ? string_c_str(text) : "(missing)", expected ? string_c_str(expected) : "(missing)",
+                            num_get_prec_bits(complex_value));
     string_free(expected);
     mpfr_free_str(real);
     mpfr_free_str(imaginary);
@@ -204,28 +208,52 @@ static void constant_precision_case(const void *data)
     string_t *record = number_storage_encode(snapshot);
     number_t restored = record ? number_storage_decode(record) : NUM_NAN;
     const number_t values[] = {snapshot, copy, restored};
-    for (unsigned i = 0; i < sizeof values / sizeof *values; ++i)
-        ok = constant_binary_equal(values[i], reference, bits) && ok;
-    if (bits <= 1024 && record)
-        ok = constant_complex_equal(record, reference, bits) && ok;
+    for (unsigned i = 0; i < sizeof values / sizeof *values; ++i) {
+        bool equal = constant_binary_equal(values[i], reference, bits);
+        if (!equal)
+            test_detail_output("binary constant variant %u failed", i);
+        ok = equal && ok;
+    }
+    if (bits <= 1024 && record) {
+        bool equal = constant_complex_equal(record, reference, bits);
+        if (!equal)
+            test_detail_output("complex constant record failed");
+        ok = equal && ok;
+    }
     string_t *native = num_to_string(snapshot);
     string_t *decimal = numi_format_value_text(snapshot, 'n', (int)digits);
     string_t *scientific = numi_format_value_text(snapshot, 'N', (int)digits);
     string_t *braces = fmt_string("{snapshot}", FMT(snapshot));
     string_t *braces_scientific = fmt_string("{snapshot:N}", FMT(snapshot));
-    ok = constant_text_equal(native, reference, "%.*Rg", (int)num_get_prec_digits(snapshot)) &&
-         constant_text_equal(decimal, reference, "%.*Rg", (int)digits) &&
-         constant_text_equal(scientific, reference, "%.*RE", (int)digits) &&
-         constant_text_equal(decimal, wider, "%.*Rg", (int)digits) &&
-         constant_text_equal(scientific, wider, "%.*RE", (int)digits) && ok;
-    ok = constant_text_equal(braces, wider, "%.*Rg", (int)num_get_prec_digits(snapshot)) &&
-         constant_text_equal(braces_scientific, wider, "%.*RE", (int)num_get_prec_digits(snapshot)) && ok;
+    const struct { const char *name; const string_t *text; mpfr_srcptr value; const char *pattern; int digits; } text_cases[] = {
+        {"native", native, reference, "%.*Rg", (int)num_get_prec_digits(snapshot)},
+        {"decimal", decimal, reference, "%.*Rg", (int)digits},
+        {"scientific", scientific, reference, "%.*RE", (int)digits},
+        {"wide decimal", decimal, wider, "%.*Rg", (int)digits},
+        {"wide scientific", scientific, wider, "%.*RE", (int)digits},
+        {"braces", braces, wider, "%.*Rg", (int)num_get_prec_digits(snapshot)},
+        {"scientific braces", braces_scientific, wider, "%.*RE", (int)num_get_prec_digits(snapshot)},
+    };
+    for (unsigned i = 0; i < sizeof text_cases / sizeof *text_cases; ++i) {
+        bool equal = constant_text_equal(text_cases[i].text, text_cases[i].value,
+                                         text_cases[i].pattern, text_cases[i].digits);
+        if (!equal)
+            test_detail_output("constant %s output failed: %.96s", text_cases[i].name,
+                                text_cases[i].text ? string_c_str(text_cases[i].text) : "(missing)");
+        ok = equal && ok;
+    }
     string_t *mask = fmt_string("{snapshot:0.0(12)}", FMT(snapshot));
-    ok = constant_text_equal(mask, reference, "%.*Rf", 12) && ok;
+    bool mask_equal = constant_text_equal(mask, reference, "%.*Rf", 12);
+    if (!mask_equal)
+        test_detail_output("constant mask output failed");
+    ok = mask_equal && ok;
     /* Identity-aware output must also round correctly beyond the binary snapshot's decimal capacity. */
     unsigned extra = digits + 3;
     string_t *extra_text = numi_format_value_text(snapshot, 'n', (int)extra);
-    ok = constant_text_equal(extra_text, wider, "%.*Rg", (int)extra) && ok;
+    bool extra_equal = constant_text_equal(extra_text, wider, "%.*Rg", (int)extra);
+    if (!extra_equal)
+        test_detail_output("constant extended-precision decimal output failed");
+    ok = extra_equal && ok;
     test_detail_output("%s: %u bits / %u decimal digits; binary, decimal, scientific, mask, clone and storage: %s",
                        string_c_str(row->input), bits, digits, ok ? "certified" : "failed");
     string_free(native);

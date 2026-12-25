@@ -17,9 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_FLOAT_INTERNAL_ACCESS
-#include "number2_float_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
+#include "number_float_internal.h"
 #include "test_harness.h"
 #include "root_capture_fixture.h"
 #include "division_fixture.h"
@@ -121,7 +121,7 @@ static void check(size_t precision, size_t words)
 
 static void wide_division(void)
 {
-    const char *path = getenv("NUMBER2_WIDE_DIV_DATABASE");
+    const char *path = getenv("NUMBER_WIDE_DIV_DATABASE");
     TEST_ASSERT_TRUE(sqlite3_open_v2(path ? path : "tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
             sqlite3_prepare_v2(database, "SELECT w.id*100+p.id,p.bits,w.words FROM wide_division_words w "
                     "CROSS JOIN wide_division_precision p WHERE ?1=0 OR w.id*100+p.id=?1 ORDER BY 1",
@@ -170,17 +170,17 @@ static void invalid_selection(void) { TEST_ASSERT_TRUE(false, "select a retained
 /* Keep the original stateful divisor stream together and retain its isolated-case stream selection. */
 int tests_main(void)
 {
-    const char *choice = getenv("NUMBER2_WIDE_DIV_CASE");
+    const char *choice = getenv("NUMBER_WIDE_DIV_CASE");
     char *end = NULL;
     unsigned long requested = choice ? strtoul(choice, &end, 10) : 0;
     TEST_SECTION("Native exact wide-division midpoint neighbours");
     if (choice && (!*choice || *end || requested > UINT_MAX))
-        TEST_RUN_IN_GROUP(invalid_selection, tests, "number2,divide,isolated");
+        TEST_RUN_IN_GROUP(invalid_selection, tests, "number,divide,isolated");
     else {
         selected_identity = (unsigned)requested;
-        TEST_RUN_IN_GROUP(wide_division, tests, "number2,divide,midpoint");
+        TEST_RUN_IN_GROUP(wide_division, tests, "number,divide,midpoint");
         if (!selected_identity)
-            TEST_RUN_IN_GROUP(fixture_validation, tests, "number2,divide,fixture");
+            TEST_RUN_IN_GROUP(fixture_validation, tests, "number,divide,fixture");
     }
     return TEST_EXIT_CODE();
 }

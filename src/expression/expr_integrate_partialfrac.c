@@ -227,9 +227,18 @@ static void poly_copy_local(number_t *dst, const number_t *src, size_t count)
     }
 }
 
-/* Split an exact parameter factor without detaching its live bindings. */
-bool split_wrt_independent_product_factor(const expr_t *expr, const expr_t *wrt, expr_t **factor_out,
-                                          expr_t **rest_out)
+static bool positive_exact_radical(const expr_t *expr)
+{
+    expr_t *radicand = expr_sqrt_radicand_owned(expr);
+    bool admitted = radicand && expr_simplify_is_plain_real_const(radicand) && num_is_exact(radicand->c) &&
+        num_is_finite(radicand->c) && num_gt(radicand->c, NUM_ZERO);
+    expr_free(radicand);
+    return admitted;
+}
+
+/* Split an admitted independent factor without detaching its live bindings. */
+static bool split_independent_factor(const expr_t *expr, const expr_t *wrt, expr_t **factor_out,
+                                      expr_t **rest_out, bool radicals_only)
 {
     const expr_t *left = NULL;
     const expr_t *right = NULL;
@@ -241,7 +250,7 @@ bool split_wrt_independent_product_factor(const expr_t *expr, const expr_t *wrt,
     if (!expr || !wrt || !factor_out || !rest_out)
         return false;
 
-    if (!depends_on_wrt(expr, wrt)) {
+    if (!depends_on_wrt(expr, wrt) && (!radicals_only || positive_exact_radical(expr))) {
         factor = (expr_t *)expr;
         expr_retain(factor);
         rest = expr_new_const(NUM_ONE);
@@ -252,7 +261,7 @@ bool split_wrt_independent_product_factor(const expr_t *expr, const expr_t *wrt,
     if (!expr_match_mul_expr(expr, &left, &right))
         return false;
 
-    if (!depends_on_wrt(left, wrt)) {
+    if (!depends_on_wrt(left, wrt) && (!radicals_only || positive_exact_radical(left))) {
         factor = (expr_t *)left;
         rest = (expr_t *)right;
         expr_retain(factor);
@@ -261,7 +270,7 @@ bool split_wrt_independent_product_factor(const expr_t *expr, const expr_t *wrt,
         goto cleanup;
     }
 
-    if (!depends_on_wrt(right, wrt)) {
+    if (!depends_on_wrt(right, wrt) && (!radicals_only || positive_exact_radical(right))) {
         factor = (expr_t *)right;
         rest = (expr_t *)left;
         expr_retain(factor);
@@ -270,13 +279,13 @@ bool split_wrt_independent_product_factor(const expr_t *expr, const expr_t *wrt,
         goto cleanup;
     }
 
-    if (split_wrt_independent_product_factor(left, wrt, &factor, &inner_rest)) {
+    if (split_independent_factor(left, wrt, &factor, &inner_rest, radicals_only)) {
         rest = (inner_rest && right) ? expr_mul(inner_rest, right) : NULL;
         ok = factor && rest;
         goto cleanup;
     }
 
-    if (split_wrt_independent_product_factor(right, wrt, &factor, &inner_rest)) {
+    if (split_independent_factor(right, wrt, &factor, &inner_rest, radicals_only)) {
         rest = (left && inner_rest) ? expr_mul(left, inner_rest) : NULL;
         ok = factor && rest;
         goto cleanup;
@@ -292,6 +301,18 @@ cleanup:
         expr_free(rest);
     }
     return ok;
+}
+
+bool split_wrt_independent_product_factor(const expr_t *expr, const expr_t *wrt, expr_t **factor_out,
+                                          expr_t **rest_out)
+{
+    return split_independent_factor(expr, wrt, factor_out, rest_out, false);
+}
+
+bool split_wrt_independent_radical_factor(const expr_t *expr, const expr_t *wrt, expr_t **factor_out,
+                                          expr_t **rest_out)
+{
+    return split_independent_factor(expr, wrt, factor_out, rest_out, true);
 }
 
 static size_t poly_degree_local(const number_t *coeffs, size_t count)
@@ -1481,25 +1502,25 @@ static bool add_integral_term_owned(expr_t **sum, expr_t *term)
     return next != NULL;
 }
 
-static expr_t *build_exact_radical_scale(number_t rational_scale, number_t radical)
+static expr_t *exact_radical_expression(number_t square)
 {
-    number_t combined = num_mul(rational_scale, radical);
-    number_t normalised = partial_fraction_normalize_small_rational(combined);
-    long numerator;
-    long denominator;
-    expr_t *out;
+    expr_t *radicand = expr_new_const(square);
+    expr_t *root = radicand ? expr_sqrt(radicand) : NULL;
+    expr_t *out = root ? expr_simplify(root) : NULL;
+    expr_free(root);
+    expr_free(radicand);
+    return out;
+}
 
-    if (num_get_small_rational(normalised, &numerator, &denominator)) {
-        out = expr_new_const(normalised);
-    } else {
-        expr_t *radical_expr = expr_new_const(radical);
-
-        out = radical_expr ? expr_mul_num(radical_expr, &rational_scale) : NULL;
-        expr_free(radical_expr);
-    }
-
-    num_destroy(&normalised);
-    num_destroy(&combined);
+static expr_t *build_exact_radical_scale(number_t rational_scale, number_t square)
+{
+    expr_t *radical = exact_radical_expression(square);
+    expr_t *coefficient = expr_new_const(rational_scale);
+    expr_t *canonical = coefficient ? expr_canonicalize_known_radicals_internal(coefficient) : NULL;
+    expr_t *out = radical && canonical ? expr_mul(radical, canonical) : NULL;
+    expr_free(canonical);
+    expr_free(coefficient);
+    expr_free(radical);
     return out;
 }
 
@@ -1525,9 +1546,6 @@ static expr_t *integrate_general_palindromic_quartic(const expr_t *expr, const e
     number_t half_middle_n3 = num_new();
     number_t atan_width_squared = num_new();
     number_t factor_width_squared = num_new();
-    number_t atan_width = num_new();
-    number_t factor_width = num_new();
-    number_t odd_width = num_new();
     size_t numerator_degree = 0u;
     size_t denominator_degree = 0u;
     expr_t *x_squared = NULL;
@@ -1583,12 +1601,6 @@ static expr_t *integrate_general_palindromic_quartic(const expr_t *expr, const e
         num_get_sign(atan_width_squared) <= 0 || num_get_sign(factor_width_squared) <= 0)
         goto cleanup;
 
-    num_destroy(&atan_width);
-    atan_width = num_sqrt(atan_width_squared);
-    num_destroy(&factor_width);
-    factor_width = num_sqrt(factor_width_squared);
-    num_destroy(&odd_width);
-    odd_width = num_mul(atan_width, factor_width);
     num_destroy(&even_sum);
     even_sum = num_add(n2, n0);
     num_destroy(&even_difference);
@@ -1625,13 +1637,13 @@ static expr_t *integrate_general_palindromic_quartic(const expr_t *expr, const e
     }
 
     if (!num_eq(even_atan_scale, NUM_ZERO)) {
-        expr_t *width_expr = expr_new_const(atan_width);
+        expr_t *width_expr = exact_radical_expression(atan_width_squared);
         expr_t *width_x = width_expr ? expr_mul(width_expr, wrt) : NULL;
         expr_t *denom = (one && x_squared) ? expr_sub(one, x_squared) : NULL;
         expr_t *argument = (width_x && denom) ? expr_div(width_x, denom) : NULL;
         expr_t *angle = argument ? expr_atan(argument) : NULL;
         number_t rational_scale = num_div(even_atan_scale, atan_width_squared);
-        expr_t *exact_scale = build_exact_radical_scale(rational_scale, atan_width);
+        expr_t *exact_scale = build_exact_radical_scale(rational_scale, atan_width_squared);
 
         term = (angle && exact_scale) ? expr_mul(exact_scale, angle) : NULL;
         expr_free(exact_scale);
@@ -1647,7 +1659,7 @@ static expr_t *integrate_general_palindromic_quartic(const expr_t *expr, const e
     }
 
     if (!num_eq(even_log_scale, NUM_ZERO)) {
-        expr_t *factor_expr = expr_new_const(factor_width);
+        expr_t *factor_expr = exact_radical_expression(factor_width_squared);
         expr_t *factor_x = factor_expr ? expr_mul(factor_expr, wrt) : NULL;
         expr_t *minus = (x_squared && factor_x) ? expr_sub(x_squared, factor_x) : NULL;
         expr_t *plus = (x_squared && factor_x) ? expr_add(x_squared, factor_x) : NULL;
@@ -1656,7 +1668,7 @@ static expr_t *integrate_general_palindromic_quartic(const expr_t *expr, const e
         expr_t *ratio = (minus_one && plus_one) ? expr_div(minus_one, plus_one) : NULL;
         expr_t *log_ratio = ratio ? expr_log(ratio) : NULL;
 
-        expr_t *exact_scale = build_exact_radical_scale(even_log_scale, factor_width);
+        expr_t *exact_scale = build_exact_radical_scale(even_log_scale, factor_width_squared);
 
         term = (log_ratio && exact_scale) ? expr_mul(exact_scale, log_ratio) : NULL;
         expr_free(exact_scale);
@@ -1686,12 +1698,12 @@ static expr_t *integrate_general_palindromic_quartic(const expr_t *expr, const e
     if (!num_eq(odd_remainder, NUM_ZERO)) {
         expr_t *twice_x_squared = x_squared ? expr_mul_num(x_squared, &two) : NULL;
         expr_t *numerator_expr = twice_x_squared ? expr_add_num(twice_x_squared, &middle) : NULL;
-        expr_t *width_expr = expr_new_const(odd_width);
+        number_t width_squared = num_mul(atan_width_squared, factor_width_squared);
+        expr_t *width_expr = exact_radical_expression(width_squared);
         expr_t *argument = (numerator_expr && width_expr) ? expr_div(numerator_expr, width_expr) : NULL;
         expr_t *angle = argument ? expr_atan(argument) : NULL;
-        number_t width_squared = num_mul(atan_width_squared, factor_width_squared);
         number_t odd_scale = num_div(odd_remainder, width_squared);
-        expr_t *exact_scale = build_exact_radical_scale(odd_scale, odd_width);
+        expr_t *exact_scale = build_exact_radical_scale(odd_scale, width_squared);
 
         term = (angle && exact_scale) ? expr_mul(exact_scale, angle) : NULL;
         expr_free(exact_scale);
@@ -1713,9 +1725,6 @@ cleanup:
     expr_free(term);
     expr_free(one);
     expr_free(x_squared);
-    num_destroy(&odd_width);
-    num_destroy(&factor_width);
-    num_destroy(&atan_width);
     num_destroy(&factor_width_squared);
     num_destroy(&atan_width_squared);
     num_destroy(&half_middle_n3);

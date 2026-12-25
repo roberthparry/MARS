@@ -2913,8 +2913,26 @@ matrix_t *mat_scalar_div(matrix_t *A, const number_t *s)
     number_t inv;
     matrix_t *out;
 
-    if (!s)
+    if (!A || !s)
         return NULL;
+
+    if (elem_of(A) == &number_elem) {
+        out = mat_create_elementwise_unary_result(A->rows, A->cols, &number_elem, A);
+        if (!out)
+            return NULL;
+        for (size_t i = 0; i < A->rows; ++i)
+            for (size_t j = 0; j < A->cols; ++j) {
+                number_t value = mat_get_num(A, i, j);
+                number_t quotient = num_div(value, *s);
+                num_destroy(&value);
+                if (!num_is_valid(quotient)) {
+                    mat_free(out);
+                    return NULL;
+                }
+                mat_set_num_owned(out, i, j, &quotient);
+            }
+        return out;
+    }
 
     inv = num_inv(*s);
     out = mat_scalar_mul(A, &inv);

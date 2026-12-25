@@ -14,6 +14,10 @@ INSERT INTO number_indexed_zeta_cases(name,operation,input,expected,precision) V
     ('first_zero','1:0','0','0.5+14.134725141734694i',50),
     ('second_zero','2:0','0','0.5+21.022039638771555i',105),
     ('third_zero','3:0','0','0.5+25.010857580145689i',50),
+    -- Independent ordinal checks: https://www.fungrim.org/topic/Zeros_of_the_Riemann_zeta_function.html
+    ('fifteenth_zero','15:0:224','0','0.5+65.1125440480816066608750542531837050293481492951667224059665i',58),
+    ('fiftieth_zero','50:0:256','0','0.5+143.11184580762063273940512386891392996623310243035i',78),
+    ('lower_fifteenth','-15:0:224','0','0.5-65.1125440480816066608750542531837050293481492951667224059665i',58),
     ('lower_first','-1:0','0','0.5-14.134725141734694i',50),
     ('lower_second','-2:0','0','0.5-21.022039638771555i',50),
     ('lower_third','-3:0','0','0.5-25.010857580145689i',50),
@@ -495,6 +499,18 @@ INSERT INTO number_cases(name,operation,input,expected,precision)
 SELECT 'hurwitz_integer_'||orders.label||'_'||offsets.label||'_'||digits,
        'zetah_integer_reference',orders.value||';'||offsets.value,'0',digits
 FROM orders CROSS JOIN offsets CROSS JOIN precisions WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+-- Preserve both signed banks when a finite sum passes negative real shifted bases.
+WITH precisions(digits) AS (VALUES (34),(80),(300)),
+operations(label,value,operation) AS (VALUES
+    ('fractional','1.5','zetah_integer_reference'),('slope','2','zatahp_reference')),
+offsets(label,value) AS (VALUES ('upper','-0.75+0.0i'),('lower','-0.75-0.0i'))
+INSERT INTO number_cases(name,operation,input,expected,precision)
+SELECT 'hurwitz_shift_cut_'||operations.label||'_'||offsets.label||'_'||digits,
+       operations.operation,operations.value||';'||offsets.value,'0',digits
+FROM operations CROSS JOIN offsets CROSS JOIN precisions WHERE true
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
     expected=excluded.expected,precision=excluded.precision;
 
@@ -1449,3 +1465,54 @@ INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUE
 INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('half225_double','double','1/2;9/4','-0.0719136801584505808890580963140736977021158620590720173786595509151843984648687577087456182970045028630086675591291689994942488244803583397639274289141047901861379909694468131770016237765378020044898689696668927605814690020170201699325647347515018778826717720452752872170816547913489884653288684227935132470233705206989596451387499970667137849870807144432913519',80) ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
 INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('half225_qfloat','qfloat','1/2;9/4','-0.0719136801584505808890580963140736977021158620590720173786595509151843984648687577087456182970045028630086675591291689994942488244803583397639274289141047901861379909694468131770016237765378020044898689696668927605814690020170201699325647347515018778826717720452752872170816547913489884653288684227935132470233705206989596451387499970667137849870807144432913519',80) ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
 INSERT INTO number_binomial_cases(name,operation,input,expected,precision) VALUES ('half225_qcomplex','qcomplex','1/2;9/4','-0.0719136801584505808890580963140736977021158620590720173786595509151843984648687577087456182970045028630086675591291689994942488244803583397639274289141047901861379909694468131770016237765378020044898689696668927605814690020170201699325647347515018778826717720452752872170816547913489884653288684227935132470233705206989596451387499970667137849870807144432913519',80) ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;
+-- Original non-integral binomial indices checked at independent 768/1536-bit oracle budgets.
+CREATE TABLE IF NOT EXISTS fraction_binomial_continuation_case (id INTEGER PRIMARY KEY,upper_text TEXT NOT NULL,lower_text TEXT NOT NULL,precision INTEGER NOT NULL,expected TEXT NOT NULL);
+INSERT INTO fraction_binomial_continuation_case VALUES(0,'1/2','1/2',256,'1.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e+00') ON CONFLICT(id) DO UPDATE SET upper_text=excluded.upper_text,lower_text=excluded.lower_text,precision=excluded.precision,expected=excluded.expected;
+INSERT INTO fraction_binomial_continuation_case VALUES(1,'-1/2','1/2',256,'0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e+00') ON CONFLICT(id) DO UPDATE SET upper_text=excluded.upper_text,lower_text=excluded.lower_text,precision=excluded.precision,expected=excluded.expected;
+INSERT INTO fraction_binomial_continuation_case VALUES(2,'5/3','1/2',256,'1.568576284463679002319149214557684661184451092779185617329590849331820993940196278465542139e+00') ON CONFLICT(id) DO UPDATE SET upper_text=excluded.upper_text,lower_text=excluded.lower_text,precision=excluded.precision,expected=excluded.expected;
+INSERT INTO fraction_binomial_continuation_case VALUES(3,'-17/6','1/2',256,'-3.148476846059635805242160236990117303705660836491046782774976162224801474108897617075153830e+00') ON CONFLICT(id) DO UPDATE SET upper_text=excluded.upper_text,lower_text=excluded.lower_text,precision=excluded.precision,expected=excluded.expected;
+INSERT INTO fraction_binomial_continuation_case VALUES(4,'6/3','1/2',256,'1.697652726313550248201426809306819861700902887898202119975118336628232508098411413687700932e+00') ON CONFLICT(id) DO UPDATE SET upper_text=excluded.upper_text,lower_text=excluded.lower_text,precision=excluded.precision,expected=excluded.expected;
+INSERT INTO fraction_binomial_continuation_case VALUES(5,'-12/3','1/2',256,'undefined') ON CONFLICT(id) DO UPDATE SET upper_text=excluded.upper_text,lower_text=excluded.lower_text,precision=excluded.precision,expected=excluded.expected;
+INSERT INTO fraction_binomial_continuation_case VALUES(6,'123456789012345678901234567890123456789/17','1/2',256,'3.040801614866247608287292750440516746989027754877435655085116447548391347760159188146199158e+18') ON CONFLICT(id) DO UPDATE SET upper_text=excluded.upper_text,lower_text=excluded.lower_text,precision=excluded.precision,expected=excluded.expected;
+INSERT INTO fraction_binomial_continuation_case VALUES(7,'1','25/36',256,'1.228816274197685701073801501968172534513048102248171114719224357469899992362515586935771108e+00') ON CONFLICT(id) DO UPDATE SET upper_text=excluded.upper_text,lower_text=excluded.lower_text,precision=excluded.precision,expected=excluded.expected;
+-- Finite exponential saturation is independent of selected significand precision. Base-two
+-- endpoints remain representable: exp2(-2^63) and exp2(2^62) must never become zero or infinity.
+CREATE TABLE IF NOT EXISTS exponential_range_limits (
+    id INTEGER PRIMARY KEY,
+    operation INTEGER NOT NULL,
+    source_scale INTEGER NOT NULL,
+    negative INTEGER NOT NULL,
+    result_kind INTEGER NOT NULL,
+    result_scale INTEGER NOT NULL DEFAULT 0,
+    source_word INTEGER NOT NULL DEFAULT 1
+);
+INSERT INTO exponential_range_limits(id,operation,source_scale,negative,result_kind,result_scale) VALUES
+    (1,0,63,0,1,0),
+    (2,0,63,1,0,0),
+    (3,0,333,0,1,0),
+    (4,0,333,1,0,0),
+    (5,1,63,0,1,0),
+    (6,1,63,1,2,0),
+    (7,1,333,0,1,0),
+    (8,1,333,1,2,0),
+    (9,2,64,0,1,0),
+    (10,2,64,1,0,0),
+    (11,2,333,0,1,0),
+    (12,2,333,1,0,0),
+    (13,3,63,0,1,0),
+    (14,3,63,1,0,0),
+    (15,3,333,0,1,0),
+    (16,3,333,1,0,0),
+    (17,2,63,1,3,-9223372036854775808),
+    (18,2,62,0,3,4611686018427387904),
+    (19,0,62,0,4,0),
+    (20,0,62,1,4,0)
+ON CONFLICT(id) DO UPDATE SET operation=excluded.operation,source_scale=excluded.source_scale,
+    negative=excluded.negative,result_kind=excluded.result_kind,result_scale=excluded.result_scale;
+INSERT INTO exponential_range_limits(id,operation,source_scale,negative,result_kind,source_word) VALUES
+    (21,0,60,0,1,7),
+    (22,0,60,1,0,7),
+    (23,1,60,0,1,7),
+    (24,1,60,1,2,7)
+ON CONFLICT(id) DO UPDATE SET operation=excluded.operation,source_scale=excluded.source_scale,
+    negative=excluded.negative,result_kind=excluded.result_kind,source_word=excluded.source_word;

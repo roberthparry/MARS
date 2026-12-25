@@ -6820,3 +6820,12 @@ INSERT OR IGNORE INTO qfloat_cases(name,operation,input,expected,precision) VALU
 INSERT OR IGNORE INTO qfloat_cases(name,operation,input,expected,precision) VALUES ('round13_inverse_1343','error_components','6 -0x1.4p-1 -0x1.4p-61','-0x1.412e6dbe95b01p-1 0x1.c64e8e8d37899p-55',30);
 INSERT OR IGNORE INTO qfloat_cases(name,operation,input,expected,precision) VALUES ('round13_inverse_1344','error_components','7 0x1.8p-2 -0x1.4p-61','0x1.412e6dbe95b01p-1 -0x1.c64e8e8d37899p-55',30);
 INSERT OR IGNORE INTO qfloat_cases(name,operation,input,expected,precision) VALUES ('round13_inverse_1345','error_components','7 0x1.ap+0 0x1.4p-61','-0x1.412e6dbe95b01p-1 0x1.c64e8e8d37899p-55',30);
+
+-- MPFR at 512 and 768 bits agrees on both split components; see generate_qcomplex_polygamma --reflection-constants.
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('qfloat.constant_references','tests/qfloat/test_qfloat.c','tests.test_qf_constant_references','qfloat_cases','constant_components')
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO qfloat_cases(name,operation,input,expected,precision) VALUES
+    ('constant_pi_squared','constant_components','0','0x1.3bd3cc9be45dep+3 0x1.692b71366cc04p-51',31),
+    ('constant_two_pi_cubed','constant_components','1','0x1.f019b59389d7cp+5 0x1.e019558e5380dp-51',31)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,precision=excluded.precision;

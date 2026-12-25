@@ -12,7 +12,6 @@
 /* Cartesian forms and analytic continuations. */
 
 #include <ctype.h>
-#include <gmp.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>

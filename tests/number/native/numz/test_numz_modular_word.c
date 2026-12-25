@@ -10,9 +10,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
 #define MARS_NUMZ_MODULAR_INTERNAL_ACCESS
 #include "numz_modular.h"
 
@@ -64,21 +64,21 @@ static void check_large(uint64_t value, uint64_t modulus, mpz_ptr a, mpz_ptr m, 
     require(numz_modinv_word(value, modulus, &actual) == exists);
     require(exists ? actual == mpz_get_ui(expected) : actual == UINT64_C(0xe49a70265318bcdf));
     for (unsigned signs = 0; signs < 4; ++signs) {
-        number2_t left = num2_new(), right = num2_new();
-        require(num2_set_words(&left, &value, value != 0, signs & 1));
-        require(num2_set_words(&right, &modulus, modulus != 0, signs & 2));
-        number2_t result = num2_modinv(left, right);
-        require(num2_is_valid(result) == exists);
+        number_t left = num_new(), right = num_new();
+        require(num_set_words(&left, &value, value != 0, signs & 1));
+        require(num_set_words(&right, &modulus, modulus != 0, signs & 2));
+        number_t result = num_modinv(left, right);
+        require(num_is_valid(result) == exists);
         if (exists) {
             uint64_t want = mpz_get_ui(expected);
             if ((signs & 1) && want)
                 want = modulus - want;
-            require(num2_sign(result) >= 0 && num2_word_count(&result) == (want != 0));
-            require(num2_word(&result, 0) == want);
+            require(num_sign(result) >= 0 && num_word_count(&result) == (want != 0));
+            require(num_word(&result, 0) == want);
         }
-        num2_destroy(&result);
-        num2_destroy(&left);
-        num2_destroy(&right);
+        num_destroy(&result);
+        num_destroy(&left);
+        num_destroy(&right);
     }
 }
 

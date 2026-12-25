@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions, precision;
@@ -30,9 +30,9 @@ static void require(bool condition, const char *message)
 
 int main(void)
 {
-    const char *chosen = getenv("NUMBER2_EI_LARGE_PRECISION"), *case_choice = getenv("NUMBER2_EI_LARGE_CASE");
+    const char *chosen = getenv("NUMBER_EI_LARGE_PRECISION"), *case_choice = getenv("NUMBER_EI_LARGE_CASE");
     precision = chosen ? strtoul(chosen, NULL, 10) : 1024;
-    require(!num2_set_default_prec_bits(precision), "requested precision");
+    require(!num_set_default_prec_bits(precision), "requested precision");
     const long inputs[] = {1024, -1024, 4096, -4096, 1000000, -1000000, 2048, -2048};
     mpfr_t source, wide, expected, confirmed, actual;
     mpfr_inits2(precision, source, expected, confirmed, actual, (mpfr_ptr)0);
@@ -44,8 +44,8 @@ int main(void)
             continue;
         if (precision > 1024 && (selected_case == 2 || selected_case == 3))
             continue;
-        number2_t value = num2_create_from_double(inputs[selected_case]), snapshot = num2_clone(value);
-        require(num2_is_valid(value) && test_num2_to_mpfr(value, source), "original finite stored input");
+        number_t value = num_create_from_double(inputs[selected_case]), snapshot = num_clone(value);
+        require(num_is_valid(value) && test_num_to_mpfr(value, source), "original finite stored input");
         mpfr_set_prec(wide, precision + 512);
         mpfr_eint(wide, source, MPFR_RNDN);
         mpfr_set(expected, wide, MPFR_RNDN);
@@ -55,17 +55,17 @@ int main(void)
         require(mpfr_equal_p(expected, confirmed), "two wider final reference roundings");
         for (selected_mode = 0; selected_mode < 4; ++selected_mode) {
             require(!fesetround(modes[selected_mode]), "selected host mode");
-            number2_t result = num2_Ei(value);
-            require(num2_is_valid(result) && test_num2_to_mpfr(result, actual), "finite owning result");
-            require(mpfr_equal_p(actual, expected) && num2_get_prec_bits(result) == precision,
+            number_t result = num_Ei(value);
+            require(num_is_valid(result) && test_num_to_mpfr(result, actual), "finite owning result");
+            require(mpfr_equal_p(actual, expected) && num_get_prec_bits(result) == precision,
                     "large-argument rounding and precision");
-            require(num2_eq(value, snapshot) && num2_get_default_prec_bits() == precision &&
+            require(num_eq(value, snapshot) && num_get_default_prec_bits() == precision &&
                     fegetround() == modes[selected_mode], "source, default and mode unchanged");
-            num2_destroy(&result);
+            num_destroy(&result);
         }
         require(!fesetround(saved), "restore host mode");
-        num2_destroy(&snapshot);
-        num2_destroy(&value);
+        num_destroy(&snapshot);
+        num_destroy(&value);
     }
     mpfr_clears(source, wide, expected, confirmed, actual, (mpfr_ptr)0);
     mpfr_free_cache();

@@ -23,6 +23,8 @@
 #include "expr_context-t.h"
 #include "equation-t.h"
 #include "matrix-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "number_internal.h"
 #define MARS_SHARED_EQUATION_INTERNAL_ACCESS
 #include "internal/equation_internal.h"
 #define MARS_SHARED_EXPR_INTERNAL_ACCESS
@@ -1064,6 +1066,8 @@ static value_t execute(runtime_t *runtime, scope_t *scope, char *start, char *en
             string_free(constant_name);
             number_t number = expr_eval(value);
             if (!algebraic && !num_is_nan(number)) {
+                if (num_is_exact(number))
+                    number = number_with_display(number, NUM_DISPLAY_EXACT);
                 string_t *text = num_sprintf_text("%.*n", (int)runtime->precision, number);
                 if (text)
                     fmt_print("{text}\n", FMT(text));

@@ -5,13 +5,13 @@
  * Developer tests and benchmarks consume this ordinary test-support interface. Reference arithmetic
  * never enters the numerical archive; no private source layout or borrowed reference owner is exposed.
  */
-#ifndef MARS_NUMBER2_DMS_REFERENCE_H
-#define MARS_NUMBER2_DMS_REFERENCE_H
+#ifndef MARS_NUMBER_DMS_REFERENCE_H
+#define MARS_NUMBER_DMS_REFERENCE_H
 
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Render an independent exact or widened-reference degree-minute-second result.
@@ -26,6 +26,6 @@
  * Sources, precision defaults and host mode remain unchanged. No reference storage escapes; calls on
  * independent immutable sources are reentrant. This is test-only support, never a candidate implementation.
  */
-string_t *test_dms_reference(number2_t source, const char *named_real, bool radians, int places, size_t extra);
+string_t *test_dms_reference(number_t source, const char *named_real, bool radians, int places, size_t extra);
 
 #endif

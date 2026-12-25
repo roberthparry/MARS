@@ -20,11 +20,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
 #define MARS_NUMZ_WORDS_INTERNAL_ACCESS
 #include "numz_words.h"
 #define MARS_NUMZ_MULTIPLY_INTERNAL_ACCESS
@@ -55,17 +55,17 @@ static uint64_t random_word(void)
     return state;
 }
 
-static void check_number(const number2_t *value, mpz_srcptr expected)
+static void check_number(const number_t *value, mpz_srcptr expected)
 {
     int sign = mpz_sgn(expected);
     size_t count = sign ? (mpz_sizeinbase(expected, 2) + 63) / 64 : 0;
-    require(num2_sign_of(value) == sign, "owning product sign agrees with GMP");
-    require(num2_word_count(value) == count, "owning product length agrees with GMP");
+    require(num_sign_of(value) == sign, "owning product sign agrees with GMP");
+    require(num_word_count(value) == count, "owning product length agrees with GMP");
     for (size_t i = 0; i < count; ++i)
-        require(num2_word(value, i) == mpz_getlimbn(expected, (mp_size_t)i), "owning word agrees with GMP");
+        require(num_word(value, i) == mpz_getlimbn(expected, (mp_size_t)i), "owning word agrees with GMP");
 }
 
-static void check_case(number2_t *reused, size_t left_count, size_t right_count, size_t pattern)
+static void check_case(number_t *reused, size_t left_count, size_t right_count, size_t pattern)
 {
     fixture_left = left_count;
     fixture_right = right_count;
@@ -127,12 +127,12 @@ static void check_case(number2_t *reused, size_t left_count, size_t right_count,
     mpz_inits(za, zb, want, signed_want, NULL);
     mpz_import(za, left_count, -1, sizeof(*a), 0, 0, a);
     mpz_import(zb, right_count, -1, sizeof(*b), 0, 0, b);
-    number2_t left_value = test_numz_new();
-    number2_t *left = &left_value;
-    require(num2_is_valid(left_value), "construct live numerical handles");
-    number2_t right_value = test_numz_new();
-    number2_t *right = &right_value;
-    require(num2_is_valid(right_value), "construct live numerical handles");
+    number_t left_value = test_numz_new();
+    number_t *left = &left_value;
+    require(num_is_valid(left_value), "construct live numerical handles");
+    number_t right_value = test_numz_new();
+    number_t *right = &right_value;
+    require(num_is_valid(right_value), "construct live numerical handles");
     require(left && right, "allocate owning inputs");
     uint64_t sentinel = UINT64_C(0x973acf62d5b418e0);
     for (size_t mode = 0; mode < 3; ++mode) {
@@ -201,10 +201,10 @@ static void check_case(number2_t *reused, size_t left_count, size_t right_count,
             free(square_scratch);
         }
         for (size_t signs = 0; signs < 4; ++signs) {
-            require(num2_set_words(left, a, left_count, signs & 1), "import signed left");
-            require(num2_set_words(right, b, right_count, signs & 2), "import signed right");
-            number2_t *first_value = mode == 1 ? right : left;
-            number2_t *second_value = mode == 1 || mode == 2 ? left : right;
+            require(num_set_words(left, a, left_count, signs & 1), "import signed left");
+            require(num_set_words(right, b, right_count, signs & 2), "import signed right");
+            number_t *first_value = mode == 1 ? right : left;
+            number_t *second_value = mode == 1 || mode == 2 ? left : right;
             mpz_set(signed_want, want);
             if (mode != 2 && ((signs & 1) != ((signs >> 1) & 1)))
                 mpz_neg(signed_want, signed_want);
@@ -212,10 +212,10 @@ static void check_case(number2_t *reused, size_t left_count, size_t right_count,
                 if (alias == 3 && mode != 2)
                     continue;
                 if (alias == 1 || alias == 3)
-                    require(num2_copy(reused, first_value), "restore first owning alias");
+                    require(num_copy(reused, first_value), "restore first owning alias");
                 if (alias == 2)
-                    require(num2_copy(reused, second_value), "restore second owning alias");
-                require(num2_mul_into(alias == 1 || alias == 3 ? reused : first_value,
+                    require(num_copy(reused, second_value), "restore second owning alias");
+                require(num_mul_into(alias == 1 || alias == 3 ? reused : first_value,
                                     alias == 2 || alias == 3 ? reused : second_value, reused),
                         "owning multiplication succeeds");
                 check_number(reused, signed_want);
@@ -230,8 +230,8 @@ static void check_case(number2_t *reused, size_t left_count, size_t right_count,
             check_number(right, signed_want);
         }
     }
-    num2_destroy(left);
-    num2_destroy(right);
+    num_destroy(left);
+    num_destroy(right);
     mpz_clears(za, zb, want, signed_want, NULL);
     free(a);
     free(b);
@@ -333,7 +333,7 @@ static void check_square_storage_bounds(void)
 }
 
 /* Leading zeroes in a padded lower coefficient must never become a significant subtraction width. */
-static void check_sparse_evaluation(number2_t *reused)
+static void check_sparse_evaluation(number_t *reused)
 {
     const size_t widths[] = {337, 1010};
     for (size_t i = 0; i < sizeof(widths) / sizeof(*widths); ++i)
@@ -365,7 +365,7 @@ static void check_padded_pair_products(void)
         size_t count;
         mpz_export(reference, &count, -1, sizeof(uint64_t), 0, 0, expected);
         memset(output, 0xa7, sizeof(output));
-        num2_integer_multiply_pair_span(output + 1, left, other);
+        num_integer_multiply_pair_span(output + 1, left, other);
         require(!memcmp(output + 1, reference, sizeof(reference)), "padded pair writes all four exact words");
         require(output[0] == UINT64_C(0xa7a7a7a7a7a7a7a7) && output[5] == output[0],
                 "padded pair respects both output sentinels");
@@ -389,9 +389,9 @@ int main(int argc, char **argv)
     require(numz_multiply_words(NULL, NULL, 1, NULL, 0, NULL) == 0, "empty right product permits NULL");
     require(numz_words_square(NULL, NULL, 0) == 0, "empty base square permits NULL");
     require(numz_multiply_square(NULL, NULL, 0, NULL) == 0, "empty recursive square permits NULL");
-    number2_t reused_value = test_numz_new();
-    number2_t *reused = &reused_value;
-    require(num2_is_valid(reused_value), "construct live numerical handles");
+    number_t reused_value = test_numz_new();
+    number_t *reused = &reused_value;
+    require(num_is_valid(reused_value), "construct live numerical handles");
     require(reused != NULL, "allocate reusable destination");
     if (argc == 2) {
         const size_t widths[] = {254, 255, 256, 257, 383, 384, 385, 511, 512, 513, 767, 768, 769,
@@ -404,7 +404,7 @@ int main(int argc, char **argv)
             }
         }
         check_sparse_evaluation(reused);
-        num2_destroy(reused);
+        num_destroy(reused);
         require(test_numz_finish(), "all bounded memory fixtures and scopes released");
         printf("PASS: %zu bounded interpolation-memory assertions\n", checks);
         return 0;
@@ -505,7 +505,7 @@ int main(int argc, char **argv)
         for (size_t pattern = 0; pattern < 6; ++pattern)
             check_case(reused, transform_shapes[i][0], transform_shapes[i][1], pattern);
     check_sparse_evaluation(reused);
-    num2_destroy(reused);
+    num_destroy(reused);
     require(test_numz_finish(), "all arena fixtures and scopes released");
     printf("PASS: %zu recursive-product assertions\n", checks);
     return 0;

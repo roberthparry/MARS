@@ -17,24 +17,24 @@
 #include <sqlite3.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 typedef struct {
-    number2_t (*native)(number2_t);
+    number_t (*native)(number_t);
     int (*forward)(mpc_ptr, mpc_srcptr, mpc_rnd_t);
     bool reciprocal;
 } operation_t;
 
 static const operation_t operations[] = {
-    [0] = {num2_sec,    mpc_cos,  true},
-    [1] = {num2_cosec,  mpc_sin,  true},
-    [2] = {num2_cot,    mpc_tan,  true},
-    [3] = {num2_sech,   mpc_cosh, true},
-    [4] = {num2_cosech, mpc_sinh, true},
-    [5] = {num2_coth,   mpc_tanh, true},
-    [6] = {num2_tan,    mpc_tan,  false},
-    [7] = {num2_tanh,   mpc_tanh, false},
+    [0] = {num_sec,    mpc_cos,  true},
+    [1] = {num_cosec,  mpc_sin,  true},
+    [2] = {num_cot,    mpc_tan,  true},
+    [3] = {num_sech,   mpc_cosh, true},
+    [4] = {num_cosech, mpc_sinh, true},
+    [5] = {num_coth,   mpc_tanh, true},
+    [6] = {num_tan,    mpc_tan,  false},
+    [7] = {num_tanh,   mpc_tanh, false},
 };
 
 static unsigned selected, assertions;
@@ -51,7 +51,7 @@ static void require(bool condition, const char *message)
     }
 }
 
-static number2_t coordinate(sqlite3_stmt *row, unsigned part, mpq_ptr original)
+static number_t coordinate(sqlite3_stmt *row, unsigned part, mpq_ptr original)
 {
     const char *literal = (const char *)sqlite3_column_text(row, 2 + part);
     int scale = sqlite3_column_int(row, 4 + part);
@@ -62,13 +62,13 @@ static number2_t coordinate(sqlite3_stmt *row, unsigned part, mpq_ptr original)
     else mpq_mul_2exp(original, original, (unsigned)scale);
     if (signs & (1u << part)) mpq_neg(original, original);
     if (!floating_source)
-        return test_num2_from_q(original);
+        return test_num_from_q(original);
     mpfr_t captured;
     mpfr_init2(captured, selected_bits);
     mpfr_set_q(captured, original, MPFR_RNDN);
     if (mpfr_zero_p(captured) && (signs & (1u << part)))
         mpfr_neg(captured, captured, MPFR_RNDN);
-    number2_t result = test_num2_from_mpfr(captured);
+    number_t result = test_num_from_mpfr(captured);
     mpfr_get_q(original, captured);
     mpfr_clear(captured);
     return result;
@@ -101,18 +101,18 @@ static void reference(mpc_ptr result, mpq_srcptr real, mpq_srcptr imaginary, uns
 
 static void check(sqlite3_stmt *row, size_t bits, bool floating)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     selected = (unsigned)sqlite3_column_int(row, 0);
     selected_bits = bits;
     floating_source = floating;
     unsigned operation = (unsigned)sqlite3_column_int(row, 1);
-    require(scope && operation < sizeof(operations) / sizeof(*operations) && !num2_set_default_prec_bits(bits),
+    require(scope && operation < sizeof(operations) / sizeof(*operations) && !num_set_default_prec_bits(bits),
             "registered operation and requested precision");
     mpq_t real, imaginary;
     mpq_inits(real, imaginary, (mpq_ptr)0);
-    number2_t r = coordinate(row, 0, real), i = coordinate(row, 1, imaginary);
-    number2_t source = num2_create_from_parts(r, i);
-    require(num2_is_valid(source), "original exact or captured floating input");
+    number_t r = coordinate(row, 0, real), i = coordinate(row, 1, imaginary);
+    number_t source = num_create_from_parts(r, i);
+    require(num_is_valid(source), "original exact or captured floating input");
     mpc_t expected, wider;
     mpc_init2(expected, bits);
     mpc_init2(wider, bits);
@@ -121,22 +121,22 @@ static void check(sqlite3_stmt *row, size_t bits, bool floating)
     reference(wider, real, imaginary, operation, zero_signs, 512);
     require(mpfr_equal_p(mpc_realref(expected), mpc_realref(wider)) &&
             mpfr_equal_p(mpc_imagref(expected), mpc_imagref(wider)), "two wider independent references agree");
-    number2_t value = operations[operation].native(source);
-    require(num2_is_valid(value) && num2_is_finite(value), "finite owning reciprocal result");
-    number2_t parts[] = {num2_real_part(value), num2_imag_part(value)};
+    number_t value = operations[operation].native(source);
+    require(num_is_valid(value) && num_is_finite(value), "finite owning reciprocal result");
+    number_t parts[] = {num_real_part(value), num_imag_part(value)};
     mpfr_t actual;
     mpfr_init2(actual, bits);
     for (unsigned part = 0; part < 2; ++part) {
-        require(num2_is_exact(parts[part]) || num2_get_prec_bits(parts[part]) == bits,
+        require(num_is_exact(parts[part]) || num_get_prec_bits(parts[part]) == bits,
                 "physical result coordinate precision");
-        require(test_num2_real_to_mpfr(parts[part], actual), "complete coordinate import");
+        require(test_num_real_to_mpfr(parts[part], actual), "complete coordinate import");
         mpfr_srcptr target = part ? mpc_imagref(expected) : mpc_realref(expected);
         if (!mpfr_equal_p(actual, target)) {
             mpfr_fprintf(stderr, "coordinate=%u actual=%.80Rg expected=%.80Rg\n", part, actual, target);
             require(false, "original-source independent coordinate agreement");
         }
         ++assertions;
-        require(!!signbit(num2_to_double(parts[part])) == !!mpfr_signbit(target), "coordinate sign including zero");
+        require(!!signbit(num_to_double(parts[part])) == !!mpfr_signbit(target), "coordinate sign including zero");
     }
     mpfr_clear(actual);
     mpc_clear(expected);
@@ -148,9 +148,9 @@ int main(void)
 {
     sqlite3 *database = NULL;
     sqlite3_stmt *rows = NULL;
-    const char *filter = getenv("NUMBER2_RECIPROCAL_FORWARD_CASE");
-    const char *precision_filter = getenv("NUMBER2_RECIPROCAL_FORWARD_BITS");
-    size_t original = num2_get_default_prec_bits();
+    const char *filter = getenv("NUMBER_RECIPROCAL_FORWARD_CASE");
+    const char *precision_filter = getenv("NUMBER_RECIPROCAL_FORWARD_BITS");
+    size_t original = num_get_default_prec_bits();
     int original_mode = fegetround();
     require(sqlite3_open_v2("tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK,
             "open persistent fixtures read-only");
@@ -176,7 +176,7 @@ int main(void)
     require(count != 0, "selected fixtures exist");
     sqlite3_finalize(rows);
     sqlite3_close(database);
-    require(!num2_set_default_prec_bits(original) && !fesetround(original_mode), "restore precision and host mode");
+    require(!num_set_default_prec_bits(original) && !fesetround(original_mode), "restore precision and host mode");
     printf("PASS reciprocal forwards: %u fixtures, %u assertions\n", count, assertions);
     return 0;
 }

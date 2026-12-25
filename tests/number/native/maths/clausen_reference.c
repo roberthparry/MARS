@@ -12,19 +12,19 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
-#define MARS_NUMBER2_CLAUSEN_REFERENCE_ACCESS
+#define MARS_NUMBER_CLAUSEN_REFERENCE_ACCESS
 #include "clausen_reference.h"
 
-static bool named(number2_t source, number2_t identity)
+static bool named(number_t source, number_t identity)
 {
-    return num2_is_immortal(source) && source.storage[0] == identity.storage[0];
+    return num_is_immortal(source) && source.storage[0] == identity.storage[0];
 }
 
-static bool capture(number2_t source, mpfr_ptr lower, mpfr_ptr upper)
+static bool capture(number_t source, mpfr_ptr lower, mpfr_ptr upper)
 {
-    unsigned divisor = named(source, NUM2_PI_2) ? 2 : named(source, NUM2_PI_3) ? 3 : 0;
+    unsigned divisor = named(source, NUM_PI_2) ? 2 : named(source, NUM_PI_3) ? 3 : 0;
     if (divisor) {
         mpfr_const_pi(lower, MPFR_RNDD);
         mpfr_const_pi(upper, MPFR_RNDU);
@@ -32,18 +32,18 @@ static bool capture(number2_t source, mpfr_ptr lower, mpfr_ptr upper)
         mpfr_div_ui(upper, upper, divisor, MPFR_RNDU);
         return true;
     }
-    return test_num2_real_enclose_mpfr(source, lower, upper);
+    return test_num_real_enclose_mpfr(source, lower, upper);
 }
 
 /* The reduced positive term ratio is at most1/4. After stopping below2^(-q-24),
  * the remaining positive geometric sum contributes less than2^(-q-23) before its final factor.
  * q arithmetic steps and correctly rounded zeta/logarithm work fit comfortably inside q^2*2^(32-q).
  * Source and range-reduction uncertainty use an absolute margin, independently of result cancellation. */
-bool test_clausen2_reference(number2_t source, size_t extra, mpfr_ptr output)
+bool test_clausen2_reference(number_t source, size_t extra, mpfr_ptr output)
 {
     if (extra < 128)
         return false;
-    if (named(source, NUM2_PI) || named(source, NUM2_2PI)) {
+    if (named(source, NUM_PI) || named(source, NUM_2PI)) {
         mpfr_set_zero(output, 1);
         return true;
     }
@@ -248,13 +248,13 @@ static void complex_outer(mpc_ptr result, mpc_srcptr z, mpfr_srcptr pi, bool exa
 }
 
 /* Directed original capture and independent power tails join a generous component error window. */
-bool test_clausen2_complex_reference(number2_t real, number2_t imaginary, size_t extra,
+bool test_clausen2_complex_reference(number_t real, number_t imaginary, size_t extra,
                                      mpfr_ptr output_real, mpfr_ptr output_imaginary)
 {
     if (extra < 128 || mpfr_get_prec(output_real) != mpfr_get_prec(output_imaginary))
         return false;
-    bool exact_pi = named(real, NUM2_PI);
-    if (num2_is_zero(real) || named(real, NUM2_2PI) || num2_is_zero(imaginary))
+    bool exact_pi = named(real, NUM_PI);
+    if (num_is_zero(real) || named(real, NUM_2PI) || num_is_zero(imaginary))
         return false;
     mpfr_t preliminary[2];
     mpfr_inits2(64, preliminary[0], preliminary[1], (mpfr_ptr)0);

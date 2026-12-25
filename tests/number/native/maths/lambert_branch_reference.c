@@ -13,7 +13,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#define MARS_NUMBER2_LAMBERT_BRANCH_REFERENCE_ACCESS
+#define MARS_NUMBER_LAMBERT_BRANCH_REFERENCE_ACCESS
 #include "lambert_branch_reference.h"
 
 typedef struct {

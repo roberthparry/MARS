@@ -15,6 +15,8 @@
 #include <string.h>
 
 #include "string-t.h"
+#define MARS_SHARED_NUMBER_STORAGE_INTERNAL_ACCESS
+#include "number_storage_internal.h"
 #include "test_number.h"
 
 static void test_scoped_payload_index(void)
@@ -61,10 +63,205 @@ static void test_scoped_payload_index(void)
 }
 
 /* Exercise scalar construction, ownership and public arithmetic contracts. */
+static void test_immortal_output_owners(void)
+{
+    NUM_SCOPE(scope);
+    number_t outputs[3] = {NUM_NAN, NUM_NAN, NUM_NAN};
+    number_t seventeen = num_create_from_long(17), five = num_create_from_long(5);
+    TEST_ASSERT_TRUE(num_divmod(seventeen, five, outputs, outputs + 1) == 0 &&
+                     num_eq(outputs[0], num_create_from_long(3)) && num_eq(outputs[1], NUM_TWO),
+                     "distinct division destinations may start as aliases of an immortal constant");
+    num_destroy(outputs);
+    num_destroy(outputs + 1);
+    outputs[0] = outputs[1] = NUM_NAN;
+    TEST_ASSERT_TRUE(num_divmod_round(num_neg(seventeen), five, NUMBER_FLOOR, outputs, outputs + 1) == 0 &&
+                     num_eq(outputs[0], num_create_from_long(-4)) && num_eq(outputs[1], num_create_from_long(3)),
+                     "rounded division accepts distinct immortal-initialised outputs");
+    num_destroy(outputs);
+    num_destroy(outputs + 1);
+    outputs[0] = outputs[1] = NUM_NAN;
+    number_t fraction = num_div(five, num_create_from_long(7));
+    TEST_ASSERT_TRUE(num_get_fraction_parts(fraction, outputs, outputs + 1) &&
+                     num_eq(outputs[0], five) && num_eq(outputs[1], num_create_from_long(7)),
+                     "fraction extraction accepts distinct immortal-initialised outputs");
+    num_destroy(outputs);
+    num_destroy(outputs + 1);
+    outputs[0] = outputs[1] = NUM_NAN;
+    number_t thirty = num_create_from_long(30), twenty_one = num_create_from_long(21);
+    TEST_ASSERT_TRUE(num_gcdext(thirty, twenty_one, outputs, outputs + 1, outputs + 2) == 0 &&
+                     num_eq(outputs[0], num_create_from_long(3)) &&
+                     num_eq(num_add(num_mul(thirty, outputs[1]), num_mul(twenty_one, outputs[2])), outputs[0]),
+                     "extended GCD treats three immortal aliases as independent destinations");
+    for (size_t i = 0; i < 3; ++i)
+        num_destroy(outputs + i);
+    outputs[0] = NUM_NAN;
+    TEST_ASSERT_TRUE(num_divmod(seventeen, five, outputs, outputs) != 0 && num_is_nan(outputs[0]),
+                     "one destination passed twice remains rejected without mutation");
+}
+
+static void test_exact_power_float_exponents(void)
+{
+    NUM_SCOPE(scope);
+    number_t two = num_create_from_double(2), half = num_create_from_double(0.5);
+    number_t quarter = num_create_from_double(0.25), eighth = num_create_from_double(0.125);
+    number_t square = num_pow(num_create_from_long(3), two);
+    number_t root = num_pow(num_create_from_long(9), half);
+    number_t fourth = num_pow(num_create_from_long(16), quarter);
+    number_t last = num_pow(num_create_from_long(256), eighth);
+    TEST_ASSERT_TRUE(num_is_exact(square) && num_eq(square, num_create_from_long(9)) &&
+                     num_is_exact(root) && num_eq(root, num_create_from_long(3)) &&
+                     num_is_exact(fourth) && num_eq(fourth, NUM_TWO) &&
+                     num_is_exact(last) && num_eq(last, NUM_TWO),
+                     "exact bases retain exact integer powers and perfect power-of-two roots with floating exponents");
+    number_t base = num_create_from_long(484), negative_one = num_create_from_double(-1);
+    number_t reciprocal = num_pow(base, negative_one);
+    TEST_ASSERT_TRUE(num_is_exact(reciprocal) && num_eq(reciprocal, num_inv(base)),
+                     "a floating minus-one exponent retains the exact reciprocal");
+    number_t ordinary = num_pow(num_create_from_long(4), num_create_from_double(2.5));
+    TEST_ASSERT_TRUE(num_is_finite(ordinary) && !num_is_exact(ordinary) &&
+                     num_eq(ordinary, num_create_from_long(32)),
+                     "other floating exponents retain ordinary numerical evaluation");
+}
+
+static void test_named_comparison_precision(void)
+{
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_bits(128);
+    number_t source = num_create_from_string("1+i"), argument = num_arg(source);
+    number_t quarter_pi = num_div(NUM_PI, num_create_from_long(4));
+    bool ok = num_eq(argument, quarter_pi) && num_cmp(argument, quarter_pi) == 0;
+    number_t wider = num_const_prec(NUM_PI, 512);
+    number_t adjacent = num_add(argument, num_ldexp(NUM_ONE, -127));
+    ok = ok && num_is_valid(wider) && num_eq(argument, quarter_pi) && num_cmp(argument, quarter_pi) == 0 &&
+         !num_eq(adjacent, quarter_pi) && num_gt(adjacent, quarter_pi);
+    number_t captured = num_const_prec(NUM_E, 53), reference = num_const_prec(NUM_E, 256);
+    number_t point = num_create_from_double(num_to_double(captured));
+    ok = !num_set_prec_bits(&point, 256) && ok;
+    number_t difference = num_sub(captured, reference), point_difference = num_sub(point, reference);
+    ok = !num_is_zero(difference) && num_eq(difference, point_difference) && ok;
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "constant cache growth preserves snapshot arithmetic, point comparisons and adjacent values");
+}
+
+static void test_mixed_comparison_precision(void)
+{
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_bits(128);
+    number_t exact = num_create_from_frac(2, 5), point = num_create_from_string("0.4");
+    number_t next = num_add(point, num_ldexp(NUM_ONE, -128));
+    number_t neighbour = num_add(exact, num_ldexp(NUM_ONE, -256));
+    bool ok = num_eq(point, exact) && num_eq(exact, point) && num_cmp(point, exact) == 0 &&
+              num_gt(next, exact) && !num_eq(next, exact) && num_gt(neighbour, exact) && !num_eq(neighbour, exact);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "mixed relations capture exact operands once while exact-only neighbours remain distinct");
+}
+
+static void test_named_reciprocal_identity(void)
+{
+    NUM_SCOPE(scope);
+    number_t reciprocal = num_div(NUM_NEG_ONE, NUM_E);
+    number_t principal = num_lambert_W0(reciprocal), lower = num_lambert_Wm1(reciprocal);
+    number_t inverse = num_inv(NUM_E), logarithm = num_div(NUM_ONE, NUM_LN2);
+    TEST_ASSERT_TRUE(num_is_finite(principal) && num_eq(principal, NUM_NEG_ONE) &&
+                     num_is_finite(lower) && num_eq(lower, NUM_NEG_ONE) &&
+                     num_constant_name(reciprocal) && num_constant_name(inverse) && num_constant_name(logarithm),
+                     "exact named reciprocal arithmetic retains catalogue identities at both Lambert branches");
+}
+
+static bool native_record_roundtrip(number_t source)
+{
+    string_t *record = number_storage_encode(source);
+    number_t restored = record ? number_storage_decode(record) : NUM_NAN;
+    string_t *encoded = number_storage_encode(restored);
+    number_t a = num_const_prec(source, 2048), b = num_const_prec(restored, 2048);
+    bool ok = record && encoded && !string_compare(record, encoded) && num_eq(a, b);
+    string_free(encoded);
+    string_free(record);
+    num_destroy(&a); num_destroy(&b); num_destroy(&restored);
+    return ok;
+}
+
+static void test_native_pair_capture(void)
+{
+    NUM_SCOPE(scope);
+    const qfloat_t sources[] = {QF_PI, QF_E, {1, 0x1p-200}, {0x1p900, 0x1p-900}};
+    for (size_t i = 0; i < sizeof sources / sizeof *sources; ++i) {
+        number_t source = num_create_from_qfloat(sources[i]), clone = num_clone(source);
+        number_t wide = num_const_prec(clone, 2048);
+        number_t high = num_const_prec(num_create_from_double(sources[i].hi), 2048);
+        number_t low = num_const_prec(num_create_from_double(sources[i].lo), 2048);
+        number_t expected = num_add(high, low);
+        number_t complex = num_create_from_qcomplex((qcomplex_t){sources[i], sources[i]});
+        number_t copied = num_clone(complex), real = num_real_part(copied), imaginary = num_imag_part(copied);
+        number_t negative = num_neg(source), positive = num_neg(negative);
+        TEST_ASSERT_TRUE(num_get_prec_bits(source) == 106 && num_eq(wide, expected) &&
+                         num_eq(num_const_prec(positive, 2048), expected) &&
+                         num_eq(num_const_prec(real, 2048), expected) &&
+                         num_eq(num_const_prec(imaginary, 2048), expected),
+                         "native pairs retain both complete supplied components through scalar and complex cloning");
+        TEST_ASSERT_TRUE(native_record_roundtrip(source) && native_record_roundtrip(negative) &&
+                         native_record_roundtrip(complex),
+                         "native pair records preserve every supplied scalar and complex bit beyond the working budget");
+    }
+}
+
+static void test_dyadic_angle_provenance(void)
+{
+    NUM_SCOPE(scope);
+    number_t two = num_create_from_double(2), half = num_create_from_qfloat(QF_HALF);
+    number_t turn = num_mul(two, NUM_PI), quarter = num_mul(NUM_PI, half);
+    number_t phase = num_div(num_mul(NUM_I, NUM_PI), two), exponential = num_exp(phase);
+    TEST_ASSERT_TRUE(num_is_zero(num_sin(turn)) && num_is_one(num_sin(quarter)) && num_eq(exponential, NUM_I),
+                     "ordinary stored dyadic coefficients retain exact named-angle identities");
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_bits(256);
+    number_t height = num_div(num_mul(NUM_TWO, num_log(NUM_TWO)), NUM_PI);
+    number_t exponent = num_create_from_parts(num_create_from_long(4), num_neg(height));
+    number_t bases[] = {num_clone(NUM_I), num_neg(NUM_I),
+        num_create_from_parts(num_create_from_double(0), num_create_from_double(1)),
+        num_create_from_parts(num_create_from_double(0), num_create_from_double(-1))};
+    number_t tolerance = num_create_from_string("1e-70");
+    for (size_t i = 0; i < sizeof bases / sizeof *bases; ++i) {
+        number_t power = i % 2 ? num_conj(exponent) : num_clone(exponent);
+        number_t result = num_pow(bases[i], power), imaginary = num_imag_part(result);
+        number_t error = num_abs(num_sub(result, NUM_TWO));
+        TEST_ASSERT_TRUE(num_is_finite(result) && num_is_zero(imaginary) && num_lt(error, tolerance),
+                         "unit-axis powers preserve proved zero phases with exact and captured floating components");
+    }
+    number_t neighbour = num_create_from_parts(num_ldexp(NUM_ONE, -80), NUM_ONE);
+    number_t nearby = num_pow(neighbour, exponent), nearby_imaginary = num_imag_part(nearby);
+    TEST_ASSERT_TRUE(num_is_finite(nearby) && !num_is_zero(nearby_imaginary),
+                     "a neighbouring non-axis power retains its nonzero phase");
+    num_set_default_prec_bits(saved);
+}
+
+static void test_exact_radical_identity(void)
+{
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    number_t root = num_sqrt(num_create_from_long(3));
+    number_t widened = num_const_prec(root, 2048);
+    number_t reference = num_const_prec(NUM_SQRT3, 2048);
+    number_t reciprocal = num_div(NUM_ONE, num_sqrt(NUM_TWO));
+    TEST_ASSERT_TRUE(num_eq(widened, reference) && num_eq(reciprocal, NUM_SQRT_HALF),
+                     "proven exact radicands preserve named roots and their reciprocal identity");
+    TEST_ASSERT_TRUE(num_get_default_prec_bits() == saved, "root evaluation leaves the working policy unchanged");
+}
+
 void run_number_public_api_tests(void)
 {
     printf(C_CYAN "Testing number_t as a standalone public API...\n" C_RESET);
     TEST_RUN_SUBTEST(test_scoped_payload_index, NULL);
+    TEST_RUN_SUBTEST(test_immortal_output_owners, NULL);
+    TEST_RUN_SUBTEST(test_exact_power_float_exponents, NULL);
+    TEST_RUN_SUBTEST(test_named_comparison_precision, NULL);
+    TEST_RUN_SUBTEST(test_mixed_comparison_precision, NULL);
+    TEST_RUN_SUBTEST(test_named_reciprocal_identity, NULL);
+    TEST_RUN_SUBTEST(test_native_pair_capture, NULL);
+    TEST_RUN_SUBTEST(test_dyadic_angle_provenance, NULL);
+    TEST_RUN_SUBTEST(test_exact_radical_identity, NULL);
 
     /* Internal arithmetic scopes must return their results to the caller's temporary scope. */
     {
@@ -94,12 +291,15 @@ void run_number_public_api_tests(void)
 
     {
         const char *inputs[] = {"1234.567", "0.001234", "-1250", "9.99", "0", "999/1000", "1/3"};
-        const char *expected[] = {"1200", "0.0012", "-1300", "10", "0", "1", "0.33"};
+        const char *expected[] = {"1200", "0.0012", "-1300", "10", "0", "1", "33/100"};
         for (size_t i = 0u; i < sizeof(inputs) / sizeof(*inputs); ++i) {
             number_t input = num_create_from_string(inputs[i]);
             number_t result = num_rounds(input, 2u);
             number_t wanted = num_create_from_string(expected[i]);
+            test_detail_output("rounds(%s, 2); expected %s", inputs[i], expected[i]);
             TEST_ASSERT_TRUE(num_eq(result, wanted), "significant decimal digits");
+            if (num_is_exact(input))
+                TEST_ASSERT_TRUE(num_is_exact(result), "exact significant rounding retains an exact decimal fraction");
             num_destroy(&wanted);
             num_destroy(&result);
             num_destroy(&input);

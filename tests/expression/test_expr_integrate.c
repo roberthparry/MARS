@@ -2102,7 +2102,9 @@ static void test_integrate_clausen_family(void)
 
         assert_string_antiderivative_matches_without(inputs[i], points, sizeof(points) / sizeof(points[0]),
                                                       "Cl", "∫", "Li₂");
-        ASSERT_TRUE(expr_verify_antiderivative_real_internal(anti, integrand, x));
+        bool verified = expr_verify_antiderivative_real_internal(anti, integrand, x);
+        if (!verified) fprintf(stderr, "Unverified antiderivative: %s\n", inputs[i]);
+        ASSERT_TRUE(verified);
         ASSERT_TRUE(!expr_verify_antiderivative_real_internal(wrong, integrand, x));
         expr_free(wrong);
         expr_free(anti);
@@ -2132,7 +2134,9 @@ static void test_integrate_log_cosh_dilog(void)
 
         assert_string_antiderivative_matches_without(inputs[i], points, sizeof(points) / sizeof(points[0]),
                                                       "Li₂", "∫", "π");
-        ASSERT_TRUE(expr_verify_antiderivative_real_internal(anti, integrand, x));
+        bool verified = expr_verify_antiderivative_real_internal(anti, integrand, x);
+        if (!verified) fprintf(stderr, "Unverified antiderivative: %s\n", inputs[i]);
+        ASSERT_TRUE(verified);
         ASSERT_TRUE(!expr_verify_antiderivative_real_internal(wrong, integrand, x));
         expr_free(wrong);
         expr_free(anti);
@@ -3832,6 +3836,8 @@ static void test_integrate_collects_repeated_inverse_and_log_terms(void)
     ASSERT_NOT_NULL(deriv);
     ASSERT_NOT_NULL(text);
     ASSERT_NOT_NULL(deriv_text);
+    if (!strstr(text, "2·(2x² + 1)·atan(x/(1 - x²))"))
+        fprintf(stderr, "Repeated inverse/log antiderivative: %s\n", text);
     ASSERT_TRUE(strstr(text, "2·(2x² + 1)·atan(x/(1 - x²))") != NULL);
     ASSERT_TRUE(strstr(text, "+ √3·ln(") != NULL);
     ASSERT_TRUE(strstr(text, "(2√3 - √3)") == NULL);

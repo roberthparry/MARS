@@ -7,8 +7,8 @@
  * Raw observations remain available; median calculation never rewrites samples or removes outliers.
  */
 #pragma once
-#if !defined(MARS_NUMBER2_BENCH_MEASURE_ACCESS)
-#error "Define MARS_NUMBER2_BENCH_MEASURE_ACCESS immediately before this header"
+#if !defined(MARS_NUMBER_BENCH_MEASURE_ACCESS)
+#error "Define MARS_NUMBER_BENCH_MEASURE_ACCESS immediately before this header"
 #endif
 
 #include <stdbool.h>

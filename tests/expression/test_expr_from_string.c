@@ -27,7 +27,12 @@ static void check_parse_simplified_expr(const char *label, const char *s, const 
 static void check_parse_num_database_row(const void *data)
 {
     const test_database_case_t *row = data;
+    size_t saved_precision = num_get_default_prec_bits();
+
+    /* Decimal reference text is authored at the row's declared precision, independently of earlier cases. */
+    num_set_default_prec_digits(row->precision);
     check_parse_num(string_c_str(row->name), string_c_str(row->input), string_c_str(row->expected), __LINE__);
+    num_set_default_prec_bits(saved_precision);
 }
 
 static void check_parse_expr_database_row(const void *data)

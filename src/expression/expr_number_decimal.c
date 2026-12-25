@@ -10,7 +10,7 @@
  * Display graph preparation also collects these coefficients beside their factors, distributing a numerical
  * scale over an additive numerator where necessary, without changing the underlying equation or sampling.
  */
-#include <gmp.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -143,38 +143,41 @@ string_t *expr_rational_preferred_decimal_local(const string_t *top, const strin
 {
     if (expr_fractional_numbers || !top || !bottom)
         return NULL;
-    mpz_t scaled, rest, factor;
-    mpz_inits(scaled, rest, factor, NULL);
-    bool valid = !mpz_set_str(scaled, string_c_str(top), 10) &&
-                 !mpz_set_str(rest, string_c_str(bottom), 10) && mpz_sgn(rest) > 0;
+    NUM_SCOPE(scope);
+    number_t scaled = num_create_from_base(string_c_str(top), 10);
+    number_t rest = num_create_from_base(string_c_str(bottom), 10);
+    bool valid = num_is_valid(scaled) && num_is_valid(rest) && num_sign(rest) > 0;
     string_t *out = NULL;
     char *raw = NULL;
     size_t fraction_length = 0;
     if (!valid)
         goto done;
-    mpz_gcd(factor, scaled, rest);
-    mpz_divexact(scaled, scaled, factor);
-    mpz_divexact(rest, rest, factor);
-    if (mpz_cmp_ui(rest, 1) == 0)
+    number_t factor = num_gcd(scaled, rest);
+    scaled = num_divexact(scaled, factor);
+    rest = num_divexact(rest, factor);
+    if (num_is_one(rest))
         goto done;
-    char *canonical_top = mpz_get_str(NULL, 10, scaled), *canonical_bottom = mpz_get_str(NULL, 10, rest);
+    char *canonical_top = num_to_c_string(scaled), *canonical_bottom = num_to_c_string(rest);
     if (canonical_top && canonical_bottom)
         fraction_length = strlen(canonical_top) + strlen(canonical_bottom) + 1;
     free(canonical_top);
     free(canonical_bottom);
     if (!fraction_length)
         goto done;
-    mp_bitcnt_t twos = mpz_scan1(rest, 0);
-    mpz_tdiv_q_2exp(rest, rest, twos);
-    mpz_set_ui(factor, 5);
-    mp_bitcnt_t fives = mpz_remove(rest, rest, factor);
-    if (mpz_cmp_ui(rest, 1))
+    size_t twos = num_scan_bit(rest, 0, true), fives = 0;
+    if (twos > LONG_MAX)
+        goto done;
+    rest = num_shr(rest, (long)twos);
+    number_t reduced = {0};
+    if (num_remove_factor(rest, num_create_from_long(5), &reduced, &fives) || !num_is_one(reduced))
         goto done;
     size_t scale = twos > fives ? twos : fives;
-    mpz_mul_2exp(scaled, scaled, scale - twos);
-    mpz_ui_pow_ui(factor, 5, scale - fives);
-    mpz_mul(scaled, scaled, factor);
-    raw = mpz_get_str(NULL, 10, scaled);
+    if (scale > INT_MAX)
+        goto done;
+    scaled = num_shl(scaled, (long)(scale - twos));
+    factor = num_pow_int(num_create_from_long(5), (int)(scale - fives));
+    scaled = num_mul(scaled, factor);
+    raw = num_to_c_string(scaled);
     if (!raw)
         goto done;
     bool negative = raw[0] == '-';
@@ -221,6 +224,5 @@ failed:
     out = NULL;
 done:
     free(raw);
-    mpz_clears(scaled, rest, factor, NULL);
     return out;
 }

@@ -19,6 +19,7 @@
 #include "computation-t.h"
 #include "test_database.h"
 #include "test_number.h"
+#include "test_number_reference.h"
 
 #define NUMBER_PARITY_PRECISION 512u
 #define NUMBER_PARITY_LOOSE_TOL "1e-40"
@@ -428,8 +429,8 @@ static void test_number_real_special_parity(void)
             ASSERT_TRUE(num_lt(error, number_text(NUMBER_PARITY_TIGHT_TOL)));
             ASSERT_TRUE(num_get_prec_bits(complex_value) == NUMBER_PARITY_PRECISION);
             number_t fixed_result = num_polygamma(orders[i], fixed_complex);
-            ASSERT_TRUE(num_is_finite(fixed_result) &&
-                        num_lt(num_abs(num_sub(fixed_result, expected)), number_text(NUMBER_PARITY_TIGHT_TOL)));
+            ASSERT_TRUE(num_is_finite(fixed_result) && num_get_prec_bits(fixed_result) == 53 &&
+                        test_number_polygamma_reference(fixed_result, fixed_complex, orders[i]));
         }
     }
 

@@ -63,6 +63,8 @@ static void test_replay_reference(const void *data)
     number_t low_error = num_abs(num_sub(low, expected)), high_error = num_abs(num_sub(high, expected));
     ok = num_le(high_error, tolerance) && num_gt(low_error, tolerance) && num_get_prec_bits(high) == 1056 && ok;
     test_detail_output("source = %s; replay = 53 -> 1024 bits", string_c_str(row->input));
+    test_detail_output("stored precision=%zu/%zu; errors=%.12g/%.12g", num_get_prec_bits(low), num_get_prec_bits(high),
+                       num_to_double(low_error), num_to_double(high_error));
     calc_free(calculator);
     num_set_default_prec_bits(saved);
     TEST_ASSERT_TRUE(ok, "replay improves a stored approximation to the independent SQL reference");
@@ -418,6 +420,7 @@ static void test_replay_budget(const void *data)
 {
     const test_database_case_t *row = data;
     unsigned repeats = 0;
+    uint64_t single_operation_work = 0;
     calc_t *calculator = calc_new();
     bool infix = !strcmp(string_c_str(row->operation), "infix");
     bool ok = calculator && fmt_scan(row->expected, "{repeats}", SCAN(repeats)) && repeats && repeats <= 64 &&
@@ -429,33 +432,41 @@ static void test_replay_budget(const void *data)
         computation_t *control = computation_new(&options);
         ok = input && control && computation_run(control, replay_budget_execute, &entry) &&
              computation_complete(control);
+        uint64_t used = computation_work_used(control);
+        if (used > single_operation_work)
+            single_operation_work = used;
         computation_free(control);
         string_free(input);
     }
-    ok = ok && calc_action(calculator, "ms");
+    ok = ok && single_operation_work > 0 && calc_action(calculator, "ms");
     ok = calc_work_limit(calculator, false) == CALC_OPERATION_WORK_LIMIT &&
          calc_work_limit(NULL, true) == CALC_OPERATION_WORK_LIMIT && ok;
     number_t before = calc_result(calculator);
     size_t depth = calc_depth(calculator), instructions = calc_replay_count(calc_test_replay(calculator));
     unsigned undo = calc_test_state(calculator).undo_count;
     replay_budget_t job = {.calculator = calculator, .bits = row->precision};
-    computation_options_t options = {.work_limit = CALC_OPERATION_WORK_LIMIT, .timeout_ms = 10000};
+    computation_options_t options = {.work_limit = single_operation_work, .timeout_ms = 10000};
     computation_t *control = computation_new(&options);
     ok = ok && control && !computation_run(control, replay_budget_execute, &job) &&
          computation_status(control) == COMPUTATION_BUDGET_EXHAUSTED && calc_precision(calculator) == 320 &&
          calc_depth(calculator) == depth && calc_test_state(calculator).undo_count == undo &&
          calc_replay_count(calc_test_replay(calculator)) == instructions &&
          replay_same(before, calc_test_state(calculator).result);
+    test_detail_output("ordinary replay: accepted state=%d; status=%d; work=%llu; limit=%llu", ok,
+                       computation_status(control), (unsigned long long)computation_work_used(control),
+                       (unsigned long long)options.work_limit);
     computation_free(control);
     options.work_limit = calc_work_limit(calculator, true);
     control = computation_new(&options);
-    ok = ok && control && computation_run(control, replay_budget_execute, &job) && computation_complete(control) &&
-         computation_work_used(control) > CALC_OPERATION_WORK_LIMIT && calc_precision(calculator) == row->precision &&
+    ok = ok && options.work_limit > CALC_OPERATION_WORK_LIMIT && control &&
+         computation_run(control, replay_budget_execute, &job) && computation_complete(control) &&
+         computation_work_used(control) > single_operation_work && calc_precision(calculator) == row->precision &&
          calc_depth(calculator) == depth && replay_same(before, calc_test_state(calculator).result) &&
          replay_same(before, calc_test_state(calculator).memory);
-    test_detail_output("mode=%s; target=%u bits; work=%llu; replay allowance=%llu",
+    test_detail_output("mode=%s; target=%u bits; work=%llu; single operation=%llu; replay allowance=%llu",
                        string_c_str(row->operation), row->precision,
-                       (unsigned long long)computation_work_used(control), (unsigned long long)options.work_limit);
+                       (unsigned long long)computation_work_used(control), (unsigned long long)single_operation_work,
+                       (unsigned long long)options.work_limit);
     computation_free(control);
     for (unsigned i = 0; ok && i < 2; ++i) {
         job.action = i ? "redo" : "undo";

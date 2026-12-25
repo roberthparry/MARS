@@ -13,19 +13,19 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "expint_reference.h"
-#define MARS_NUMBER2_INVEXPINT_REFERENCE_ACCESS
+#define MARS_NUMBER_INVEXPINT_REFERENCE_ACCESS
 #include "invexpint_reference.h"
 #include "invexpint_complex_reference.h"
 
-static bool original(number2_t value, mpfr_ptr output)
+static bool original(number_t value, mpfr_ptr output)
 {
-    const char *name = num2_is_exact(value) ? NULL : num2_constant_name(value);
-    if (!name) return test_num2_snapshot_to_mpfr(value, output);
-    if (!strcmp(name, num2_constant_name(NUM2_PI))) mpfr_const_pi(output, MPFR_RNDN);
-    else if (!strcmp(name, num2_constant_name(NUM2_EULER_MASCHERONI))) mpfr_const_euler(output, MPFR_RNDN);
+    const char *name = num_is_exact(value) ? NULL : num_constant_name(value);
+    if (!name) return test_num_snapshot_to_mpfr(value, output);
+    if (!strcmp(name, num_constant_name(NUM_PI))) mpfr_const_pi(output, MPFR_RNDN);
+    else if (!strcmp(name, num_constant_name(NUM_EULER_MASCHERONI))) mpfr_const_euler(output, MPFR_RNDN);
     else return false;
     return true;
 }
@@ -49,10 +49,10 @@ static bool close_component(mpfr_srcptr correction, mpfr_srcptr point, mpfr_prec
 }
 
 /* The candidate supplies original representation only, never iteration data or numerical reference digits. */
-bool test_invexpint_complex_reference(number2_t source, unsigned family, size_t guard, mpc_ptr output)
+bool test_invexpint_complex_reference(number_t source, unsigned family, size_t guard, mpc_ptr output)
 {
-    if (!output || family > 2 || guard < 256 || !num2_is_finite(source)) return false;
-    number2_t parts[] = {num2_real_part(source), num2_imag_part(source)};
+    if (!output || family > 2 || guard < 256 || !num_is_finite(source)) return false;
+    number_t parts[] = {num_real_part(source), num_imag_part(source)};
     mpfr_t probe;
     mpfr_init2(probe, 128);
     bool ok = original(parts[1], probe) && !mpfr_zero_p(probe);
@@ -61,7 +61,7 @@ bool test_invexpint_complex_reference(number2_t source, unsigned family, size_t 
     size_t bits = 2 * (size_t)mpc_get_prec(output) + guard + separation + 64;
     mpfr_clear(probe);
     if (!ok || bits > 131072) {
-        num2_destroy(parts); num2_destroy(parts + 1);
+        num_destroy(parts); num_destroy(parts + 1);
         return false;
     }
     mpfr_prec_t working = (mpfr_prec_t)bits;
@@ -70,7 +70,7 @@ bool test_invexpint_complex_reference(number2_t source, unsigned family, size_t 
     mpc_init2(derivative, working); mpc_init2(residual, working); mpc_init2(correction, working);
     mpc_init2(trial, working);
     ok = original(parts[0], mpc_realref(target)) && original(parts[1], mpc_imagref(target));
-    num2_destroy(parts); num2_destroy(parts + 1);
+    num_destroy(parts); num_destroy(parts + 1);
     ok = ok && invexpint_reference(mpc_realref(point), mpc_realref(target), family == 1, bits);
     mpfr_set_zero(mpc_imagref(point), 1);
     ok = ok && slope(derivative, point, family == 1);

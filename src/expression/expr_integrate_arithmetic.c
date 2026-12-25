@@ -3250,6 +3250,31 @@ static expr_t *integrate_div_rule_dispatch(unsigned int features, const expr_t *
 
 expr_t *integrate_div_rule(const expr_t *expr, const expr_t *wrt)
 {
+    expr_t *factor = NULL, *rest = NULL;
+    if (expr && expr_is_mul(expr->a) && expr->b && depends_on_wrt(expr->b, wrt) &&
+        split_wrt_independent_radical_factor(expr->a, wrt, &factor, &rest)) {
+        expr_t *quotient = expr_div(rest, expr->b);
+        expr_t *inner = quotient ? expr_integrate_dispatch(quotient, wrt) : NULL;
+        expr_t *product = inner ? integrate_scale_antiderivative_sum(factor, inner) : NULL;
+        expr_free(inner);
+        expr_free(quotient);
+        expr_free(rest);
+        expr_free(factor);
+        if (product)
+            return simplify_owned(product);
+    }
+    if (expr && expr->a && expr_is_mul(expr->b) && depends_on_wrt(expr->b, wrt) &&
+        split_wrt_independent_radical_factor(expr->b, wrt, &factor, &rest)) {
+        expr_t *quotient = expr_div(expr->a, rest);
+        expr_t *inner = quotient ? expr_integrate_dispatch(quotient, wrt) : NULL;
+        expr_t *out = inner ? expr_div(inner, factor) : NULL;
+        expr_free(inner);
+        expr_free(quotient);
+        expr_free(rest);
+        expr_free(factor);
+        if (out)
+            return simplify_owned(out);
+    }
     unsigned int features = integrate_div_rule_features(expr, wrt);
     expr_t *matched = integrate_trigonometric_progression_closed_form(expr, wrt);
 

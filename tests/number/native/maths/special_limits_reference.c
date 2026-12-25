@@ -4,7 +4,7 @@
  *
  * Direct MPFR functions stay direct entries in the operation table. Composite Gaussian and integral
  * references evaluate their defining real formulas with independent MPFR temporaries. Bracketed inverse
- * error references supply no seed or coefficient to Number2. This file never enters the numerical archive.
+ * error references supply no seed or coefficient to Number. This file never enters the numerical archive.
  */
 #include <limits.h>
 #include <mpfr.h>

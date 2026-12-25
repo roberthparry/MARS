@@ -13,7 +13,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "expint_reference.h"
 
@@ -69,54 +69,54 @@ static void reference(mpc_ptr output, unsigned extra)
 
 int main(void)
 {
-    const char *choice = getenv("NUMBER2_LI_PRECISION");
+    const char *choice = getenv("NUMBER_LI_PRECISION");
     precision = choice ? strtoul(choice, NULL, 10) : 53;
-    require(!num2_set_default_prec_bits(precision), "selected precision");
+    require(!num_set_default_prec_bits(precision), "selected precision");
     mpc_t expected, confirmed, actual;
     mpc_init2(expected, precision);
     mpc_init2(confirmed, precision);
     mpc_init2(actual, precision);
     int saved = fegetround();
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
-    const char *selected = getenv("NUMBER2_LI_CASE");
+    const char *selected = getenv("NUMBER_LI_CASE");
     for (selected_case = 0; selected_case < 6; ++selected_case) {
         if (selected && selected_case != strtoul(selected, NULL, 10))
             continue;
-        number2_t r = selected_case == 0 ? num2_create_from_frac(17, 43) :
-                      selected_case == 1 ? num2_clone(NUM2_PI) :
-                      selected_case == 2 ? num2_clone(NUM2_EULER_MASCHERONI) :
-                      selected_case == 3 ? num2_create_from_long(-1) :
-                      selected_case == 5 ? num2_create_from_frac(3, 5) : num2_create_from_frac(4097, 4096);
-        number2_t i = selected_case == 0 ? num2_create_from_frac(19, 47) :
-                      selected_case == 1 ? num2_create_from_frac(1, 3) :
-                      selected_case == 2 ? num2_create_from_frac(-1, 7) :
-                      selected_case == 3 ? num2_create_from_frac(1, 1000000007) :
-                      selected_case == 5 ? num2_create_from_frac(4, 5) : num2_create_from_double(-0.0);
-        number2_t source = num2_create_from_parts(r, i), snapshot = num2_clone(source);
-        require(num2_is_valid(source) && num2_is_valid(snapshot), "original exact/named components");
+        number_t r = selected_case == 0 ? num_create_from_frac(17, 43) :
+                      selected_case == 1 ? num_clone(NUM_PI) :
+                      selected_case == 2 ? num_clone(NUM_EULER_MASCHERONI) :
+                      selected_case == 3 ? num_create_from_long(-1) :
+                      selected_case == 5 ? num_create_from_frac(3, 5) : num_create_from_frac(4097, 4096);
+        number_t i = selected_case == 0 ? num_create_from_frac(19, 47) :
+                      selected_case == 1 ? num_create_from_frac(1, 3) :
+                      selected_case == 2 ? num_create_from_frac(-1, 7) :
+                      selected_case == 3 ? num_create_from_frac(1, 1000000007) :
+                      selected_case == 5 ? num_create_from_frac(4, 5) : num_create_from_double(-0.0);
+        number_t source = num_create_from_parts(r, i), snapshot = num_clone(source);
+        require(num_is_valid(source) && num_is_valid(snapshot), "original exact/named components");
         reference(expected, 512);
         reference(confirmed, 1024);
         require(!mpc_cmp(expected, confirmed), "two independently widened final roundings");
         for (selected_mode = 0; selected_mode < 4; ++selected_mode) {
             require(!fesetround(modes[selected_mode]), "select host mode");
-            number2_t result = num2_Li(source);
-            require(num2_is_valid(result), "owning native result");
-            number2_t real = num2_real_part(result), imaginary = num2_imag_part(result);
-            require(test_num2_to_mpfr(real, mpc_realref(actual)) &&
-                    test_num2_to_mpfr(imaginary, mpc_imagref(actual)) &&
+            number_t result = num_Li(source);
+            require(num_is_valid(result), "owning native result");
+            number_t real = num_real_part(result), imaginary = num_imag_part(result);
+            require(test_num_to_mpfr(real, mpc_realref(actual)) &&
+                    test_num_to_mpfr(imaginary, mpc_imagref(actual)) &&
                     !mpc_cmp(actual, expected), "regenerated original coordinates and final rounding");
-            require(num2_get_effective_prec_bits(real) == precision && num2_get_effective_prec_bits(imaginary) == precision &&
-                    num2_eq(source, snapshot) && num2_get_default_prec_bits() == precision &&
+            require(num_get_effective_prec_bits(real) == precision && num_get_effective_prec_bits(imaginary) == precision &&
+                    num_eq(source, snapshot) && num_get_default_prec_bits() == precision &&
                     fegetround() == modes[selected_mode], "precision, source, default and mode unchanged");
-            num2_destroy(&imaginary);
-            num2_destroy(&real);
-            num2_destroy(&result);
+            num_destroy(&imaginary);
+            num_destroy(&real);
+            num_destroy(&result);
         }
         require(!fesetround(saved), "restore host mode");
-        num2_destroy(&snapshot);
-        num2_destroy(&source);
-        num2_destroy(&i);
-        num2_destroy(&r);
+        num_destroy(&snapshot);
+        num_destroy(&source);
+        num_destroy(&i);
+        num_destroy(&r);
     }
     mpc_clear(expected);
     mpc_clear(confirmed);

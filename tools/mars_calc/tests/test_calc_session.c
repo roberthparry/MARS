@@ -106,7 +106,9 @@ static void test_session_numeric_case(const void *data)
     string_t *record = number_storage_encode(value);
     num_set_default_prec_bits(53);
     number_t restored = record ? number_storage_decode(record) : NUM_NAN;
-    ok = record && (unsigned)(string_c_str(record)[0] - '0') == tag && session_same_number(value, restored) && ok;
+    static const unsigned canonical_tags[] = {5, 5, 7, 3, 4, 5, 7, 7, 8, 9};
+    ok = record && tag < sizeof canonical_tags / sizeof *canonical_tags &&
+         (unsigned)(string_c_str(record)[0] - '0') == canonical_tags[tag] && session_same_number(value, restored) && ok;
     ok = num_get_default_prec_bits() == 53 && ok;
     num_set_default_prec_bits(bits);
     if (tag == 0 && num_is_zero(value))
@@ -121,7 +123,7 @@ static void test_session_numeric_case(const void *data)
     num_destroy(&restored);
     string_free(record);
     num_set_default_prec_bits(precision);
-    TEST_ASSERT_TRUE(ok, "numeric storage retains backend words, exact values and original precision");
+    TEST_ASSERT_TRUE(ok, "canonical numeric storage retains complete binary values, exact values and original precision");
 }
 
 static void test_session_numeric_records(void)

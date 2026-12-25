@@ -4,7 +4,7 @@
  *
  * Each recurrence factor is logged independently, including negative-real factors. The reference
  * normalisation and coefficients are computed with MPFR pi, zeta and factorial operations instead of
- * Number2's native Bernoulli cache. Extra working bits and a separately reduced tail support paired
+ * Number's native Bernoulli cache. Extra working bits and a separately reduced tail support paired
  * widening checks; every reference allocation is released and no candidate mathematics is called.
  */
 #include <limits.h>
@@ -12,34 +12,34 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "gamma_complex_reference.h"
 
 /* Compute at wider precision than either the requested reference or its retained tail. */
-bool test_gamma_complex_reference(number2_t source, bool logarithmic, size_t guard, mpc_ptr output)
+bool test_gamma_complex_reference(number_t source, bool logarithmic, size_t guard, mpc_ptr output)
 {
-    if (!guard || guard > 65536 || !output || !num2_is_valid(source) || num2_is_real(source))
+    if (!guard || guard > 65536 || !output || !num_is_valid(source) || num_is_real(source))
         return false;
     size_t target = (size_t)mpfr_get_prec(mpc_realref(output)), working = target + guard + 96;
     if (working > 131072)
         return false;
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
     mpfr_t probe;
     mpfr_init2(probe, 64);
-    bool probed = test_num2_real_to_mpfr(imaginary, probe);
+    bool probed = test_num_real_to_mpfr(imaginary, probe);
     mpfr_exp_t exponent = probed && !mpfr_zero_p(probe) ? mpfr_get_exp(probe) : 0;
     mpfr_clear(probe);
     if (!probed || exponent < -60000) {
-        num2_destroy(&real);
-        num2_destroy(&imaginary);
+        num_destroy(&real);
+        num_destroy(&imaginary);
         return false;
     }
     if (exponent < 0)
         working += 2 * (size_t)-exponent;
     if (working > 131072) {
-        num2_destroy(&real);
-        num2_destroy(&imaginary);
+        num_destroy(&real);
+        num_destroy(&imaginary);
         return false;
     }
     mpc_t input, z, correction, term, inverse, square, power, sum, final;
@@ -48,10 +48,10 @@ bool test_gamma_complex_reference(number2_t source, bool logarithmic, size_t gua
     mpc_init2(power, working); mpc_init2(sum, working); mpc_init2(final, working);
     mpfr_t pi, denominator, coefficient, factorial, zeta, norm;
     mpfr_inits2(working, pi, denominator, coefficient, factorial, zeta, norm, (mpfr_ptr)0);
-    bool ok = test_num2_real_to_mpfr(real, mpc_realref(input)) &&
-              test_num2_real_to_mpfr(imaginary, mpc_imagref(input));
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+    bool ok = test_num_real_to_mpfr(real, mpc_realref(input)) &&
+              test_num_real_to_mpfr(imaginary, mpc_imagref(input));
+    num_destroy(&real);
+    num_destroy(&imaginary);
     if (!ok)
         goto finish;
     mpc_set(z, input, MPC_RNDNN);

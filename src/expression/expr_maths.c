@@ -484,6 +484,16 @@ number_t eval_erfcinv(expr_t *expr)
 }
 number_t eval_gamma(expr_t *expr)
 {
+    number_t input = expr_eval_num_internal(expr->a);
+    unsigned long index;
+    size_t precision = num_get_effective_prec_bits(input);
+    /* Preserve the exact factorial identity when its complete value fits the caller's working budget. */
+    if (num_is_exact(input) && num_to_ulong(input, &index) && index > 0 && index <= precision) {
+        number_t factorial = num_factorial(index - 1);
+        if (num_is_valid(factorial) && num_bit_length(factorial) <= precision)
+            return factorial;
+        num_destroy(&factorial);
+    }
     return expr_eval_unary_num(expr, num_gamma);
 }
 number_t eval_digamma(expr_t *expr)
@@ -584,7 +594,7 @@ number_t eval_lerch_phi(expr_t *expr)
     z = expr_eval_num_internal((expr_t *)z_expr);
     s = expr_eval_num_internal((expr_t *)s_expr);
     a = expr_eval_num_internal((expr_t *)a_expr);
-    return number_lerch_phi(z, s, a);
+    return num_lerch_phi(z, s, a);
 }
 number_t eval_legendre_chi(expr_t *expr)
 {

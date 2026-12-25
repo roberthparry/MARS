@@ -15,9 +15,9 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions, selected_precision, executed_cases;
@@ -58,11 +58,11 @@ static void check_case(void)
 {
     ++executed_cases;
     size_t precision = selected_precision;
-    require(!num2_set_default_prec_bits(precision), "set source precision");
-    number2_t source = exact_source ? test_num2_from_mpfr(exact_source) : num2_create_from_double(selected_input);
-    number2_t snapshot = num2_clone(source);
-    require(num2_is_valid(source) && num2_is_valid(snapshot), "capture source");
-    numr_t real = num2_real_borrow(source);
+    require(!num_set_default_prec_bits(precision), "set source precision");
+    number_t source = exact_source ? test_num_from_mpfr(exact_source) : num_create_from_double(selected_input);
+    number_t snapshot = num_clone(source);
+    require(num_is_valid(source) && num_is_valid(snapshot), "capture source");
+    numr_t real = num_real_borrow(source);
     numf_t *owned = NULL;
     const numf_t *finite = numr_float_operand(&real, precision, &owned);
     require(finite && !owned, "borrow original finite value");
@@ -70,7 +70,7 @@ static void check_case(void)
     mpfr_init2(input, precision);
     mpfr_init2(expected, precision);
     mpfr_inits2(precision + 256, reference, actual, difference, radius, (mpfr_ptr)0);
-    require(test_num2_to_mpfr(source, input), "export original dyadic");
+    require(test_num_to_mpfr(source, input), "export original dyadic");
     if (selected_complement)
         mpfr_erfc(expected, input, MPFR_RNDN);
     else
@@ -79,15 +79,15 @@ static void check_case(void)
     int saved_mode = fegetround();
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         require(!fesetround(modes[mode]), "set host rounding mode");
-        number2_t result = (selected_complement ? num2_erfc(source) : num2_erf(source));
-        require(num2_is_valid(result) && test_num2_to_mpfr(result, actual) && mpfr_equal_p(actual, expected),
+        number_t result = (selected_complement ? num_erfc(source) : num_erf(source));
+        require(num_is_valid(result) && test_num_to_mpfr(result, actual) && mpfr_equal_p(actual, expected),
                 "owning candidate rounding in every host mode");
-        require(fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+        require(fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                 "unchanged host mode and precision");
-        num2_destroy(&result);
+        num_destroy(&result);
     }
     require(!fesetround(saved_mode), "restore host mode");
-    const char *extra_selection = getenv("NUMBER2_ERROR_EXTRA");
+    const char *extra_selection = getenv("NUMBER_ERROR_EXTRA");
     size_t extra = extra_selection ? (size_t)strtoull(extra_selection, NULL, 10) : 80;
     bool accepted = false;
     for (unsigned retry = 0; retry < 12; ++retry) {
@@ -95,8 +95,8 @@ static void check_case(void)
         work_request_t request = {finite, working, selected_complement, 0};
         numf_t *approximation = numf_workspace_run(evaluate, &request);
         require(approximation != NULL, "native work owner");
-        number2_t exposed = num2_float_publish(approximation);
-        require(num2_is_valid(exposed), "expose work owner");
+        number_t exposed = num_float_publish(approximation);
+        require(num_is_valid(exposed), "expose work owner");
         mpfr_set_prec(reference, working + 256);
         mpfr_set_prec(actual, working + 256);
         mpfr_set_prec(difference, working + 256);
@@ -105,7 +105,7 @@ static void check_case(void)
             mpfr_erfc(reference, input, MPFR_RNDN);
         else
             mpfr_erf(reference, input, MPFR_RNDN);
-        require(test_num2_to_mpfr(exposed, actual), "export work digits");
+        require(test_num_to_mpfr(exposed, actual), "export work digits");
         mpfr_sub(difference, actual, reference, MPFR_RNDN);
         mpfr_abs(difference, difference, MPFR_RNDN);
         numf_t *rounded = NULL;
@@ -124,43 +124,43 @@ static void check_case(void)
                      numf_round_relative(approximation, allowance < 0 ? 0 : (unsigned)allowance,
                                           precision, &rounded);
         }
-        if (getenv("NUMBER2_ERROR_TRACE"))
+        if (getenv("NUMBER_ERROR_TRACE"))
             printf("TRACE p=%zu x=%.17g complement=%d working=%zu error=%lld status=%d\n",
                    precision, selected_input, selected_complement, working, (long long)request.error, status);
-        num2_destroy(&exposed);
+        num_destroy(&exposed);
         require(status >= 0, "final endpoint decision");
         if (status > 0) {
-            number2_t result = num2_float_publish(rounded);
-            require(num2_is_valid(result) && test_num2_to_mpfr(result, actual), "independent final owner");
+            number_t result = num_float_publish(rounded);
+            require(num_is_valid(result) && test_num_to_mpfr(result, actual), "independent final owner");
             require(mpfr_equal_p(actual, expected), "independent final rounding");
             require(!mpfr_zero_p(expected) || mpfr_signbit(actual) == mpfr_signbit(expected), "zero sign");
-            require(num2_get_effective_prec_bits(result) == precision, "requested final precision");
-            num2_destroy(&result);
+            require(num_get_effective_prec_bits(result) == precision, "requested final precision");
+            num_destroy(&result);
             accepted = true;
             break;
         }
         extra *= 2;
     }
-    require(accepted && num2_eq(source, snapshot), "converged without source mutation");
-    num2_destroy(&snapshot);
-    num2_destroy(&source);
+    require(accepted && num_eq(source, snapshot), "converged without source mutation");
+    num_destroy(&snapshot);
+    num_destroy(&source);
     mpfr_clears(input, expected, reference, actual, difference, radius, (mpfr_ptr)0);
 }
 
 static void check_original_sources(void)
 {
     const size_t precisions[] = {53, 106, 256, 1024};
-    size_t saved = num2_get_default_prec_bits();
+    size_t saved = num_get_default_prec_bits();
     for (unsigned p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         selected_precision = precisions[p];
-        require(!num2_set_default_prec_bits(selected_precision), "set exact/named precision");
-        number2_t sources[] = {NUM2_PI, num2_create_from_frac(17, 43), num2_create_from_frac(-17, 43)};
+        require(!num_set_default_prec_bits(selected_precision), "set exact/named precision");
+        number_t sources[] = {NUM_PI, num_create_from_frac(17, 43), num_create_from_frac(-17, 43)};
         mpfr_t input, wide, expected, confirmed, actual;
         mpfr_inits2(selected_precision, expected, confirmed, actual, (mpfr_ptr)0);
         mpfr_inits2(selected_precision + 1024, input, wide, (mpfr_ptr)0);
         for (unsigned index = 0; index < sizeof(sources) / sizeof(*sources); ++index) {
-            number2_t snapshot = num2_clone(sources[index]);
-            require(num2_is_valid(sources[index]) && num2_is_valid(snapshot), "retain original exact/named source");
+            number_t snapshot = num_clone(sources[index]);
+            require(num_is_valid(sources[index]) && num_is_valid(snapshot), "retain original exact/named source");
             for (unsigned complement = 0; complement < 2; ++complement) {
                 ++executed_cases;
                 for (unsigned pass = 0; pass < 2; ++pass) {
@@ -179,20 +179,20 @@ static void check_original_sources(void)
                     mpfr_set(pass ? confirmed : expected, wide, MPFR_RNDN);
                 }
                 require(mpfr_equal_p(expected, confirmed), "two wider original-source reference roundings");
-                number2_t result = complement ? num2_erfc(sources[index]) : num2_erf(sources[index]);
-                require(num2_is_valid(result) && test_num2_to_mpfr(result, actual) && mpfr_equal_p(actual, expected),
+                number_t result = complement ? num_erfc(sources[index]) : num_erf(sources[index]);
+                require(num_is_valid(result) && test_num_to_mpfr(result, actual) && mpfr_equal_p(actual, expected),
                         "public exact/named result");
-                require(num2_get_prec_bits(result) == selected_precision &&
-                        num2_get_default_prec_bits() == selected_precision && num2_eq(sources[index], snapshot),
+                require(num_get_prec_bits(result) == selected_precision &&
+                        num_get_default_prec_bits() == selected_precision && num_eq(sources[index], snapshot),
                         "exact/named precision and source preservation");
-                num2_destroy(&result);
+                num_destroy(&result);
             }
-            num2_destroy(&snapshot);
-            num2_destroy(sources + index);
+            num_destroy(&snapshot);
+            num_destroy(sources + index);
         }
         mpfr_clears(input, wide, expected, confirmed, actual, (mpfr_ptr)0);
     }
-    require(!num2_set_default_prec_bits(saved), "restore exact/named precision");
+    require(!num_set_default_prec_bits(saved), "restore exact/named precision");
 }
 
 int main(void)
@@ -201,7 +201,7 @@ int main(void)
     const double inputs[] = {0, -0.0, .125, -.125, 1, -1, 2, -2, 4, -4, 8, -8, 10, -10, 16, -16,
                               32, -32, 1e-100, -1e-100, .375, -.375, .49999999999999994, -.49999999999999994,
                               64, -64, 90.5, -90.5, 128, -128};
-    const char *precision_selection = getenv("NUMBER2_ERROR_PRECISION"), *case_selection = getenv("NUMBER2_ERROR_CASE");
+    const char *precision_selection = getenv("NUMBER_ERROR_PRECISION"), *case_selection = getenv("NUMBER_ERROR_CASE");
     size_t chosen_precision = precision_selection ? (size_t)strtoull(precision_selection, NULL, 10) : SIZE_MAX;
     size_t chosen_case = case_selection ? (size_t)strtoull(case_selection, NULL, 10) : SIZE_MAX;
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {

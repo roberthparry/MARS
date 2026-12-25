@@ -3,17 +3,17 @@
  * @brief Independent original-source incomplete-Gamma references for local tests and owning timings.
  *
  * MPFR/MPC defining series, exact finite integer polynomials and independently widened complete
- * Gamma values supply expected output components. The reference never calls a native Number2
+ * Gamma values supply expected output components. The reference never calls a native Number
  * mathematical function. It captures source component metadata before selecting its wider budget.
  */
-#ifndef MARS_NUMBER2_GAMMA_INC_REFERENCE_H
-#define MARS_NUMBER2_GAMMA_INC_REFERENCE_H
+#ifndef MARS_NUMBER_GAMMA_INC_REFERENCE_H
+#define MARS_NUMBER_GAMMA_INC_REFERENCE_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Evaluate an independently widened principal incomplete-Gamma reference.
@@ -28,6 +28,6 @@
  * temporaries are released and independent destinations permit reentrant calls. This helper is
  * linked only into reference executables, never into the native numerical archive.
  */
-bool test_gamma_inc_reference(number2_t shape, number2_t coordinate, unsigned kind, size_t guard, mpc_ptr output);
+bool test_gamma_inc_reference(number_t shape, number_t coordinate, unsigned kind, size_t guard, mpc_ptr output);
 
 #endif

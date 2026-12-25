@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <mpfr.h>
 
-#define MARS_NUMBER2_INVEXPINT_REFERENCE_ACCESS
+#define MARS_NUMBER_INVEXPINT_REFERENCE_ACCESS
 #include "invexpint_reference.h"
 
 bool invexpint_reference(mpfr_ptr output, mpfr_srcptr source, bool complement, size_t working)

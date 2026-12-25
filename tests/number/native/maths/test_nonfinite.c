@@ -18,67 +18,67 @@
 #include <sqlite3.h>
 #include <stdint.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_DISPATCH_INTERNAL_ACCESS
-#include "number2_dispatch_internal.h"
-#define MARS_NUMBER2_COMPLEX_INTERNAL_ACCESS
-#include "number2_complex_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
+#include "number_dispatch_internal.h"
+#define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
+#include "number_complex_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
 #include "test_harness.h"
 #include "root_capture_fixture.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 
-static number2_t invalid(const char *real, const char *imaginary)
+static number_t invalid(const char *real, const char *imaginary)
 {
     (void)real; (void)imaginary;
-    return (number2_t){0};
+    return (number_t){0};
 }
 
-static number2_t literal(const char *real, const char *imaginary)
+static number_t literal(const char *real, const char *imaginary)
 {
     (void)imaginary;
-    return num2_create_from_string(real);
+    return num_create_from_string(real);
 }
 
-static number2_t native(const char *real, const char *imaginary)
+static number_t native(const char *real, const char *imaginary)
 {
     (void)imaginary;
-    return num2_create_from_double(strtod(real, NULL));
+    return num_create_from_double(strtod(real, NULL));
 }
 
-static number2_t pair(const char *real, const char *imaginary)
+static number_t pair(const char *real, const char *imaginary)
 {
-    return num2_create_from_qfloat((qfloat_t){strtod(real, NULL), strtod(imaginary, NULL)});
+    return num_create_from_qfloat((qfloat_t){strtod(real, NULL), strtod(imaginary, NULL)});
 }
 
-static number2_t cartesian(const char *real, const char *imaginary)
+static number_t cartesian(const char *real, const char *imaginary)
 {
     qcomplex_t value = {.re = {strtod(real, NULL), 0}, .im = {strtod(imaginary, NULL), 0}};
-    return num2_create_from_qcomplex(value);
+    return num_create_from_qcomplex(value);
 }
 
-static number2_t parts(const char *real, const char *imaginary)
+static number_t parts(const char *real, const char *imaginary)
 {
-    number2_t r = num2_create_from_string(real), i = num2_create_from_string(imaginary);
-    number2_t result = num2_create_from_parts(r, i);
-    num2_destroy(&r); num2_destroy(&i);
+    number_t r = num_create_from_string(real), i = num_create_from_string(imaginary);
+    number_t result = num_create_from_parts(r, i);
+    num_destroy(&r); num_destroy(&i);
     return result;
 }
 
-static number2_t constant(const char *real, const char *imaginary)
+static number_t constant(const char *real, const char *imaginary)
 {
     (void)imaginary;
-    number2_t result = {0};
-    if (!test_assert_true(num2_constant_value(real, &result), __FILE__, __LINE__, "constant alias lookup"))
-        return (number2_t){0};
+    number_t result = {0};
+    if (!test_assert_true(num_constant_value(real, &result), __FILE__, __LINE__, "constant alias lookup"))
+        return (number_t){0};
     return result;
 }
 
-typedef number2_t (*constructor_fn)(const char *real, const char *imaginary);
+typedef number_t (*constructor_fn)(const char *real, const char *imaginary);
 static const constructor_fn constructors[] = {
     [0] = invalid,
     [1] = literal,
@@ -100,56 +100,63 @@ static void check_value(sqlite3 *database, sqlite3_stmt *row)
     bool finite = sqlite3_column_int(row, 6), is_real = sqlite3_column_int(row, 7);
     bool zero = sqlite3_column_int(row, 8);
     TEST_ASSERT_TRUE(construction < sizeof(constructors) / sizeof(*constructors), "constructor identity");
-    TEST_ASSERT_TRUE(!num2_set_default_prec_bits(bits), "source precision selection");
+    TEST_ASSERT_TRUE(!num_set_default_prec_bits(bits), "source precision selection");
     int original_mode = fegetround();
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
-        NUM2_SCOPE(scope);
+        NUM_SCOPE(scope);
         TEST_ASSERT_TRUE(scope && !fesetround(modes[mode]), "ordinary owner scope and host rounding selection");
-        number2_t value = constructors[construction](real, imaginary);
-        TEST_ASSERT_TRUE(num2_is_valid(value) == (construction != 0), "valid NaN distinct from an invalid handle");
+        number_t value = constructors[construction](real, imaginary);
+        TEST_ASSERT_TRUE(num_is_valid(value) == (construction != 0), "valid NaN distinct from an invalid handle");
+        if (construction) {
+            size_t capture_bits = construction == 2 ? 53 : construction == 3 || construction == 4 ? 106 :
+                                  num_is_exact(value) ? 0 : bits;
+            TEST_ASSERT_TRUE(num_get_prec_bits(value) == capture_bits,
+                    "native constructors retain their documented capture precision");
+            TEST_ASSERT_TRUE(!num_set_prec_bits(&value, bits), "explicit selected special-value precision");
+        }
         errno = ENOSPC;
-        TEST_ASSERT_TRUE(num2_is_nan(value) == (!construction || (flags & 2) != 0), "Number-compatible NaN classification");
+        TEST_ASSERT_TRUE(num_is_nan(value) == (!construction || (flags & 2) != 0), "Number-compatible NaN classification");
         if (!construction)
-            TEST_ASSERT_TRUE(num2_is_nan(value), "cleared-handle query retains the established NaN contract");
-        TEST_ASSERT_TRUE(num2_is_inf(value) == ((flags & 1) != 0), "independent infinity classification");
-        TEST_ASSERT_TRUE(num2_is_finite(value) == finite, "finite classification excludes invalid handles");
-        TEST_ASSERT_TRUE(num2_is_real(value) == is_real, "real or Cartesian classification");
-        TEST_ASSERT_TRUE(num2_is_zero(value) == zero, "special values are never finite zero");
+            TEST_ASSERT_TRUE(num_is_nan(value), "cleared-handle query retains the established NaN contract");
+        TEST_ASSERT_TRUE(num_is_inf(value) == ((flags & 1) != 0), "independent infinity classification");
+        TEST_ASSERT_TRUE(num_is_finite(value) == finite, "finite classification excludes invalid handles");
+        TEST_ASSERT_TRUE(num_is_real(value) == is_real, "real or Cartesian classification");
+        TEST_ASSERT_TRUE(num_is_zero(value) == zero, "special values are never finite zero");
         if (flags) {
-            TEST_ASSERT_TRUE(!num2_is_integer(value), "special values are not integers");
-            TEST_ASSERT_TRUE(!num2_is_exact(value), "special values are not exact rationals");
+            TEST_ASSERT_TRUE(!num_is_integer(value), "special values are not integers");
+            TEST_ASSERT_TRUE(!num_is_exact(value), "special values are not exact rationals");
         }
         TEST_ASSERT_TRUE(errno == ENOSPC, "classification preserves errno");
         if (construction) {
-            number2_t copy = num2_clone(value);
-            TEST_ASSERT_TRUE(num2_is_valid(copy) && num2_is_nan(copy) == ((flags & 2) != 0) &&
-                    num2_is_inf(copy) == ((flags & 1) != 0), "independent clone classification");
-            num2_destroy(&copy);
-            TEST_ASSERT_TRUE(num2_is_valid(value), "clone release preserves the original owner");
-            if (flags) TEST_ASSERT_TRUE(num2_get_prec_bits(value) == bits, "retained special-value precision policy");
+            number_t copy = num_clone(value);
+            TEST_ASSERT_TRUE(num_is_valid(copy) && num_is_nan(copy) == ((flags & 2) != 0) &&
+                    num_is_inf(copy) == ((flags & 1) != 0), "independent clone classification");
+            num_destroy(&copy);
+            TEST_ASSERT_TRUE(num_is_valid(value), "clone release preserves the original owner");
+            if (flags) TEST_ASSERT_TRUE(num_get_prec_bits(value) == bits, "retained special-value precision policy");
             if (is_real && flags) {
-                double observed = num2_to_double(value);
+                double observed = num_to_double(value);
                 TEST_ASSERT_TRUE((flags & 2) ? isnan(observed) : isinf(observed), "native conversion classification");
-                char *text = num2_to_c_string(value);
+                char *text = num_to_c_string(value);
                 TEST_ASSERT_TRUE(text != NULL, "special round-trip text");
-                number2_t parsed = num2_create_from_string(text);
-                if (!num2_is_valid(parsed) || num2_is_nan(parsed) != ((flags & 2) != 0) ||
-                    num2_is_inf(parsed) != ((flags & 1) != 0))
+                number_t parsed = num_create_from_string(text);
+                if (!num_is_valid(parsed) || num_is_nan(parsed) != ((flags & 2) != 0) ||
+                    num_is_inf(parsed) != ((flags & 1) != 0))
                     fprintf(stderr, "round trip '%s': valid=%d nan=%d inf=%d\n", text,
-                            num2_is_valid(parsed), num2_is_nan(parsed), num2_is_inf(parsed));
-                TEST_ASSERT_TRUE(num2_is_valid(parsed) && num2_is_nan(parsed) == ((flags & 2) != 0) &&
-                        num2_is_inf(parsed) == ((flags & 1) != 0), "special text parses independently");
-                if (!(flags & 2)) TEST_ASSERT_TRUE(!!signbit(num2_to_double(parsed)) == !!signbit(observed),
+                            num_is_valid(parsed), num_is_nan(parsed), num_is_inf(parsed));
+                TEST_ASSERT_TRUE(num_is_valid(parsed) && num_is_nan(parsed) == ((flags & 2) != 0) &&
+                        num_is_inf(parsed) == ((flags & 1) != 0), "special text parses independently");
+                if (!(flags & 2)) TEST_ASSERT_TRUE(!!signbit(num_to_double(parsed)) == !!signbit(observed),
                                          "infinity sign survives text round trip");
                 free(text);
-                number2_t snapshot = num2_const_prec(value, bits + 64);
-                TEST_ASSERT_TRUE(num2_is_valid(snapshot) && num2_get_prec_bits(snapshot) == bits + 64 &&
-                        num2_is_nan(snapshot) == ((flags & 2) != 0) &&
-                        num2_is_inf(snapshot) == ((flags & 1) != 0), "independent wider special snapshot");
+                number_t snapshot = num_const_prec(value, bits + 64);
+                TEST_ASSERT_TRUE(num_is_valid(snapshot) && num_get_prec_bits(snapshot) == bits + 64 &&
+                        num_is_nan(snapshot) == ((flags & 2) != 0) &&
+                        num_is_inf(snapshot) == ((flags & 1) != 0), "independent wider special snapshot");
             }
         }
-        TEST_ASSERT_TRUE(num2_get_default_prec_bits() == bits && fegetround() == modes[mode], "default and host mode survive");
+        TEST_ASSERT_TRUE(num_get_default_prec_bits() == bits && fegetround() == modes[mode], "default and host mode survive");
     }
     TEST_ASSERT_TRUE(!fesetround(original_mode), "restore original host rounding mode");
 }
@@ -194,9 +201,9 @@ static void load_expected(sqlite3 *database, unsigned family, unsigned identity,
     TEST_ASSERT_TRUE(status == SQLITE_DONE && count == (family == 1 ? 1u : 2u), "complete coordinate reference inventory");
 }
 
-static bool finite_matches(number2_t value, const stored_coordinate_t *expected, size_t precision, bool zero_sign)
+static bool finite_matches(number_t value, const stored_coordinate_t *expected, size_t precision, bool zero_sign)
 {
-    numr_t real = num2_real_borrow(value);
+    numr_t real = num_real_borrow(value);
     numf_t *owned = NULL;
     const numf_t *finite = numr_float_operand(&real, precision, &owned);
     numf_view_t view;
@@ -211,7 +218,7 @@ static bool finite_matches(number2_t value, const stored_coordinate_t *expected,
     return ok;
 }
 
-static number2_t binary_source(sqlite3 *database, unsigned id, bool *is_cartesian)
+static number_t binary_source(sqlite3 *database, unsigned id, bool *is_cartesian)
 {
     sqlite3_stmt *row = NULL;
     if (!test_assert_true(sqlite3_prepare_v2(database,
@@ -219,7 +226,7 @@ static number2_t binary_source(sqlite3 *database, unsigned id, bool *is_cartesia
             -1, &row, NULL) == SQLITE_OK && !sqlite3_bind_int(row, 1, (int)id) &&
             sqlite3_step(row) == SQLITE_ROW, __FILE__, __LINE__, "indexed binary original source")) {
         sqlite3_finalize(row);
-        return (number2_t){0};
+        return (number_t){0};
     }
     unsigned construction = (unsigned)sqlite3_column_int(row, 0);
     const char *real = (const char *)sqlite3_column_text(row, 1);
@@ -227,15 +234,15 @@ static number2_t binary_source(sqlite3 *database, unsigned id, bool *is_cartesia
     if (!test_assert_true(construction == 1 || construction == 5, __FILE__, __LINE__,
             "explicit reference source family")) {
         sqlite3_finalize(row);
-        return (number2_t){0};
+        return (number_t){0};
     }
-    number2_t value = constructors[construction](real, imaginary);
+    number_t value = constructors[construction](real, imaginary);
     *is_cartesian = construction == 5;
-    if (!test_assert_true(num2_is_valid(value) && sqlite3_step(row) == SQLITE_DONE,
+    if (!test_assert_true(num_is_valid(value) && sqlite3_step(row) == SQLITE_DONE,
             __FILE__, __LINE__, "one preserved source identity and complete original value")) {
         sqlite3_finalize(row);
-        num2_destroy(&value);
-        return (number2_t){0};
+        num_destroy(&value);
+        return (number_t){0};
     }
     sqlite3_finalize(row);
     return value;
@@ -243,47 +250,47 @@ static number2_t binary_source(sqlite3 *database, unsigned id, bool *is_cartesia
 
 static void check_binary(sqlite3 *database, sqlite3_stmt *row)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     TEST_ASSERT_TRUE(scope != NULL, "binary ordinary lifetime scope");
     unsigned identity = (unsigned)sqlite3_column_int(row, 0);
     unsigned source_ids[2] = {(unsigned)sqlite3_column_int(row, 1), (unsigned)sqlite3_column_int(row, 2)};
     unsigned operation = (unsigned)sqlite3_column_int(row, 3);
     size_t precision = (size_t)sqlite3_column_int(row, 4);
-    TEST_ASSERT_TRUE(operation < 4 && !num2_set_default_prec_bits(precision), "binary operation and precision");
+    TEST_ASSERT_TRUE(operation < 4 && !num_set_default_prec_bits(precision), "binary operation and precision");
     bool cartesian_flags[2] = {0};
-    number2_t sources[] = {binary_source(database, source_ids[0], cartesian_flags),
+    number_t sources[] = {binary_source(database, source_ids[0], cartesian_flags),
                           binary_source(database, source_ids[1], cartesian_flags + 1)};
     load_expected(database, 0, identity, 0, precision);
-    static number2_t (*const operations[])(number2_t, number2_t) = {num2_add, num2_sub, num2_mul, num2_div};
+    static number_t (*const operations[])(number_t, number_t) = {num_add, num_sub, num_mul, num_div};
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     int original_mode = fegetround();
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         TEST_ASSERT_TRUE(!fesetround(modes[mode]), "binary host rounding selection");
-        number2_t result = operations[operation](sources[0], sources[1]);
-        if (!num2_is_valid(result))
+        number_t result = operations[operation](sources[0], sources[1]);
+        if (!num_is_valid(result))
             fprintf(stderr, "binary left=%u right=%u operation=%u bits=%zu\n",
                     source_ids[0], source_ids[1], operation, precision);
-        TEST_ASSERT_TRUE(num2_is_valid(result), "owning special arithmetic result");
+        TEST_ASSERT_TRUE(num_is_valid(result), "owning special arithmetic result");
         for (unsigned component = 0; component < 2; ++component) {
-            number2_t actual = component ? num2_imag_part(result) : num2_real_part(result);
+            number_t actual = component ? num_imag_part(result) : num_real_part(result);
             const stored_coordinate_t *expected = references[0] + component;
             bool nan = expected->kind == 2, infinite = expected->kind == 1;
-            TEST_ASSERT_TRUE(num2_is_valid(actual), "complete arithmetic component");
-            TEST_ASSERT_TRUE(num2_is_nan(actual) == nan && num2_is_inf(actual) == infinite, "independent component class");
+            TEST_ASSERT_TRUE(num_is_valid(actual), "complete arithmetic component");
+            TEST_ASSERT_TRUE(num_is_nan(actual) == nan && num_is_inf(actual) == infinite, "independent component class");
             if (infinite)
-                TEST_ASSERT_TRUE(!!signbit(num2_to_double(actual)) == expected->value.negative, "independent infinity sign");
+                TEST_ASSERT_TRUE(!!signbit(num_to_double(actual)) == expected->value.negative, "independent infinity sign");
             else if (!nan) {
-                TEST_ASSERT_TRUE(finite_matches(actual, expected, precision, !num2_is_exact(actual)),
+                TEST_ASSERT_TRUE(finite_matches(actual, expected, precision, !num_is_exact(actual)),
                         "complete finite component rounding");
-                if (expected->zero && !num2_is_exact(actual))
-                    TEST_ASSERT_TRUE(!!signbit(num2_to_double(actual)) == expected->value.negative, "independent zero sign");
+                if (expected->zero && !num_is_exact(actual))
+                    TEST_ASSERT_TRUE(!!signbit(num_to_double(actual)) == expected->value.negative, "independent zero sign");
             }
-            if (!num2_is_exact(actual) && (!component || cartesian_flags[0] || cartesian_flags[1]))
-                TEST_ASSERT_TRUE(num2_get_prec_bits(actual) == precision, "physical arithmetic component precision");
-            num2_destroy(&actual);
+            if (!num_is_exact(actual) && (!component || cartesian_flags[0] || cartesian_flags[1]))
+                TEST_ASSERT_TRUE(num_get_prec_bits(actual) == precision, "physical arithmetic component precision");
+            num_destroy(&actual);
         }
-        num2_destroy(&result);
-        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+        num_destroy(&result);
+        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                 "arithmetic preserves precision default and host mode");
     }
     TEST_ASSERT_TRUE(!fesetround(original_mode), "restore binary host rounding mode");
@@ -291,13 +298,13 @@ static void check_binary(sqlite3 *database, sqlite3_stmt *row)
 
 static void check_comparison(sqlite3 *database, sqlite3_stmt *row)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     unsigned identity = (unsigned)sqlite3_column_int(row, 0);
     size_t precision = (size_t)sqlite3_column_int(row, 3);
-    TEST_ASSERT_TRUE(scope && !num2_set_default_prec_bits(precision), "comparison scope and original precision");
+    TEST_ASSERT_TRUE(scope && !num_set_default_prec_bits(precision), "comparison scope and original precision");
     bool cartesian_flags[2];
-    number2_t left = binary_source(database, (unsigned)sqlite3_column_int(row, 1), cartesian_flags);
-    number2_t right = binary_source(database, (unsigned)sqlite3_column_int(row, 2), cartesian_flags + 1);
+    number_t left = binary_source(database, (unsigned)sqlite3_column_int(row, 1), cartesian_flags);
+    number_t right = binary_source(database, (unsigned)sqlite3_column_int(row, 2), cartesian_flags + 1);
     if (!comparison_rows)
         TEST_ASSERT_TRUE(sqlite3_prepare_v2(database, "SELECT bits,equal_value,ordered,comparison "
                 "FROM nonfinite_reference_comparison WHERE id=?1", -1, &comparison_rows, NULL) == SQLITE_OK,
@@ -313,16 +320,16 @@ static void check_comparison(sqlite3 *database, sqlite3_stmt *row)
     int original_mode = fegetround();
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         TEST_ASSERT_TRUE(!fesetround(modes[mode]), "comparison host rounding selection");
-        TEST_ASSERT_TRUE(num2_eq(left, right) == equal, "independent componentwise equality including infinity");
-        TEST_ASSERT_TRUE(num2_lt(left, right) == (ordered && order < 0), "independent less-than relation");
-        TEST_ASSERT_TRUE(num2_le(left, right) == (ordered && order <= 0), "independent less-or-equal relation");
-        TEST_ASSERT_TRUE(num2_gt(left, right) == (ordered && order > 0), "independent greater-than relation");
-        TEST_ASSERT_TRUE(num2_ge(left, right) == (ordered && order >= 0), "independent greater-or-equal relation");
+        TEST_ASSERT_TRUE(num_eq(left, right) == equal, "independent componentwise equality including infinity");
+        TEST_ASSERT_TRUE(num_lt(left, right) == (ordered && order < 0), "independent less-than relation");
+        TEST_ASSERT_TRUE(num_le(left, right) == (ordered && order <= 0), "independent less-or-equal relation");
+        TEST_ASSERT_TRUE(num_gt(left, right) == (ordered && order > 0), "independent greater-than relation");
+        TEST_ASSERT_TRUE(num_ge(left, right) == (ordered && order >= 0), "independent greater-or-equal relation");
         if (ordered) {
-            int actual = num2_cmp(left, right);
+            int actual = num_cmp(left, right);
             TEST_ASSERT_TRUE((actual > 0) - (actual < 0) == (order > 0) - (order < 0), "independent real comparison sign");
         }
-        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                 "comparison preserves defaults and host mode");
     }
     TEST_ASSERT_TRUE(!fesetround(original_mode), "restore comparison host rounding mode");
@@ -337,11 +344,11 @@ typedef struct {
 static numf_t *raw_elementary_input, *raw_elementary_answer;
 
 /* Inspect the original embedded coordinate bits before a named result can be regenerated by cloning. */
-static void check_original_limit(number2_t value, const stored_coordinate_t *expected, size_t precision)
+static void check_original_limit(number_t value, const stored_coordinate_t *expected, size_t precision)
 {
-    if (num2_backend_of(&value)->kind != NUMBER2_COMPLEX)
+    if (num_backend_of(&value)->kind != NUMBER_COMPLEX)
         return;
-    const numc_t *cartesian = num2_payload(&value);
+    const numc_t *cartesian = num_payload(&value);
     for (unsigned part = 0; part < 2; ++part) {
         const numr_t *coordinate = numc_component(cartesian, (numc_component_t)part);
         if (numr_kind(coordinate) != NUMR_FLOAT || expected[part].kind)
@@ -358,77 +365,79 @@ static void check_original_limit(number2_t value, const stored_coordinate_t *exp
 static void check_public_elementary(sqlite3 *database, unsigned identity, unsigned operation, double input,
         size_t precision)
 {
-    static number2_t (*const operations[NUMF_MATH_COUNT])(number2_t) = {
-        [NUMF_EXP] = num2_exp,
-        [NUMF_EXPM1] = num2_expm1,
-        [NUMF_EXP2] = num2_exp2,
-        [NUMF_EXP10] = num2_exp10,
-        [NUMF_LOG] = num2_log,
-        [NUMF_LOG1P] = num2_log1p,
-        [NUMF_LOG2] = num2_log2,
-        [NUMF_LOG10] = num2_log10,
-        [NUMF_SIN] = num2_sin,
-        [NUMF_COS] = num2_cos,
-        [NUMF_TAN] = num2_tan,
-        [NUMF_ASIN] = num2_asin,
-        [NUMF_ACOS] = num2_acos,
-        [NUMF_ATAN] = num2_atan,
-        [NUMF_SEC] = num2_sec,
-        [NUMF_COSEC] = num2_cosec,
-        [NUMF_COT] = num2_cot,
-        [NUMF_SINH] = num2_sinh,
-        [NUMF_COSH] = num2_cosh,
-        [NUMF_TANH] = num2_tanh,
-        [NUMF_ASINH] = num2_asinh,
-        [NUMF_ACOSH] = num2_acosh,
-        [NUMF_ATANH] = num2_atanh,
-        [NUMF_SECH] = num2_sech,
-        [NUMF_COSECH] = num2_cosech,
-        [NUMF_COTH] = num2_coth,
-        [NUMF_MATH_SQRT] = num2_sqrt,
-        [NUMF_CUBRT] = num2_cubrt,
-        [NUMF_ASEC] = num2_asec,
-        [NUMF_ACOSEC] = num2_acosec,
-        [NUMF_ACOT] = num2_acot,
-        [NUMF_ASECH] = num2_asech,
-        [NUMF_ACOSECH] = num2_acosech,
-        [NUMF_ACOTH] = num2_acoth,
+    static number_t (*const operations[NUMF_MATH_COUNT])(number_t) = {
+        [NUMF_EXP] = num_exp,
+        [NUMF_EXPM1] = num_expm1,
+        [NUMF_EXP2] = num_exp2,
+        [NUMF_EXP10] = num_exp10,
+        [NUMF_LOG] = num_log,
+        [NUMF_LOG1P] = num_log1p,
+        [NUMF_LOG2] = num_log2,
+        [NUMF_LOG10] = num_log10,
+        [NUMF_SIN] = num_sin,
+        [NUMF_COS] = num_cos,
+        [NUMF_TAN] = num_tan,
+        [NUMF_ASIN] = num_asin,
+        [NUMF_ACOS] = num_acos,
+        [NUMF_ATAN] = num_atan,
+        [NUMF_SEC] = num_sec,
+        [NUMF_COSEC] = num_cosec,
+        [NUMF_COT] = num_cot,
+        [NUMF_SINH] = num_sinh,
+        [NUMF_COSH] = num_cosh,
+        [NUMF_TANH] = num_tanh,
+        [NUMF_ASINH] = num_asinh,
+        [NUMF_ACOSH] = num_acosh,
+        [NUMF_ATANH] = num_atanh,
+        [NUMF_SECH] = num_sech,
+        [NUMF_COSECH] = num_cosech,
+        [NUMF_COTH] = num_coth,
+        [NUMF_MATH_SQRT] = num_sqrt,
+        [NUMF_CUBRT] = num_cubrt,
+        [NUMF_ASEC] = num_asec,
+        [NUMF_ACOSEC] = num_acosec,
+        [NUMF_ACOT] = num_acot,
+        [NUMF_ASECH] = num_asech,
+        [NUMF_ACOSECH] = num_acosech,
+        [NUMF_ACOTH] = num_acoth,
     };
 
     for (unsigned shape = 0; shape < 3; ++shape) {
         bool cartesian = shape != 0, negative_side = shape == 2;
-        number2_t real = num2_create_from_double(input);
-        number2_t imaginary = num2_create_from_double(negative_side ? -0.0 : 0.0);
-        number2_t value = cartesian ? num2_create_from_parts(real, imaginary) : num2_clone(real);
+        number_t real = num_create_from_double(input);
+        number_t imaginary = num_create_from_double(negative_side ? -0.0 : 0.0);
+        TEST_ASSERT_TRUE(!num_set_prec_bits(&real, precision) && !num_set_prec_bits(&imaginary, precision),
+                "original elementary coordinates explicitly retain the fixture precision");
+        number_t value = cartesian ? num_create_from_parts(real, imaginary) : num_clone(real);
         load_expected(database, 2, identity, shape, precision);
-        number2_t answer = operations[operation](value);
-        if (!num2_is_valid(answer))
+        number_t answer = operations[operation](value);
+        if (!num_is_valid(answer))
             fprintf(stderr, "public elementary op=%u shape=%u input=%g\n", operation, shape, input);
-        TEST_ASSERT_TRUE(num2_is_valid(answer), "public elementary non-finite owner");
+        TEST_ASSERT_TRUE(num_is_valid(answer), "public elementary non-finite owner");
         check_original_limit(answer, references[2], precision);
-        number2_t cloned = num2_clone(answer);
-        TEST_ASSERT_TRUE(num2_is_valid(cloned), "public limit clone owns both component snapshots");
-        num2_destroy(&answer);
+        number_t cloned = num_clone(answer);
+        TEST_ASSERT_TRUE(num_is_valid(cloned), "public limit clone owns both component snapshots");
+        num_destroy(&answer);
         answer = cloned;
         for (unsigned part = 0; part < 2; ++part) {
-            number2_t coordinate = part ? num2_imag_part(answer) : num2_real_part(answer);
+            number_t coordinate = part ? num_imag_part(answer) : num_real_part(answer);
             const stored_coordinate_t *expected = references[2] + part;
             bool nan = expected->kind == 2, infinite = expected->kind == 1;
-            TEST_ASSERT_TRUE(num2_is_valid(coordinate) && num2_is_nan(coordinate) == nan &&
-                    num2_is_inf(coordinate) == infinite, "public elementary independent component class");
-            if (infinite || (expected->zero && !num2_is_exact(coordinate)))
-                TEST_ASSERT_TRUE(!!signbit(num2_to_double(coordinate)) == expected->value.negative, "public limit sign");
+            TEST_ASSERT_TRUE(num_is_valid(coordinate) && num_is_nan(coordinate) == nan &&
+                    num_is_inf(coordinate) == infinite, "public elementary independent component class");
+            if (infinite || (expected->zero && !num_is_exact(coordinate)))
+                TEST_ASSERT_TRUE(!!signbit(num_to_double(coordinate)) == expected->value.negative, "public limit sign");
             if (!nan && !infinite)
-                TEST_ASSERT_TRUE(finite_matches(coordinate, expected, precision, !num2_is_exact(coordinate)),
+                TEST_ASSERT_TRUE(finite_matches(coordinate, expected, precision, !num_is_exact(coordinate)),
                         "public limit full finite significand");
-            if (!num2_is_exact(coordinate))
-                TEST_ASSERT_TRUE(num2_get_prec_bits(coordinate) == precision, "physical public limit component precision");
-            num2_destroy(&coordinate);
+            if (!num_is_exact(coordinate))
+                TEST_ASSERT_TRUE(num_get_prec_bits(coordinate) == precision, "physical public limit component precision");
+            num_destroy(&coordinate);
         }
-        num2_destroy(&answer);
-        num2_destroy(&value);
-        num2_destroy(&real);
-        num2_destroy(&imaginary);
+        num_destroy(&answer);
+        num_destroy(&value);
+        num_destroy(&real);
+        num_destroy(&imaginary);
     }
 }
 
@@ -440,7 +449,7 @@ static void check_elementary(sqlite3 *database, sqlite3_stmt *row)
     size_t precision = (size_t)sqlite3_column_int(row, 3);
     bool domain = sqlite3_column_int(row, 4);
     TEST_ASSERT_TRUE(source_id >= 1 && source_id <= 3 && operation < NUMF_MATH_COUNT, "elementary fixture bounds");
-    TEST_ASSERT_TRUE(!num2_set_default_prec_bits(precision), "elementary default precision");
+    TEST_ASSERT_TRUE(!num_set_default_prec_bits(precision), "elementary default precision");
     static const double inputs[] = {0, NAN, INFINITY, -INFINITY};
     raw_elementary_input = numf_from_qfloat((qfloat_t){inputs[source_id], 0}, precision);
     TEST_ASSERT_TRUE(raw_elementary_input != NULL, "independent non-finite elementary source");
@@ -475,7 +484,7 @@ static void check_elementary(sqlite3 *database, sqlite3_stmt *row)
         numf_free(raw_elementary_answer);
         raw_elementary_answer = NULL;
         check_public_elementary(database, identity, operation, inputs[source_id], precision);
-        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+        TEST_ASSERT_TRUE(fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                 "elementary defaults and mode unchanged");
     }
     TEST_ASSERT_TRUE(!fesetround(original_mode), "restore elementary host mode");
@@ -483,17 +492,17 @@ static void check_elementary(sqlite3 *database, sqlite3_stmt *row)
     raw_elementary_input = NULL;
 }
 
-static number2_t refinement_work(const void *context, size_t precision)
+static number_t refinement_work(const void *context, size_t precision)
 {
     refinement_fixture_t *fixture = (refinement_fixture_t *)context;
     ++fixture->calls;
-    number2_t special = num2_const_prec(fixture->infinity ? NUM2_INF : NUM2_NAN, precision);
+    number_t special = num_const_prec(fixture->infinity ? NUM_INF : NUM_NAN, precision);
     if (fixture->scalar)
         return special;
-    number2_t finite = num2_create_from_double(fixture->calls == 1 ? 1.0 : 2.0);
-    number2_t result = num2_create_from_parts(special, finite);
-    num2_destroy(&special);
-    num2_destroy(&finite);
+    number_t finite = num_create_from_double(fixture->calls == 1 ? 1.0 : 2.0);
+    number_t result = num_create_from_parts(special, finite);
+    num_destroy(&special);
+    num_destroy(&finite);
     return result;
 }
 
@@ -504,16 +513,16 @@ static void check_refinement(void)
         for (unsigned scalar = 0; scalar < 2; ++scalar) {
             refinement_fixture_t fixture = {.infinity = infinity, .scalar = scalar};
             errno = 0;
-            number2_t result = num2_refine_math(&fixture, 128, refinement_work);
-            TEST_ASSERT_TRUE(num2_is_valid(result), "non-finite refinement returns a valid owner");
+            number_t result = num_refine_math(&fixture, 128, refinement_work);
+            TEST_ASSERT_TRUE(num_is_valid(result), "non-finite refinement returns a valid owner");
             TEST_ASSERT_TRUE(fixture.calls == (scalar ? 2u : 3u), "finite coordinates require widened agreement");
-            TEST_ASSERT_TRUE(infinity ? num2_is_inf(result) : num2_is_nan(result), "refinement preserves classification");
+            TEST_ASSERT_TRUE(infinity ? num_is_inf(result) : num_is_nan(result), "refinement preserves classification");
             if (!scalar) {
-                number2_t imaginary = num2_imag_part(result);
-                TEST_ASSERT_TRUE(num2_to_double(imaginary) == 2.0, "refinement retains the settled finite coordinate");
-                num2_destroy(&imaginary);
+                number_t imaginary = num_imag_part(result);
+                TEST_ASSERT_TRUE(num_to_double(imaginary) == 2.0, "refinement retains the settled finite coordinate");
+                num_destroy(&imaginary);
             }
-            num2_destroy(&result);
+            num_destroy(&result);
         }
     }
     for (unsigned mixed = 0; mixed < 2; ++mixed) {
@@ -526,31 +535,31 @@ static void check_refinement(void)
         TEST_ASSERT_TRUE(value && numc_precision(value) == 128, "embedded pair retains precision after source release");
         TEST_ASSERT_TRUE(numc_negate_owned(value) == value && numc_negate_owned(value) == value,
                 "embedded pair supports in-place sign reversal without changing its lifetime");
-        number2_t parent = num2_complex_publish(value);
-        TEST_ASSERT_TRUE(num2_is_valid(parent), "embedded pair enters ordinary public ownership");
-        number2_t real = num2_real_part(parent), imaginary = num2_imag_part(parent);
-        num2_destroy(&parent);
-        TEST_ASSERT_TRUE(num2_is_inf(real) && signbit(num2_to_double(real)) && num2_get_prec_bits(real) == 128,
+        number_t parent = num_complex_publish(value);
+        TEST_ASSERT_TRUE(num_is_valid(parent), "embedded pair enters ordinary public ownership");
+        number_t real = num_real_part(parent), imaginary = num_imag_part(parent);
+        num_destroy(&parent);
+        TEST_ASSERT_TRUE(num_is_inf(real) && signbit(num_to_double(real)) && num_get_prec_bits(real) == 128,
                 "exported infinity outlives its embedded parent");
-        TEST_ASSERT_TRUE(num2_is_valid(imaginary) && num2_to_double(imaginary) == (mixed ? 1.75 : -1.0) &&
-                num2_get_prec_bits(imaginary) == 128, "exported finite component outlives its embedded parent");
-        num2_destroy(&real); num2_destroy(&imaginary);
+        TEST_ASSERT_TRUE(num_is_valid(imaginary) && num_to_double(imaginary) == (mixed ? 1.75 : -1.0) &&
+                num_get_prec_bits(imaginary) == 128, "exported finite component outlives its embedded parent");
+        num_destroy(&real); num_destroy(&imaginary);
     }
 }
 
-static void check_literal_coordinate(number2_t value, const stored_coordinate_t *expected, bool exact)
+static void check_literal_coordinate(number_t value, const stored_coordinate_t *expected, bool exact)
 {
-    size_t precision = num2_get_default_prec_bits();
+    size_t precision = num_get_default_prec_bits();
     bool nan = expected->kind == 2, infinite = expected->kind == 1;
-    TEST_ASSERT_TRUE(num2_is_valid(value) && num2_is_nan(value) == nan && num2_is_inf(value) == infinite,
+    TEST_ASSERT_TRUE(num_is_valid(value) && num_is_nan(value) == nan && num_is_inf(value) == infinite,
             "literal coordinate classification");
-    TEST_ASSERT_TRUE(num2_is_exact(value) == exact, "literal coordinate retains its independent concrete category");
+    TEST_ASSERT_TRUE(num_is_exact(value) == exact, "literal coordinate retains its independent concrete category");
     if (infinite || expected->zero)
-        TEST_ASSERT_TRUE(!!signbit(num2_to_double(value)) == expected->value.negative, "literal coordinate sign");
+        TEST_ASSERT_TRUE(!!signbit(num_to_double(value)) == expected->value.negative, "literal coordinate sign");
     if (!nan && !infinite)
         TEST_ASSERT_TRUE(finite_matches(value, expected, precision, true), "literal complete finite significand");
     if (!exact)
-        TEST_ASSERT_TRUE(num2_get_prec_bits(value) == precision, "literal physical coordinate precision");
+        TEST_ASSERT_TRUE(num_get_prec_bits(value) == precision, "literal physical coordinate precision");
 }
 
 static void check_input(sqlite3 *database, sqlite3_stmt *row)
@@ -561,36 +570,46 @@ static void check_input(sqlite3 *database, sqlite3_stmt *row)
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     int original_mode = fegetround();
     for (unsigned budget = 0; budget < sizeof(budgets) / sizeof(*budgets); ++budget) {
-        TEST_ASSERT_TRUE(!num2_set_default_prec_bits(budgets[budget]), "literal precision selection");
+        TEST_ASSERT_TRUE(!num_set_default_prec_bits(budgets[budget]), "literal precision selection");
         if (valid)
             load_expected(database, 3, (unsigned)sqlite3_column_int(row, 0), 0, budgets[budget]);
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
-            NUM2_SCOPE(scope);
+            NUM_SCOPE(scope);
             TEST_ASSERT_TRUE(scope && !fesetround(modes[mode]), "literal ordinary scope and host mode");
-            number2_t direct = num2_create_from_string(literal_text), scanned = num2_clone(NUM2_ONE);
-            number2_t replaced = num2_clone(NUM2_ONE);
+            number_t direct = num_create_from_string(literal_text), scanned = num_clone(NUM_ONE);
+            number_t replaced = num_clone(NUM_ONE);
             bool scan_ok = fmt_scan(literal_text, "{scanned}", SCAN(scanned));
-            int replace_status = num2_set_from_string(&replaced, literal_text);
-            TEST_ASSERT_TRUE(num2_is_valid(direct) == valid && scan_ok == valid && (replace_status == 0) == valid,
+            int replace_status = num_set_from_string(&replaced, literal_text);
+            TEST_ASSERT_TRUE(num_is_valid(direct) == valid && scan_ok == valid && (replace_status == 0) == valid,
                     "literal, scanner and setter admit the same grammar");
             if (!valid) {
-                TEST_ASSERT_TRUE(num2_eq(scanned, NUM2_ONE) && num2_eq(replaced, NUM2_ONE),
+                TEST_ASSERT_TRUE(num_eq(scanned, NUM_ONE) && num_eq(replaced, NUM_ONE),
                         "failed literal input preserves existing destinations");
                 continue;
             }
             string_t *rendered = fmt_string("{direct}", FMT(direct));
             TEST_ASSERT_TRUE(rendered != NULL, "default typed literal output");
-            number2_t roundtrip = num2_create_from_string(string_c_str(rendered));
+            number_t mathematical = num_create_from_string(string_c_str(rendered));
             string_free(rendered);
-            number2_t variants[] = {direct, scanned, replaced, roundtrip};
+            for (unsigned part = 0; part < 2; ++part) {
+                number_t original = part ? num_imag_part(direct) : num_real_part(direct);
+                number_t displayed = part ? num_imag_part(mathematical) : num_real_part(mathematical);
+                TEST_ASSERT_TRUE(num_is_valid(displayed) &&
+                        (num_is_nan(original) ? num_is_nan(displayed) : num_eq(original, displayed)),
+                        "mathematical presentation round trips the value independently of concrete categories");
+            }
+            char *capture = num_to_c_string(direct);
+            number_t roundtrip = capture ? num_create_from_string(capture) : (number_t){0};
+            free(capture);
+            number_t variants[] = {direct, scanned, replaced, roundtrip};
             for (unsigned variant = 0; variant < sizeof(variants) / sizeof(*variants); ++variant) {
                 for (unsigned part = 0; part < 2; ++part) {
-                    number2_t coordinate = part ? num2_imag_part(variants[variant]) : num2_real_part(variants[variant]);
+                    number_t coordinate = part ? num_imag_part(variants[variant]) : num_real_part(variants[variant]);
                     check_literal_coordinate(coordinate, references[3] + part, sqlite3_column_int(row, 5 + part));
-                    num2_destroy(&coordinate);
+                    num_destroy(&coordinate);
                 }
             }
-            TEST_ASSERT_TRUE(fegetround() == modes[mode] && num2_get_default_prec_bits() == budgets[budget],
+            TEST_ASSERT_TRUE(fegetround() == modes[mode] && num_get_default_prec_bits() == budgets[budget],
                     "literal input preserves precision defaults and host mode");
         }
     }
@@ -607,24 +626,24 @@ static void check_format(sqlite3 *database, sqlite3_stmt *row)
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     int original_mode = fegetround();
     for (unsigned budget = 0; budget < sizeof(budgets) / sizeof(*budgets); ++budget) {
-        TEST_ASSERT_TRUE(!num2_set_default_prec_bits(budgets[budget]), "format precision selection");
-        number2_t value = num2_create_from_string(literal_text);
-        TEST_ASSERT_TRUE(num2_is_valid(value), "classified format source");
+        TEST_ASSERT_TRUE(!num_set_default_prec_bits(budgets[budget]), "format precision selection");
+        number_t value = num_create_from_string(literal_text);
+        TEST_ASSERT_TRUE(num_is_valid(value), "classified format source");
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             TEST_ASSERT_TRUE(!fesetround(modes[mode]), "format host mode");
             string_t *text = fmt_string(pattern, FMT(value));
             TEST_ASSERT_TRUE(text && !strcmp(string_c_str(text), expected), "compatible typed special presentation");
             string_free(text);
             if (!strcmp(pattern, "{value:n}") || !strcmp(pattern, "{value:N}")) {
-                text = num2_sprintf_text(pattern[7] == 'N' ? "%N" : "%n", value);
+                text = num_sprintf_text(pattern[7] == 'N' ? "%N" : "%n", value);
                 TEST_ASSERT_TRUE(text && !strcmp(string_c_str(text), expected),
                         "compatible retained printf special presentation");
                 string_free(text);
             }
-            TEST_ASSERT_TRUE(fegetround() == modes[mode] && num2_get_default_prec_bits() == budgets[budget],
+            TEST_ASSERT_TRUE(fegetround() == modes[mode] && num_get_default_prec_bits() == budgets[budget],
                     "format defaults and host mode unchanged");
         }
-        num2_destroy(&value);
+        num_destroy(&value);
     }
     TEST_ASSERT_TRUE(!fesetround(original_mode), "restore format host mode");
 }
@@ -638,17 +657,17 @@ typedef struct {
 
 /* This six-entry family list is bounded; each filtered fixture uses its indexed primary key. */
 static const catalogue_t catalogues[] = {
-    {"NUMBER2_NONFINITE_CASE", "SELECT id,construction,real,imaginary,bits,class_bits,finite,is_real,is_zero "
+    {"NUMBER_NONFINITE_CASE", "SELECT id,construction,real,imaginary,bits,class_bits,finite,is_real,is_zero "
                               "FROM nonfinite_value_case", check_value, "check_value"},
-    {"NUMBER2_NONFINITE_BINARY_CASE", "SELECT id,left_id,right_id,operation,bits FROM nonfinite_binary_case",
+    {"NUMBER_NONFINITE_BINARY_CASE", "SELECT id,left_id,right_id,operation,bits FROM nonfinite_binary_case",
                                      check_binary, "check_binary"},
-    {"NUMBER2_NONFINITE_COMPARE_CASE", "SELECT id,left_id,right_id,bits FROM nonfinite_comparison_case",
+    {"NUMBER_NONFINITE_COMPARE_CASE", "SELECT id,left_id,right_id,bits FROM nonfinite_comparison_case",
                                       check_comparison, "check_comparison"},
-    {"NUMBER2_NONFINITE_ELEMENTARY_CASE", "SELECT id,source_id,operation,bits,real_domain "
+    {"NUMBER_NONFINITE_ELEMENTARY_CASE", "SELECT id,source_id,operation,bits,real_domain "
                                         "FROM nonfinite_elementary_case", check_elementary, "check_elementary"},
-    {"NUMBER2_NONFINITE_INPUT_CASE", "SELECT id,literal,real,imaginary,valid,exact_real,exact_imaginary "
+    {"NUMBER_NONFINITE_INPUT_CASE", "SELECT id,literal,real,imaginary,valid,exact_real,exact_imaginary "
                                    "FROM nonfinite_input_case", check_input, "check_input"},
-    {"NUMBER2_NONFINITE_FORMAT_CASE", "SELECT id,literal,pattern,expected FROM nonfinite_format_case",
+    {"NUMBER_NONFINITE_FORMAT_CASE", "SELECT id,literal,pattern,expected FROM nonfinite_format_case",
                                      check_format, "check_format"}
 };
 
@@ -674,7 +693,7 @@ static bool setup_nonfinite(void)
 
 static bool setup_nonfinite_case(void)
 {
-    saved = num2_get_default_prec_bits();
+    saved = num_get_default_prec_bits();
     saved_rounding = fegetround();
     return test_assert_true(saved_rounding != -1, __FILE__, __LINE__, "capture original host rounding mode");
 }
@@ -696,7 +715,7 @@ static bool teardown_nonfinite_case(void)
     rows = NULL;
     int database_status = sqlite3_close(database);
     database = NULL;
-    bool precision_restored = test_assert_true(!num2_set_default_prec_bits(saved), __FILE__, __LINE__,
+    bool precision_restored = test_assert_true(!num_set_default_prec_bits(saved), __FILE__, __LINE__,
             "restore original precision default");
     bool rounding_restored = !fesetround(saved_rounding);
     return test_assert_true(precision_restored && rounding_restored && cursor_status == SQLITE_OK &&
@@ -742,9 +761,9 @@ int tests_main(void)
     for (family = 0; family < sizeof(catalogues) / sizeof(*catalogues) && !TEST_EXIT_CODE(); ++family) {
         if (active != SIZE_MAX && family != active)
             continue;
-        test_run_case(__FILE__, __LINE__, catalogues[family].name, "number2,nonfinite,database", run_catalogue);
+        test_run_case(__FILE__, __LINE__, catalogues[family].name, "number,nonfinite,database", run_catalogue);
     }
     if (!filter && !TEST_EXIT_CODE())
-        test_run_case(__FILE__, __LINE__, "check_refinement", "number2,nonfinite,refinement", check_refinement);
+        test_run_case(__FILE__, __LINE__, "check_refinement", "number,nonfinite,refinement", check_refinement);
     return TEST_EXIT_CODE();
 }

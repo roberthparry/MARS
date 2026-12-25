@@ -19,20 +19,20 @@
 #include <mpfr.h>
 #include <mpc.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_FLOAT_INTERNAL_ACCESS
-#include "number2_float_internal.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
+#include "number_float_internal.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
 #include "test_numeric_reference.h"
 
-typedef number2_t (*operation_t)(number2_t);
+typedef number_t (*operation_t)(number_t);
 static operation_t const functions[] = {
-    num2_normal_pdf, num2_normal_logpdf, num2_normal_pdfinv, num2_normal_logpdfinv
+    num_normal_pdf, num_normal_logpdf, num_normal_pdfinv, num_normal_logpdfinv
 };
 static size_t assertions, current_precision, current_failure = SIZE_MAX;
 static unsigned current_operation, current_case;
-#if defined(MARS_NUMBER2_MEMORY_TEST)
+#if defined(MARS_NUMBER_MEMORY_TEST)
 static size_t allocation_requests, fail_at = SIZE_MAX;
 void *__real_malloc(size_t bytes);
 void *__real_calloc(size_t count, size_t bytes);
@@ -104,7 +104,7 @@ static void reference(mpc_ptr output, mpq_srcptr real, mpq_srcptr imaginary, siz
     mpfr_clear(normaliser);
 }
 
-static void compare(number2_t source, mpq_srcptr real, mpq_srcptr imaginary)
+static void compare(number_t source, mpq_srcptr real, mpq_srcptr imaginary)
 {
     mpc_t expected, confirm, actual;
     mpc_init2(expected, current_precision);
@@ -115,23 +115,23 @@ static void compare(number2_t source, mpq_srcptr real, mpq_srcptr imaginary)
     require(mpfr_number_p(mpc_realref(expected)) && mpfr_number_p(mpc_imagref(expected)));
     require(mpfr_equal_p(mpc_realref(expected), mpc_realref(confirm)) &&
             mpfr_equal_p(mpc_imagref(expected), mpc_imagref(confirm)));
-    number2_t before = num2_clone(source), result = functions[current_operation](source);
-    if (!num2_is_valid(before) || !num2_is_valid(result)) {
-        char *text = num2_to_c_string(source);
+    number_t before = num_clone(source), result = functions[current_operation](source);
+    if (!num_is_valid(before) || !num_is_valid(result)) {
+        char *text = num_to_c_string(source);
         fprintf(stderr, "source=%s clone=%u result=%u errno=%d\n", text ? text : "NULL",
-                num2_is_valid(before), num2_is_valid(result), errno);
+                num_is_valid(before), num_is_valid(result), errno);
         free(text);
     }
-    require(num2_is_valid(before) && num2_is_valid(result));
-    number2_t components[] = {num2_real_part(result), num2_imag_part(result)};
+    require(num_is_valid(before) && num_is_valid(result));
+    number_t components[] = {num_real_part(result), num_imag_part(result)};
     mpq_t captured;
     mpq_init(captured);
     for (unsigned part = 0; part < 2; ++part) {
         mpfr_srcptr reference = part ? mpc_imagref(expected) : mpc_realref(expected);
         if (!mpfr_zero_p(reference))
-            require(!num2_is_zero(components[part]) &&
-                    num2_get_exponent2(components[part]) == mpfr_get_exp(reference) - 1);
-        require(test_num2_to_q(components[part], captured));
+            require(!num_is_zero(components[part]) &&
+                    num_get_exponent2(components[part]) == mpfr_get_exp(reference) - 1);
+        require(test_num_to_q(components[part], captured));
         mpfr_set_q(part ? mpc_imagref(actual) : mpc_realref(actual), captured, MPFR_RNDN);
     }
     mpq_clear(captured);
@@ -141,23 +141,23 @@ static void compare(number2_t source, mpq_srcptr real, mpq_srcptr imaginary)
         mpfr_fprintf(stderr, "actual=(%Rg,%Rg) expected=(%Rg,%Rg)\n",
                      mpc_realref(actual), mpc_imagref(actual), mpc_realref(expected), mpc_imagref(expected));
     }
-    bool unchanged = num2_eq(source, before);
+    bool unchanged = num_eq(source, before);
     if (!unchanged) {
-        char *a = num2_to_c_string(source), *b = num2_to_c_string(before);
+        char *a = num_to_c_string(source), *b = num_to_c_string(before);
         fprintf(stderr, "source after=%s before=%s valid=%u/%u\n", a ? a : "NULL", b ? b : "NULL",
-                num2_is_valid(source), num2_is_valid(before));
+                num_is_valid(source), num_is_valid(before));
         free(a);
         free(b);
     }
     require(same && unchanged);
-    if (num2_get_effective_prec_bits(result) != current_precision)
-        fprintf(stderr, "result precision=%zu stored=%zu default=%zu\n", num2_get_effective_prec_bits(result),
-                num2_get_prec_bits(result), num2_get_default_prec_bits());
-    require(num2_get_effective_prec_bits(result) == current_precision);
-    num2_destroy(&before);
-    num2_destroy(&result);
-    num2_destroy(components);
-    num2_destroy(components + 1);
+    if (num_get_effective_prec_bits(result) != current_precision)
+        fprintf(stderr, "result precision=%zu stored=%zu default=%zu\n", num_get_effective_prec_bits(result),
+                num_get_prec_bits(result), num_get_default_prec_bits());
+    require(num_get_effective_prec_bits(result) == current_precision);
+    num_destroy(&before);
+    num_destroy(&result);
+    num_destroy(components);
+    num_destroy(components + 1);
     mpc_clear(expected);
     mpc_clear(confirm);
     mpc_clear(actual);
@@ -178,26 +178,26 @@ static void ordinary_cases(void)
         for (unsigned floating = 0; floating < 2; ++floating) {
             mpq_set_si(real, values[i][0], values[i][1]);
             mpq_set_si(imaginary, values[i][2], values[i][3]);
-            number2_t components[2] = {0};
+            number_t components[2] = {0};
             mpq_ptr parts[] = {real, imaginary};
             for (unsigned part = 0; part < 2; ++part) {
                 if (floating) {
                     mpfr_set_q(capture, parts[part], MPFR_RNDN);
                     mpfr_get_q(parts[part], capture);
-                    components[part] = test_num2_from_mpfr(capture);
+                    components[part] = test_num_from_mpfr(capture);
                 } else
-                    components[part] = test_num2_from_q(parts[part]);
+                    components[part] = test_num_from_q(parts[part]);
             }
-            number2_t source = mpq_sgn(imaginary) ? num2_create_from_parts(components[0], components[1]) :
-                                                  num2_clone(components[0]);
-            require(num2_is_valid(source));
+            number_t source = mpq_sgn(imaginary) ? num_create_from_parts(components[0], components[1]) :
+                                                  num_clone(components[0]);
+            require(num_is_valid(source));
             for (unsigned operation = 0; operation < 4; ++operation) {
                 current_operation = operation;
                 compare(source, real, imaginary);
             }
-            num2_destroy(&source);
-            num2_destroy(components);
-            num2_destroy(components + 1);
+            num_destroy(&source);
+            num_destroy(components);
+            num_destroy(components + 1);
         }
     }
     mpfr_clear(capture);
@@ -208,57 +208,57 @@ static void endpoint_cases(void)
 {
     current_case = 100;
     for (unsigned stored = 0; stored < 3; ++stored) {
-        number2_t zero = stored ? num2_create_from_double(stored == 2 ? -0.0 : 0.0) : num2_clone(NUM2_ZERO);
-        require(num2_is_valid(zero));
+        number_t zero = stored ? num_create_from_double(stored == 2 ? -0.0 : 0.0) : num_clone(NUM_ZERO);
+        require(num_is_valid(zero));
         for (unsigned logarithmic = 0; logarithmic < 2; ++logarithmic) {
             current_operation = logarithmic;
-            number2_t peak = functions[logarithmic](zero);
-            require(num2_is_valid(peak) && num2_get_prec_bits(peak) == current_precision);
+            number_t peak = functions[logarithmic](zero);
+            require(num_is_valid(peak) && num_get_prec_bits(peak) == current_precision);
             if (!logarithmic)
-                require(num2_constant_name(peak) != NULL);
-            number2_t inverse = functions[2 + logarithmic](peak);
-            require(num2_is_valid(inverse) && num2_is_zero(inverse));
-            num2_destroy(&inverse);
+                require(num_constant_name(peak) != NULL);
+            number_t inverse = functions[2 + logarithmic](peak);
+            require(num_is_valid(inverse) && num_is_zero(inverse));
+            num_destroy(&inverse);
             size_t grown = current_precision + 192;
-            require(!num2_set_prec_bits(&peak, grown));
+            require(!num_set_prec_bits(&peak, grown));
             inverse = functions[2 + logarithmic](peak);
-            require(num2_is_valid(inverse) && num2_is_zero(inverse) && num2_get_prec_bits(inverse) == grown);
-            num2_destroy(&inverse);
-            num2_destroy(&peak);
+            require(num_is_valid(inverse) && num_is_zero(inverse) && num_get_prec_bits(inverse) == grown);
+            num_destroy(&inverse);
+            num_destroy(&peak);
         }
-        num2_destroy(&zero);
+        num_destroy(&zero);
     }
-    number2_t complex_zero = num2_create_from_parts(NUM2_ZERO, NUM2_ZERO);
+    number_t complex_zero = num_create_from_parts(NUM_ZERO, NUM_ZERO);
     for (unsigned logarithmic = 0; logarithmic < 2; ++logarithmic) {
-        number2_t peak = functions[logarithmic](complex_zero), inverse = functions[2 + logarithmic](peak);
-        require(num2_is_valid(peak) && num2_is_valid(inverse) && num2_is_zero(inverse));
-        num2_destroy(&peak);
-        num2_destroy(&inverse);
+        number_t peak = functions[logarithmic](complex_zero), inverse = functions[2 + logarithmic](peak);
+        require(num_is_valid(peak) && num_is_valid(inverse) && num_is_zero(inverse));
+        num_destroy(&peak);
+        num_destroy(&inverse);
     }
-    num2_destroy(&complex_zero);
+    num_destroy(&complex_zero);
     current_operation = 2;
     errno = 0;
-    number2_t invalid = num2_normal_pdfinv(NUM2_ZERO);
-    require(num2_is_valid(invalid) && num2_is_inf(invalid) && num2_sign(invalid) > 0);
-    num2_destroy(&invalid);
+    number_t invalid = num_normal_pdfinv(NUM_ZERO);
+    require(num_is_nan(invalid));
+    num_destroy(&invalid);
     for (unsigned operation = 0; operation < 4; ++operation) {
         errno = 0;
-        invalid = functions[operation]((number2_t){0});
-        require(!num2_is_valid(invalid) && errno == EINVAL);
+        invalid = functions[operation]((number_t){0});
+        require(!num_is_valid(invalid) && errno == EINVAL);
     }
 }
 
-#if defined(MARS_NUMBER2_MEMORY_TEST)
-static void failure_case(number2_t source)
+#if defined(MARS_NUMBER_MEMORY_TEST)
+static void failure_case(number_t source)
 {
-    number2_t expected = functions[current_operation](source), before = num2_clone(source);
-    require(num2_is_valid(expected) && num2_is_valid(before));
-    size_t saved = num2_get_default_prec_bits();
+    number_t expected = functions[current_operation](source), before = num_clone(source);
+    require(num_is_valid(expected) && num_is_valid(before));
+    size_t saved = num_get_default_prec_bits();
     allocation_requests = 0;
-    number2_t baseline = functions[current_operation](source);
+    number_t baseline = functions[current_operation](source);
     size_t requests = allocation_requests;
-    require(num2_is_valid(baseline) && num2_eq(baseline, expected));
-    num2_destroy(&baseline);
+    require(num_is_valid(baseline) && num_eq(baseline, expected));
+    num_destroy(&baseline);
     size_t previous = SIZE_MAX;
     for (size_t selection = 0; selection <= 48; ++selection) {
         size_t failure = selection == 48 ? requests + 1 : selection < 16 || requests < 48 ? selection :
@@ -267,76 +267,76 @@ static void failure_case(number2_t source)
             continue;
         previous = failure;
         current_failure = failure;
-        num2_scope_t *scope = num2_scope_enter();
+        num_scope_t *scope = num_scope_enter();
         require(scope != NULL);
         allocation_requests = 0;
         fail_at = failure;
         errno = 0;
-        number2_t result = functions[current_operation](source);
+        number_t result = functions[current_operation](source);
         int reported = errno;
         bool injected = allocation_requests > failure;
         fail_at = SIZE_MAX;
-        if (injected && (num2_is_valid(result) || reported != ENOMEM))
+        if (injected && (num_is_valid(result) || reported != ENOMEM))
             fprintf(stderr, "injection result valid=%u errno=%d requests=%zu baseline=%zu\n",
-                    num2_is_valid(result), reported, allocation_requests, requests);
-        require(injected ? !num2_is_valid(result) && reported == ENOMEM :
-                           num2_is_valid(result) && num2_eq(result, expected));
-        num2_destroy(&result);
-        num2_scope_leave(&scope);
-        require(!scope && !num2_scope_is_active() && num2_eq(source, before));
-        require(num2_get_default_prec_bits() == saved);
+                    num_is_valid(result), reported, allocation_requests, requests);
+        require(injected ? !num_is_valid(result) && reported == ENOMEM :
+                           num_is_valid(result) && num_eq(result, expected));
+        num_destroy(&result);
+        num_scope_leave(&scope);
+        require(!scope && !num_scope_is_active() && num_eq(source, before));
+        require(num_get_default_prec_bits() == saved);
         result = functions[current_operation](source);
-        require(num2_is_valid(result) && num2_eq(result, expected));
-        num2_destroy(&result);
+        require(num_is_valid(result) && num_eq(result, expected));
+        num_destroy(&result);
     }
     current_failure = SIZE_MAX;
-    num2_destroy(&before);
-    num2_destroy(&expected);
+    num_destroy(&before);
+    num_destroy(&expected);
 }
 
 static void allocation_cases(void)
 {
     current_precision = 106;
-    require(!num2_set_default_prec_bits(current_precision));
-    number2_t real = num2_create_from_frac(1, 8), imaginary = num2_create_from_frac(3, 8);
-    number2_t complex = num2_create_from_parts(real, imaginary);
-    number2_t negative = num2_create_from_long(-2);
+    require(!num_set_default_prec_bits(current_precision));
+    number_t real = num_create_from_frac(1, 8), imaginary = num_create_from_frac(3, 8);
+    number_t complex = num_create_from_parts(real, imaginary);
+    number_t negative = num_create_from_long(-2);
     for (unsigned operation = 0; operation < 4; ++operation) {
         current_case = 200 + operation;
         current_operation = operation;
         failure_case(operation == 3 ? negative : real);
         failure_case(complex);
     }
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
-    num2_destroy(&complex);
-    num2_destroy(&negative);
+    num_destroy(&real);
+    num_destroy(&imaginary);
+    num_destroy(&complex);
+    num_destroy(&negative);
     current_precision = 53;
     current_operation = 1;
     current_case = 250;
-    require(!num2_set_default_prec_bits(current_precision));
-    number2_t short_value = num2_create_from_double(1.25);
-    require(num2_is_valid(short_value));
+    require(!num_set_default_prec_bits(current_precision));
+    number_t short_value = num_create_from_double(1.25);
+    require(num_is_valid(short_value));
     failure_case(short_value);
-    num2_destroy(&short_value);
-    short_value = num2_create_from_double(-2);
+    num_destroy(&short_value);
+    short_value = num_create_from_double(-2);
     current_operation = 3;
     failure_case(short_value);
-    num2_destroy(&short_value);
-    real = num2_create_from_double(1.25);
-    imaginary = num2_create_from_double(-.75);
-    complex = num2_create_from_parts(real, imaginary);
+    num_destroy(&short_value);
+    real = num_create_from_double(1.25);
+    imaginary = num_create_from_double(-.75);
+    complex = num_create_from_parts(real, imaginary);
     current_operation = 1;
     current_case = 251;
-    require(num2_is_valid(complex));
+    require(num_is_valid(complex));
     failure_case(complex);
     current_operation = 0;
     failure_case(complex);
     current_operation = 2;
     failure_case(complex);
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
-    num2_destroy(&complex);
+    num_destroy(&real);
+    num_destroy(&imaginary);
+    num_destroy(&complex);
 }
 #endif
 
@@ -353,17 +353,17 @@ static void short_quadratic_cases(void)
         uint64_t significand = (UINT64_C(1) << 52) | (state & ((UINT64_C(1) << 52) - 1));
         mpfr_set_ui_2exp(input, significand, -50 - (int)(i % 12), MPFR_RNDN);
         mpfr_get_q(real, input);
-        number2_t source = test_num2_from_mpfr(input);
-        require(num2_is_valid(source));
+        number_t source = test_num_from_mpfr(input);
+        require(num_is_valid(source));
         current_operation = 1;
         compare(source, real, imaginary);
-        number2_t negative = num2_neg(source);
-        require(num2_is_valid(negative));
+        number_t negative = num_neg(source);
+        require(num_is_valid(negative));
         mpq_neg(real, real);
         current_operation = 3;
         compare(negative, real, imaginary);
-        num2_destroy(&negative);
-        num2_destroy(&source);
+        num_destroy(&negative);
+        num_destroy(&source);
     }
     mpfr_clear(input);
     mpq_clears(real, imaginary, (mpq_ptr)0);
@@ -379,7 +379,7 @@ static void cartesian_quadratic_cases(void)
     uint64_t state = UINT64_C(0xb59e35a741862d03);
     current_operation = 1;
     for (unsigned sample = 0; sample < 128; ++sample) {
-        number2_t components[2] = {0};
+        number_t components[2] = {0};
         for (unsigned part = 0; part < 2; ++part) {
             state = state * UINT64_C(6364136223846793005) + UINT64_C(1442695040888963407);
             uint64_t word = (UINT64_C(1) << 52) | (state & ((UINT64_C(1) << 52) - 1));
@@ -388,18 +388,18 @@ static void cartesian_quadratic_cases(void)
                 mpfr_neg(coordinates[part], coordinates[part], MPFR_RNDN);
             if (sample % 17 == part)
                 mpfr_set_zero(coordinates[part], (sample & 1) ? -1 : 1);
-            components[part] = test_num2_from_mpfr(coordinates[part]);
-            require(num2_is_valid(components[part]));
+            components[part] = test_num_from_mpfr(coordinates[part]);
+            require(num_is_valid(components[part]));
         }
-        number2_t source = num2_create_from_parts(components[0], components[1]);
-        require(num2_is_valid(source));
+        number_t source = num_create_from_parts(components[0], components[1]);
+        require(num_is_valid(source));
         mpfr_get_q(real, coordinates[0]);
         mpfr_get_q(imaginary, coordinates[1]);
         current_case = 1000 + sample;
         compare(source, real, imaginary);
-        num2_destroy(&source);
-        num2_destroy(components);
-        num2_destroy(components + 1);
+        num_destroy(&source);
+        num_destroy(components);
+        num_destroy(components + 1);
     }
     mpfr_clear(coordinates[0]);
     mpfr_clear(coordinates[1]);
@@ -448,13 +448,13 @@ static void cartesian_density_cases(void)
             mpfr_neg(imaginary, imaginary, MPFR_RNDN);
         mpfr_get_q(coordinates[0], real);
         mpfr_get_q(coordinates[1], imaginary);
-        number2_t a = test_num2_from_mpfr(real), b = test_num2_from_mpfr(imaginary);
-        number2_t source = num2_create_from_parts(a, b);
-        require(num2_is_valid(source));
+        number_t a = test_num_from_mpfr(real), b = test_num_from_mpfr(imaginary);
+        number_t source = num_create_from_parts(a, b);
+        require(num_is_valid(source));
         compare(source, coordinates[0], coordinates[1]);
-        num2_destroy(&source);
-        num2_destroy(&a);
-        num2_destroy(&b);
+        num_destroy(&source);
+        num_destroy(&a);
+        num_destroy(&b);
     }
     mpfr_clears(phase, pi, offset, real, imaginary, (mpfr_ptr)0);
     mpq_clears(coordinates[0], coordinates[1], (mpq_ptr)0);
@@ -505,13 +505,13 @@ static void cartesian_inverse_cases(void)
             mpfr_neg(imaginary, imaginary, MPFR_RNDN);
         mpfr_get_q(coordinates[0], real);
         mpfr_get_q(coordinates[1], imaginary);
-        number2_t a = test_num2_from_mpfr(real), b = test_num2_from_mpfr(imaginary);
-        number2_t source = num2_create_from_parts(a, b);
-        require(num2_is_valid(source));
+        number_t a = test_num_from_mpfr(real), b = test_num_from_mpfr(imaginary);
+        number_t source = num_create_from_parts(a, b);
+        require(num_is_valid(source));
         compare(source, coordinates[0], coordinates[1]);
-        num2_destroy(&source);
-        num2_destroy(&a);
-        num2_destroy(&b);
+        num_destroy(&source);
+        num_destroy(&a);
+        num_destroy(&b);
     }
     mpfr_clears(real, imaginary, centre, (mpfr_ptr)0);
     mpq_clears(coordinates[0], coordinates[1], (mpq_ptr)0);
@@ -529,13 +529,13 @@ static void range_cases(void)
             mpq_div_2exp(real, real, (unsigned)-exponents[i]);
         else
             mpq_mul_2exp(real, real, (unsigned)exponents[i]);
-        number2_t source = test_num2_from_q(real);
-        require(num2_is_valid(source));
+        number_t source = test_num_from_q(real);
+        require(num_is_valid(source));
         for (unsigned operation = 0; operation < 4; ++operation) {
             current_operation = operation;
             compare(source, real, imaginary);
         }
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     mpq_clears(real, imaginary, (mpq_ptr)0);
 }
@@ -547,9 +547,9 @@ static void rounding_mode_cases(void)
     mpq_t real, imaginary;
     mpq_inits(real, imaginary, (mpq_ptr)0);
     mpq_set_ui(real, 1, 8);
-    number2_t source = num2_create_from_double(.125);
-    number2_t negative = num2_create_from_double(-2);
-    require(num2_is_valid(source));
+    number_t source = num_create_from_double(.125);
+    number_t negative = num_create_from_double(-2);
+    require(num_is_valid(source));
     for (unsigned i = 0; i < sizeof(modes) / sizeof(*modes); ++i) {
         current_case = 400 + i;
         require(!fesetround(modes[i]));
@@ -565,8 +565,8 @@ static void rounding_mode_cases(void)
         mpq_set_ui(real, 1, 8);
     }
     require(!fesetround(saved));
-    num2_destroy(&source);
-    num2_destroy(&negative);
+    num_destroy(&source);
+    num_destroy(&negative);
     mpq_clears(real, imaginary, (mpq_ptr)0);
 }
 
@@ -615,15 +615,15 @@ static void native_density_grid_cases(void)
         if (sample & 1)
             mpfr_neg(coordinate, coordinate, MPFR_RNDN);
         mpfr_get_q(real, coordinate);
-        number2_t source = test_num2_from_mpfr(coordinate);
-        require(num2_is_valid(source));
+        number_t source = test_num_from_mpfr(coordinate);
+        require(num_is_valid(source));
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             current_case = 4000 + 4 * sample + mode;
             require(!fesetround(modes[mode]));
             compare(source, real, imaginary);
             require(fegetround() == modes[mode]);
         }
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     require(!fesetround(saved));
     mpfr_clear(coordinate);
@@ -661,15 +661,15 @@ static void sparse_density_cases(void)
         if (sample & 1)
             mpfr_neg(coordinate, coordinate, MPFR_RNDN);
         mpfr_get_q(real, coordinate);
-        number2_t source = test_num2_from_mpfr(coordinate);
-        require(num2_is_valid(source));
+        number_t source = test_num_from_mpfr(coordinate);
+        require(num_is_valid(source));
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             current_case = 50000 + 4 * sample + mode;
             require(!fesetround(modes[mode]));
             compare(source, real, imaginary);
             require(fegetround() == modes[mode]);
         }
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     require(!fesetround(saved));
     mpq_clears(real, imaginary, (mpq_ptr)0);
@@ -701,10 +701,10 @@ static void inverse_midpoint_cases(void)
             else if (neighbour > 0)
                 mpfr_nextabove(captured);
             mpfr_get_q(real, captured);
-            number2_t source = test_num2_from_mpfr(captured);
-            require(num2_is_valid(source));
+            number_t source = test_num_from_mpfr(captured);
+            require(num_is_valid(source));
             compare(source, real, imaginary);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
     }
     mpq_clears(real, imaginary, (mpq_ptr)0);
@@ -891,7 +891,7 @@ static void quadratic_grid_cases(void)
     printf("PASS quadratic grids: %zu accepted; cache narrowing and all host rounding modes\n", accepted);
 }
 
-#if defined(MARS_NUMBER2_MEMORY_TEST)
+#if defined(MARS_NUMBER_MEMORY_TEST)
 static int cold_case(const char *selection)
 {
     char *end = NULL;
@@ -899,35 +899,35 @@ static int cold_case(const char *selection)
     size_t failure = (size_t)strtoull(selection, &end, 10);
     if (errno || !*selection || !end || *end)
         return 2;
-    const char *precision = getenv("NUMBER2_TEST_GAUSSIAN_COLD_PRECISION");
+    const char *precision = getenv("NUMBER_TEST_GAUSSIAN_COLD_PRECISION");
     current_precision = precision ? (size_t)strtoull(precision, NULL, 10) : 53;
-    bool cartesian = getenv("NUMBER2_TEST_GAUSSIAN_COLD_COMPLEX") != NULL;
+    bool cartesian = getenv("NUMBER_TEST_GAUSSIAN_COLD_COMPLEX") != NULL;
     if (current_precision != 53 && current_precision != 106)
         return 2;
-    current_operation = getenv("NUMBER2_TEST_GAUSSIAN_COLD_INVERSE") ? 3 :
-                        getenv("NUMBER2_TEST_GAUSSIAN_COLD_PDF_INVERSE") ? 2 :
-                        getenv("NUMBER2_TEST_GAUSSIAN_COLD_DENSITY") ? 0 : 1;
+    current_operation = getenv("NUMBER_TEST_GAUSSIAN_COLD_INVERSE") ? 3 :
+                        getenv("NUMBER_TEST_GAUSSIAN_COLD_PDF_INVERSE") ? 2 :
+                        getenv("NUMBER_TEST_GAUSSIAN_COLD_DENSITY") ? 0 : 1;
     current_case = 900;
-    require(!num2_set_default_prec_bits(current_precision));
-    number2_t source = num2_create_from_double(current_operation == 3 ? -2 : 1.25);
-    require(num2_is_valid(source));
+    require(!num_set_default_prec_bits(current_precision));
+    number_t source = num_create_from_double(current_operation == 3 ? -2 : 1.25);
+    require(num_is_valid(source));
     if (cartesian) {
-        number2_t imaginary = num2_create_from_double(-.75);
-        number2_t complete = num2_create_from_parts(source, imaginary);
-        num2_destroy(&source);
-        num2_destroy(&imaginary);
+        number_t imaginary = num_create_from_double(-.75);
+        number_t complete = num_create_from_parts(source, imaginary);
+        num_destroy(&source);
+        num_destroy(&imaginary);
         source = complete;
-        require(num2_is_valid(source));
+        require(num_is_valid(source));
     }
     allocation_requests = 0;
     fail_at = failure;
     errno = 0;
-    number2_t result = functions[current_operation](source);
+    number_t result = functions[current_operation](source);
     int reported = errno;
     size_t requests = allocation_requests;
     fail_at = SIZE_MAX;
-    require(requests > failure ? !num2_is_valid(result) && reported == ENOMEM : num2_is_valid(result));
-    num2_destroy(&result);
+    require(requests > failure ? !num_is_valid(result) && reported == ENOMEM : num_is_valid(result));
+    num_destroy(&result);
     mpq_t real, imaginary;
     mpq_inits(real, imaginary, (mpq_ptr)0);
     mpq_set_si(real, current_operation == 3 ? -2 : 5, current_operation == 3 ? 1 : 4);
@@ -935,7 +935,7 @@ static int cold_case(const char *selection)
         mpq_set_si(imaginary, -3, 4);
     compare(source, real, imaginary);
     mpq_clears(real, imaginary, (mpq_ptr)0);
-    num2_destroy(&source);
+    num_destroy(&source);
     mpfr_free_cache();
     printf("PASS Gaussian cold p=%zu complex=%u operation=%u failure=%zu requests=%zu\n",
            current_precision, cartesian, current_operation, failure, requests);
@@ -945,14 +945,14 @@ static int cold_case(const char *selection)
 
 int main(void)
 {
-#if defined(MARS_NUMBER2_MEMORY_TEST)
-    const char *cold = getenv("NUMBER2_TEST_GAUSSIAN_COLD");
+#if defined(MARS_NUMBER_MEMORY_TEST)
+    const char *cold = getenv("NUMBER_TEST_GAUSSIAN_COLD");
     if (cold)
         return cold_case(cold);
 #endif
-    size_t saved = num2_get_default_prec_bits();
-    const char *precision_choice = getenv("NUMBER2_TEST_GAUSSIAN_PRECISION");
-    bool endpoints_only = getenv("NUMBER2_TEST_GAUSSIAN_ENDPOINTS") != NULL;
+    size_t saved = num_get_default_prec_bits();
+    const char *precision_choice = getenv("NUMBER_TEST_GAUSSIAN_PRECISION");
+    bool endpoints_only = getenv("NUMBER_TEST_GAUSSIAN_ENDPOINTS") != NULL;
     const size_t precisions[] = {1, 7, 53, 65, 106, 107, 127, 128, 255, 256, 511, 512, 1024, 4096, 6656};
     size_t executed = 0;
     for (unsigned p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
@@ -960,7 +960,7 @@ int main(void)
         if (precision_choice && strtoul(precision_choice, NULL, 10) != current_precision)
             continue;
         ++executed;
-        require(!num2_set_default_prec_bits(current_precision));
+        require(!num_set_default_prec_bits(current_precision));
         if (endpoints_only) {
             endpoint_cases();
             printf("PASS Gaussian isolated endpoints precision=%zu\n", current_precision);
@@ -988,14 +988,14 @@ int main(void)
         fflush(stdout);
     }
     require(executed != 0);
-#if defined(MARS_NUMBER2_MEMORY_TEST)
+#if defined(MARS_NUMBER_MEMORY_TEST)
     allocation_cases();
 #endif
     if (!precision_choice && !endpoints_only) {
         inverse_radicand_cases();
         quadratic_grid_cases();
     }
-    require(!num2_set_default_prec_bits(saved));
+    require(!num_set_default_prec_bits(saved));
     mpfr_free_cache();
     printf("PASS Gaussian family: %zu assertions\n", assertions);
     return 0;

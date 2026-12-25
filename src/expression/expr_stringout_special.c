@@ -12,7 +12,6 @@
 /* Special-function names, arguments and TeX atoms. */
 
 #include <ctype.h>
-#include <gmp.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>

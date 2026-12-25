@@ -258,6 +258,8 @@ const char *expr_symbol_name(const expr_t *expr);
  * Traverses the DAG recursively, recomputing any nodes whose cache is
  * stale. The result is stored in the node's cache and also returned as an
  * owning `number_t` value for the caller.
+ * The returned value keeps this evaluation's precision when the default later changes;
+ * another evaluation can recompute the expression at the new precision.
  *
  * @param expr Borrowed input expression; not consumed. Its evaluation caches may be updated.
  * @return Owned numerical value; release with num_destroy. Undefined evaluation can yield a NaN value.

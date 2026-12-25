@@ -6,8 +6,8 @@
  * it. Callers supply immutable targets, separate output storage and independent guard budgets.
  */
 #pragma once
-#if !defined(MARS_NUMBER2_LAMBERT_REFERENCE_ACCESS)
-#error "Define MARS_NUMBER2_LAMBERT_REFERENCE_ACCESS immediately before this header"
+#if !defined(MARS_NUMBER_LAMBERT_REFERENCE_ACCESS)
+#error "Define MARS_NUMBER_LAMBERT_REFERENCE_ACCESS immediately before this header"
 #endif
 
 #include <stdbool.h>

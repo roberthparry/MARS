@@ -10,20 +10,20 @@
 #include <sqlite3.h>
 #include <string.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "qdigamma_reference.h"
 
-static number2_t operand(const char *text, bool cartesian, const char *imaginary_text)
+static number_t operand(const char *text, bool cartesian, const char *imaginary_text)
 {
-    number2_t value = {0};
-    if (*text == '@') num2_constant_value(text + 1, &value);
-    else value = num2_create_from_string(text);
+    number_t value = {0};
+    if (*text == '@') num_constant_value(text + 1, &value);
+    else value = num_create_from_string(text);
     if (!cartesian && !imaginary_text) return value;
-    number2_t imaginary = imaginary_text ? num2_create_from_string(imaginary_text) : num2_clone(NUM2_ZERO);
-    number2_t result = num2_is_valid(value) && num2_is_valid(imaginary) ?
-        num2_create_from_parts(value, imaginary) : (number2_t){0};
-    num2_destroy(&value); num2_destroy(&imaginary);
+    number_t imaginary = imaginary_text ? num_create_from_string(imaginary_text) : num_clone(NUM_ZERO);
+    number_t result = num_is_valid(value) && num_is_valid(imaginary) ?
+        num_create_from_parts(value, imaginary) : (number_t){0};
+    num_destroy(&value); num_destroy(&imaginary);
     return result;
 }
 
@@ -46,46 +46,46 @@ bool test_qdigamma_fixture_load(unsigned id, test_qdigamma_fixture_t *fixture)
     if (ok) {
         result.precision = (size_t)sqlite3_column_int64(row, 0);
         result.domain_error = sqlite3_column_int(row, 5) != 0;
-        ok = !num2_set_default_prec_bits(result.precision);
+        ok = !num_set_default_prec_bits(result.precision);
         for (unsigned i = 0; i < 2 && ok; ++i) {
             const char *imaginary = (const char *)sqlite3_column_text(row, (int)i + 6);
             result.cartesian[i] = imaginary || sqlite3_column_int(row, (int)i + 3) != 0;
             result.source[i] = operand((const char *)sqlite3_column_text(row, (int)i + 1), result.cartesian[i], imaginary);
-            ok = num2_is_valid(result.source[i]);
+            ok = num_is_valid(result.source[i]);
             if (ok && sqlite3_column_type(row, (int)i + 8) != SQLITE_NULL) {
                 sqlite3_int64 shift = sqlite3_column_int64(row, (int)i + 8);
                 ok = shift >= -10000 && shift <= 10000;
                 if (ok) {
-                    number2_t power = num2_ldexp(NUM2_ONE, (int)shift);
-                    number2_t adjusted = num2_is_valid(power) ? num2_add(result.source[i], power) : (number2_t){0};
-                    num2_destroy(&power); num2_destroy(result.source + i);
+                    number_t power = num_ldexp(NUM_ONE, (int)shift);
+                    number_t adjusted = num_is_valid(power) ? num_add(result.source[i], power) : (number_t){0};
+                    num_destroy(&power); num_destroy(result.source + i);
                     result.source[i] = adjusted;
-                    ok = num2_is_valid(adjusted);
+                    ok = num_is_valid(adjusted);
                 }
             }
         }
     }
     sqlite3_finalize(row); sqlite3_close(database);
     if (ok) *fixture = result;
-    else for (unsigned i = 0; i < 2; ++i) num2_destroy(result.source + i);
+    else for (unsigned i = 0; i < 2; ++i) num_destroy(result.source + i);
     return ok;
 }
 
 /* Coordinates retain independent real-only storage rather than passing through decimal text. */
-bool test_qdigamma_complex_capture(number2_t source, mpc_ptr output)
+bool test_qdigamma_complex_capture(number_t source, mpc_ptr output)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
     bool ok = test_qdigamma_capture(real, mpc_realref(output)) &&
               test_qdigamma_capture(imaginary, mpc_imagref(output));
-    num2_destroy(&real); num2_destroy(&imaginary);
+    num_destroy(&real); num_destroy(&imaginary);
     return ok;
 }
 
 /* Mathematical named identities regenerate independently of candidate precision snapshots. */
-bool test_qdigamma_capture(number2_t source, mpfr_ptr output)
+bool test_qdigamma_capture(number_t source, mpfr_ptr output)
 {
-    number2_t real = num2_real_part(source);
-    const char *name = num2_constant_name(real);
+    number_t real = num_real_part(source);
+    const char *name = num_constant_name(real);
     bool ok = true;
     if (name && !strcmp(name, "π")) mpfr_const_pi(output, MPFR_RNDN);
     else if (name && !strcmp(name, "G")) mpfr_const_catalan(output, MPFR_RNDN);
@@ -93,30 +93,30 @@ bool test_qdigamma_capture(number2_t source, mpfr_ptr output)
     else if (name && !strcmp(name, "√2")) mpfr_sqrt_ui(output, 2, MPFR_RNDN);
     else if (name && !strcmp(name, "e")) {
         mpfr_set_ui(output, 1, MPFR_RNDN); mpfr_exp(output, output, MPFR_RNDN);
-    } else ok = test_num2_real_to_mpfr(real, output);
-    num2_destroy(&real);
+    } else ok = test_num_real_to_mpfr(real, output);
+    num_destroy(&real);
     return ok;
 }
 
 /* Original ordinary dyadics and exact ratios are shifted as independent rationals before capture. */
-static bool original_shift(number2_t source, long numerator, unsigned denominator, mpfr_ptr output)
+static bool original_shift(number_t source, long numerator, unsigned denominator, mpfr_ptr output)
 {
-    number2_t real = num2_real_part(source);
-    bool ok = num2_is_valid(real);
-    if (ok && num2_constant_name(real)) {
+    number_t real = num_real_part(source);
+    bool ok = num_is_valid(real);
+    if (ok && num_constant_name(real)) {
         ok = test_qdigamma_capture(real, output);
         if (ok) mpfr_sub_d(output, output, (double)numerator / denominator, MPFR_RNDN);
     } else if (ok) {
         mpq_t value, offset;
         mpq_inits(value, offset, NULL);
-        ok = test_num2_to_q(real, value);
+        ok = test_num_to_q(real, value);
         if (ok) {
             mpq_set_si(offset, numerator, denominator); mpq_sub(value, value, offset);
             mpfr_set_q(output, value, MPFR_RNDN);
         }
         mpq_clears(value, offset, NULL);
     }
-    num2_destroy(&real);
+    num_destroy(&real);
     return ok;
 }
 
@@ -140,9 +140,9 @@ static void complex_log_one_minus(mpc_ptr output, mpc_srcptr q)
 }
 
 /* Shift until |q^z|<3/4, then sum powers indexed by the Lambert exponent rather than the native k. */
-bool test_qdigamma_pair_reference(const number2_t sources[2], size_t guard, mpc_ptr output)
+bool test_qdigamma_pair_reference(const number_t sources[2], size_t guard, mpc_ptr output)
 {
-    if (num2_is_real(sources[0]) && num2_is_real(sources[1])) {
+    if (num_is_real(sources[0]) && num_is_real(sources[1])) {
         mpfr_set_zero(mpc_imagref(output), 1);
         return test_qdigamma_reference(sources, guard, mpc_realref(output));
     }
@@ -208,7 +208,7 @@ finish:
 }
 
 /* The positive-argument form sums q^(n*z)/(1-q^n), rather than q^(z+k)/(1-q^(z+k)). */
-bool test_qdigamma_reference(const number2_t sources[2], size_t guard, mpfr_ptr output)
+bool test_qdigamma_reference(const number_t sources[2], size_t guard, mpfr_ptr output)
 {
     size_t precision = (size_t)mpfr_get_prec(output) + guard;
     if (!guard || precision > 131000) return false;

@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Evaluate one independently widened Hurwitz value or exponent derivative.
@@ -27,7 +27,7 @@
  * and serialise calls. Native defaults and original operands remain unchanged. Named pi regenerates
  * independently with MPFR; other named irrational constants are not admitted by this fixture helper.
  */
-bool test_hurwitz_reference(number2_t exponent, number2_t shift, bool derivative,
+bool test_hurwitz_reference(number_t exponent, number_t shift, bool derivative,
                              size_t working, mpfr_ptr real, mpfr_ptr imaginary);
 
 /**
@@ -45,5 +45,5 @@ bool test_hurwitz_reference(number2_t exponent, number2_t shift, bool derivative
  * native defaults and sources stay unchanged. The established Number default may change, so callers
  * restore it outside timed work and serialise reference calls. No native numerical engine supplies digits.
  */
-bool test_hurwitz_inverse_reference(number2_t target, number2_t parameter, unsigned branch,
+bool test_hurwitz_inverse_reference(number_t target, number_t parameter, unsigned branch,
                                      size_t working, mpfr_ptr real, mpfr_ptr imaginary);

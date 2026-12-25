@@ -2,7 +2,7 @@
  * @file test_random.h
  * @brief Sequential scripted random-source fixtures for numeric regression tests.
  *
- * Numeric and expression tests wrap libsodium's byte source and initialisation using linker options. These helpers
+ * Numeric and expression tests wrap libsodium and native numerical sources using linker options. These helpers
  * borrow exact byte streams for endpoint and full-precision checks, then restore ordinary source calls. They
  * do not change libsodium's process-wide implementation. Never run competing fixtures or draws concurrently.
  */
@@ -22,7 +22,7 @@ void test_random_begin(const void *bytes, size_t size);
 
 /**
  * @brief Select whether wrapped random-source initialisation fails in the active fixture.
- * @param fail True forces sodium_init() to return -1; false restores ordinary initialisation.
+ * @param fail True rejects libsodium and native numerical stream initialisation; false restores ordinary initialisation.
  * @return Nothing. Reset by test_random_begin() and test_random_end(); no ownership transfers.
  */
 void test_random_fail_init(bool fail);

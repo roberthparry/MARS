@@ -168,6 +168,17 @@ static char *number_text_dup(number_t value)
     char *copy = text ? dup_string(string_c_str(text)) : NULL;
 
     string_free(text);
+    /* Scalar matrix readouts retain compact scientific mantissas, including bounded exact integers. */
+    char *exponent = copy && num_is_real(value) ? strpbrk(copy, "eE") : NULL;
+    char *point = exponent ? strchr(copy, '.') : NULL;
+    if (point && point < exponent) {
+        char *end = exponent;
+        while (end > point + 1 && end[-1] == '0')
+            --end;
+        if (end == point + 1)
+            --end;
+        memmove(end, exponent, strlen(exponent) + 1u);
+    }
     return copy;
 }
 

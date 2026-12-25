@@ -13,9 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_harness.h"
 #include "root_capture_fixture.h"
 #include "numeric_fixture.h"
@@ -38,7 +38,7 @@ static char *keep_text(char *text, unsigned slot)
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     saved_mode = fegetround();
     return test_assert_true(saved_mode != -1, __FILE__, __LINE__, "original host rounding mode");
 }
@@ -55,7 +55,7 @@ static bool teardown_case(void)
     rows = NULL;
     int closed = sqlite3_close(database);
     database = NULL;
-    bool restored = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
+    bool restored = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
     return test_assert_true(finalized == SQLITE_OK && closed == SQLITE_OK && restored,
             __FILE__, __LINE__, "release dyadic fixtures and restore numerical policies");
 }
@@ -63,14 +63,14 @@ static bool teardown_case(void)
 TEST_FIXTURE_SETUP(setup_case);
 TEST_FIXTURE_TEARDOWN(teardown_case);
 
-static bool matches(number2_t value, size_t precision, test_root_dyadic_t expected)
+static bool matches(number_t value, size_t precision, test_root_dyadic_t expected)
 {
     return test_numeric_dyadic_matches(value, precision, expected);
 }
 
 static void fixture(size_t precision)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     TEST_ASSERT_TRUE(scope != NULL, "ordinary finite Gamma lifetime scope");
     unsigned identity = (unsigned)sqlite3_column_int(rows, 0);
     const char *text = (const char *)sqlite3_column_text(rows, 1);
@@ -81,43 +81,43 @@ static void fixture(size_t precision)
             requested == precision + (stored ? 0 : 17), "original source and requested precision dimensions");
     test_root_dyadic_t expected;
     TEST_ASSERT_TRUE(test_root_dyadic_load_hex(rows, 8, &expected_words, &expected), "complete independent expected answer");
-    TEST_ASSERT_TRUE(!num2_set_default_prec_bits(precision), "original input budget");
-    number2_t source;
+    TEST_ASSERT_TRUE(!num_set_default_prec_bits(precision), "original input budget");
+    number_t source;
     if (stored) {
         test_root_dyadic_t captured;
         TEST_ASSERT_TRUE(test_root_dyadic_load_hex(rows, 5, &source_words, &captured), "complete independent source capture");
-        source = num2_float_publish(numf_from_words(captured.words, captured.count, captured.scale,
+        source = num_float_publish(numf_from_words(captured.words, captured.count, captured.scale,
                                                     captured.negative, precision));
         TEST_ASSERT_TRUE(matches(source, precision, captured), "stored input retains every captured bit and its precision");
     } else {
-        source = num2_create_from_string(text);
-        TEST_ASSERT_TRUE(num2_is_valid(source) && num2_is_exact(source), "original exact rational source");
+        source = num_create_from_string(text);
+        TEST_ASSERT_TRUE(num_is_valid(source) && num_is_exact(source), "original exact rational source");
     }
-    char *before = keep_text(num2_to_c_string(source), 0);
-    TEST_ASSERT_TRUE(before && !num2_set_default_prec_bits(precision + 17), "original value and separate calling default");
-    static number2_t (*const functions[])(number2_t) = {num2_gamma, num2_lgamma};
+    char *before = keep_text(num_to_c_string(source), 0);
+    TEST_ASSERT_TRUE(before && !num_set_default_prec_bits(precision + 17), "original value and separate calling default");
+    static number_t (*const functions[])(number_t) = {num_gamma, num_lgamma};
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     int original_mode = fegetround();
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         TEST_ASSERT_TRUE(!fesetround(modes[mode]), "host rounding direction");
-        number2_t result = functions[operation](source);
+        number_t result = functions[operation](source);
         if (!matches(result, requested, expected))
             fprintf(stderr, "finite Gamma case=%u bits=%zu requested=%zu stored=%u operation=%u mode=%u\n",
                     identity, precision, requested, stored, operation, mode);
         TEST_ASSERT_TRUE(matches(result, requested, expected), "complete final rounding and physical result precision");
-        char *after = keep_text(num2_to_c_string(source), 1);
+        char *after = keep_text(num_to_c_string(source), 1);
         TEST_ASSERT_TRUE(after && !strcmp(before, after) && fegetround() == modes[mode] &&
-                num2_get_default_prec_bits() == precision + 17, "source, calling default and host direction unchanged");
-        num2_destroy(&result);
+                num_get_default_prec_bits() == precision + 17, "source, calling default and host direction unchanged");
+        num_destroy(&result);
     }
     TEST_ASSERT_TRUE(!fesetround(original_mode), "restore original fixture host direction");
-    num2_destroy(&source);
+    num_destroy(&source);
 }
 
 static void run_rows(size_t precision)
 {
-    const char *path = getenv("NUMBER2_GAMMA_COMPACT_DATABASE");
-    const char *choice = getenv("NUMBER2_GAMMA_COMPACT_CASE");
+    const char *path = getenv("NUMBER_GAMMA_COMPACT_DATABASE");
+    const char *choice = getenv("NUMBER_GAMMA_COMPACT_CASE");
     unsigned long identity = 0;
     if (choice) {
         char *end;
@@ -183,7 +183,7 @@ int tests_main(void)
         {192, "budget_192", budget_192},
         {256, "budget_256", budget_256},
     };
-    const char *bits = getenv("NUMBER2_GAMMA_COMPACT_PRECISION");
+    const char *bits = getenv("NUMBER_GAMMA_COMPACT_PRECISION");
     char *end = NULL;
     unsigned long requested = bits ? strtoul(bits, &end, 10) : 0;
     bool selected = false;
@@ -193,10 +193,10 @@ int tests_main(void)
             if (bits && cases[i].precision != requested)
                 continue;
             selected = true;
-            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number2,gamma,finite", cases[i].check);
+            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number,gamma,finite", cases[i].check);
         }
     }
     if (!selected)
-        TEST_RUN_IN_GROUP(invalid_selection, tests, "number2,gamma,finite,isolated");
+        TEST_RUN_IN_GROUP(invalid_selection, tests, "number,gamma,finite,isolated");
     return TEST_EXIT_CODE();
 }

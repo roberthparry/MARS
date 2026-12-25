@@ -16,9 +16,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_harness.h"
 #include "numeric_fixture.h"
 
@@ -37,7 +37,7 @@ static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO}
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     saved_mode = fegetround();
     return test_assert_true(saved_mode != -1, __FILE__, __LINE__, "original host rounding mode");
 }
@@ -58,7 +58,7 @@ static bool teardown_case(void)
     rows = values = NULL;
     int closed = sqlite3_close(database);
     database = NULL;
-    bool restored = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
+    bool restored = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
     return test_assert_true(first == SQLITE_OK && second == SQLITE_OK && closed == SQLITE_OK && restored,
             __FILE__, __LINE__, "release finite-work fixtures and restore numerical policies");
 }
@@ -68,7 +68,7 @@ TEST_FIXTURE_TEARDOWN(teardown_case);
 
 static bool open_rows(const char *query)
 {
-    const char *path = getenv("NUMBER2_SUM_WORK_DATABASE");
+    const char *path = getenv("NUMBER_SUM_WORK_DATABASE");
     return sqlite3_open_v2(path ? path : "tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
            sqlite3_prepare_v2(database, query, -1, &rows, NULL) == SQLITE_OK;
 }
@@ -81,9 +81,9 @@ static bool sources_match(unsigned count, size_t bits)
                 return false;
             continue;
         }
-        number2_t snapshot = num2_float_publish(numf_with_precision(sources[i], bits));
+        number_t snapshot = num_float_publish(numf_with_precision(sources[i], bits));
         bool matched = test_numeric_dyadic_matches(snapshot, bits, source_expected[i]);
-        num2_destroy(&snapshot);
+        num_destroy(&snapshot);
         if (!matched)
             return false;
     }
@@ -123,7 +123,7 @@ static bool load_sources(unsigned family, unsigned identity, size_t bits, unsign
 
 static void sums(void)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     TEST_ASSERT_TRUE(scope != NULL && open_rows("SELECT c.id,c.bits,c.decline,e.significand,e.scale,e.negative,"
             "(SELECT COUNT(*) FROM finite_sum_value v WHERE v.case_id=c.id) FROM finite_sum_case c "
             "JOIN finite_work_expected e ON e.family=0 AND e.id=c.id AND e.bits=c.bits "
@@ -138,7 +138,7 @@ static void sums(void)
         bool decline = sqlite3_column_int(rows, 2) != 0;
         unsigned count = (unsigned)sqlite3_column_int(rows, 6);
         test_root_dyadic_t expected;
-        TEST_ASSERT_TRUE(bits && !num2_set_default_prec_bits(bits) &&
+        TEST_ASSERT_TRUE(bits && !num_set_default_prec_bits(bits) &&
                 test_root_dyadic_load_hex(rows, 3, &answer_words, &expected) && load_sources(0, identity, bits, count),
                 "complete original finite sources, nullable slots and independent final sum");
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
@@ -148,14 +148,14 @@ static void sums(void)
                 TEST_ASSERT_TRUE(admitted == 0 && !pending_float, "wide exponent span declines without partial output");
             else {
                 TEST_ASSERT_TRUE(admitted == 1 && pending_float, "complete exact accumulation result");
-                number2_t result = num2_float_publish(pending_float);
+                number_t result = num_float_publish(pending_float);
                 pending_float = NULL;
                 TEST_ASSERT_TRUE(test_numeric_dyadic_matches(result, bits, expected),
                         "one final rounding preserves every signed cancellation bit");
-                num2_destroy(&result);
+                num_destroy(&result);
             }
             TEST_ASSERT_TRUE(sources_match(count, bits) && fegetround() == modes[mode] &&
-                    num2_get_default_prec_bits() == bits, "complete source words and caller policies unchanged");
+                    num_get_default_prec_bits() == bits, "complete source words and caller policies unchanged");
         }
         ++checked;
     }
@@ -164,7 +164,7 @@ static void sums(void)
 
 static void product_sums(void)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     TEST_ASSERT_TRUE(scope != NULL && open_rows("SELECT c.id,c.bits,c.subtract_second,e.significand,e.scale,e.negative "
             "FROM finite_product_sum_case c JOIN finite_work_expected e ON e.family=1 AND e.id=c.id AND e.bits=c.bits "
             "WHERE ?1=0 OR c.id=?1 ORDER BY c.id") &&
@@ -177,20 +177,20 @@ static void product_sums(void)
         size_t bits = (size_t)sqlite3_column_int64(rows, 1);
         bool subtract = sqlite3_column_int(rows, 2) != 0;
         test_root_dyadic_t expected;
-        TEST_ASSERT_TRUE(bits && !num2_set_default_prec_bits(bits) &&
+        TEST_ASSERT_TRUE(bits && !num_set_default_prec_bits(bits) &&
                 test_root_dyadic_load_hex(rows, 3, &answer_words, &expected) && load_sources(1, identity, bits, 4),
                 "all four original captured product operands and independent expected answer");
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             TEST_ASSERT_TRUE(!fesetround(modes[mode]), "product host rounding direction");
             pending_float = numf_product_sum(sources[0], sources[1], sources[2], sources[3], subtract, bits);
             TEST_ASSERT_TRUE(pending_float != NULL, "complete fused result");
-            number2_t result = num2_float_publish(pending_float);
+            number_t result = num_float_publish(pending_float);
             pending_float = NULL;
             TEST_ASSERT_TRUE(test_numeric_dyadic_matches(result, bits, expected),
                     "complete exact products with one final rounding and unchanged signed zero");
             TEST_ASSERT_TRUE(sources_match(4, bits) && fegetround() == modes[mode] &&
-                    num2_get_default_prec_bits() == bits, "original product sources and caller policies unchanged");
-            num2_destroy(&result);
+                    num_get_default_prec_bits() == bits, "original product sources and caller policies unchanged");
+            num_destroy(&result);
         }
         ++checked;
     }
@@ -210,20 +210,20 @@ static void invalid_selection(void) { TEST_ASSERT_TRUE(false, "select a retained
 /* Preserve original sum/product selectors and the unconditional empty-input regression. */
 int tests_main(void)
 {
-    const char *choice = getenv("NUMBER2_SUM_WORK_CASE");
+    const char *choice = getenv("NUMBER_SUM_WORK_CASE");
     char *end = NULL;
     unsigned long requested = choice ? strtoul(choice, &end, 10) : 0;
     have_selection = choice != NULL;
     selected_identity = (unsigned)requested;
     TEST_SECTION("Native exact finite accumulation and fused products");
     if (choice && (!*choice || *end || requested > UINT_MAX)) {
-        TEST_RUN_IN_GROUP(invalid_selection, tests, "number2,sum,isolated");
+        TEST_RUN_IN_GROUP(invalid_selection, tests, "number,sum,isolated");
         return TEST_EXIT_CODE();
     }
     if (!have_selection || (selected_identity >= 1 && selected_identity <= 8))
-        TEST_RUN_IN_GROUP(sums, tests, "number2,sum,exact");
-    TEST_RUN_IN_GROUP(empty_sum, tests, "number2,sum,empty");
+        TEST_RUN_IN_GROUP(sums, tests, "number,sum,exact");
+    TEST_RUN_IN_GROUP(empty_sum, tests, "number,sum,empty");
     if (!have_selection || (selected_identity >= 101 && selected_identity <= 109))
-        TEST_RUN_IN_GROUP(product_sums, tests, "number2,sum,fused");
+        TEST_RUN_IN_GROUP(product_sums, tests, "number,sum,fused");
     return TEST_EXIT_CODE();
 }

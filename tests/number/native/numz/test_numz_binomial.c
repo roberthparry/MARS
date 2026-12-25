@@ -13,9 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
 #define MARS_NUMZ_PRODUCTS_INTERNAL_ACCESS
 #include "numz_products.h"
 
@@ -67,26 +67,26 @@ static uint64_t random_word(void)
     return state;
 }
 
-static number2_t from_reference(mpz_srcptr value)
+static number_t from_reference(mpz_srcptr value)
 {
     size_t count = mpz_size(value);
     uint64_t *words = malloc((count + 1) * sizeof(*words));
     require(words != NULL);
     for (size_t i = 0; i < count; ++i)
         words[i] = mpz_getlimbn(value, (mp_size_t)i);
-    number2_t result = num2_new();
-    require(num2_is_valid(result) && num2_set_words(&result, words, count, mpz_sgn(value) < 0));
+    number_t result = num_new();
+    require(num_is_valid(result) && num_set_words(&result, words, count, mpz_sgn(value) < 0));
     free(words);
     return result;
 }
 
-static void equal(number2_t value, mpz_srcptr reference)
+static void equal(number_t value, mpz_srcptr reference)
 {
-    require(num2_is_valid(value) && num2_sign(value) == mpz_sgn(reference));
+    require(num_is_valid(value) && num_sign(value) == mpz_sgn(reference));
     size_t count = mpz_size(reference);
-    require(num2_word_count(&value) == count);
+    require(num_word_count(&value) == count);
     for (size_t i = 0; i < count; ++i)
-        require(num2_word(&value, i) == mpz_getlimbn(reference, (mp_size_t)i));
+        require(num_word(&value, i) == mpz_getlimbn(reference, (mp_size_t)i));
 }
 
 static void check_case(mpz_srcptr upper, unsigned long lower, bool raw)
@@ -94,13 +94,13 @@ static void check_case(mpz_srcptr upper, unsigned long lower, bool raw)
     mpz_t expected;
     mpz_init(expected);
     mpz_bin_ui(expected, upper, lower);
-    number2_t n = from_reference(upper), k = num2_create_from_long((long)lower);
-    number2_t result = num2_binomial(n, k);
+    number_t n = from_reference(upper), k = num_create_from_long((long)lower);
+    number_t result = num_binomial(n, k);
     equal(result, expected);
     equal(n, upper);
-    num2_destroy(&result);
-    num2_destroy(&n);
-    num2_destroy(&k);
+    num_destroy(&result);
+    num_destroy(&n);
+    num_destroy(&k);
     if (raw && lower && mpz_sgn(upper) > 0 && mpz_cmp_ui(upper, lower) >= 0) {
         const uint64_t marker = UINT64_C(0x4261a96d7843b50f);
         size_t count = mpz_size(upper), capacity = count * lower;
@@ -157,19 +157,19 @@ static void check_coefficients(void)
     for (unsigned bit = 64; bit <= 256; bit += 64) {
         mpz_set_ui(upper, 1);
         mpz_mul_2exp(upper, upper, bit);
-        number2_t n = from_reference(upper);
+        number_t n = from_reference(upper);
         for (long delta = 0; delta < 4; ++delta) {
             mpz_t lower, expected;
             mpz_inits(lower, expected, NULL);
             mpz_sub_ui(lower, upper, (unsigned long)delta);
             mpz_bin_ui(expected, upper, (unsigned long)delta);
-            number2_t k = from_reference(lower), result = num2_binomial(n, k);
+            number_t k = from_reference(lower), result = num_binomial(n, k);
             equal(result, expected);
-            num2_destroy(&result);
-            num2_destroy(&k);
+            num_destroy(&result);
+            num_destroy(&k);
             mpz_clears(lower, expected, NULL);
         }
-        num2_destroy(&n);
+        num_destroy(&n);
     }
     require(numz_binomial_storage_words(0, 1) == SIZE_MAX);
     require(numz_binomial_storage_words(1, 0) == SIZE_MAX);
@@ -185,30 +185,30 @@ static void check_failures(void)
     mpz_setbit(upper, 4095);
     mpz_add_ui(upper, upper, 17);
     mpz_bin_ui(expected, upper, 37);
-    number2_t n = from_reference(upper), k = num2_create_from_long(37);
+    number_t n = from_reference(upper), k = num_create_from_long(37);
     for (unsigned scoped = 0; scoped < 2; ++scoped) {
         bool succeeded = false;
         for (long budget = 0; budget < 10 && !succeeded; ++budget) {
-            num2_scope_t *scope = scoped ? num2_scope_enter() : NULL;
+            num_scope_t *scope = scoped ? num_scope_enter() : NULL;
             require(!scoped || scope);
             allocation_budget = budget;
-            number2_t result = num2_binomial(n, k);
+            number_t result = num_binomial(n, k);
             allocation_budget = -1;
-            succeeded = num2_is_valid(result);
+            succeeded = num_is_valid(result);
             if (succeeded) {
                 equal(result, expected);
                 if (scope)
-                    result = num2_scope_detach(result);
+                    result = num_scope_detach(result);
             }
             if (scope)
-                num2_scope_leave(&scope);
-            num2_destroy(&result);
+                num_scope_leave(&scope);
+            num_destroy(&result);
             equal(n, upper);
         }
         require(succeeded);
     }
-    num2_destroy(&n);
-    num2_destroy(&k);
+    num_destroy(&n);
+    num_destroy(&k);
     mpz_clears(upper, expected, NULL);
 }
 

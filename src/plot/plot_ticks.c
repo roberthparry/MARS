@@ -27,8 +27,9 @@ size_t plot_ticks(number_t low, number_t high, number_t values[12])
         return 0;
     number_t scale = num_pow10((int)power), ratio = num_div(raw, scale);
     double mantissa = num_to_double(ratio);
-    double factor = mantissa < 1.5 ? 1 : mantissa < 2.25 ? 2 : mantissa < 3.75 ? 2.5 : mantissa < 7.5 ? 5 : 10;
-    number_t step = num_mul(scale, num_create_from_double(factor));
+    long twice_factor = mantissa < 1.5 ? 2 : mantissa < 2.25 ? 4 : mantissa < 3.75 ? 5 : mantissa < 7.5 ? 10 : 20;
+    number_t factor = num_div(num_create_from_long(twice_factor), NUM_TWO);
+    number_t step = num_mul(scale, factor);
     number_t start = num_ceil(num_div(low, step));
     size_t count = 0;
     for (unsigned i = 0; i < 12; ++i) {

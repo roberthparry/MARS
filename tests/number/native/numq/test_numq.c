@@ -13,11 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
-#define MARS_NUMBER2_RATIONAL_INTERNAL_ACCESS
-#include "number2_rational_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
+#define MARS_NUMBER_RATIONAL_INTERNAL_ACCESS
+#include "number_rational_internal.h"
 
 static size_t assertions;
 static long allocation_budget = -1;
@@ -62,13 +62,13 @@ static void require(bool condition)
     }
 }
 
-static number2_t from_reference(mpz_srcptr value)
+static number_t from_reference(mpz_srcptr value)
 {
     char *text = mpz_get_str(NULL, 10, value);
     require(text != NULL);
-    number2_t result = num2_create_from_string(text);
+    number_t result = num_create_from_string(text);
     free(text);
-    require(num2_is_valid(result));
+    require(num_is_valid(result));
     return result;
 }
 
@@ -98,7 +98,7 @@ static void check(const numq_t *value, mpq_srcptr expected)
 
 static void check_pair(mpz_srcptr numerator, mpz_srcptr denominator)
 {
-    number2_t n = from_reference(numerator), d = from_reference(denominator);
+    number_t n = from_reference(numerator), d = from_reference(denominator);
     mpq_t expected, inverse;
     mpq_inits(expected, inverse, NULL);
     mpq_set_num(expected, numerator);
@@ -116,24 +116,24 @@ static void check_pair(mpz_srcptr numerator, mpz_srcptr denominator)
         errno = 0;
         require(!numq_reciprocal(value) && errno == EDOM);
     }
-    number2_t owned_n = numq_numerator(value), owned_d = numq_denominator(value);
+    number_t owned_n = numq_numerator(value), owned_d = numq_denominator(value);
     numq_free(value);
     check(copy, expected);
     if (reciprocal)
         check(reciprocal, inverse);
-    char *n_text = num2_to_c_string(owned_n), *d_text = num2_to_c_string(owned_d);
+    char *n_text = num_to_c_string(owned_n), *d_text = num_to_c_string(owned_d);
     char *want_n = mpz_get_str(NULL, 10, mpq_numref(expected)), *want_d = mpz_get_str(NULL, 10, mpq_denref(expected));
     require(n_text && d_text && want_n && want_d && !strcmp(n_text, want_n) && !strcmp(d_text, want_d));
     free(n_text);
     free(d_text);
     free(want_n);
     free(want_d);
-    num2_destroy(&owned_n);
-    num2_destroy(&owned_d);
+    num_destroy(&owned_n);
+    num_destroy(&owned_d);
     numq_free(copy);
     numq_free(reciprocal);
-    num2_destroy(&n);
-    num2_destroy(&d);
+    num_destroy(&n);
+    num_destroy(&d);
     mpq_clears(expected, inverse, NULL);
 }
 
@@ -193,7 +193,7 @@ static void wide_cases(void)
 
 static void failures_and_scopes(void)
 {
-    number2_t invalid = {0}, zero = num2_new(), one = num2_create_from_long(1);
+    number_t invalid = {0}, zero = num_new(), one = num_create_from_long(1);
     errno = 0;
     require(!numq_create(invalid, one) && errno == EINVAL);
     require(!numq_create(one, invalid) && errno == EINVAL);
@@ -201,14 +201,14 @@ static void failures_and_scopes(void)
     require(!numq_clone(NULL) && errno == EINVAL);
     require(!numq_reciprocal(NULL) && errno == EINVAL);
     require(!numq_to_c_string(NULL) && errno == EINVAL);
-    require(!num2_is_valid(numq_numerator(NULL)) && errno == EINVAL);
-    require(!num2_is_valid(numq_denominator(NULL)) && errno == EINVAL);
+    require(!num_is_valid(numq_numerator(NULL)) && errno == EINVAL);
+    require(!num_is_valid(numq_denominator(NULL)) && errno == EINVAL);
     numq_view_t view;
     require(!numq_borrow(NULL, &view) && !view.numerator_count && !view.denominator_count);
     require(!numq_borrow(NULL, NULL) && !numq_sign(NULL));
     numq_free(NULL);
-    num2_destroy(&zero);
-    num2_destroy(&one);
+    num_destroy(&zero);
+    num_destroy(&one);
 
     mpz_t n, d, common;
     mpz_inits(n, d, common, NULL);
@@ -219,7 +219,7 @@ static void failures_and_scopes(void)
     mpz_add_ui(common, common, 1);
     mpz_mul(n, n, common);
     mpz_mul(d, d, common);
-    number2_t left = from_reference(n), right = from_reference(d);
+    number_t left = from_reference(n), right = from_reference(d);
     mpq_t expected;
     mpq_init(expected);
     mpq_set_num(expected, n);
@@ -243,7 +243,7 @@ static void failures_and_scopes(void)
     require(succeeded);
     numq_t *retained;
     {
-        NUM2_SCOPE(scope);
+        NUM_SCOPE(scope);
         require(scope != NULL);
         retained = numq_create(left, right);
         check(retained, expected);
@@ -269,7 +269,7 @@ static void failures_and_scopes(void)
     }
     require(rendered);
     free(want);
-    char *actual_n = num2_to_c_string(left), *actual_d = num2_to_c_string(right);
+    char *actual_n = num_to_c_string(left), *actual_d = num_to_c_string(right);
     char *want_n = mpz_get_str(NULL, 10, n), *want_d = mpz_get_str(NULL, 10, d);
     require(actual_n && actual_d && want_n && want_d && !strcmp(actual_n, want_n) && !strcmp(actual_d, want_d));
     free(actual_n);
@@ -277,20 +277,20 @@ static void failures_and_scopes(void)
     free(want_n);
     free(want_d);
     numq_free(retained);
-    num2_destroy(&left);
-    num2_destroy(&right);
+    num_destroy(&left);
+    num_destroy(&right);
     mpq_clear(expected);
     mpz_clears(n, d, common, NULL);
 }
 
 static void public_failure_inputs(const char *const texts[2])
 {
-    number2_t a = num2_create_from_string(texts[0]), b = num2_create_from_string(texts[1]);
-    require(num2_is_valid(a) && num2_is_valid(b));
+    number_t a = num_create_from_string(texts[0]), b = num_create_from_string(texts[1]);
+    require(num_is_valid(a) && num_is_valid(b));
     static const struct {
-        number2_t (*run)(number2_t, number2_t);
+        number_t (*run)(number_t, number_t);
         void (*reference)(mpq_ptr, mpq_srcptr, mpq_srcptr);
-    } operations[] = {{num2_add, mpq_add}, {num2_sub, mpq_sub}, {num2_mul, mpq_mul}, {num2_div, mpq_div}};
+    } operations[] = {{num_add, mpq_add}, {num_sub, mpq_sub}, {num_mul, mpq_mul}, {num_div, mpq_div}};
     mpq_t left, right, expected;
     mpq_inits(left, right, expected, NULL);
     require(!mpq_set_str(left, texts[0], 10) && !mpq_set_str(right, texts[1], 10));
@@ -304,11 +304,11 @@ static void public_failure_inputs(const char *const texts[2])
         for (long budget = 0; budget < 128 && !succeeded; ++budget) {
             allocation_budget = budget;
             errno = 0;
-            number2_t result = operations[op].run(a, b);
+            number_t result = operations[op].run(a, b);
             int error = errno;
             allocation_budget = -1;
-            if (num2_is_valid(result)) {
-                char *actual = num2_to_c_string(result);
+            if (num_is_valid(result)) {
+                char *actual = num_to_c_string(result);
                 require(actual && !strcmp(actual, want));
                 free(actual);
                 succeeded = true;
@@ -317,22 +317,22 @@ static void public_failure_inputs(const char *const texts[2])
                     fprintf(stderr, "Public allocation failure op=%zu budget=%ld error=%d\n", op, budget, error);
                 require(error == ENOMEM);
             }
-            num2_destroy(&result);
+            num_destroy(&result);
         }
         require(succeeded);
         free(want);
     }
-    number2_t n = num2_create_from_long(11), d = num2_create_from_long(13);
+    number_t n = num_create_from_long(11), d = num_create_from_long(13);
     allocation_budget = 0;
-    require(!num2_get_fraction_parts(a, &n, &d));
+    require(!num_get_fraction_parts(a, &n, &d));
     allocation_budget = -1;
     long original;
-    require(num2_to_long(n, &original) && original == 11);
-    require(num2_to_long(d, &original) && original == 13);
-    num2_destroy(&n);
-    num2_destroy(&d);
-    num2_destroy(&a);
-    num2_destroy(&b);
+    require(num_to_long(n, &original) && original == 11);
+    require(num_to_long(d, &original) && original == 13);
+    num_destroy(&n);
+    num_destroy(&d);
+    num_destroy(&a);
+    num_destroy(&b);
     mpq_clears(left, right, expected, NULL);
 }
 

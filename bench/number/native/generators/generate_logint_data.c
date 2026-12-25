@@ -11,11 +11,11 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 /* The generator owns the emitted shape without including a private implementation header. */
 enum { NUMF_LOGINT_ROWS = 225, NUMF_LOGINT_TERMS = 34 };
 
@@ -24,12 +24,12 @@ static bool coefficient(const numf_t *value, uint64_t digits[2], bool *negative)
     numf_view_t view;
     if (numf_top(value) > 2 || !numf_borrow(value, &view))
         return false;
-    number2_integer_view_t magnitude = {.words = view.words, .count = view.count};
+    number_integer_view_t magnitude = {.words = view.words, .count = view.count};
     __int128 shift = (__int128)view.scale + 126;
     uint64_t temporary[3] = {0};
     size_t count = shift < 0 ?
-        num2_integer_shift_right_words(temporary, &magnitude, (size_t)-shift, NULL, NULL) :
-        num2_integer_shift_left_words(temporary, &magnitude, (size_t)shift);
+        num_integer_shift_right_words(temporary, &magnitude, (size_t)-shift, NULL, NULL) :
+        num_integer_shift_left_words(temporary, &magnitude, (size_t)shift);
     if (count == SIZE_MAX || count > 2)
         return false;
     digits[0] = temporary[0];

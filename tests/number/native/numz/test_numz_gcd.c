@@ -11,9 +11,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTERNAL_ACCESS
-#include "number2_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_CORE_INTERNAL_ACCESS
+#include "number_core_internal.h"
 #define MARS_NUMZ_ARENA_INTERNAL_ACCESS
 #include "numz_arena.h"
 #define MARS_NUMZ_GCD_INTERNAL_ACCESS
@@ -42,31 +42,31 @@ static uint64_t random_word(void)
     return state;
 }
 
-static void set_value(number2_t *value, const mpz_t reference)
+static void set_value(number_t *value, const mpz_t reference)
 {
     uint64_t words[1024];
     size_t count = 0;
     require(mpz_sizeinbase(reference, 2) <= sizeof(words) * 8, "reference fits import fixture");
     mpz_export(words, &count, -1, sizeof(*words), 0, 0, reference);
-    require(num2_set_words(value, words, count, mpz_sgn(reference) < 0), "import exact fixture");
+    require(num_set_words(value, words, count, mpz_sgn(reference) < 0), "import exact fixture");
 }
 
-static void equal(const number2_t *value, const mpz_t reference)
+static void equal(const number_t *value, const mpz_t reference)
 {
     int sign = mpz_sgn(reference);
-    require(num2_sign_of(value) == sign, "result sign agrees with GMP");
+    require(num_sign_of(value) == sign, "result sign agrees with GMP");
     size_t count = sign ? (mpz_sizeinbase(reference, 2) + 63) / 64 : 0;
-    require(num2_word_count(value) == count, "result length agrees with GMP");
+    require(num_word_count(value) == count, "result length agrees with GMP");
     for (size_t i = 0; i < count; ++i)
-        require(num2_word(value, i) == mpz_getlimbn(reference, (mp_size_t)i), "result word agrees with GMP");
+        require(num_word(value, i) == mpz_getlimbn(reference, (mp_size_t)i), "result word agrees with GMP");
 }
 
 static void check_pair(const mpz_t first, const mpz_t second)
 {
     mpz_t a, b, expected;
     mpz_inits(a, b, expected, NULL);
-    number2_t left = test_numz_new(), right = test_numz_new(), result = test_numz_new();
-    require(num2_is_valid(left) && num2_is_valid(right) && num2_is_valid(result), "construct fixture handles");
+    number_t left = test_numz_new(), right = test_numz_new(), result = test_numz_new();
+    require(num_is_valid(left) && num_is_valid(right) && num_is_valid(result), "construct fixture handles");
     for (size_t signs = 0; signs < 4; ++signs) {
         mpz_abs(a, first);
         mpz_abs(b, second);
@@ -77,17 +77,17 @@ static void check_pair(const mpz_t first, const mpz_t second)
         mpz_gcd(expected, a, b);
         set_value(&left, a);
         set_value(&right, b);
-        number2_t owned = num2_gcd(left, right);
-        require(num2_is_valid(owned), "public GCD returns independent owned result");
+        number_t owned = num_gcd(left, right);
+        require(num_is_valid(owned), "public GCD returns independent owned result");
         equal(&owned, expected);
         equal(&left, a);
         equal(&right, b);
-        num2_destroy(&owned);
+        num_destroy(&owned);
         for (size_t alias = 0; alias < 3; ++alias) {
             set_value(&left, a);
             set_value(&right, b);
-            number2_t *output = alias == 1 ? &left : alias == 2 ? &right : &result;
-            require(num2_gcd_into(&left, &right, output), "reusable GCD accepts every exact output alias");
+            number_t *output = alias == 1 ? &left : alias == 2 ? &right : &result;
+            require(num_gcd_into(&left, &right, output), "reusable GCD accepts every exact output alias");
             equal(output, expected);
             if (alias != 1)
                 equal(&left, a);
@@ -95,9 +95,9 @@ static void check_pair(const mpz_t first, const mpz_t second)
                 equal(&right, b);
         }
     }
-    num2_destroy(&result);
-    num2_destroy(&right);
-    num2_destroy(&left);
+    num_destroy(&result);
+    num_destroy(&right);
+    num_destroy(&left);
     mpz_clears(a, b, expected, NULL);
 }
 
@@ -269,38 +269,38 @@ static void check_pair_boundaries(void)
 
 static void check_failures(void)
 {
-    number2_arena_t *arena = num2_arena_new();
-    require(arena && num2_arena_set_limit(arena, num2_arena_capacity(arena)), "restrict scratch budget");
-    number2_t left = num2_new_with_arena(arena), right = num2_new(), result = num2_new_with_arena(arena);
+    number_arena_t *arena = num_arena_new();
+    require(arena && num_arena_set_limit(arena, num_arena_capacity(arena)), "restrict scratch budget");
+    number_t left = num_new_with_arena(arena), right = num_new(), result = num_new_with_arena(arena);
     uint64_t words[16];
     for (size_t i = 0; i < 16; ++i)
         words[i] = random_word() | 1;
-    require(num2_set_words(&left, words, 16, true), "construct restricted aliased input");
+    require(num_set_words(&left, words, 16, true), "construct restricted aliased input");
     words[0] ^= 2;
-    require(num2_set_words(&right, words, 16, false), "construct distinct large divisor");
-    require(num2_set_long(&result, 99) == 0, "set independent failure sentinel");
-    number2_t saved = num2_clone(left), invalid = {0};
-    require(!num2_gcd_into(&left, &right, &result), "budget failure preserves independent destination");
-    require(num2_word(&result, 0) == 99 && num2_sign(result) == 1, "independent sentinel unchanged");
-    require(!num2_gcd_into(&left, &right, &left), "budget failure preserves aliased destination");
-    number2_t delta = num2_sub(left, saved);
-    require(num2_is_valid(delta) && num2_sign(delta) == 0, "aliased operand unchanged on failure");
-    require(!num2_gcd_into(NULL, &right, &result) && !num2_gcd_into(&left, NULL, &result) &&
-            !num2_gcd_into(&left, &right, NULL), "reject every NULL argument");
-    require(!num2_gcd_into(&invalid, &right, &result), "reject invalid operand");
-    number2_t bad = num2_gcd(left, invalid);
-    require(!num2_is_valid(bad), "public invalid operand returns invalid result");
-    require(num2_gcd_into(&left, &left, &left), "identical operand fast path needs no scratch");
-    require(num2_sign(left) == 1, "identical signed operand becomes absolute value");
+    require(num_set_words(&right, words, 16, false), "construct distinct large divisor");
+    require(num_set_long(&result, 99) == 0, "set independent failure sentinel");
+    number_t saved = num_clone(left), invalid = {0};
+    require(!num_gcd_into(&left, &right, &result), "budget failure preserves independent destination");
+    require(num_word(&result, 0) == 99 && num_sign(result) == 1, "independent sentinel unchanged");
+    require(!num_gcd_into(&left, &right, &left), "budget failure preserves aliased destination");
+    number_t delta = num_sub(left, saved);
+    require(num_is_valid(delta) && num_sign(delta) == 0, "aliased operand unchanged on failure");
+    require(!num_gcd_into(NULL, &right, &result) && !num_gcd_into(&left, NULL, &result) &&
+            !num_gcd_into(&left, &right, NULL), "reject every NULL argument");
+    require(!num_gcd_into(&invalid, &right, &result), "reject invalid operand");
+    number_t bad = num_gcd(left, invalid);
+    require(!num_is_valid(bad), "public invalid operand returns invalid result");
+    require(num_gcd_into(&left, &left, &left), "identical operand fast path needs no scratch");
+    require(num_sign(left) == 1, "identical signed operand becomes absolute value");
     numz_arena_view_t view;
     require(numz_arena_inspect(arena, &view) && !view.live_words, "failed GCD retains no live scope");
-    num2_destroy(&bad);
-    num2_destroy(&delta);
-    num2_destroy(&saved);
-    num2_destroy(&result);
-    num2_destroy(&right);
-    num2_destroy(&left);
-    num2_arena_free(arena);
+    num_destroy(&bad);
+    num_destroy(&delta);
+    num_destroy(&saved);
+    num_destroy(&result);
+    num_destroy(&right);
+    num_destroy(&left);
+    num_arena_free(arena);
 }
 
 /* Independently verify both matrix identities, its determinant and every scratch boundary. */

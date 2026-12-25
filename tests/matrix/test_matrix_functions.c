@@ -1217,7 +1217,7 @@ static void test_mat_harmonic_poly(void)
         matrix_t *Z = mat_create(1u, 1u, &half);
         matrix_t *phi = mat_lerch_phi(Z, &two, &one);
         number_t got = phi ? mat_get_num(phi, 0u, 0u) : num_clone(NUM_NAN);
-        number_t want = number_lerch_phi(half, two, one);
+        number_t want = num_lerch_phi(half, two, one);
         number_t delta = num_sub(got, want);
         number_t error = num_abs(delta);
         number_t tolerance = num_create_from_string("1e-28");

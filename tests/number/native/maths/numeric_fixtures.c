@@ -13,9 +13,9 @@
 #include <math.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "numeric_fixture.h"
 
 /* Parse the bounded canonical vocabulary while leaving failed destinations unchanged. */
@@ -46,27 +46,27 @@ bool test_limit_parse(const char *text, test_limit_t *value)
 }
 
 /* Observe complete public scalar limit semantics without taking numerical ownership. */
-bool test_limit_matches(number2_t answer, test_limit_t expected, size_t precision)
+bool test_limit_matches(number_t answer, test_limit_t expected, size_t precision)
 {
-    if (!precision || !num2_is_valid(answer) || num2_get_prec_bits(answer) != precision ||
-        num2_get_effective_prec_bits(answer) != precision || num2_is_nan(answer) != expected.nan ||
-        num2_is_inf(answer) != expected.infinite || num2_is_zero(answer) != expected.zero)
+    if (!precision || !num_is_valid(answer) || num_get_prec_bits(answer) != precision ||
+        num_get_effective_prec_bits(answer) != precision || num_is_nan(answer) != expected.nan ||
+        num_is_inf(answer) != expected.infinite || num_is_zero(answer) != expected.zero)
         return false;
     if (expected.nan)
         return true;
-    number2_t finite = expected.one ? (expected.negative ? NUM2_NEG_ONE : NUM2_ONE) :
-                      expected.two ? NUM2_TWO : NUM2_ZERO;
-    if (!expected.infinite && !num2_eq(answer, finite))
+    number_t finite = expected.one ? (expected.negative ? NUM_NEG_ONE : NUM_ONE) :
+                      expected.two ? NUM_TWO : NUM_ZERO;
+    if (!expected.infinite && !num_eq(answer, finite))
         return false;
-    return !!signbit(num2_to_double(answer)) == expected.negative;
+    return !!signbit(num_to_double(answer)) == expected.negative;
 }
 
 /* Keep complete finite comparisons independent of a numerical conversion or text round trip. */
-bool test_numeric_dyadic_matches(number2_t value, size_t precision, test_root_dyadic_t expected)
+bool test_numeric_dyadic_matches(number_t value, size_t precision, test_root_dyadic_t expected)
 {
-    if (!precision || !num2_is_valid(value) || !num2_is_real(value) || num2_get_prec_bits(value) != precision)
+    if (!precision || !num_is_valid(value) || !num_is_real(value) || num_get_prec_bits(value) != precision)
         return false;
-    numr_t real = num2_real_borrow(value);
+    numr_t real = num_real_borrow(value);
     numf_view_t view;
     if (!numr_borrow_float(&real, &view) || view.precision != precision)
         return false;

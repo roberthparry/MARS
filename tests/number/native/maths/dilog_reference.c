@@ -22,9 +22,9 @@
 #include <stdio.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
-#define MARS_NUMBER2_DILOG_REFERENCE_ACCESS
+#define MARS_NUMBER_DILOG_REFERENCE_ACCESS
 #include "dilog_reference.h"
 
 typedef struct {
@@ -101,17 +101,17 @@ static bool reference_step(mpc_ptr value, mpc_ptr centre, mpc_srcptr target, siz
     return finished;
 }
 
-static bool coordinate_reference(number2_t value, mpfr_ptr output)
+static bool coordinate_reference(number_t value, mpfr_ptr output)
 {
-    if (num2_is_immortal(value) && value.storage[0] == NUM2_PI.storage[0]) {
+    if (num_is_immortal(value) && value.storage[0] == NUM_PI.storage[0]) {
         mpfr_const_pi(output, MPFR_RNDN);
         return true;
     }
-    if (num2_is_immortal(value) && value.storage[0] == NUM2_LN2.storage[0]) {
+    if (num_is_immortal(value) && value.storage[0] == NUM_LN2.storage[0]) {
         mpfr_const_log2(output, MPFR_RNDN);
         return true;
     }
-    return test_num2_real_to_mpfr(value, output);
+    return test_num_real_to_mpfr(value, output);
 }
 
 /* A coordinate of magnitude at least128 gives |1/z|<=1/128. Direct powers have a geometric
@@ -265,7 +265,7 @@ static bool reference_small(mpc_ptr output, mpc_srcptr input, size_t working, re
     return valid;
 }
 
-static bool reference(mpc_ptr output, number2_t real, number2_t imaginary, size_t working,
+static bool reference(mpc_ptr output, number_t real, number_t imaginary, size_t working,
                         bool reciprocal, reference_work_t *enclosure)
 {
     mpc_t centre, waypoint, power, term;
@@ -326,7 +326,7 @@ finish:
 }
 
 /* Resolve both reference components through independent directed endpoint roundings. */
-static bool enclosed_reference(number2_t real, number2_t imaginary, size_t working,
+static bool enclosed_reference(number_t real, number_t imaginary, size_t working,
                                 mpfr_ptr output_real, mpfr_ptr output_imaginary, bool reciprocal)
 {
     if (!output_real || !output_imaginary || output_real == output_imaginary ||
@@ -335,7 +335,7 @@ static bool enclosed_reference(number2_t real, number2_t imaginary, size_t worki
         return false;
     }
     size_t precision = mpfr_get_prec(output_real);
-    if (reciprocal && num2_is_zero(real)) {
+    if (reciprocal && num_is_zero(real)) {
         mpfr_t captured;
         mpfr_init2(captured, 32);
         bool valid = coordinate_reference(imaginary, captured);
@@ -398,14 +398,14 @@ static bool enclosed_reference(number2_t real, number2_t imaginary, size_t worki
 }
 
 /* Select wide reciprocal powers while retaining the original analytic-disk reference elsewhere. */
-bool test_dilog_complex_reference(number2_t real, number2_t imaginary, size_t working,
+bool test_dilog_complex_reference(number_t real, number_t imaginary, size_t working,
                                   mpfr_ptr output_real, mpfr_ptr output_imaginary)
 {
     return enclosed_reference(real, imaginary, working, output_real, output_imaginary, true);
 }
 
 /* Cross-check the reciprocal reference by continuing directly to the original Cartesian point. */
-bool test_dilog_complex_reference_path(number2_t real, number2_t imaginary, size_t working,
+bool test_dilog_complex_reference_path(number_t real, number_t imaginary, size_t working,
                                         mpfr_ptr output_real, mpfr_ptr output_imaginary)
 {
     return enclosed_reference(real, imaginary, working, output_real, output_imaginary, false);
@@ -435,15 +435,15 @@ static void inverse_forward(mpfr_ptr result, mpfr_srcptr source, mpfr_rnd_t roun
 }
 
 /* Directed forward values at both exact rounding-cell midpoints certify the independent trial root. */
-bool test_dilog_inverse_reference(number2_t source, size_t extra, mpfr_ptr result)
+bool test_dilog_inverse_reference(number_t source, size_t extra, mpfr_ptr result)
 {
-    if (!result || extra < 64 || !num2_is_valid(source)) {
+    if (!result || extra < 64 || !num_is_valid(source)) {
         errno = EINVAL;
         return false;
     }
     size_t precision = (size_t)mpfr_get_prec(result);
-    bool logarithm = num2_is_immortal(source) && source.storage[0] == NUM2_LN2.storage[0];
-    bool third_pi = num2_is_immortal(source) && source.storage[0] == NUM2_PI_3.storage[0];
+    bool logarithm = num_is_immortal(source) && source.storage[0] == NUM_LN2.storage[0];
+    bool third_pi = num_is_immortal(source) && source.storage[0] == NUM_PI_3.storage[0];
     mpfr_t probe;
     mpfr_init2(probe, 64);
     bool valid = true;
@@ -453,10 +453,10 @@ bool test_dilog_inverse_reference(number2_t source, size_t extra, mpfr_ptr resul
         mpfr_const_pi(probe, MPFR_RNDN);
         mpfr_div_ui(probe, probe, 3, MPFR_RNDN);
     } else
-        valid = test_num2_real_to_mpfr(source, probe);
+        valid = test_num_real_to_mpfr(source, probe);
     mpfr_exp_t exponent = !valid || mpfr_zero_p(probe) ? 0 : mpfr_get_exp(probe);
     size_t working = precision + extra + (exponent < -64 ? (size_t)-exponent : 0);
-    size_t stored = num2_get_prec_bits(source);
+    size_t stored = num_get_prec_bits(source);
     if (stored > precision && stored <= 4194304 - extra && stored + extra > working)
         working = stored + extra;
     mpfr_clear(probe);
@@ -474,7 +474,7 @@ bool test_dilog_inverse_reference(number2_t source, size_t extra, mpfr_ptr resul
         mpfr_div_ui(lower_target, lower_target, 3, MPFR_RNDD);
         mpfr_div_ui(upper_target, upper_target, 3, MPFR_RNDU);
     } else
-        valid = test_num2_real_enclose_mpfr(source, lower_target, upper_target);
+        valid = test_num_real_enclose_mpfr(source, lower_target, upper_target);
     if (!valid)
         goto finish;
     mpfr_add(target, lower_target, upper_target, MPFR_RNDN);
@@ -618,7 +618,7 @@ static bool inverse_complex_forward(mpc_ptr value, mpc_ptr slope, mpc_srcptr poi
 }
 
 /* Reuse the defining-power reference for direct verification of native absolute work bounds. */
-bool test_dilog_complex_work_reference(number2_t real, number2_t imaginary, size_t working,
+bool test_dilog_complex_work_reference(number_t real, number_t imaginary, size_t working,
                                        mpc_ptr output, mpfr_ptr radius)
 {
     if (!output || !radius || working < 192 || working > 4194304 || (size_t)mpc_get_prec(output) != working) {
@@ -630,10 +630,10 @@ bool test_dilog_complex_work_reference(number2_t real, number2_t imaginary, size
     mpc_init2(derivative, working);
     mpfr_t lower, upper;
     mpfr_inits2(working, lower, upper, (mpfr_ptr)0);
-    bool valid = test_num2_real_enclose_mpfr(real, lower, upper);
+    bool valid = test_num_real_enclose_mpfr(real, lower, upper);
     mpfr_add(mpc_realref(point), lower, upper, MPFR_RNDN);
     mpfr_div_2ui(mpc_realref(point), mpc_realref(point), 1, MPFR_RNDN);
-    valid &= test_num2_real_enclose_mpfr(imaginary, lower, upper);
+    valid &= test_num_real_enclose_mpfr(imaginary, lower, upper);
     mpfr_add(mpc_imagref(point), lower, upper, MPFR_RNDN);
     mpfr_div_2ui(mpc_imagref(point), mpc_imagref(point), 1, MPFR_RNDN);
     if (valid)
@@ -648,7 +648,7 @@ bool test_dilog_complex_work_reference(number2_t real, number2_t imaginary, size
 
 /* A separate direct-power Newton trial is accepted only through explicit
  * root disks and agreeing directed endpoints for both requested components. */
-bool test_dilog_complex_inverse_reference(number2_t real, number2_t imaginary, size_t working,
+bool test_dilog_complex_inverse_reference(number_t real, number_t imaginary, size_t working,
                                           mpfr_ptr output_real, mpfr_ptr output_imaginary)
 {
     if (!output_real || !output_imaginary || output_real == output_imaginary || working < 192 ||
@@ -663,10 +663,10 @@ bool test_dilog_complex_inverse_reference(number2_t real, number2_t imaginary, s
         mpfr_t lower_axis, upper_axis, magnitude;
         mpfr_inits2(128, lower_axis, upper_axis, magnitude, (mpfr_ptr)0);
         mpfr_set_zero(magnitude, 1);
-        number2_t coordinates[2] = {real, imaginary};
+        number_t coordinates[2] = {real, imaginary};
         bool captured = true;
         for (unsigned coordinate = 0; coordinate < 2; ++coordinate) {
-            if (!test_num2_real_enclose_mpfr(coordinates[coordinate], lower_axis, upper_axis)) {
+            if (!test_num_real_enclose_mpfr(coordinates[coordinate], lower_axis, upper_axis)) {
                 captured = false;
                 break;
             }
@@ -697,10 +697,10 @@ bool test_dilog_complex_inverse_reference(number2_t real, number2_t imaginary, s
     mpfr_inits2(working, lower, upper, radius, norm, other, (mpfr_ptr)0);
     mpfr_init2(rounded[0], mpfr_get_prec(output_real));
     mpfr_init2(rounded[1], mpfr_get_prec(output_real));
-    bool valid = test_num2_real_enclose_mpfr(real, lower, upper);
+    bool valid = test_num_real_enclose_mpfr(real, lower, upper);
     mpfr_add(mpc_realref(target), lower, upper, MPFR_RNDN);
     mpfr_div_2ui(mpc_realref(target), mpc_realref(target), 1, MPFR_RNDN);
-    valid &= test_num2_real_enclose_mpfr(imaginary, lower, upper);
+    valid &= test_num_real_enclose_mpfr(imaginary, lower, upper);
     mpfr_add(mpc_imagref(target), lower, upper, MPFR_RNDN);
     mpfr_div_2ui(mpc_imagref(target), mpc_imagref(target), 1, MPFR_RNDN);
     mpfr_abs(norm, mpc_realref(target), MPFR_RNDU);

@@ -18,28 +18,28 @@
 #include <mpfr.h>
 #include <mpc.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_numeric_reference.h"
 
-static number2_t (*const functions[])(number2_t) = {
-    num2_versin,
-    num2_vercos,
-    num2_coversin,
-    num2_covercos,
-    num2_haversin,
-    num2_havercos,
-    num2_hacoversin,
-    num2_hacovercos,
-    num2_arcversin,
-    num2_arcvercos,
-    num2_arccoversin,
-    num2_arccovercos,
-    num2_archaversin,
-    num2_archavercos,
-    num2_archacoversin,
-    num2_archacovercos
+static number_t (*const functions[])(number_t) = {
+    num_versin,
+    num_vercos,
+    num_coversin,
+    num_covercos,
+    num_haversin,
+    num_havercos,
+    num_hacoversin,
+    num_hacovercos,
+    num_arcversin,
+    num_arcvercos,
+    num_arccoversin,
+    num_arccovercos,
+    num_archaversin,
+    num_archavercos,
+    num_archacoversin,
+    num_archacovercos
 };
 static size_t assertions, precision, operation, current_case;
 static size_t selected_precision = SIZE_MAX, selected_operation = SIZE_MAX, selected_case = SIZE_MAX;
@@ -148,18 +148,18 @@ static void reference(mpc_ptr answer, mpc_srcptr input, bool scalar, size_t work
     mpc_clear(value);
 }
 
-static void check(number2_t source, mpc_srcptr input, bool scalar, size_t extra)
+static void check(number_t source, mpc_srcptr input, bool scalar, size_t extra)
 {
     if ((selected_operation != SIZE_MAX && selected_operation != operation) ||
         (selected_case != SIZE_MAX && selected_case != current_case))
         return;
-    if (getenv("NUMBER2_TEST_CIRCULAR_TRACE")) {
+    if (getenv("NUMBER_TEST_CIRCULAR_TRACE")) {
         fprintf(stderr, "CASE circular p=%zu op=%zu case=%zu\n", precision, operation, current_case);
         fflush(stderr);
     }
     static const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     int saved_mode = fegetround();
-    size_t defaults = num2_get_default_prec_bits();
+    size_t defaults = num_get_default_prec_bits();
     mpc_t expected, confirmed, actual;
     mpc_init2(expected, precision);
     mpc_init2(confirmed, precision);
@@ -170,17 +170,17 @@ static void check(number2_t source, mpc_srcptr input, bool scalar, size_t extra)
     reference(confirmed, input, scalar, precision + extra + 256);
     require(mpfr_equal_p(mpc_realref(expected), mpc_realref(confirmed)) &&
             mpfr_equal_p(mpc_imagref(expected), mpc_imagref(confirmed)), "wider reference agreement");
-    number2_t before = num2_clone(source);
-    require(num2_is_valid(before), "source snapshot");
+    number_t before = num_clone(source);
+    require(num_is_valid(before), "source snapshot");
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         require(!fesetround(modes[mode]), "set host rounding mode");
         errno = 0;
-        number2_t answer = functions[operation](source);
-        require(num2_is_valid(answer), "owning numerical answer");
-        number2_t parts[] = {num2_real_part(answer), num2_imag_part(answer)};
-        require(test_num2_to_q(parts[0], exported), "export stored real component");
+        number_t answer = functions[operation](source);
+        require(num_is_valid(answer), "owning numerical answer");
+        number_t parts[] = {num_real_part(answer), num_imag_part(answer)};
+        require(test_num_to_q(parts[0], exported), "export stored real component");
         mpfr_set_q(mpc_realref(actual), exported, MPFR_RNDN);
-        require(test_num2_to_q(parts[1], exported), "export stored imaginary component");
+        require(test_num_to_q(parts[1], exported), "export stored imaginary component");
         mpfr_set_q(mpc_imagref(actual), exported, MPFR_RNDN);
         bool same = mpfr_equal_p(mpc_realref(actual), mpc_realref(expected)) &&
                     mpfr_equal_p(mpc_imagref(actual), mpc_imagref(expected));
@@ -190,16 +190,16 @@ static void check(number2_t source, mpc_srcptr input, bool scalar, size_t extra)
                          mpc_realref(expected), mpc_imagref(expected));
         require(same, "rounded components and principal branch");
         if (scalar && operation >= 8 && mpfr_zero_p(mpc_realref(expected)))
-            require((signbit(num2_to_double(parts[0])) != 0) == (mpfr_signbit(mpc_realref(expected)) != 0),
+            require((signbit(num_to_double(parts[0])) != 0) == (mpfr_signbit(mpc_realref(expected)) != 0),
                     "scalar inverse structural zero sign");
-        require(num2_get_effective_prec_bits(answer) == precision, "result precision");
-        require(num2_eq(source, before), "immutable original source");
-        require(num2_get_default_prec_bits() == defaults && fegetround() == modes[mode], "unchanged controls");
-        num2_destroy(parts);
-        num2_destroy(parts + 1);
-        num2_destroy(&answer);
+        require(num_get_effective_prec_bits(answer) == precision, "result precision");
+        require(num_eq(source, before), "immutable original source");
+        require(num_get_default_prec_bits() == defaults && fegetround() == modes[mode], "unchanged controls");
+        num_destroy(parts);
+        num_destroy(parts + 1);
+        num_destroy(&answer);
     }
-    num2_destroy(&before);
+    num_destroy(&before);
     require(!fesetround(saved_mode), "restore host rounding");
     mpc_clear(expected);
     mpc_clear(confirmed);
@@ -218,19 +218,19 @@ static void ordinary_cases(void)
         for (unsigned r = 0; r < sizeof(reals) / sizeof(*reals); ++r) {
             mpfr_set_d(mpc_realref(input), reals[r], MPFR_RNDN);
             mpfr_set_zero(mpc_imagref(input), 1);
-            number2_t real = test_num2_from_mpfr(mpc_realref(input));
+            number_t real = test_num_from_mpfr(mpc_realref(input));
             check(real, input, true, 256);
             ++current_case;
             for (unsigned i = 0; i < sizeof(imaginaries) / sizeof(*imaginaries); ++i) {
                 mpfr_set_d(mpc_imagref(input), imaginaries[i], MPFR_RNDN);
-                number2_t imaginary = test_num2_from_mpfr(mpc_imagref(input));
-                number2_t source = num2_create_from_parts(real, imaginary);
+                number_t imaginary = test_num_from_mpfr(mpc_imagref(input));
+                number_t source = num_create_from_parts(real, imaginary);
                 check(source, input, false, 256);
                 ++current_case;
-                num2_destroy(&source);
-                num2_destroy(&imaginary);
+                num_destroy(&source);
+                num_destroy(&imaginary);
             }
-            num2_destroy(&real);
+            num_destroy(&real);
         }
     }
     mpc_clear(input);
@@ -258,11 +258,11 @@ static void exact_distance_cases(void)
                 mpq_canonicalize(fraction);
                 mpfr_set_q(mpc_realref(input), fraction, MPFR_RNDN);
                 mpfr_set_zero(mpc_imagref(input), 1);
-                number2_t source = test_num2_from_q(fraction);
+                number_t source = test_num_from_q(fraction);
                 current_case = 1000 + 100 * i + 2 * centre + sign;
                 for (operation = 0; operation < 16; ++operation)
                     check(source, input, true, 2 * bits + 512);
-                num2_destroy(&source);
+                num_destroy(&source);
             }
         }
         mpc_clear(input);
@@ -272,8 +272,8 @@ static void exact_distance_cases(void)
 
 static void named_cases(void)
 {
-    const number2_t values[] = {NUM2_PI, NUM2_2PI, NUM2_PI_2, NUM2_NEG_PI_2,
-                                NUM2_PI_4, NUM2_3PI_4, NUM2_PI_6, NUM2_PI_3};
+    const number_t values[] = {NUM_PI, NUM_2PI, NUM_PI_2, NUM_NEG_PI_2,
+                                NUM_PI_4, NUM_3PI_4, NUM_PI_6, NUM_PI_3};
     static const long numerators[] = {1, 2, 1, -1, 1, 3, 1, 1};
     static const unsigned denominators[] = {1, 1, 2, 2, 4, 4, 6, 3};
     mpc_t source;
@@ -303,14 +303,14 @@ static void named_cases(void)
                 mpfr_set_zero(mpc_imagref(expected), 1);
             } else
                 reference(expected, source, true, precision + 512);
-            number2_t answer = functions[operation](values[v]);
+            number_t answer = functions[operation](values[v]);
             mpfr_t actual;
             mpfr_init2(actual, precision);
-            require(num2_is_valid(answer) && test_num2_to_mpfr(answer, actual), "named profile answer");
+            require(num_is_valid(answer) && test_num_to_mpfr(answer, actual), "named profile answer");
             require(mpfr_equal_p(actual, mpc_realref(expected)), "named profile rounding and exact axes");
-            require(num2_is_immortal(values[v]), "named source remains immortal");
-            require(num2_get_effective_prec_bits(answer) == precision, "named profile requested precision");
-            num2_destroy(&answer);
+            require(num_is_immortal(values[v]), "named source remains immortal");
+            require(num_get_effective_prec_bits(answer) == precision, "named profile requested precision");
+            num_destroy(&answer);
             mpfr_clear(actual);
             mpc_clear(expected);
         }
@@ -338,11 +338,11 @@ static void reduced_grid_cases(void)
         if (sample & 1)
             mpfr_neg(mpc_realref(input), mpc_realref(input), MPFR_RNDN);
         mpfr_set_zero(mpc_imagref(input), 1);
-        number2_t source = test_num2_from_mpfr(mpc_realref(input));
+        number_t source = test_num_from_mpfr(mpc_realref(input));
         current_case = 3000 + sample;
         for (operation = 0; operation < 16; ++operation)
             check(source, input, true, 256);
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     mpc_clear(input);
     mpz_clear(integer);
@@ -373,8 +373,8 @@ static void native_short_cases(bool inverse)
         if (!inverse && (sample & 1))
             mpfr_neg(mpc_realref(input), mpc_realref(input), MPFR_RNDN);
         mpfr_set_zero(mpc_imagref(input), 1);
-        number2_t source = test_num2_from_mpfr(mpc_realref(input));
-        numr_t real = num2_real_borrow(source);
+        number_t source = test_num_from_mpfr(mpc_realref(input));
+        numr_t real = num_real_borrow(source);
         numf_t *owned = NULL;
         const numf_t *finite = numr_float_operand(&real, precision, &owned);
         require(finite && !owned, "borrow original native dyadic");
@@ -390,7 +390,7 @@ static void native_short_cases(bool inverse)
             numf_free(direct);
             check(source, input, true, 256);
         }
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     if (offered) {
         require(LDBL_MANT_DIG != 64 || (inverse ? accepted != 0 : accepted * 10 > offered * 9),
@@ -425,14 +425,14 @@ static void complex_cancellation_cases(void)
             else if (neighbour == 2)
                 mpfr_nextabove(mpc_realref(input));
             mpfr_set_d(mpc_imagref(input), sample & 2 ? -imaginary : imaginary, MPFR_RNDN);
-            number2_t real = test_num2_from_mpfr(mpc_realref(input));
-            number2_t imag = test_num2_from_mpfr(mpc_imagref(input));
-            number2_t source = num2_create_from_parts(real, imag);
+            number_t real = test_num_from_mpfr(mpc_realref(input));
+            number_t imag = test_num_from_mpfr(mpc_imagref(input));
+            number_t source = num_create_from_parts(real, imag);
             for (operation = 0; operation < 8; ++operation)
                 check(source, input, false, precision + 256);
-            num2_destroy(&source);
-            num2_destroy(&real);
-            num2_destroy(&imag);
+            num_destroy(&source);
+            num_destroy(&real);
+            num_destroy(&imag);
         }
     }
     mpc_clear(input);
@@ -443,55 +443,55 @@ static void allocation_cases(void)
 {
     if (precision != 53 && precision != 106)
         return;
-    number2_t real = num2_create_from_double(.375), imaginary = num2_create_from_double(.125);
-    number2_t sources[] = {num2_clone(real), num2_create_from_frac(1, 3),
-                           num2_create_from_parts(real, imaginary), NUM2_PI_6};
+    number_t real = num_create_from_double(.375), imaginary = num_create_from_double(.125);
+    number_t sources[] = {num_clone(real), num_create_from_frac(1, 3),
+                           num_create_from_parts(real, imaginary), NUM_PI_6};
     for (unsigned input = 0; input < sizeof(sources) / sizeof(*sources); ++input) {
         current_case = 5000 + input;
         if (selected_case != SIZE_MAX && selected_case != current_case)
             continue;
-        number2_t before = num2_clone(sources[input]);
-        require(num2_is_valid(before), "allocation fixture snapshot");
+        number_t before = num_clone(sources[input]);
+        require(num_is_valid(before), "allocation fixture snapshot");
         for (operation = 0; operation < 16; ++operation) {
             if (selected_operation != SIZE_MAX && selected_operation != operation)
                 continue;
-            NUM2_SCOPE(scope);
+            NUM_SCOPE(scope);
             require(scope != NULL, "allocation fixture scope");
             for (unsigned warm = 0; warm < 2; ++warm) {
-                number2_t answer = functions[operation](sources[input]);
-                require(num2_is_valid(answer), "warm owning allocation fixture");
-                num2_destroy(&answer);
+                number_t answer = functions[operation](sources[input]);
+                require(num_is_valid(answer), "warm owning allocation fixture");
+                num_destroy(&answer);
             }
             allocation_requests = 0;
-            number2_t probe = functions[operation](sources[input]);
+            number_t probe = functions[operation](sources[input]);
             size_t count = allocation_requests;
-            require(num2_is_valid(probe), "measured allocation fixture");
-            num2_destroy(&probe);
+            require(num_is_valid(probe), "measured allocation fixture");
+            num_destroy(&probe);
             for (current_failure = 0; current_failure <= count; ++current_failure) {
                 allocation_requests = 0;
                 fail_at = current_failure;
                 errno = 0;
-                number2_t answer = functions[operation](sources[input]);
+                number_t answer = functions[operation](sources[input]);
                 int reported = errno;
                 fail_at = SIZE_MAX;
-                require(num2_is_valid(answer) == (current_failure == count), "transactional allocation failure");
-                if (!num2_is_valid(answer))
+                require(num_is_valid(answer) == (current_failure == count), "transactional allocation failure");
+                if (!num_is_valid(answer))
                     require(reported == ENOMEM, "preserved allocation error");
-                num2_destroy(&answer);
-                require(num2_eq(sources[input], before), "failure preserves the borrowed source");
-                require(num2_get_default_prec_bits() == precision, "failure preserves default precision");
+                num_destroy(&answer);
+                require(num_eq(sources[input], before), "failure preserves the borrowed source");
+                require(num_get_default_prec_bits() == precision, "failure preserves default precision");
                 answer = functions[operation](sources[input]);
-                require(num2_is_valid(answer), "immediate numerical recovery");
-                num2_destroy(&answer);
+                require(num_is_valid(answer), "immediate numerical recovery");
+                num_destroy(&answer);
             }
             current_failure = SIZE_MAX;
         }
-        num2_destroy(&before);
+        num_destroy(&before);
     }
     for (unsigned input = 0; input < sizeof(sources) / sizeof(*sources); ++input)
-        num2_destroy(sources + input);
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+        num_destroy(sources + input);
+    num_destroy(&real);
+    num_destroy(&imaginary);
 }
 
 static size_t selection(const char *name)
@@ -502,15 +502,15 @@ static size_t selection(const char *name)
 
 int main(void)
 {
-    selected_precision = selection("NUMBER2_TEST_CIRCULAR_PRECISION");
-    selected_operation = selection("NUMBER2_TEST_CIRCULAR_OPERATION");
-    selected_case = selection("NUMBER2_TEST_CIRCULAR_CASE");
-    size_t saved = num2_get_default_prec_bits();
+    selected_precision = selection("NUMBER_TEST_CIRCULAR_PRECISION");
+    selected_operation = selection("NUMBER_TEST_CIRCULAR_OPERATION");
+    selected_case = selection("NUMBER_TEST_CIRCULAR_CASE");
+    size_t saved = num_get_default_prec_bits();
     if (selected_operation == SIZE_MAX && selected_case == SIZE_MAX) {
         for (operation = 0; operation < 16; ++operation) {
             errno = 0;
-            number2_t answer = functions[operation]((number2_t){0});
-            require(!num2_is_valid(answer) && errno == EINVAL, "invalid source contract");
+            number_t answer = functions[operation]((number_t){0});
+            require(!num_is_valid(answer) && errno == EINVAL, "invalid source contract");
         }
     }
     const size_t precisions[] = {1, 7, 53, 106, 256, 1024};
@@ -518,7 +518,7 @@ int main(void)
         precision = precisions[p];
         if (selected_precision != SIZE_MAX && selected_precision != precision)
             continue;
-        require(!num2_set_default_prec_bits(precision), "set requested precision");
+        require(!num_set_default_prec_bits(precision), "set requested precision");
         ordinary_cases();
         named_cases();
         reduced_grid_cases();
@@ -531,7 +531,7 @@ int main(void)
         printf("PASS circular profiles precision=%zu\n", precision);
         fflush(stdout);
     }
-    require(!num2_set_default_prec_bits(saved), "restore requested precision");
+    require(!num_set_default_prec_bits(saved), "restore requested precision");
     mpfr_free_cache();
     printf("PASS circular profiles: %zu assertions\n", assertions);
     return 0;

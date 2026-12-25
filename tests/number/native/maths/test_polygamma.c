@@ -14,8 +14,8 @@
 #include <gmp.h>
 #include <mpfr.h>
 
+#include "legacy_number-t.h"
 #include "number-t.h"
-#include "number2-t.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions;
@@ -57,23 +57,23 @@ static void convergent_reference(mpfr_ptr result, mpfr_srcptr x, unsigned order)
 
 static void established(mpfr_ptr result, mpfr_srcptr x, unsigned order)
 {
-    size_t p = mpfr_get_prec(result), saved = num_get_default_prec_bits();
+    size_t p = mpfr_get_prec(result), saved = legacy_num_get_default_prec_bits();
     char *input = NULL;
     if (mpfr_asprintf(&input, "%.*Rg", (int)(mpfr_get_prec(x) / 3 + 32), x) < 0 ||
-        num_set_default_prec_bits(p))
+        legacy_num_set_default_prec_bits(p))
         abort();
-    number_t source = num_create_from_string(input);
+    legacy_number_t source = legacy_num_create_from_string(input);
     mpfr_free_str(input);
-    number_t value = num_polygamma(order, source);
-    string_t *text = num_is_finite(value) ? num_to_string(value) : NULL;
+    legacy_number_t value = legacy_num_polygamma(order, source);
+    string_t *text = legacy_num_is_finite(value) ? legacy_num_to_string(value) : NULL;
     if (!text || mpfr_set_str(result, string_c_str(text), 10, MPFR_RNDN)) {
         fprintf(stderr, "FAIL established reference m=%u p=%zu errno=%d\n", order, p, errno);
         abort();
     }
     string_free(text);
-    num_destroy(&value);
-    num_destroy(&source);
-    if (num_set_default_prec_bits(saved))
+    legacy_num_destroy(&value);
+    legacy_num_destroy(&source);
+    if (legacy_num_set_default_prec_bits(saved))
         abort();
 }
 
@@ -115,39 +115,39 @@ static void identity(mpfr_ptr result, long half_units, unsigned order)
     mpfr_clears(factorial, factor, at, term, (mpfr_ptr)0);
 }
 
-static void check_result(number2_t source, mpfr_srcptr expected, unsigned order, size_t precision)
+static void check_result(number_t source, mpfr_srcptr expected, unsigned order, size_t precision)
 {
     mpfr_t actual;
     mpfr_init2(actual, precision);
-    number2_t original = num2_clone(source);
-    number2_t result = num2_polygamma(order, source);
+    number_t original = num_clone(source);
+    number_t result = num_polygamma(order, source);
     int reported = errno;
-    number2_t real = num2_is_valid(result) ? num2_real_part(result) : (number2_t){0};
-    number2_t imaginary = num2_is_valid(result) ? num2_imag_part(result) : (number2_t){0};
-    bool valid = num2_is_valid(result) && num2_is_valid(real) && test_num2_to_mpfr(real, actual);
-    if (!valid || !mpfr_equal_p(expected, actual) || num2_get_effective_prec_bits(result) != precision ||
-        !num2_is_valid(imaginary) || !num2_is_zero(imaginary) || !num2_eq(source, original) ||
-        num2_get_default_prec_bits() != precision) {
+    number_t real = num_is_valid(result) ? num_real_part(result) : (number_t){0};
+    number_t imaginary = num_is_valid(result) ? num_imag_part(result) : (number_t){0};
+    bool valid = num_is_valid(result) && num_is_valid(real) && test_num_to_mpfr(real, actual);
+    if (!valid || !mpfr_equal_p(expected, actual) || num_get_effective_prec_bits(result) != precision ||
+        !num_is_valid(imaginary) || !num_is_zero(imaginary) || !num_eq(source, original) ||
+        num_get_default_prec_bits() != precision) {
         fprintf(stderr, "FAIL polygamma m=%u p=%zu errno=%d valid=%d mode=%d\n",
                 order, precision, reported, valid, fegetround());
         mpfr_fprintf(stderr, "expected=%.60Rg actual=%.60Rg\n", expected, actual);
         abort();
     }
     assertions += 5;
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
-    num2_destroy(&result);
-    num2_destroy(&original);
+    num_destroy(&real);
+    num_destroy(&imaginary);
+    num_destroy(&result);
+    num_destroy(&original);
     mpfr_clear(actual);
 }
 
 static void check(double input, unsigned order, size_t precision, bool dense)
 {
-    if (getenv("NUMBER2_TEST_TRACE")) {
+    if (getenv("NUMBER_TEST_TRACE")) {
         fprintf(stderr, "CHECK m=%u p=%zu x=%a dense=%d\n", order, precision, input, dense);
         fflush(stderr);
     }
-    if (num2_set_default_prec_bits(precision))
+    if (num_set_default_prec_bits(precision))
         abort();
     mpfr_t x, first, second;
     mpfr_init2(x, precision > 53 ? precision : 53);
@@ -186,31 +186,31 @@ static void check(double input, unsigned order, size_t precision, bool dense)
         fprintf(stderr, "FAIL reference disagreement m=%u p=%zu x=%a\n", order, precision, input);
         abort();
     }
-    number2_t source = test_num2_from_mpfr(x);
-    if (num2_set_prec_bits(&source, precision))
+    number_t source = test_num_from_mpfr(x);
+    if (num_set_prec_bits(&source, precision))
         abort();
     /* Fixture values are short dyadics; even p=1 uses their exact original source where possible. */
     if (precision < 53) {
-        num2_destroy(&source);
+        num_destroy(&source);
         mpq_t fraction;
         mpq_init(fraction);
         mpfr_get_q(fraction, x);
-        source = test_num2_from_q(fraction);
+        source = test_num_from_q(fraction);
         mpq_clear(fraction);
     }
     check_result(source, first, order, precision);
-    num2_destroy(&source);
+    num_destroy(&source);
     mpfr_clears(x, first, second, (mpfr_ptr)0);
 }
 
 static void named_cases(void)
 {
-    const number2_t constants[] = {NUM2_PI, NUM2_E, NUM2_EULER_MASCHERONI, NUM2_PHI, NUM2_LN2};
+    const number_t constants[] = {NUM_PI, NUM_E, NUM_EULER_MASCHERONI, NUM_PHI, NUM_LN2};
     const size_t precisions[] = {1, 53, 106, 256};
     const unsigned orders[] = {3, 7, 16};
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p];
-        if (num2_set_default_prec_bits(precision))
+        if (num_set_default_prec_bits(precision))
             abort();
         for (unsigned selected = 0; selected < 5; ++selected)
             for (unsigned m = 0; m < 3; ++m) {
@@ -239,9 +239,9 @@ static void named_cases(void)
                 if (!mpfr_equal_p(values[0], values[1]))
                     abort();
                 check_result(constants[selected], values[0], orders[m], precision);
-                number2_t container = num2_create_from_parts(constants[selected], NUM2_ZERO);
+                number_t container = num_create_from_parts(constants[selected], NUM_ZERO);
                 check_result(container, values[0], orders[m], precision);
-                num2_destroy(&container);
+                num_destroy(&container);
                 mpfr_clears(x, values[0], values[1], (mpfr_ptr)0);
             }
     }
@@ -268,39 +268,39 @@ static void rounding_modes(void)
 
 static void dispatch_cases(void)
 {
-    static number2_t (*const aliases[])(number2_t) = {num2_digamma, num2_trigamma, num2_tetragamma};
-    number2_t real = num2_create_from_frac(-7, 8);
+    static number_t (*const aliases[])(number_t) = {num_digamma, num_trigamma, num_tetragamma};
+    number_t real = num_create_from_frac(-7, 8);
     for (unsigned order = 0; order < 3; ++order) {
-        number2_t first = aliases[order](real), second = num2_polygamma(order, real);
-        if (!num2_is_valid(first) || !num2_is_valid(second) || !num2_eq(first, second))
+        number_t first = aliases[order](real), second = num_polygamma(order, real);
+        if (!num_is_valid(first) || !num_is_valid(second) || !num_eq(first, second))
             abort();
         assertions += 3;
-        num2_destroy(&first);
-        num2_destroy(&second);
+        num_destroy(&first);
+        num_destroy(&second);
     }
-    num2_destroy(&real);
-    number2_t complex = num2_create_from_parts(NUM2_ZERO, NUM2_ONE);
-    size_t precision = num2_get_effective_prec_bits(complex);
+    num_destroy(&real);
+    number_t complex = num_create_from_parts(NUM_ZERO, NUM_ONE);
+    size_t precision = num_get_effective_prec_bits(complex);
     for (unsigned order = 3; order <= 16; ++order) {
-        number2_t invalid = num2_polygamma(order, (number2_t){0});
-        if (num2_is_valid(invalid) || errno != EINVAL)
+        number_t invalid = num_polygamma(order, (number_t){0});
+        if (num_is_valid(invalid) || errno != EINVAL)
             abort();
-        number2_t pole = num2_polygamma(order, NUM2_ZERO);
-        if (num2_is_valid(pole) || errno != EDOM)
+        number_t pole = num_polygamma(order, NUM_ZERO);
+        if (num_is_valid(pole) || errno != EDOM)
             abort();
-        number2_t nonreal = num2_polygamma(order, complex);
+        number_t nonreal = num_polygamma(order, complex);
         /* Independent Cartesian accuracy lives in test_complex_polygamma; this fixture checks admission. */
-        if (!num2_is_valid(nonreal) || num2_get_effective_prec_bits(nonreal) != precision)
+        if (!num_is_valid(nonreal) || num_get_effective_prec_bits(nonreal) != precision)
             abort();
-        num2_destroy(&nonreal);
+        num_destroy(&nonreal);
         assertions += 6;
     }
-    num2_destroy(&complex);
+    num_destroy(&complex);
 }
 
 int main(int argc, char **argv)
 {
-    size_t saved = num2_get_default_prec_bits();
+    size_t saved = num_get_default_prec_bits();
     mpfr_exp_t old_min = mpfr_get_emin(), old_max = mpfr_get_emax();
     if (mpfr_set_emin(mpfr_get_emin_min()) || mpfr_set_emax(mpfr_get_emax_max()))
         abort();
@@ -339,7 +339,7 @@ int main(int argc, char **argv)
         rounding_modes();
     } else
         return 2;
-    if (num2_set_default_prec_bits(saved) || mpfr_set_emin(old_min) || mpfr_set_emax(old_max))
+    if (num_set_default_prec_bits(saved) || mpfr_set_emin(old_min) || mpfr_set_emax(old_max))
         abort();
     mpfr_free_cache();
     printf("PASS general polygamma: %zu comparisons\n", assertions);

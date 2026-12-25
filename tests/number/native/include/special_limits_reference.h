@@ -4,10 +4,10 @@
  *
  * Ordinary developer tests and benchmarks share real closed forms, never native result digits.
  * These references are linked only into developer executables. They cover real-axis limits rather
- * than supplying a general complex continuation; Number2's implementation does not include this header.
+ * than supplying a general complex continuation; Number's implementation does not include this header.
  */
-#ifndef MARS_NUMBER2_TEST_SPECIAL_LIMITS_REFERENCE_H
-#define MARS_NUMBER2_TEST_SPECIAL_LIMITS_REFERENCE_H
+#ifndef MARS_NUMBER_TEST_SPECIAL_LIMITS_REFERENCE_H
+#define MARS_NUMBER_TEST_SPECIAL_LIMITS_REFERENCE_H
 
 #include <mpfr.h>
 

@@ -19,6 +19,8 @@
 #include "expr_context-t.h"
 #include "equation-t.h"
 
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "internal/number_internal.h"
 #define MARS_SHARED_EXPR_INTERNAL_ACCESS
 #include "internal/expr_internal.h"
 #define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
@@ -683,8 +685,6 @@ static char *format_scientific_as_general(char *scientific, int precision)
 
 static char *format_real_number(number_t value, int precision)
 {
-    number_t zero = num_new();
-    number_t floating = num_add(value, zero);
     char fmt[32];
     char *text = NULL;
     int scientific_precision = precision > 0 ? precision - 1 : 0;
@@ -693,12 +693,11 @@ static char *format_real_number(number_t value, int precision)
     if (num_is_inf(value)) {
         char *text = xstrdup_local(num_get_sign(value) < 0 ? "-∞" : "∞");
 
-        num_destroy(&zero);
         num_destroy(&value);
         return text;
     }
 
-    num_destroy(&zero);
+    number_t floating = num_as_inexact_real_prec(value, num_get_effective_prec_bits(value));
     num_destroy(&value);
     value = floating;
 

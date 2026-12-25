@@ -206,6 +206,19 @@ expr_t *integrate_cumulative_gaussian_rule(const expr_t *expr, const expr_t *wrt
 bool split_wrt_independent_product_factor(const expr_t *expr, const expr_t *wrt, expr_t **factor_out,
                                           expr_t **rest_out);
 
+/**
+ * @brief Split a positive constant radical from a product before numerical coefficient matching.
+ * @param[in] expr Borrowed product or radical expression, unchanged and never consumed.
+ * @param[in] wrt Borrowed integration variable, unchanged and never retained separately.
+ * @param[out] factor_out Required destination for an owned principal root of a positive exact real constant.
+ * @param[out] rest_out Distinct required destination for the owned remaining product, or exact one.
+ * @return True when a factor is extracted; false for unsupported structure or allocation failure, leaving
+ * both outputs unchanged. Release successful outputs with expr_free(). Parameter-dependent radicands are
+ * declined; retained leaves preserve their live bindings. Use on the source graph's owning thread.
+ */
+bool split_wrt_independent_radical_factor(const expr_t *expr, const expr_t *wrt, expr_t **factor_out,
+                                          expr_t **rest_out);
+
 expr_t *integrate_constant_rule(const expr_t *expr, const expr_t *wrt);
 expr_t *integrate_var_rule(const expr_t *expr, const expr_t *wrt);
 expr_t *integrate_add_rule(const expr_t *expr, const expr_t *wrt);

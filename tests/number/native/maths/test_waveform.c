@@ -15,11 +15,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions;
-static number2_t (*const functions[])(number2_t) = {num2_step, num2_rect, num2_tri, num2_circ};
+static number_t (*const functions[])(number_t) = {num_step, num_rect, num_tri, num_circ};
 
 static void require(bool condition, const char *description)
 {
@@ -30,29 +30,29 @@ static void require(bool condition, const char *description)
     }
 }
 
-static void export_fraction(mpq_ptr output, number2_t value)
+static void export_fraction(mpq_ptr output, number_t value)
 {
-    number2_t real = num2_real_part(value);
-    require(num2_is_valid(real), "export real component");
-    require(test_num2_to_q(real, output), "independent fraction import");
-    num2_destroy(&real);
+    number_t real = num_real_part(value);
+    require(num_is_valid(real), "export real component");
+    require(test_num_to_q(real, output), "independent fraction import");
+    num_destroy(&real);
 }
 
-static number2_t fraction_owner(mpq_srcptr value)
+static number_t fraction_owner(mpq_srcptr value)
 {
-    number2_t result = test_num2_from_q(value);
-    require(num2_is_valid(result), "exact input construction");
+    number_t result = test_num_from_q(value);
+    require(num_is_valid(result), "exact input construction");
     return result;
 }
 
-static number2_t floating_owner(mpfr_srcptr value)
+static number_t floating_owner(mpfr_srcptr value)
 {
-    number2_t result = test_num2_from_mpfr(value);
-    require(num2_is_valid(result), "finite input construction");
+    number_t result = test_num_from_mpfr(value);
+    require(num_is_valid(result), "finite input construction");
     return result;
 }
 
-static void check_source(number2_t source, mpq_srcptr exact, size_t floating_precision)
+static void check_source(number_t source, mpq_srcptr exact, size_t floating_precision)
 {
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     mpq_t magnitude, actual, expected[4], after;
@@ -77,30 +77,30 @@ static void check_source(number2_t source, mpq_srcptr exact, size_t floating_pre
         mpfr_clear(rounded);
     }
     int saved = fegetround();
-    size_t defaults = num2_get_default_prec_bits();
+    size_t defaults = num_get_default_prec_bits();
     for (unsigned component = 0; component < 2; ++component) {
-        number2_t owned = component ? num2_create_from_parts(source, NUM2_ZERO) : (number2_t){0};
-        number2_t input = component ? owned : source;
-        require(num2_is_valid(input), "real complex input");
+        number_t owned = component ? num_create_from_parts(source, NUM_ZERO) : (number_t){0};
+        number_t input = component ? owned : source;
+        require(num_is_valid(input), "real complex input");
         for (size_t m = 0; m < sizeof(modes) / sizeof(*modes); ++m) {
             require(!fesetround(modes[m]), "set host rounding");
             for (unsigned operation = 0; operation < 4; ++operation) {
-                number2_t result = functions[operation](input);
-                require(num2_is_valid(result), "valid result");
+                number_t result = functions[operation](input);
+                require(num_is_valid(result), "valid result");
                 export_fraction(actual, result);
                 require(mpq_equal(actual, expected[operation]), "independent exact waveform value");
                 if (operation != 2 || !floating_precision || one >= 0)
-                    require(num2_is_exact(result), "exact support decision");
+                    require(num_is_exact(result), "exact support decision");
                 else
-                    require(num2_get_prec_bits(result) == floating_precision, "interior finite precision");
+                    require(num_get_prec_bits(result) == floating_precision, "interior finite precision");
                 require(fegetround() == modes[m], "preserve host rounding");
-                num2_destroy(&result);
+                num_destroy(&result);
             }
         }
-        num2_destroy(&owned);
+        num_destroy(&owned);
     }
     require(!fesetround(saved), "restore host rounding");
-    require(num2_get_default_prec_bits() == defaults, "preserve default precision");
+    require(num_get_default_prec_bits() == defaults, "preserve default precision");
     export_fraction(after, source);
     require(mpq_equal(after, exact), "source remains unchanged and alive");
     for (unsigned i = 0; i < 4; ++i)
@@ -116,9 +116,9 @@ static void rational_and_integer_cases(void)
         for (unsigned denominator = 1; denominator <= 17; ++denominator) {
             mpq_set_si(exact, numerator, denominator);
             mpq_canonicalize(exact);
-            number2_t input = num2_create_from_frac(numerator, denominator);
+            number_t input = num_create_from_frac(numerator, denominator);
             check_source(input, exact, 0);
-            num2_destroy(&input);
+            num_destroy(&input);
         }
     }
     const unsigned widths[] = {15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129, 256, 4096};
@@ -129,9 +129,9 @@ static void rational_and_integer_cases(void)
         for (unsigned negative = 0; negative < 2; ++negative) {
             if (negative)
                 mpq_neg(exact, exact);
-            number2_t input = fraction_owner(exact);
+            number_t input = fraction_owner(exact);
             check_source(input, exact, 0);
-            num2_destroy(&input);
+            num_destroy(&input);
         }
     }
     mpq_clear(exact);
@@ -160,14 +160,14 @@ static void support_neighbours(void)
                 for (unsigned negative = 0; negative < 2; ++negative) {
                     if (negative)
                         mpq_neg(exact, exact);
-                    number2_t source = fraction_owner(exact);
+                    number_t source = fraction_owner(exact);
                     check_source(source, exact, 0);
-                    num2_destroy(&source);
+                    num_destroy(&source);
                     mpfr_set_q(rounded, exact, MPFR_RNDN);
                     mpfr_get_q(captured, rounded);
                     source = floating_owner(rounded);
                     check_source(source, captured, precision);
-                    num2_destroy(&source);
+                    num_destroy(&source);
                 }
             }
         }
@@ -182,17 +182,17 @@ int main(void)
     support_neighbours();
     mpq_t zero;
     mpq_init(zero);
-    number2_t signed_zero = num2_create_from_double(-0.0);
-    check_source(signed_zero, zero, num2_get_prec_bits(signed_zero));
-    num2_destroy(&signed_zero);
+    number_t signed_zero = num_create_from_double(-0.0);
+    check_source(signed_zero, zero, num_get_prec_bits(signed_zero));
+    num_destroy(&signed_zero);
     mpq_clear(zero);
     for (unsigned operation = 0; operation < 4; ++operation) {
         errno = 0;
-        number2_t result = functions[operation]((number2_t){0});
-        require(!num2_is_valid(result) && errno == EINVAL, "invalid source rejection");
+        number_t result = functions[operation]((number_t){0});
+        require(!num_is_valid(result) && errno == EINVAL, "invalid source rejection");
         errno = 0;
-        result = functions[operation](NUM2_I);
-        require(!num2_is_valid(result) && errno == EDOM, "non-real source rejection");
+        result = functions[operation](NUM_I);
+        require(!num_is_valid(result) && errno == EDOM, "non-real source rejection");
     }
     printf("PASS public waveform profiles: %zu assertions\n", assertions);
     return 0;

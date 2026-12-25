@@ -11,15 +11,15 @@
 #include <sqlite3.h>
 #include <string.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "decimal_reference.h"
 
-static number2_t operand(const char *text)
+static number_t operand(const char *text)
 {
-    number2_t value = {0};
-    if (*text == '@') num2_constant_value(text + 1, &value);
-    else value = num2_create_from_string(text);
+    number_t value = {0};
+    if (*text == '@') num_constant_value(text + 1, &value);
+    else value = num_create_from_string(text);
     return value;
 }
 
@@ -38,55 +38,55 @@ bool test_decimal_fixture_load(unsigned id, test_decimal_fixture_t *fixture)
         sqlite3_int64 exponent = sqlite3_column_int64(row, 3);
         result.precision = (size_t)sqlite3_column_int64(row, 0);
         result.cartesian = sqlite3_column_type(row, 2) != SQLITE_NULL;
-        ok = exponent >= INT_MIN && exponent <= INT_MAX && !num2_set_default_prec_bits(result.precision);
+        ok = exponent >= INT_MIN && exponent <= INT_MAX && !num_set_default_prec_bits(result.precision);
         if (ok) {
             result.exponent = (int)exponent;
-            number2_t real = operand((const char *)sqlite3_column_text(row, 1));
+            number_t real = operand((const char *)sqlite3_column_text(row, 1));
             if (result.cartesian) {
-                number2_t imaginary = operand((const char *)sqlite3_column_text(row, 2));
-                if (num2_is_valid(real) && num2_is_valid(imaginary))
-                    result.source = num2_create_from_parts(real, imaginary);
-                num2_destroy(&real); num2_destroy(&imaginary);
+                number_t imaginary = operand((const char *)sqlite3_column_text(row, 2));
+                if (num_is_valid(real) && num_is_valid(imaginary))
+                    result.source = num_create_from_parts(real, imaginary);
+                num_destroy(&real); num_destroy(&imaginary);
             } else result.source = real;
-            ok = num2_is_valid(result.source);
+            ok = num_is_valid(result.source);
         }
     }
     sqlite3_finalize(row); sqlite3_close(database);
-    if (!ok) num2_destroy(&result.source);
+    if (!ok) num_destroy(&result.source);
     else *fixture = result;
     return ok;
 }
 
-static bool coordinate(number2_t source, mpfr_ptr result)
+static bool coordinate(number_t source, mpfr_ptr result)
 {
-    if (num2_is_nan(source)) { mpfr_set_nan(result); return true; }
-    if (num2_is_inf(source)) {
-        mpfr_set_inf(result, signbit(num2_to_double(source)) ? -1 : 1);
+    if (num_is_nan(source)) { mpfr_set_nan(result); return true; }
+    if (num_is_inf(source)) {
+        mpfr_set_inf(result, signbit(num_to_double(source)) ? -1 : 1);
         return true;
     }
-    const char *name = num2_constant_name(source);
+    const char *name = num_constant_name(source);
     if (name && !strcmp(name, "π")) { mpfr_const_pi(result, MPFR_RNDN); return true; }
     if (name && !strcmp(name, "e")) {
         mpfr_set_ui(result, 1, MPFR_RNDN); mpfr_exp(result, result, MPFR_RNDN); return true;
     }
-    return test_num2_real_to_mpfr(source, result);
+    return test_num_real_to_mpfr(source, result);
 }
 
 /* Compact coordinate imports retain classes, signed zero and wide separate exponents. */
-bool test_decimal_capture(number2_t source, mpc_ptr output)
+bool test_decimal_capture(number_t source, mpc_ptr output)
 {
     if (!output) return false;
     mpfr_exp_t minimum = mpfr_get_emin(), maximum = mpfr_get_emax();
     mpfr_set_emin(MPFR_EMIN_MIN); mpfr_set_emax(MPFR_EMAX_MAX);
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
     bool ok = coordinate(real, mpc_realref(output)) && coordinate(imaginary, mpc_imagref(output));
-    num2_destroy(&real); num2_destroy(&imaginary);
+    num_destroy(&real); num_destroy(&imaginary);
     mpfr_set_emin(minimum); mpfr_set_emax(maximum);
     return ok;
 }
 
 /* Independent MPFR powers use their own guards rather than the candidate's accumulated-error bounds. */
-bool test_decimal_reference(number2_t source, int exponent, size_t guard, mpc_ptr output)
+bool test_decimal_reference(number_t source, int exponent, size_t guard, mpc_ptr output)
 {
     if (!output || !guard || guard > 32768) return false;
     size_t precision = (size_t)mpfr_get_prec(mpc_realref(output));

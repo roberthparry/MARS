@@ -63,6 +63,7 @@ void lab_math_reset(void)
 const json_t *lab_math_worker(const char *worker, const char *source, const char *variable, const char *action,
                              unsigned precision, int *status, const char **raw)
 {
+    test_detail_bytes("Mathematical worker source", source, strlen(source));
     string_t *digits = string_sprintf("%u", precision < 17 ? 17 : precision);
     string_t *output = NULL;
     const char *expression_args[] = {worker, source, variable, digits ? string_c_str(digits) : "40", action, NULL};
@@ -163,6 +164,7 @@ const char *lab_math_read(const char *path)
 /* Execute generated Function text, preserving its stdout and checking the exit. */
 const char *lab_math_programme(const char *source, unsigned precision)
 {
+    test_detail_bytes("Mathematical programme source", source, strlen(source));
     string_t *input = string_new_with(source);
     const char *digits = lab_math_format("%u", precision);
     const char *args[] = {"ophelia", digits, NULL};

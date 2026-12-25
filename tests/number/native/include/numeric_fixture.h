@@ -14,7 +14,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "root_capture_fixture.h"
 
 /** @brief Non-owning canonical scalar limit, with an exact finite value when applicable. */
@@ -45,7 +45,7 @@ bool test_limit_parse(const char *text, test_limit_t *value);
  * and determinate sign; false otherwise. No owner is produced. Sources, defaults and host mode
  * are unchanged. Immutable independent values permit reentrant use.
  */
-bool test_limit_matches(number2_t answer, test_limit_t expected, size_t precision);
+bool test_limit_matches(number_t answer, test_limit_t expected, size_t precision);
 
 /**
  * @brief Compare every bit of a finite real result with a borrowed independent dyadic expectation.
@@ -56,6 +56,6 @@ bool test_limit_matches(number2_t answer, test_limit_t expected, size_t precisio
  * false otherwise. No owner is returned, retained or consumed. Independent immutable calls are
  * reentrant; sources, numerical defaults and host mode are unchanged.
  */
-bool test_numeric_dyadic_matches(number2_t value, size_t precision, test_root_dyadic_t expected);
+bool test_numeric_dyadic_matches(number_t value, size_t precision, test_root_dyadic_t expected);
 
 #endif

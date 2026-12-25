@@ -656,6 +656,7 @@ void expr_reverse_digamma(const expr_t *expr, const number_t *out_bar, number_t 
 
 void expr_reverse_qdigamma(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar)
 {
+    /* Cached operand values are borrowed from their expression nodes. */
     number_t q = expr_eval_num_internal(expr->a);
     number_t z = expr_eval_num_internal(expr->b);
     number_t q_partial = number_qdigamma_partial(q, z, 1, 0);
@@ -666,8 +667,6 @@ void expr_reverse_qdigamma(const expr_t *expr, const number_t *out_bar, number_t
     expr_reverse_binary(q_bar, z_bar, a_bar, b_bar);
     num_destroy(&z_partial);
     num_destroy(&q_partial);
-    num_destroy(&z);
-    num_destroy(&q);
 }
 
 void expr_reverse_trigamma(const expr_t *expr, const number_t *out_bar, number_t *a_bar, number_t *b_bar)
@@ -925,11 +924,11 @@ int expr_reverse_lerch_phi_many(const expr_t *expr, const number_t *out_bar, exp
     zv = expr_eval_num_internal(z);
     sv = expr_eval_num_internal(s);
     av = expr_eval_num_internal(a);
-    phi = number_lerch_phi(zv, sv, av);
-    z_partial = num_div(num_sub(number_lerch_phi(zv, num_sub(sv, NUM_ONE), av), num_mul(av, phi)), zv);
-    a_partial = num_neg(num_mul(sv, number_lerch_phi(zv, num_add(sv, NUM_ONE), av)));
-    s_partial = num_div(num_sub(number_lerch_phi(zv, num_add(sv, h), av),
-                                number_lerch_phi(zv, num_sub(sv, h), av)),
+    phi = num_lerch_phi(zv, sv, av);
+    z_partial = num_div(num_sub(num_lerch_phi(zv, num_sub(sv, NUM_ONE), av), num_mul(av, phi)), zv);
+    a_partial = num_neg(num_mul(sv, num_lerch_phi(zv, num_add(sv, NUM_ONE), av)));
+    s_partial = num_div(num_sub(num_lerch_phi(zv, num_add(sv, h), av),
+                                num_lerch_phi(zv, num_sub(sv, h), av)),
                         num_mul(h, NUM_TWO));
     num_destroy(&h);
     return expr_reverse_emit(out_bar, z_partial, accumulate, context, z) == 0 &&

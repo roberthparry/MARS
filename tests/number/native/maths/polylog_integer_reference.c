@@ -13,10 +13,10 @@
 #include <mpc.h>
 #include <mpfr.h>
 
+#include "legacy_number-t.h"
 #include "number-t.h"
-#include "number2-t.h"
 #include "test_numeric_reference.h"
-#define MARS_NUMBER2_BENCH_VALUES_ACCESS
+#define MARS_NUMBER_BENCH_VALUES_ACCESS
 #include "bench_reference_values.h"
 #include "polylog_integer_reference.h"
 
@@ -124,21 +124,21 @@ static bool leading_reference(mpc_ptr output, mpc_srcptr input, size_t working, 
 }
 
 /* Independent reference work has separate precision/default ownership and no candidate calculations. */
-bool test_polylog_integer_reference(mpfr_ptr real, mpfr_ptr imaginary, number2_t source, unsigned order,
+bool test_polylog_integer_reference(mpfr_ptr real, mpfr_ptr imaginary, number_t source, unsigned order,
                                     bool chi, bool cartesian, size_t extra)
 {
     if (!real || !imaginary || real == imaginary || mpfr_get_prec(real) != mpfr_get_prec(imaginary) ||
-        !num2_is_valid(source) || extra < 256 || order > INT_MAX ||
+        !num_is_valid(source) || extra < 256 || order > INT_MAX ||
         extra > (size_t)MPFR_PREC_MAX - (size_t)mpfr_get_prec(real)) { errno = EINVAL; return false; }
-    size_t working = (size_t)mpfr_get_prec(real) + extra, saved = num_get_default_prec_bits();
-    number2_t parts[2] = {num2_real_part(source), num2_imag_part(source)};
+    size_t working = (size_t)mpfr_get_prec(real) + extra, saved = legacy_num_get_default_prec_bits();
+    number_t parts[2] = {num_real_part(source), num_imag_part(source)};
     mpc_t input, value;
     mpc_init2(input, working); mpc_init2(value, working);
     mpfr_t magnitude, factor;
     mpfr_inits2(working, magnitude, factor, (mpfr_ptr)0);
-    bool ok = num2_is_valid(parts[0]) && num2_is_valid(parts[1]) &&
-              test_num2_real_to_mpfr(parts[0], mpc_realref(input)) &&
-              test_num2_real_to_mpfr(parts[1], mpc_imagref(input));
+    bool ok = num_is_valid(parts[0]) && num_is_valid(parts[1]) &&
+              test_num_real_to_mpfr(parts[0], mpc_realref(input)) &&
+              test_num_real_to_mpfr(parts[1], mpc_imagref(input));
     bool axis = ok && mpfr_zero_p(mpc_imagref(input));
     bool cut = axis && (mpfr_cmp_ui(mpc_realref(input), 1) > 0 ||
                          (chi && mpfr_cmp_si(mpc_realref(input), -1) < 0));
@@ -176,22 +176,22 @@ bool test_polylog_integer_reference(mpfr_ptr real, mpfr_ptr imaginary, number2_t
             mpfr_set_ui_2exp(mpc_imagref(input), 1, -(mpfr_exp_t)working + 64, MPFR_RNDN);
             if (negative) mpfr_neg(mpc_imagref(input), mpc_imagref(input), MPFR_RNDN);
         }
-        number_t input_value = axis && !cut ? bench_number_from_mpfr(mpc_realref(input), working) :
+        legacy_number_t input_value = axis && !cut ? bench_number_from_mpfr(mpc_realref(input), working) :
                                              bench_number_from_mpc(input, working);
-        number_t index = num_create_from_long(order);
-        number_t answer = chi ? num_legendre_chi(index, input_value) : num_polylog(index, input_value);
-        ok = num_is_finite(answer) && bench_number_to_mpc(answer, value);
+        legacy_number_t index = legacy_num_create_from_long(order);
+        legacy_number_t answer = chi ? legacy_num_legendre_chi(index, input_value) : legacy_num_polylog(index, input_value);
+        ok = legacy_num_is_finite(answer) && bench_number_to_mpc(answer, value);
         if (!ok) fprintf(stderr, "reference diagnostic: order=%u chi=%u working=%zu finite=%u\n",
-                         order, chi, working, num_is_finite(answer));
-        num_destroy(&input_value); num_destroy(&index); num_destroy(&answer);
+                         order, chi, working, legacy_num_is_finite(answer));
+        legacy_num_destroy(&input_value); legacy_num_destroy(&index); legacy_num_destroy(&answer);
     }
     if (ok && axis && !cut)
         mpfr_set_zero(mpc_imagref(value), cartesian && mpfr_signbit(mpc_imagref(input)) ? -1 : 1);
     if (ok && chi && order >= 1 && mpfr_zero_p(mpc_realref(input)))
         mpfr_set_zero(mpc_realref(value), mpfr_signbit(mpc_realref(input)) ? -1 : 1);
-    if (num_set_default_prec_bits(saved)) ok = false;
+    if (legacy_num_set_default_prec_bits(saved)) ok = false;
     if (ok) { mpfr_set(real, mpc_realref(value), MPFR_RNDN); mpfr_set(imaginary, mpc_imagref(value), MPFR_RNDN); }
-    num2_destroy(parts); num2_destroy(parts + 1); mpc_clear(input); mpc_clear(value);
+    num_destroy(parts); num_destroy(parts + 1); mpc_clear(input); mpc_clear(value);
     mpfr_clears(magnitude, factor, (mpfr_ptr)0);
     return ok;
 }

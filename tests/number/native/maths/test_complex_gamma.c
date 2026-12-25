@@ -16,7 +16,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "gamma_complex_reference.h"
 
@@ -32,7 +32,7 @@ static void require(bool condition, const char *message)
     }
 }
 
-static void check(number2_t original)
+static void check(number_t original)
 {
     if (selection != SIZE_MAX && selection != selected)
         return;
@@ -49,25 +49,25 @@ static void check(number2_t original)
                 mpc_cmp(expected, confirmed) == 0, "independently widened analytic reference agreement");
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             require(!fesetround(modes[mode]), "select host rounding mode");
-            num2_scope_t *scope = num2_scope_enter();
+            num_scope_t *scope = num_scope_enter();
             require(scope != NULL, "source temporary scope");
-            number2_t source = num2_clone(original), result = logarithmic ? num2_lgamma(source) : num2_gamma(source);
-            require(num2_is_valid(result), "finite public non-real result");
-            result = num2_scope_detach(result);
-            num2_scope_leave(&scope);
-            require(num2_is_valid(result) && num2_get_effective_prec_bits(result) == precision,
+            number_t source = num_clone(original), result = logarithmic ? num_lgamma(source) : num_gamma(source);
+            require(num_is_valid(result), "finite public non-real result");
+            result = num_scope_detach(result);
+            num_scope_leave(&scope);
+            require(num_is_valid(result) && num_get_effective_prec_bits(result) == precision,
                     "result outlives source and has selected precision");
-            number2_t parts[] = {num2_real_part(result), num2_imag_part(result)};
+            number_t parts[] = {num_real_part(result), num_imag_part(result)};
             for (unsigned part = 0; part < 2; ++part) {
                 mpfr_srcptr reference = part ? mpc_imagref(expected) : mpc_realref(expected);
-                require(test_num2_to_mpfr(parts[part], actual), "stored component export");
+                require(test_num_to_mpfr(parts[part], actual), "stored component export");
                 if (!mpfr_equal_p(actual, reference))
                     mpfr_fprintf(stderr, "log=%u part=%u actual=%Ra expected=%Ra\n", logarithmic, part, actual, reference);
                 require(mpfr_equal_p(actual, reference), "independent nearest-even Cartesian component");
-                num2_destroy(parts + part);
+                num_destroy(parts + part);
             }
-            num2_destroy(&result);
-            require(fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+            num_destroy(&result);
+            require(fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                     "source evaluation preserves host mode and default");
         }
     }
@@ -92,31 +92,31 @@ static void tiny_distances(void)
         if (index < 2)
             mpq_add(real, real, distance);
         for (unsigned conjugate = 0; conjugate < 2; ++conjugate) {
-            number2_t x = test_num2_from_q(real), y = test_num2_from_q(distance);
+            number_t x = test_num_from_q(real), y = test_num_from_q(distance);
             if (conjugate) {
-                number2_t opposite = num2_neg(y);
-                num2_destroy(&y);
+                number_t opposite = num_neg(y);
+                num_destroy(&y);
                 y = opposite;
             }
-            number2_t source = num2_create_from_parts(x, y);
-            num2_destroy(&x);
-            num2_destroy(&y);
+            number_t source = num_create_from_parts(x, y);
+            num_destroy(&x);
+            num_destroy(&y);
             check(source);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
     }
     mpq_clears(distance, real, NULL);
 }
 
-static void reference_real(number2_t x, bool logarithmic, mpfr_ptr output)
+static void reference_real(number_t x, bool logarithmic, mpfr_ptr output)
 {
-    number2_t source = num2_create_from_parts(x, NUM2_ONE_EIGHTH);
+    number_t source = num_create_from_parts(x, NUM_ONE_EIGHTH);
     mpc_t value;
     mpc_init2(value, mpfr_get_prec(output));
     require(test_gamma_complex_reference(source, logarithmic, 160, value), "independent midpoint construction");
     mpfr_set(output, mpc_realref(value), MPFR_RNDN);
     mpc_clear(value);
-    num2_destroy(&source);
+    num_destroy(&source);
 }
 
 /* A2^-80 independent secant has derivative error O(2^-80). The root shift is O(2^-precision),
@@ -138,12 +138,12 @@ static void midpoint_neighbours(void)
             continue;
         mpfr_set_d(x, .5, MPFR_RNDN);
         mpfr_set_ui_2exp(dx, 1, -80, MPFR_RNDN);
-        reference_real(NUM2_HALF, logarithmic, f0);
+        reference_real(NUM_HALF, logarithmic, f0);
         mpfr_add(input, x, dx, MPFR_RNDN);
         mpfr_get_q(exact, input);
-        number2_t neighbour = test_num2_from_q(exact);
+        number_t neighbour = test_num_from_q(exact);
         reference_real(neighbour, logarithmic, f1);
-        num2_destroy(&neighbour);
+        num_destroy(&neighbour);
         mpfr_sub(slope, f1, f0, MPFR_RNDN);
         mpfr_div(slope, slope, dx, MPFR_RNDN);
         require(mpfr_sgn(slope) < 0, "independent local decreasing slope");
@@ -162,7 +162,7 @@ static void midpoint_neighbours(void)
             else
                 mpfr_sub(input, root, displacement, MPFR_RNDN);
             mpfr_get_q(exact, input);
-            number2_t real = test_num2_from_q(exact), source = num2_create_from_parts(real, NUM2_ONE_EIGHTH);
+            number_t real = test_num_from_q(exact), source = num_create_from_parts(real, NUM_ONE_EIGHTH);
             mpc_t reference;
             mpc_init2(reference, precision);
             require(test_gamma_complex_reference(source, logarithmic, 160, reference) &&
@@ -170,8 +170,8 @@ static void midpoint_neighbours(void)
                     "exact source lies on prescribed side of output midpoint");
             mpc_clear(reference);
             check(source);
-            num2_destroy(&source);
-            num2_destroy(&real);
+            num_destroy(&source);
+            num_destroy(&real);
         }
     }
     mpq_clear(exact);
@@ -180,11 +180,11 @@ static void midpoint_neighbours(void)
 
 int main(void)
 {
-    const char *bits = getenv("NUMBER2_COMPLEX_GAMMA_PRECISION"), *filter = getenv("NUMBER2_COMPLEX_GAMMA_CASE");
+    const char *bits = getenv("NUMBER_COMPLEX_GAMMA_PRECISION"), *filter = getenv("NUMBER_COMPLEX_GAMMA_CASE");
     precision = bits ? strtoul(bits, NULL, 10) : 53;
     if (filter)
         selection = strtoul(filter, NULL, 10);
-    require(!num2_set_default_prec_bits(precision), "set default precision");
+    require(!num_set_default_prec_bits(precision), "set default precision");
     static const long cases[][4] = {
         {1, 8, 1, 8}, {1, 2, 1, 2}, {1, 1, 1, 1}, {2, 1, 3, 1},
         {-1, 2, 1, 4}, {-3, 2, 1, 8}, {-3, 1, 1, 8}, {0, 1, 1, 2},
@@ -195,13 +195,13 @@ int main(void)
         if (selection != SIZE_MAX && selection != selected)
             continue;
         for (unsigned conjugate = 0; conjugate < 2; ++conjugate) {
-            number2_t real = num2_create_from_frac(cases[index][0], cases[index][1]);
-            number2_t imaginary = num2_create_from_frac(conjugate ? -cases[index][2] : cases[index][2], cases[index][3]);
-            number2_t source = num2_create_from_parts(real, imaginary);
-            num2_destroy(&real);
-            num2_destroy(&imaginary);
+            number_t real = num_create_from_frac(cases[index][0], cases[index][1]);
+            number_t imaginary = num_create_from_frac(conjugate ? -cases[index][2] : cases[index][2], cases[index][3]);
+            number_t source = num_create_from_parts(real, imaginary);
+            num_destroy(&real);
+            num_destroy(&imaginary);
             check(source);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
     }
     tiny_distances();

@@ -12,9 +12,9 @@
 
 #include "file-t.h"
 #include "string-t.h"
-#include "number2-t.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
 
 /* Write reproducible native words only after both checked constructions finish. */
 int main(int argc, char **argv)

@@ -2,7 +2,7 @@
  * @file generate_normal_native_data.c
  * @brief Generate native Gaussian range-reduction pairs and independently check their error budget.
  *
- * Number2 evaluates2^(j/1024)/sqrt(2*pi) at512 and1024 bits and supplies every emitted digit.
+ * Number evaluates2^(j/1024)/sqrt(2*pi) at512 and1024 bits and supplies every emitted digit.
  * An independent1536-bit MPFR closed form checks the resulting two-double pair within2^-100
  * relatively. The complete header is assembled with string_t and written through the file API
  * only after all rows pass. Reference arithmetic never enters the numerical library.
@@ -15,21 +15,21 @@
 
 #include "file-t.h"
 #include "string-t.h"
-#include "number2-t.h"
+#include "number-t.h"
 
 static bool native_row(unsigned row, size_t precision, qfloat_t *pair)
 {
-    NUM2_SCOPE(scope);
-    if (!scope || num2_set_default_prec_bits(precision))
+    NUM_SCOPE(scope);
+    if (!scope || num_set_default_prec_bits(precision))
         return false;
-    number2_t index = num2_create_from_long(row), divisor = num2_create_from_long(1024);
-    number2_t logarithm = num2_mul(NUM2_LN2, index);
-    number2_t argument = num2_div(logarithm, divisor);
-    number2_t exponential = num2_exp(argument);
-    number2_t density = num2_mul(exponential, NUM2_INV_SQRT_2PI);
-    if (!num2_is_valid(density))
+    number_t index = num_create_from_long(row), divisor = num_create_from_long(1024);
+    number_t logarithm = num_mul(NUM_LN2, index);
+    number_t argument = num_div(logarithm, divisor);
+    number_t exponential = num_exp(argument);
+    number_t density = num_mul(exponential, NUM_INV_SQRT_2PI);
+    if (!num_is_valid(density))
         return false;
-    *pair = num2_to_qfloat(density);
+    *pair = num_to_qfloat(density);
     return isfinite(pair->hi) && isfinite(pair->lo) && pair->hi > 0;
 }
 
@@ -75,21 +75,21 @@ int main(int argc, char **argv)
     if (argc != 2)
         return 2;
     int saved_mode = fegetround();
-    size_t saved_precision = num2_get_default_prec_bits();
+    size_t saved_precision = num_get_default_prec_bits();
     if (fesetround(FE_TONEAREST))
         return 1;
     string_t *text = string_new_with(
         "/**\n * @file numf_normal_native_data.h\n"
         " * @brief Native generated Gaussian range-reduction pairs for bounded binary64 work.\n *\n"
-        " * Regenerate with tools/generate_normal_native_data.c. Number2 supplies both double\n"
+        " * Regenerate with tools/generate_normal_native_data.c. Number supplies both double\n"
         " * components; independent wider checks bound every pair's relative error below2^-100.\n"
         " * Only the owning Numf implementation consumes this immutable directly indexed table.\n */\n"
         "#pragma once\n#if !defined(MARS_NUMF_NORMAL_NATIVE_DATA_INTERNAL_ACCESS)\n"
         "#error \"Define MARS_NUMF_NORMAL_NATIVE_DATA_INTERNAL_ACCESS immediately before this header\"\n#endif\n\n");
-    bool ok = text && !num2_set_default_prec_bits(1024);
-    number2_t logarithm = ok ? num2_const_prec(NUM2_LN2, 1024) : (number2_t){0};
-    qfloat_t split = num2_to_qfloat(logarithm);
-    num2_destroy(&logarithm);
+    bool ok = text && !num_set_default_prec_bits(1024);
+    number_t logarithm = ok ? num_const_prec(NUM_LN2, 1024) : (number_t){0};
+    qfloat_t split = num_to_qfloat(logarithm);
+    num_destroy(&logarithm);
     split.hi = ldexp(split.hi, -10);
     split.lo = ldexp(split.lo, -10);
     mpfr_t expected_logarithm;
@@ -126,7 +126,7 @@ int main(int argc, char **argv)
     ok = ok && output && file_write_all_text(output, text);
     file_free(output);
     string_free(text);
-    ok = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode) && ok;
+    ok = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode) && ok;
     mpfr_free_cache();
     if (ok)
         puts("PASS native Gaussian data:1024 independently checked relative pairs and logarithmic split");

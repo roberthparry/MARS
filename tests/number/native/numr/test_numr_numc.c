@@ -15,19 +15,19 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_SCOPE_INTERNAL_ACCESS
-#include "number2_scope_internal.h"
-#define MARS_NUMBER2_FLOAT_INTERNAL_ACCESS
-#include "number2_float_internal.h"
-#define MARS_NUMBER2_REAL_INTERNAL_ACCESS
-#include "number2_real_internal.h"
-#define MARS_NUMBER2_COMPLEX_INTERNAL_ACCESS
-#include "number2_complex_internal.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
+#include "number_scope_internal.h"
+#define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
+#include "number_float_internal.h"
+#define MARS_NUMBER_REAL_INTERNAL_ACCESS
+#include "number_real_internal.h"
+#define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
+#include "number_complex_internal.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 
 void *__real_malloc(size_t size);
 void *__real_calloc(size_t count, size_t size);
@@ -87,14 +87,14 @@ static void require(bool ok)
     }
 }
 
-static number2_t from_integer(mpz_srcptr integer)
+static number_t from_integer(mpz_srcptr integer)
 {
     char *text = mpz_get_str(NULL, 10, integer);
     require(text != NULL);
-    number2_t value = num2_create_from_string(text);
+    number_t value = num_create_from_string(text);
     /* The oracle owns this C allocation, so it did not pass through the numerical allocation counter. */
     __real_free(text);
-    require(num2_is_valid(value));
+    require(num_is_valid(value));
     return value;
 }
 
@@ -127,12 +127,12 @@ static void check_real(const numr_t *value, mpfr_srcptr expected, size_t precisi
 static void check_exact(const numr_t *value, const char *expected)
 {
     require(numr_kind(value) == NUMR_INTEGER || numr_kind(value) == NUMR_RATIONAL);
-    number2_t number = numr_exact_copy(value);
-    require(num2_is_valid(number));
-    char *text = num2_to_c_string(number);
+    number_t number = numr_exact_copy(value);
+    require(num_is_valid(number));
+    char *text = num_to_c_string(number);
     require(text && !strcmp(text, expected));
     free(text);
-    num2_destroy(&number);
+    num_destroy(&number);
 }
 
 static void reference_root(mpfr_ptr expected, mpq_srcptr source, size_t precision)
@@ -183,8 +183,8 @@ static void rational_roots(void)
             mpq_neg(source, source);
         mpq_canonicalize(source);
         mpq_abs(absolute, source);
-        number2_t n = from_integer(mpq_numref(source)), d = from_integer(mpq_denref(source));
-        number2_t ratio = num2_div(n, d);
+        number_t n = from_integer(mpq_numref(source)), d = from_integer(mpq_denref(source));
+        number_t ratio = num_div(n, d);
         numr_t real = numr_from_exact(ratio);
         require(numr_kind(&real) != NUMR_INVALID && !numr_precision(&real));
         bool exact_root = mpz_perfect_square_p(mpq_numref(absolute)) && mpz_perfect_square_p(mpq_denref(absolute));
@@ -201,11 +201,11 @@ static void rational_roots(void)
             check_float(converted, expected, precision);
             numf_free(converted);
             reference_root(expected, absolute, precision);
-            number2_t positive = num2_abs(n);
+            number_t positive = num_abs(n);
             converted = numf_sqrt_fraction(positive, d, precision);
             check_float(converted, expected, precision);
             numf_free(converted);
-            num2_destroy(&positive);
+            num_destroy(&positive);
             numc_t *root = numc_sqrt_real(&real, precision);
             require(root != NULL && numc_is_exact(root) == exact_root);
             bool negative = mpq_sgn(source) < 0;
@@ -223,9 +223,9 @@ static void rational_roots(void)
             }
         }
         numr_destroy(&real);
-        num2_destroy(&ratio);
-        num2_destroy(&n);
-        num2_destroy(&d);
+        num_destroy(&ratio);
+        num_destroy(&n);
+        num_destroy(&d);
     }
     mpfr_clears(expected, zero, (mpfr_ptr)0);
     mpq_clears(source, absolute, NULL);
@@ -255,14 +255,14 @@ static void operand_lifetimes(void)
     }
     numr_destroy(&source);
     numf_t *owned = NULL;
-    number2_t fraction = num2_create_from_frac(2, 3);
-    require(num2_is_valid(fraction));
+    number_t fraction = num_create_from_frac(2, 3);
+    require(num_is_valid(fraction));
     source = numr_from_exact(fraction);
     const numf_t *operand = numr_float_operand(&source, 256, &owned);
     require(operand && operand == owned && numf_precision(operand) == 256);
     numf_free(owned);
     numr_destroy(&source);
-    num2_destroy(&fraction);
+    num_destroy(&fraction);
 }
 
 static void packed_components(void)
@@ -315,12 +315,12 @@ static void packed_components(void)
 static void component_kinds(void)
 {
     context = "all integer/rational/float component pairs retain independent ownership and precision";
-    number2_t integer = num2_create_from_long(7), rational = num2_create_from_frac(1, 2);
+    number_t integer = num_create_from_long(7), rational = num_create_from_frac(1, 2);
     numf_t *floating = numf_from_qfloat((qfloat_t){1.0, 0x1p-80}, 96);
     numr_t values[] = {numr_from_exact(integer), numr_from_exact(rational), numr_from_float(floating)};
     numf_free(floating);
-    num2_destroy(&integer);
-    num2_destroy(&rational);
+    num_destroy(&integer);
+    num_destroy(&rational);
     mpfr_t expected;
     mpfr_init2(expected, 128);
     for (size_t a = 0; a < 3; ++a) {
@@ -381,15 +381,15 @@ static void scopes(void)
     const char *text = "123456789123456789123456789123456789123456789123456789123456789";
     numc_t *survivor;
     {
-        NUM2_SCOPE(scope);
+        NUM_SCOPE(scope);
         require(scope != NULL);
-        number2_t source = num2_create_from_string(text);
+        number_t source = num_create_from_string(text);
         numr_t component = numr_from_exact(source);
         survivor = numc_create(&component, &component);
         require(survivor != NULL);
         numr_destroy(&component);
-        num2_scope_view_t view;
-        require(num2_scope_inspect(scope, &view) && view.owned_values == 1);
+        num_scope_view_t view;
+        require(num_scope_inspect(scope, &view) && view.owned_values == 1);
     }
     check_exact(numc_component(survivor, NUMC_REAL), text);
     check_exact(numc_component(survivor, NUMC_IMAGINARY), text);
@@ -434,12 +434,12 @@ static void floating_roots(void)
 
 static numr_t real_from_ratio(mpq_srcptr source)
 {
-    number2_t n = from_integer(mpq_numref(source)), d = from_integer(mpq_denref(source));
-    number2_t ratio = num2_div(n, d);
+    number_t n = from_integer(mpq_numref(source)), d = from_integer(mpq_denref(source));
+    number_t ratio = num_div(n, d);
     numr_t result = numr_from_exact(ratio);
-    num2_destroy(&n);
-    num2_destroy(&d);
-    num2_destroy(&ratio);
+    num_destroy(&n);
+    num_destroy(&d);
+    num_destroy(&ratio);
     require(numr_kind(&result) != NUMR_INVALID);
     return result;
 }
@@ -448,22 +448,22 @@ static void public_floating_pairs(void)
 {
     context = "public homogeneous float columns retain pair precision and register only their result";
     const size_t precisions[] = {53, 106, 256};
-    number2_t (*const operations[NUMR_OPERATION_COUNT])(number2_t, number2_t) = {
-        num2_add, num2_sub, num2_mul, num2_div
+    number_t (*const operations[NUMR_OPERATION_COUNT])(number_t, number_t) = {
+        num_add, num_sub, num_mul, num_div
     };
     int (*const references[NUMR_OPERATION_COUNT])(mpfr_ptr, mpfr_srcptr, mpfr_srcptr, mpfr_rnd_t) = {
         mpfr_add, mpfr_sub, mpfr_mul, mpfr_div
     };
-    size_t saved = num2_get_default_prec_bits();
-    require(num2_set_default_prec_bits(4096) == 0);
+    size_t saved = num_get_default_prec_bits();
+    require(num_set_default_prec_bits(4096) == 0);
     mpfr_t x, y, delta, expected;
     mpfr_inits2(256, x, y, delta, expected, (mpfr_ptr)0);
     for (size_t i = 0; i < sizeof(precisions) / sizeof(*precisions); ++i) {
         size_t a_bits = precisions[i], b_bits = precisions[(i + 1) % 3];
         size_t output_bits = a_bits > b_bits ? a_bits : b_bits;
-        number2_t a = num2_float_publish(numf_from_qfloat((qfloat_t){1.0, 0x1p-80}, a_bits));
-        number2_t b = num2_float_publish(numf_from_qfloat((qfloat_t){3.0, 0x1p-95}, b_bits));
-        require(num2_is_valid(a) && num2_is_valid(b));
+        number_t a = num_float_publish(numf_from_qfloat((qfloat_t){1.0, 0x1p-80}, a_bits));
+        number_t b = num_float_publish(numf_from_qfloat((qfloat_t){3.0, 0x1p-95}, b_bits));
+        require(num_is_valid(a) && num_is_valid(b));
         mpfr_set_prec(x, a_bits);
         mpfr_set_prec(y, b_bits);
         mpfr_set_prec(expected, output_bits);
@@ -474,26 +474,26 @@ static void public_floating_pairs(void)
         mpfr_set_ui_2exp(delta, 1, -95, MPFR_RNDN);
         mpfr_add(y, y, delta, MPFR_RNDN);
         {
-            NUM2_SCOPE(scope);
+            NUM_SCOPE(scope);
             require(scope != NULL);
             for (unsigned op = 0; op < NUMR_OPERATION_COUNT; ++op) {
                 references[op](expected, x, y, MPFR_RNDN);
-                number2_t answer = operations[op](a, b);
-                require(num2_is_valid(answer) && num2_get_prec_bits(answer) == output_bits);
-                numr_t real = num2_real_borrow(answer);
+                number_t answer = operations[op](a, b);
+                require(num_is_valid(answer) && num_get_prec_bits(answer) == output_bits);
+                numr_t real = num_real_borrow(answer);
                 check_real(&real, expected, output_bits);
-                num2_scope_view_t view;
-                require(num2_scope_inspect(scope, &view) && view.owned_values == 1);
-                num2_destroy(&answer);
-                require(num2_scope_inspect(scope, &view) && view.owned_values == 0);
-                require(num2_get_prec_bits(a) == a_bits && num2_get_prec_bits(b) == b_bits);
+                num_scope_view_t view;
+                require(num_scope_inspect(scope, &view) && view.owned_values == 1);
+                num_destroy(&answer);
+                require(num_scope_inspect(scope, &view) && view.owned_values == 0);
+                require(num_get_prec_bits(a) == a_bits && num_get_prec_bits(b) == b_bits);
             }
         }
-        num2_destroy(&a);
-        num2_destroy(&b);
+        num_destroy(&a);
+        num_destroy(&b);
     }
     mpfr_clears(x, y, delta, expected, (mpfr_ptr)0);
-    require(num2_set_default_prec_bits(saved) == 0);
+    require(num_set_default_prec_bits(saved) == 0);
 }
 
 static void binary_arithmetic(void)
@@ -599,9 +599,9 @@ static void mixed_limits(void)
     context = "mixed non-dyadic sums at extreme exponents never allocate an exponent-sized integer";
     const uint64_t word = 1;
     const int64_t scales[] = {INT64_MIN, INT64_MAX};
-    number2_t fraction = num2_create_from_frac(2, 3);
+    number_t fraction = num_create_from_frac(2, 3);
     numr_t exact = numr_from_exact(fraction);
-    num2_destroy(&fraction);
+    num_destroy(&fraction);
     for (size_t s = 0; s < 2; ++s) {
         for (unsigned negative = 0; negative < 2; ++negative) {
             numf_t *source = numf_from_words(&word, 1, scales[s], negative, 106);
@@ -635,9 +635,9 @@ static void mixed_limits(void)
     }
     numf_t *small = numf_from_words(&word, 1, INT64_MIN, false, 106);
     numr_t low = numr_take_float(&small);
-    fraction = num2_create_from_frac(4, 5);
+    fraction = num_create_from_frac(4, 5);
     numr_t boundary_ratio = numr_from_exact(fraction);
-    num2_destroy(&fraction);
+    num_destroy(&fraction);
     numr_t rounded = numr_binary(&low, &boundary_ratio, NUMR_MULTIPLY, 1);
     numf_view_t rounded_view;
     require(numr_borrow_float(&rounded, &rounded_view) && rounded_view.count == 1 &&
@@ -668,9 +668,9 @@ static void mixed_limits(void)
 static void mixed_cancellation(void)
 {
     context = "subtracting a 256-bit approximation from exact one-third keeps the cancellation residual";
-    number2_t fraction = num2_create_from_frac(1, 3);
+    number_t fraction = num_create_from_frac(1, 3);
     numr_t exact = numr_from_exact(fraction);
-    num2_destroy(&fraction);
+    num_destroy(&fraction);
     numf_t *converted = numr_float_copy(&exact, 256);
     numr_t floating = numr_take_float(&converted);
     mpq_t source, approximation, wanted;
@@ -700,9 +700,9 @@ static void mixed_cancellation(void)
 static void mixed_failures(void)
 {
     context = "mixed arithmetic allocation failures preserve both sources and scoped result ownership";
-    number2_t fraction = num2_create_from_string("123456789123456789123456789123456789/1777777777777777");
+    number_t fraction = num_create_from_string("123456789123456789123456789123456789/1777777777777777");
     numr_t exact = numr_from_exact(fraction);
-    num2_destroy(&fraction);
+    num_destroy(&fraction);
     const uint64_t words[] = {UINT64_C(0x123456789abcdef1), UINT64_C(0xfedcba9876543210)};
     numf_t *converted = numf_from_words(words, 2, -131, false, 128);
     numr_t floating = numr_take_float(&converted);
@@ -734,12 +734,12 @@ static void mixed_failures(void)
     }
     numr_t survivor;
     {
-        NUM2_SCOPE(scope);
+        NUM_SCOPE(scope);
         require(scope != NULL);
         survivor = numr_binary(&exact, &exact, NUMR_MULTIPLY, 53);
         require(numr_kind(&survivor) == NUMR_RATIONAL);
-        num2_scope_view_t view;
-        require(num2_scope_inspect(scope, &view) && view.owned_values == 0);
+        num_scope_view_t view;
+        require(num_scope_inspect(scope, &view) && view.owned_values == 0);
     }
     numr_t copy = numr_clone(&survivor);
     require(numr_kind(&copy) == NUMR_RATIONAL);
@@ -778,22 +778,22 @@ static void zero_and_errors(void)
     numr_destroy(NULL);
     numr_destroy(&invalid);
     numc_free(NULL);
-    number2_t zero = num2_new(), negative = num2_create_from_long(-7);
+    number_t zero = num_new(), negative = num_create_from_long(-7);
     numf_t *converted = numf_from_fraction(zero, negative, 53);
     numf_view_t view;
     require(converted && numf_borrow(converted, &view) && !view.count && !view.negative);
     numf_free(converted);
     require(!numf_from_fraction(negative, zero, 53) && errno == EDOM);
     require(!numf_sqrt_fraction(negative, zero, 53) && errno == EDOM);
-    num2_destroy(&zero);
-    num2_destroy(&negative);
+    num_destroy(&zero);
+    num_destroy(&negative);
 }
 
 static void scalar_complex_sums(void)
 {
     context = "scalar addition/subtraction preserves complex cut sides and exact real components";
-    number2_t third = num2_create_from_frac(1, 3), seventh = num2_create_from_frac(1, 7);
-    numr_t real = num2_real_borrow(third), scalar = num2_real_borrow(seventh);
+    number_t third = num_create_from_frac(1, 3), seventh = num_create_from_frac(1, 7);
+    numr_t real = num_real_borrow(third), scalar = num_real_borrow(seventh);
     const size_t precisions[] = {53, 106, 256};
     for (unsigned p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p];
@@ -805,9 +805,9 @@ static void scalar_complex_sums(void)
             for (unsigned subtract = 0; subtract < 2; ++subtract) {
                 for (unsigned scalar_left = 0; scalar_left < 2; ++scalar_left) {
                     numr_operation_t operation = subtract ? NUMR_SUBTRACT : NUMR_ADD;
-                    number2_t expected = subtract ? num2_sub(scalar_left ? seventh : third,
+                    number_t expected = subtract ? num_sub(scalar_left ? seventh : third,
                                                               scalar_left ? third : seventh)
-                                                 : num2_add(third, seventh);
+                                                 : num_add(third, seventh);
                     size_t before = live_allocations;
                     allocation_requests = 0;
                     numc_t *probe = numc_real_binary(value, &scalar, operation, scalar_left, precision);
@@ -824,9 +824,9 @@ static void scalar_complex_sums(void)
                         fail_at = SIZE_MAX;
                         require((result != NULL) == (failure == count));
                         if (result) {
-                            number2_t component = numr_exact_copy(numc_component(result, NUMC_REAL));
-                            require(num2_eq(component, expected));
-                            num2_destroy(&component);
+                            number_t component = numr_exact_copy(numc_component(result, NUMC_REAL));
+                            require(num_eq(component, expected));
+                            num_destroy(&component);
                             const numr_t *im = numc_component(result, NUMC_IMAGINARY);
                             require(numr_is_zero(im) && numr_signbit(im) == (sign != (subtract && scalar_left)));
                             require(numr_precision(im) == precision);
@@ -836,28 +836,28 @@ static void scalar_complex_sums(void)
                         require(live_allocations == before);
                         require(numr_signbit(numc_component(value, NUMC_IMAGINARY)) == sign);
                     }
-                    num2_destroy(&expected);
+                    num_destroy(&expected);
                 }
             }
             numc_free(value);
             numr_destroy(&imaginary);
         }
     }
-    num2_destroy(&third);
-    num2_destroy(&seventh);
+    num_destroy(&third);
+    num_destroy(&seventh);
 }
 
 static void arithmetic_failures(void)
 {
     context = "every complex binary allocation failure retains ENOMEM and both live operands";
-    number2_t inputs[] = {num2_create_from_frac(17, 43), num2_create_from_frac(103, 43),
-                           num2_create_from_frac(-2, 7), num2_create_from_frac(1, 3)};
+    number_t inputs[] = {num_create_from_frac(17, 43), num_create_from_frac(103, 43),
+                           num_create_from_frac(-2, 7), num_create_from_frac(1, 3)};
     numr_t coordinates[4] = {0};
     for (unsigned i = 0; i < 4; ++i) {
-        require(num2_is_valid(inputs[i]));
+        require(num_is_valid(inputs[i]));
         coordinates[i] = numr_from_exact(inputs[i]);
         require(numr_kind(coordinates + i) != NUMR_INVALID);
-        num2_destroy(inputs + i);
+        num_destroy(inputs + i);
     }
     for (unsigned floating = 0; floating < 2; ++floating) {
         numr_t converted = {0};
@@ -904,9 +904,9 @@ static void arithmetic_failures(void)
 static void failures(void)
 {
     context = "every complex-capture allocation failure preserves source ownership";
-    number2_t fraction = num2_create_from_frac(2, 7);
+    number_t fraction = num_create_from_frac(2, 7);
     numr_t real = numr_from_exact(fraction);
-    num2_destroy(&fraction);
+    num_destroy(&fraction);
     numf_t *floating = numf_from_qfloat((qfloat_t){1.0, 0x1p-80}, 106);
     numr_t imaginary = numr_take_float(&floating);
     size_t before = live_allocations;
@@ -954,9 +954,9 @@ static numc_t *owned_negative_copy(const numc_t *value)
 static void operation_failures(void)
 {
     context = "allocation failures in complex copies, signs and roots preserve all live owners";
-    number2_t fraction = num2_create_from_frac(-2, 7);
+    number_t fraction = num_create_from_frac(-2, 7);
     numr_t real = numr_from_exact(fraction);
-    num2_destroy(&fraction);
+    num_destroy(&fraction);
     numf_t *floating = numf_from_qfloat((qfloat_t){1.0, 0x1p-80}, 106);
     numr_t imaginary = numr_take_float(&floating);
     numc_t *source = numc_create(&real, &imaginary);
@@ -1052,7 +1052,7 @@ static void *workspace_values(void *context)
 }
 
 typedef struct {
-    number2_t public;
+    number_t public;
     numr_t real;
 } workspace_publication_t;
 
@@ -1067,8 +1067,8 @@ static void *workspace_publication(void *context)
     numf_free(value);
     if (numr_kind(&out->real) == NUMR_INVALID)
         return NULL;
-    out->public = num2_create_from_double(.25);
-    if (!num2_is_valid(out->public)) {
+    out->public = num_create_from_double(.25);
+    if (!num_is_valid(out->public)) {
         numr_destroy(&out->real);
         return NULL;
     }
@@ -1118,7 +1118,7 @@ static void finite_workspaces(void)
     workspace_publication_t published = {0};
     require(numf_workspace_run(workspace_publication, &published) == &published);
     size_t count = allocation_requests;
-    num2_destroy(&published.public);
+    num_destroy(&published.public);
     numr_destroy(&published.real);
     require(live_allocations == before);
     for (size_t failure = 0; failure <= count; ++failure) {
@@ -1134,14 +1134,14 @@ static void finite_workspaces(void)
             numf_t *temporary = numf_workspace_run(workspace_values, &overwrite);
             require(temporary != NULL);
             numf_free(temporary);
-            numr_t borrowed = num2_real_borrow(published.public);
+            numr_t borrowed = num_real_borrow(published.public);
             mpfr_set_d(expected, .25, MPFR_RNDN);
-            check_real(&borrowed, expected, num2_get_effective_prec_bits(published.public));
+            check_real(&borrowed, expected, num_get_effective_prec_bits(published.public));
             mpfr_set_ui(expected, 7, MPFR_RNDN);
             check_real(&published.real, expected, 128);
         } else
             require(errno == ENOMEM);
-        num2_destroy(&published.public);
+        num_destroy(&published.public);
         numr_destroy(&published.real);
         require(live_allocations == before);
     }

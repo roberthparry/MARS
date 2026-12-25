@@ -17,9 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_harness.h"
 #include "numeric_fixture.h"
 
@@ -29,23 +29,23 @@ static sqlite3 *database;
 static sqlite3_stmt *rows;
 static uint64_t *expected_words;
 static char *pending_text[2];
-static number2_t pending_answer;
+static number_t pending_answer;
 static size_t saved_precision, selected_precision;
 static int saved_mode;
 static const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
-static number2_t (*const functions[])(number2_t) = {
-    [ 0] = num2_erf,
-    [ 1] = num2_erfc,
-    [ 2] = num2_erfinv,
-    [ 3] = num2_erfcinv,
-    [ 4] = num2_Ei,
-    [ 5] = num2_E1,
-    [ 6] = num2_Li,
-    [ 7] = num2_normal_cdf,
-    [ 8] = num2_normal_pdf,
-    [ 9] = num2_normal_logpdf,
-    [10] = num2_normal_pdfinv,
-    [11] = num2_normal_logpdfinv,
+static number_t (*const functions[])(number_t) = {
+    [ 0] = num_erf,
+    [ 1] = num_erfc,
+    [ 2] = num_erfinv,
+    [ 3] = num_erfcinv,
+    [ 4] = num_Ei,
+    [ 5] = num_E1,
+    [ 6] = num_Li,
+    [ 7] = num_normal_cdf,
+    [ 8] = num_normal_pdf,
+    [ 9] = num_normal_logpdf,
+    [10] = num_normal_pdfinv,
+    [11] = num_normal_logpdfinv,
 };
 
 static char *keep_text(char *text, unsigned slot)
@@ -57,14 +57,14 @@ static char *keep_text(char *text, unsigned slot)
 
 static bool setup_case(void)
 {
-    saved_precision = num2_get_default_prec_bits();
+    saved_precision = num_get_default_prec_bits();
     saved_mode = fegetround();
     return test_assert_true(saved_mode != -1, __FILE__, __LINE__, "original host rounding mode");
 }
 
 static bool teardown_case(void)
 {
-    num2_destroy(&pending_answer);
+    num_destroy(&pending_answer);
     free(expected_words);
     expected_words = NULL;
     keep_text(NULL, 0);
@@ -73,7 +73,7 @@ static bool teardown_case(void)
     rows = NULL;
     int closed = sqlite3_close(database);
     database = NULL;
-    bool restored = !num2_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
+    bool restored = !num_set_default_prec_bits(saved_precision) && !fesetround(saved_mode);
     return test_assert_true(finalized == SQLITE_OK && closed == SQLITE_OK && restored,
             __FILE__, __LINE__, "release fixtures and restore numerical policies");
 }
@@ -81,58 +81,58 @@ static bool teardown_case(void)
 TEST_FIXTURE_SETUP(setup_case);
 TEST_FIXTURE_TEARDOWN(teardown_case);
 
-static void check(number2_t source, test_limit_t expected, bool flip, unsigned shape,
+static void check(number_t source, test_limit_t expected, bool flip, unsigned shape,
                   unsigned family, unsigned identity, size_t precision)
 {
-    num2_destroy(&pending_answer);
-    NUM2_SCOPE(outer);
+    num_destroy(&pending_answer);
+    NUM_SCOPE(outer);
     TEST_ASSERT_TRUE(outer != NULL, "ordinary limit-check lifetime scope");
-    size_t calling = num2_get_default_prec_bits();
-    char *before = keep_text(num2_to_c_string(source), 0);
+    size_t calling = num_get_default_prec_bits();
+    char *before = keep_text(num_to_c_string(source), 0);
     TEST_ASSERT_TRUE(before != NULL, "original source snapshot");
     int before_mode = fegetround();
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         TEST_ASSERT_TRUE(!fesetround(modes[mode]), "host rounding direction");
-        num2_scope_t *scope = num2_scope_enter();
+        num_scope_t *scope = num_scope_enter();
         TEST_ASSERT_TRUE(scope != NULL, "ordinary source scope");
-        number2_t argument = num2_clone(source), answer = functions[family](argument);
-        number2_t automatic = {0};
-        int admitted = num2_special_limit(argument, (num2_limit_family_t)family, 0, &automatic);
-        bool automatic_matches = admitted == 1 && num2_is_valid(answer) &&
-            num2_get_prec_bits(automatic) == precision &&
-            (num2_is_nan(answer) ? num2_is_nan(automatic) : num2_eq(answer, automatic));
-        bool zero_sign_matches = !num2_is_zero(answer) ||
-            !!signbit(num2_to_double(answer)) == !!signbit(num2_to_double(automatic));
-        pending_answer = num2_scope_detach(answer);
-        num2_scope_leave(&scope);
+        number_t argument = num_clone(source), answer = functions[family](argument);
+        number_t automatic = {0};
+        int admitted = num_special_limit(argument, (num_limit_family_t)family, 0, &automatic);
+        bool automatic_matches = admitted == 1 && num_is_valid(answer) &&
+            num_get_prec_bits(automatic) == precision &&
+            (num_is_nan(answer) ? num_is_nan(automatic) : num_eq(answer, automatic));
+        bool zero_sign_matches = !num_is_zero(answer) ||
+            !!signbit(num_to_double(answer)) == !!signbit(num_to_double(automatic));
+        pending_answer = num_scope_detach(answer);
+        num_scope_leave(&scope);
         TEST_ASSERT_TRUE(automatic_matches && zero_sign_matches,
                 "automatic original-source limit preserves public value, zero sign and physical precision");
-        number2_t real = num2_real_part(pending_answer), imaginary = num2_imag_part(pending_answer);
+        number_t real = num_real_part(pending_answer), imaginary = num_imag_part(pending_answer);
         bool matched = test_limit_matches(real, expected, precision);
         if (!matched)
             fprintf(stderr, "special limit case=%u family=%u bits=%zu shape=%u mode=%u\n",
                     identity, family, precision, shape, mode);
         TEST_ASSERT_TRUE(matched, "complete canonical real limit survives original-source scope expiry");
         if (shape) {
-            TEST_ASSERT_TRUE(num2_get_prec_bits(imaginary) == precision,
+            TEST_ASSERT_TRUE(num_get_prec_bits(imaginary) == precision,
                     "independent Cartesian zero physical budget");
-            TEST_ASSERT_TRUE(expected.nan ? num2_is_nan(imaginary) :
-                    num2_is_zero(imaginary) && !!signbit(num2_to_double(imaginary)) == ((shape == 2) != flip),
+            TEST_ASSERT_TRUE(expected.nan ? num_is_nan(imaginary) :
+                    num_is_zero(imaginary) && !!signbit(num_to_double(imaginary)) == ((shape == 2) != flip),
                     "indeterminate coordinates or derivative-signed Cartesian imaginary zero");
         }
-        char *after = keep_text(num2_to_c_string(source), 1);
-        TEST_ASSERT_TRUE(after && !strcmp(before, after) && num2_get_default_prec_bits() == calling &&
+        char *after = keep_text(num_to_c_string(source), 1);
+        TEST_ASSERT_TRUE(after && !strcmp(before, after) && num_get_default_prec_bits() == calling &&
                 fegetround() == modes[mode], "source, calling budget and host mode unchanged");
-        num2_destroy(&real);
-        num2_destroy(&imaginary);
-        num2_destroy(&pending_answer);
+        num_destroy(&real);
+        num_destroy(&imaginary);
+        num_destroy(&pending_answer);
     }
     TEST_ASSERT_TRUE(!fesetround(before_mode), "restore fixture host rounding direction");
 }
 
 static void fixture(size_t precision)
 {
-    NUM2_SCOPE(outer);
+    NUM_SCOPE(outer);
     TEST_ASSERT_TRUE(outer != NULL, "ordinary persisted endpoint lifetime scope");
     unsigned identity = (unsigned)sqlite3_column_int(rows, 0);
     unsigned family = (unsigned)sqlite3_column_int(rows, 1);
@@ -143,27 +143,35 @@ static void fixture(size_t precision)
             test_limit_parse((const char *)sqlite3_column_text(rows, 3), &expected),
             "original mathematical family, identity and exact canonical expectation");
     for (unsigned stored = 0; stored < 2; ++stored) {
-        number2_t real = stored ? num2_create_from_double(strtod(text, NULL)) : num2_create_from_string(text);
+        number_t real = stored ? num_create_from_double(strtod(text, NULL)) : num_create_from_string(text);
+        TEST_ASSERT_TRUE(!stored || !num_set_prec_bits(&real, precision),
+                "native source explicitly retains the selected endpoint precision");
         /* Exact integer zero has no sign, even when its source spelling contained a minus. */
-        bool actual_flip = flip != (!stored && num2_is_exact(real) && !strcmp(text, "-0") &&
+        bool actual_flip = flip != (!stored && num_is_exact(real) && !strcmp(text, "-0") &&
                                     (family == 4 || family == 5));
         for (unsigned shape = 0; shape < 3; ++shape) {
-            number2_t imaginary = num2_create_from_double(shape == 2 ? -0.0 : 0.0);
-            number2_t source = shape ? num2_create_from_parts(real, imaginary) : num2_clone(real);
-            TEST_ASSERT_TRUE(num2_is_valid(source), "complete original scalar or Cartesian source");
-            check(source, expected, actual_flip, shape, family, identity, precision);
-            num2_destroy(&source);
-            num2_destroy(&imaginary);
+            number_t imaginary = num_create_from_double(shape == 2 ? -0.0 : 0.0);
+            TEST_ASSERT_TRUE(!num_set_prec_bits(&imaginary, precision),
+                    "signed imaginary zero explicitly retains the selected endpoint precision");
+            number_t source = shape ? num_create_from_parts(real, imaginary) : num_clone(real);
+            TEST_ASSERT_TRUE(num_is_valid(source), "complete original scalar or Cartesian source");
+            /* The scalar density inverse retains Number's open positive-target domain;
+             * an explicitly Cartesian zero still has its classified principal infinite limit. */
+            test_limit_t chosen = !shape && family == 10 && num_is_zero(source) ?
+                (test_limit_t){.nan = true} : expected;
+            check(source, chosen, actual_flip, shape, family, identity, precision);
+            num_destroy(&source);
+            num_destroy(&imaginary);
         }
-        num2_destroy(&real);
+        num_destroy(&real);
     }
 }
 
 static void run_rows(size_t precision)
 {
-    TEST_ASSERT_TRUE(precision && !num2_set_default_prec_bits(precision), "selected supported precision");
-    const char *path = getenv("NUMBER2_SPECIAL_LIMIT_DATABASE");
-    const char *choice = getenv("NUMBER2_SPECIAL_LIMIT_CASE");
+    TEST_ASSERT_TRUE(precision && !num_set_default_prec_bits(precision), "selected supported precision");
+    const char *path = getenv("NUMBER_SPECIAL_LIMIT_DATABASE");
+    const char *choice = getenv("NUMBER_SPECIAL_LIMIT_CASE");
     unsigned long identity = 0;
     if (choice) {
         char *end;
@@ -185,13 +193,13 @@ static void run_rows(size_t precision)
 
 static void named_controls(void)
 {
-    NUM2_SCOPE(outer);
-    TEST_ASSERT_TRUE(outer != NULL && !num2_set_default_prec_bits(1), "short named identity budget");
-    number2_t source = num2_const_prec(NUM2_CATALAN, 1);
+    NUM_SCOPE(outer);
+    TEST_ASSERT_TRUE(outer != NULL && !num_set_default_prec_bits(1), "short named identity budget");
+    number_t source = num_const_prec(NUM_CATALAN, 1);
     uint64_t one = 1;
     TEST_ASSERT_TRUE(test_numeric_dyadic_matches(source, 1, (test_root_dyadic_t){&one, 1, 0, false}),
             "complete named snapshot resembles an endpoint");
-    const char *path = getenv("NUMBER2_SPECIAL_LIMIT_DATABASE");
+    const char *path = getenv("NUMBER_SPECIAL_LIMIT_DATABASE");
     TEST_ASSERT_TRUE(sqlite3_open_v2(path ? path : "tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
             sqlite3_prepare_v2(database, "SELECT id,family,bits,significand,scale,negative "
                               "FROM special_limit_named_expected ORDER BY id", -1, &rows, NULL) == SQLITE_OK,
@@ -207,13 +215,13 @@ static void named_controls(void)
                 test_root_dyadic_load_hex(rows, 3, &expected_words, &expected), "retained named inverse control");
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             TEST_ASSERT_TRUE(!fesetround(modes[mode]), "named-control host rounding direction");
-            number2_t answer = functions[family](source);
+            number_t answer = functions[family](source);
             TEST_ASSERT_TRUE(test_numeric_dyadic_matches(answer, precision, expected),
                     "complete named inverse uses the identity instead of its endpoint-looking snapshot");
             TEST_ASSERT_TRUE(test_numeric_dyadic_matches(source, 1, (test_root_dyadic_t){&one, 1, 0, false}) &&
-                    num2_get_default_prec_bits() == 1 && fegetround() == modes[mode],
+                    num_get_default_prec_bits() == 1 && fegetround() == modes[mode],
                     "named source, selected budget and host direction unchanged");
-            num2_destroy(&answer);
+            num_destroy(&answer);
         }
         ++count;
     }
@@ -241,25 +249,27 @@ static void precision_controls(void)
         {10, 0, "inf", true},
         {11, -INFINITY, "inf", true},
     };
-    NUM2_SCOPE(outer);
+    NUM_SCOPE(outer);
     TEST_ASSERT_TRUE(outer != NULL, "ordinary mixed-precision lifetime scope");
     for (unsigned index = 0; index < sizeof(controls) / sizeof(*controls); ++index) {
         test_limit_t expected;
         TEST_ASSERT_TRUE(test_limit_parse(controls[index].expected, &expected), "exact mixed-budget expected limit");
-        TEST_ASSERT_TRUE(!num2_set_default_prec_bits(53), "short independent real source budget");
-        number2_t real = num2_create_from_double(controls[index].source);
-        TEST_ASSERT_TRUE(!num2_set_default_prec_bits(128), "wider independent imaginary source budget");
-        number2_t imaginary = num2_create_from_double(-0.0);
-        number2_t source = num2_create_from_parts(real, imaginary);
-        TEST_ASSERT_TRUE(!num2_set_default_prec_bits(256), "independent calling budget");
+        TEST_ASSERT_TRUE(!num_set_default_prec_bits(53), "short independent real source budget");
+        number_t real = num_create_from_double(controls[index].source);
+        TEST_ASSERT_TRUE(!num_set_default_prec_bits(128), "wider independent imaginary source budget");
+        number_t imaginary = num_create_from_double(-0.0);
+        TEST_ASSERT_TRUE(!num_set_prec_bits(&imaginary, 128), "explicit wider imaginary source budget");
+        number_t source = num_create_from_parts(real, imaginary);
+        TEST_ASSERT_TRUE(!num_set_default_prec_bits(256), "independent calling budget");
         check(source, expected, controls[index].flip, 2, controls[index].family, index + 1, 128);
-        check(real, expected, controls[index].flip, 0, controls[index].family, index + 1, 53);
-        TEST_ASSERT_TRUE(num2_get_prec_bits(real) == 53 && num2_get_prec_bits(imaginary) == 128 &&
-                num2_get_prec_bits(source) == 128 && num2_get_default_prec_bits() == 256,
+        test_limit_t scalar_expected = controls[index].family == 10 ? (test_limit_t){.nan = true} : expected;
+        check(real, scalar_expected, controls[index].flip, 0, controls[index].family, index + 1, 53);
+        TEST_ASSERT_TRUE(num_get_prec_bits(real) == 53 && num_get_prec_bits(imaginary) == 128 &&
+                num_get_prec_bits(source) == 128 && num_get_default_prec_bits() == 256,
                 "original independent budgets survive limit evaluation");
-        num2_destroy(&real);
-        num2_destroy(&imaginary);
-        num2_destroy(&source);
+        num_destroy(&real);
+        num_destroy(&imaginary);
+        num_destroy(&source);
     }
 }
 
@@ -290,26 +300,26 @@ int tests_main(void)
         {"budget_256", budget_256},
         {"budget_6656", budget_6656},
     };
-    const char *bits = getenv("NUMBER2_SPECIAL_LIMIT_PRECISION");
+    const char *bits = getenv("NUMBER_SPECIAL_LIMIT_PRECISION");
     char *end = NULL;
     selected_precision = bits ? strtoul(bits, &end, 10) : 128;
     TEST_SECTION("Native persisted Gaussian and integral limits");
     if ((bits && (!*bits || *end)) || !selected_precision) {
-        TEST_RUN_IN_GROUP(invalid_selection, tests, "number2,limits,isolated");
+        TEST_RUN_IN_GROUP(invalid_selection, tests, "number,limits,isolated");
         return TEST_EXIT_CODE();
     }
-    if (getenv("NUMBER2_SPECIAL_LIMIT_NAMED_ONLY")) {
-        TEST_RUN_IN_GROUP(named_controls, tests, "number2,limits,named");
+    if (getenv("NUMBER_SPECIAL_LIMIT_NAMED_ONLY")) {
+        TEST_RUN_IN_GROUP(named_controls, tests, "number,limits,named");
         return TEST_EXIT_CODE();
     }
     if (bits)
-        TEST_RUN_IN_GROUP(custom_budget, tests, "number2,limits,isolated");
+        TEST_RUN_IN_GROUP(custom_budget, tests, "number,limits,isolated");
     else
         for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); ++i)
-            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number2,limits", cases[i].check);
-    if (!getenv("NUMBER2_SPECIAL_LIMIT_CASE")) {
-        TEST_RUN_IN_GROUP(precision_controls, tests, "number2,limits,precision");
-        TEST_RUN_IN_GROUP(named_controls, tests, "number2,limits,named");
+            test_run_in_group(__FILE__, __LINE__, cases[i].name, "tests", "number,limits", cases[i].check);
+    if (!getenv("NUMBER_SPECIAL_LIMIT_CASE")) {
+        TEST_RUN_IN_GROUP(precision_controls, tests, "number,limits,precision");
+        TEST_RUN_IN_GROUP(named_controls, tests, "number,limits,named");
     }
     return TEST_EXIT_CODE();
 }

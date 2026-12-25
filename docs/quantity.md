@@ -214,8 +214,8 @@ A mask without a target unit retains the attached unit. Unit suffixes preserve
 their spelling and spacing: `0.00km/h` attaches the unit directly, while
 `0.00 km/h` leaves a space. A unit-only field inserts a separating space.
 Use `{q:>20:0.00km/h}` to align the whole result; leading colour/effect brackets
-apply to the complete field. Complex quantities support native presentation;
-real-only scalar masks retain the number formatter's restriction to real values.
+apply to the complete field. Complex quantities support native unmasked presentation.
+Numeric quantity masks require a real scalar.
 Named repeat counts inside quantity masks are not outer argument bindings;
 use literal counts or `#(*)` for the global precision budget.
 

@@ -14,7 +14,7 @@
 #include <mpc.h>
 #include <sqlite3.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "beta_complex_reference.h"
 
@@ -31,49 +31,49 @@ static void require(bool condition, const char *message)
     }
 }
 
-static number2_t argument(const char *real_text, const char *imaginary_text)
+static number_t argument(const char *real_text, const char *imaginary_text)
 {
-    number2_t real = num2_create_from_string(real_text), imaginary = num2_create_from_string(imaginary_text);
-    if (getenv("NUMBER2_COMPLEX_STORED_DYADIC")) {
+    number_t real = num_create_from_string(real_text), imaginary = num_create_from_string(imaginary_text);
+    if (getenv("NUMBER_COMPLEX_STORED_DYADIC")) {
         mpfr_t stored;
-        mpfr_init2(stored, num2_get_default_prec_bits());
-        number2_t *parts[] = {&real, &imaginary};
+        mpfr_init2(stored, num_get_default_prec_bits());
+        number_t *parts[] = {&real, &imaginary};
         for (unsigned index = 0; index < 2; ++index) {
-            require(test_num2_snapshot_to_mpfr(*parts[index], stored), "independent stored dyadic capture");
-            num2_destroy(parts[index]);
-            *parts[index] = test_num2_from_mpfr(stored);
+            require(test_num_snapshot_to_mpfr(*parts[index], stored), "independent stored dyadic capture");
+            num_destroy(parts[index]);
+            *parts[index] = test_num_from_mpfr(stored);
         }
         mpfr_clear(stored);
     }
-    number2_t result = num2_is_valid(real) && num2_is_valid(imaginary) ?
-        num2_create_from_parts(real, imaginary) : (number2_t){0};
-    num2_destroy(&real); num2_destroy(&imaginary);
+    number_t result = num_is_valid(real) && num_is_valid(imaginary) ?
+        num_create_from_parts(real, imaginary) : (number_t){0};
+    num_destroy(&real); num_destroy(&imaginary);
     return result;
 }
 
-static bool capture(number2_t source, mpc_ptr output)
+static bool capture(number_t source, mpc_ptr output)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
-    bool ok = test_num2_snapshot_to_mpfr(real, mpc_realref(output)) &&
-              test_num2_snapshot_to_mpfr(imaginary, mpc_imagref(output));
-    num2_destroy(&real); num2_destroy(&imaginary);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
+    bool ok = test_num_snapshot_to_mpfr(real, mpc_realref(output)) &&
+              test_num_snapshot_to_mpfr(imaginary, mpc_imagref(output));
+    num_destroy(&real); num_destroy(&imaginary);
     return ok;
 }
 
 /* Explicit shorter input capture can change an exact original sum into a denominator pole.
  * Classify that changed test input with independent rational addition, never the candidate result. */
-static int captured_denominator_pole(number2_t a, number2_t b, int original)
+static int captured_denominator_pole(number_t a, number_t b, int original)
 {
-    number2_t components[] = {num2_real_part(a), num2_imag_part(a), num2_real_part(b), num2_imag_part(b)};
+    number_t components[] = {num_real_part(a), num_imag_part(a), num_real_part(b), num_imag_part(b)};
     mpq_t ratio[4], sum[2];
     for (unsigned index = 0; index < 4; ++index) {
         mpq_init(ratio[index]);
-        require(test_num2_to_q(components[index], ratio[index]), "independent captured-domain coordinate");
+        require(test_num_to_q(components[index], ratio[index]), "independent captured-domain coordinate");
     }
     mpq_inits(sum[0], sum[1], NULL);
     mpq_add(sum[0], ratio[0], ratio[2]); mpq_add(sum[1], ratio[1], ratio[3]);
     bool pole = !mpq_sgn(sum[1]) && mpq_sgn(sum[0]) <= 0 && mpz_cmp_ui(mpq_denref(sum[0]), 1) == 0;
-    for (unsigned index = 0; index < 4; ++index) { mpq_clear(ratio[index]); num2_destroy(components + index); }
+    for (unsigned index = 0; index < 4; ++index) { mpq_clear(ratio[index]); num_destroy(components + index); }
     mpq_clears(sum[0], sum[1], NULL);
     return original == 1 ? original : pole ? 2 : original;
 }
@@ -84,11 +84,11 @@ static void check(sqlite3_stmt *row)
     const char *text[4];
     for (unsigned index = 0; index < 4; ++index) text[index] = (const char *)sqlite3_column_text(row, index + 1);
     int pole = sqlite3_column_int(row, 5);
-    require(!num2_set_default_prec_bits(precision), "selected original-input precision");
-    number2_t a = argument(text[0], text[1]), b = argument(text[2], text[3]);
-    if (getenv("NUMBER2_COMPLEX_STORED_DYADIC")) pole = captured_denominator_pole(a, b, pole);
-    number2_t before_a = num2_clone(a), before_b = num2_clone(b);
-    require(num2_is_valid(a) && num2_is_valid(b) && num2_is_valid(before_a) && num2_is_valid(before_b),
+    require(!num_set_default_prec_bits(precision), "selected original-input precision");
+    number_t a = argument(text[0], text[1]), b = argument(text[2], text[3]);
+    if (getenv("NUMBER_COMPLEX_STORED_DYADIC")) pole = captured_denominator_pole(a, b, pole);
+    number_t before_a = num_clone(a), before_b = num_clone(b);
+    require(num_is_valid(a) && num_is_valid(b) && num_is_valid(before_a) && num_is_valid(before_b),
             "original finite Cartesian arguments");
     mpc_t expected, confirmed, actual;
     mpc_init2(expected, precision); mpc_init2(confirmed, precision); mpc_init2(actual, precision);
@@ -103,36 +103,36 @@ static void check(sqlite3_stmt *row)
         } else if (!domain) mpc_set_ui(expected, 0, MPC_RNDNN);
         for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
             require(!fesetround(modes[mode]), "select hardware direction");
-            num2_scope_t *scope = num2_scope_enter();
+            num_scope_t *scope = num_scope_enter();
             require(scope != NULL, "temporary argument scope");
-            number2_t x = num2_clone(a), y = num2_clone(b);
+            number_t x = num_clone(a), y = num_clone(b);
             errno = 0;
-            number2_t result = logarithmic ? num2_logbeta(x, y) : num2_beta(x, y);
-            if (domain) require(!num2_is_valid(result) && errno == EDOM, "proved pole reports its domain");
+            number_t result = logarithmic ? num_logbeta(x, y) : num_beta(x, y);
+            if (domain) require(!num_is_valid(result) && errno == EDOM, "proved pole reports its domain");
             else {
-                require(num2_is_valid(result), "native general complex result");
-                result = num2_scope_detach(result);
+                require(num_is_valid(result), "native general complex result");
+                result = num_scope_detach(result);
             }
-            num2_scope_leave(&scope);
+            num_scope_leave(&scope);
             if (!domain) {
                 bool exported = capture(result, actual);
-                if (!exported || num2_get_effective_prec_bits(result) != precision)
+                if (!exported || num_get_effective_prec_bits(result) != precision)
                     fprintf(stderr, "log=%u exported=%u stored=%zu effective=%zu expected=%zu\n", logarithmic,
-                            exported, num2_get_prec_bits(result), num2_get_effective_prec_bits(result), precision);
-                require(exported && num2_get_effective_prec_bits(result) == precision,
+                            exported, num_get_prec_bits(result), num_get_effective_prec_bits(result), precision);
+                require(exported && num_get_effective_prec_bits(result) == precision,
                         "result outlives its source scope and retains collective precision");
                 if (mpc_cmp(actual, expected))
                     mpfr_fprintf(stderr, "log=%u expected=(%.40Rg,%.40Rg) actual=(%.40Rg,%.40Rg)\n", logarithmic,
                                  mpc_realref(expected), mpc_imagref(expected), mpc_realref(actual), mpc_imagref(actual));
                 require(!mpc_cmp(actual, expected), "independent nearest-even final coordinates");
             }
-            num2_destroy(&result);
-            require(num2_eq(a, before_a) && num2_eq(b, before_b) && fegetround() == modes[mode] &&
-                    num2_get_default_prec_bits() == precision, "original sources, defaults and hardware mode unchanged");
+            num_destroy(&result);
+            require(num_eq(a, before_a) && num_eq(b, before_b) && fegetround() == modes[mode] &&
+                    num_get_default_prec_bits() == precision, "original sources, defaults and hardware mode unchanged");
         }
     }
     require(!fesetround(original), "restore calling hardware direction");
-    num2_destroy(&a); num2_destroy(&b); num2_destroy(&before_a); num2_destroy(&before_b);
+    num_destroy(&a); num_destroy(&b); num_destroy(&before_a); num_destroy(&before_b);
     mpc_clear(expected); mpc_clear(confirmed); mpc_clear(actual);
     printf("PASS complex Beta case=%u p=%zu\n", selected, precision);
     fflush(stdout);
@@ -142,32 +142,32 @@ static void precision_controls(void)
 {
     size_t saved = precision;
     precision = 128;
-    NUM2_SCOPE(scope);
-    require(scope && !num2_set_default_prec_bits(53), "mixed-budget first source");
-    number2_t a = argument("0.25", "0.5");
-    require(!num2_set_default_prec_bits(128), "independent second-operand budget");
-    number2_t b = argument("1.0", "0.0");
-    require(!num2_set_default_prec_bits(256), "change only the calling default");
+    NUM_SCOPE(scope);
+    require(scope && !num_set_default_prec_bits(53), "mixed-budget first source");
+    number_t a = argument("0.25", "0.5");
+    require(!num_set_default_prec_bits(128), "independent second-operand budget");
+    number_t b = argument("1.0", "0.0");
+    require(!num_set_default_prec_bits(256), "change only the calling default");
     mpc_t expected, actual;
     mpc_init2(expected, 128); mpc_init2(actual, 128);
     for (unsigned logarithmic = 0; logarithmic < 2; ++logarithmic) {
         require(test_beta_complex_reference(a, b, logarithmic, 160, expected), "mixed-budget independent reference");
-        number2_t result = logarithmic ? num2_logbeta(a, b) : num2_beta(a, b);
-        bool exported = num2_is_valid(result) && capture(result, actual);
-        if (!exported || num2_get_prec_bits(result) != 128 || mpc_cmp(expected, actual)) {
+        number_t result = logarithmic ? num_logbeta(a, b) : num_beta(a, b);
+        bool exported = num_is_valid(result) && capture(result, actual);
+        if (!exported || num_get_prec_bits(result) != 128 || mpc_cmp(expected, actual)) {
             fprintf(stderr, "control log=%u valid=%u exported=%u stored=%zu effective=%zu\n", logarithmic,
-                    num2_is_valid(result), exported, num2_get_prec_bits(result), num2_get_effective_prec_bits(result));
+                    num_is_valid(result), exported, num_get_prec_bits(result), num_get_effective_prec_bits(result));
             fprintf(stderr, "a stored=%zu effective=%zu exact=%u; b stored=%zu effective=%zu exact=%u\n",
-                    num2_get_prec_bits(a), num2_get_effective_prec_bits(a), num2_is_exact(a),
-                    num2_get_prec_bits(b), num2_get_effective_prec_bits(b), num2_is_exact(b));
+                    num_get_prec_bits(a), num_get_effective_prec_bits(a), num_is_exact(a),
+                    num_get_prec_bits(b), num_get_effective_prec_bits(b), num_is_exact(b));
             if (exported) mpfr_fprintf(stderr, "expected=(%Ra,%Ra) actual=(%Ra,%Ra)\n", mpc_realref(expected),
                 mpc_imagref(expected), mpc_realref(actual), mpc_imagref(actual));
         }
-        require(exported && num2_get_prec_bits(result) == 128 && !mpc_cmp(expected, actual),
+        require(exported && num_get_prec_bits(result) == 128 && !mpc_cmp(expected, actual),
                 "integer-partner shortcut retains the collective operand budget");
-        require(num2_get_prec_bits(a) == 53 && num2_get_prec_bits(b) == 128 &&
-                num2_get_default_prec_bits() == 256, "stored source budgets and calling default remain independent");
-        num2_destroy(&result);
+        require(num_get_prec_bits(a) == 53 && num_get_prec_bits(b) == 128 &&
+                num_get_default_prec_bits() == 256, "stored source budgets and calling default remain independent");
+        num_destroy(&result);
     }
     mpc_clear(expected); mpc_clear(actual);
     precision = saved;
@@ -175,13 +175,13 @@ static void precision_controls(void)
 
 int main(void)
 {
-    size_t previous = num2_get_default_prec_bits();
+    size_t previous = num_get_default_prec_bits();
     int original = fegetround();
-    const char *selection = getenv("NUMBER2_COMPLEX_BETA_CASE"), *bits = getenv("NUMBER2_COMPLEX_BETA_PRECISION");
+    const char *selection = getenv("NUMBER_COMPLEX_BETA_CASE"), *bits = getenv("NUMBER_COMPLEX_BETA_PRECISION");
     precision = bits ? (size_t)strtoul(bits, NULL, 10) : 53;
-    if (getenv("NUMBER2_COMPLEX_BETA_CONTROL")) {
+    if (getenv("NUMBER_COMPLEX_BETA_CONTROL")) {
         precision_controls();
-        require(!num2_set_default_prec_bits(previous) && !fesetround(original), "restore isolated control caller");
+        require(!num_set_default_prec_bits(previous) && !fesetround(original), "restore isolated control caller");
         printf("PASS complex Beta precision controls: %zu assertions\n", assertions);
         return 0;
     }
@@ -197,7 +197,7 @@ int main(void)
     require(status == SQLITE_DONE && count, "complete selected complex Beta inventory");
     sqlite3_finalize(rows); sqlite3_close(database);
     if (!selection) precision_controls();
-    require(!num2_set_default_prec_bits(previous) && !fesetround(original), "restore calling defaults and hardware mode");
+    require(!num_set_default_prec_bits(previous) && !fesetround(original), "restore calling defaults and hardware mode");
     printf("PASS complex Beta: %u fixtures, %zu assertions p=%zu\n", count, assertions, precision);
     return 0;
 }

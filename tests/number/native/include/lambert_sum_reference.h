@@ -6,14 +6,14 @@
  * coordinates and evaluates separate MPFR/MPC series or exact rational identities; candidate
  * coefficients and results never supply reference digits. Public implementation layouts stay hidden.
  */
-#ifndef MARS_NUMBER2_TEST_LAMBERT_SUM_REFERENCE_H
-#define MARS_NUMBER2_TEST_LAMBERT_SUM_REFERENCE_H
+#ifndef MARS_NUMBER_TEST_LAMBERT_SUM_REFERENCE_H
+#define MARS_NUMBER_TEST_LAMBERT_SUM_REFERENCE_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Evaluate a separate widened Lambert reference on the persistent fixture domain.
@@ -32,7 +32,7 @@
  * Exact zero/first negative orders and order one use separate algebraic/logarithmic identities;
  * other reference orders require their fixture disk. Independent immutable calls are reentrant.
  */
-bool test_lambert_sum_reference(const number2_t inputs[3], unsigned weight, int order, size_t count,
+bool test_lambert_sum_reference(const number_t inputs[3], unsigned weight, int order, size_t count,
                                 bool cartesian, size_t extra, mpfr_ptr real, mpfr_ptr imaginary);
 
 #endif

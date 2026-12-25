@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Evaluate an independent Appell family reference at an explicitly wider work budget.
@@ -25,5 +25,5 @@
  * poles or non-finite work. Work owners are released before return. Named pi regenerates independently;
  * original ordinary values retain all stored bits. Calls use ordinary MPFR/MPC test support only.
  */
-bool test_appell_family_reference(unsigned family, const number2_t *inputs, size_t working,
+bool test_appell_family_reference(unsigned family, const number_t *inputs, size_t working,
                                    mpfr_ptr real, mpfr_ptr imaginary);

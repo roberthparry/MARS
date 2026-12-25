@@ -19,9 +19,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions;
@@ -89,21 +91,21 @@ static void coefficients(void)
             mpq_set(expected, differences[0]);
             mpz_mul_ui(mpq_denref(expected), mpq_denref(expected), degree * (degree - 1));
             mpq_canonicalize(expected);
-            number2_t coefficient = numf_stirling_coefficient(degree / 2);
-            require(num2_is_valid(coefficient));
-            require(test_num2_to_q(coefficient, actual) && mpq_equal(actual, expected));
-            num2_destroy(&coefficient);
+            number_t coefficient = numf_stirling_coefficient(degree / 2);
+            require(num_is_valid(coefficient));
+            require(test_num_to_q(coefficient, actual) && mpq_equal(actual, expected));
+            num_destroy(&coefficient);
         }
     }
     errno = 0;
-    number2_t invalid = numf_stirling_coefficient(0);
-    require(!num2_is_valid(invalid) && errno == EINVAL);
+    number_t invalid = numf_stirling_coefficient(0);
+    require(!num_is_valid(invalid) && errno == EINVAL);
     for (unsigned i = 0; i < 65; ++i)
         mpq_clear(differences[i]);
     mpq_clears(expected, actual, (mpq_ptr)0);
 }
 
-static void check_source(number2_t source, mpq_srcptr input, size_t precision)
+static void check_source(number_t source, mpq_srcptr input, size_t precision)
 {
     size_t input_bits = mpz_sizeinbase(mpq_numref(input), 2) + mpz_sizeinbase(mpq_denref(input), 2);
     size_t work = input_bits + 2 * precision + 256;
@@ -138,27 +140,27 @@ static void check_source(number2_t source, mpq_srcptr input, size_t precision)
         for (size_t m = 0; m < mode_count; ++m) {
             require(!fesetround(modes[m]));
             errno = 0;
-            number2_t result = logarithmic ? num2_lgamma(source) : num2_gamma(source);
+            number_t result = logarithmic ? num_lgamma(source) : num_gamma(source);
             if (domain) {
-                require(!num2_is_valid(result) && errno == EDOM);
+                require(!num_is_valid(result) && errno == EDOM);
             } else {
-                require(num2_is_valid(result) && num2_is_real(result));
-                require(!num2_is_exact(result));
-                require(num2_get_prec_bits(result) == precision);
-                require(test_num2_to_q(result, actual));
+                require(num_is_valid(result) && num_is_real(result));
+                require(!num_is_exact(result));
+                require(num_get_prec_bits(result) == precision);
+                require(test_num_to_q(result, actual));
                 if (!mpq_equal(actual, wanted)) {
                     gmp_fprintf(stderr, "input=%Qd actual=%Qd expected=%Qd logarithmic=%u\n",
                                 input, actual, wanted, logarithmic);
                     require(false);
                 }
-                num2_destroy(&result);
+                num_destroy(&result);
             }
             require(fegetround() == modes[m]);
         }
     }
     require(!fesetround(previous));
-    if (!num2_is_immortal(source))
-        require(test_num2_to_q(source, after) && mpq_equal(after, input));
+    if (!num_is_immortal(source))
+        require(test_num_to_q(source, after) && mpq_equal(after, input));
     mpq_clears(actual, wanted, after, (mpq_ptr)0);
     mpfr_clears(first, second, captured, expected, (mpfr_ptr)0);
 }
@@ -174,22 +176,22 @@ static void real_cases(void)
         size_t precision = current_precision = precisions[p];
         if (precision > maximum_precision)
             continue;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         for (size_t i = 0; i < sizeof(numerators) / sizeof(*numerators); ++i) {
             mpq_set_si(exact, numerators[i], 8);
             mpq_canonicalize(exact);
-            number2_t source = test_num2_from_q(exact);
-            require(num2_is_valid(source));
+            number_t source = test_num_from_q(exact);
+            require(num_is_valid(source));
             check_source(source, exact, precision);
-            num2_destroy(&source);
+            num_destroy(&source);
             mpfr_t captured;
             mpfr_init2(captured, precision);
             mpfr_set_q(captured, exact, MPFR_RNDN);
-            source = test_num2_from_mpfr(captured);
+            source = test_num_from_mpfr(captured);
             mpfr_get_q(exact, captured);
-            require(num2_is_valid(source));
+            require(num_is_valid(source));
             check_source(source, exact, precision);
-            num2_destroy(&source);
+            num_destroy(&source);
             mpfr_clear(captured);
         }
         printf("PASS gamma real sources p=%zu\n", precision);
@@ -208,13 +210,13 @@ static void endpoint_cases(void)
         size_t precision = current_precision = precisions[p];
         if (precision > maximum_precision)
             continue;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         for (long integer = 1; integer <= 17; ++integer) {
             mpq_set_si(exact, integer, 1);
-            number2_t source = num2_create_from_long(integer);
-            require(num2_is_valid(source));
+            number_t source = num_create_from_long(integer);
+            require(num_is_valid(source));
             check_source(source, exact, precision);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
         for (unsigned endpoint = 1; endpoint <= 2; ++endpoint) {
             for (int side = -1; side <= 1; side += 2) {
@@ -226,10 +228,10 @@ static void endpoint_cases(void)
                 else
                     mpz_add_ui(mpq_numref(exact), mpq_numref(exact), 1);
                 mpq_div_2exp(exact, exact, gap);
-                number2_t source = test_num2_from_q(exact);
-                require(num2_is_valid(source));
+                number_t source = test_num_from_q(exact);
+                require(num_is_valid(source));
                 check_source(source, exact, precision);
-                num2_destroy(&source);
+                num_destroy(&source);
             }
         }
         printf("PASS gamma exact endpoints p=%zu\n", precision);
@@ -242,39 +244,39 @@ static void poles(void)
 {
     context = "poles and invalid arguments";
     current_precision = 53;
-    require(!num2_set_default_prec_bits(53));
+    require(!num_set_default_prec_bits(53));
     for (long i = -8; i <= 0; ++i) {
-        number2_t source = num2_create_from_long(i);
+        number_t source = num_create_from_long(i);
         for (unsigned op = 0; op < 2; ++op) {
             errno = 0;
-            number2_t result = op ? num2_lgamma(source) : num2_gamma(source);
-            require(!num2_is_valid(result) && errno == EDOM);
+            number_t result = op ? num_lgamma(source) : num_gamma(source);
+            require(!num_is_valid(result) && errno == EDOM);
         }
-        num2_destroy(&source);
+        num_destroy(&source);
     }
-    number2_t huge = num2_shl(NUM2_NEG_ONE, 10000);
-    require(num2_is_valid(huge));
+    number_t huge = number_shl_floor(NUM_NEG_ONE, 10000);
+    require(num_is_valid(huge));
     errno = 0;
-    number2_t result = num2_gamma(huge);
-    require(!num2_is_valid(result) && errno == EDOM);
-    num2_destroy(&huge);
+    number_t result = num_gamma(huge);
+    require(!num_is_valid(result) && errno == EDOM);
+    num_destroy(&huge);
     errno = 0;
-    result = num2_gamma((number2_t){0});
-    require(!num2_is_valid(result) && errno == EINVAL);
+    result = num_gamma((number_t){0});
+    require(!num_is_valid(result) && errno == EINVAL);
 }
 
 static void named_cases(void)
 {
     context = "named constants retain their identity at low precision";
     const size_t precisions[] = {1, 2, 7, 53, 106, 256, 1024};
-    const number2_t sources[] = {NUM2_PI, NUM2_E, NUM2_EULER_MASCHERONI, NUM2_PHI, NUM2_LN2};
+    const number_t sources[] = {NUM_PI, NUM_E, NUM_EULER_MASCHERONI, NUM_PHI, NUM_LN2};
     mpq_t exact;
     mpq_init(exact);
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = current_precision = precisions[p];
         if (precision > maximum_precision)
             continue;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         mpfr_t constant;
         mpfr_init2(constant, precision + 768);
         for (unsigned i = 0; i < sizeof(sources) / sizeof(*sources); ++i) {
@@ -292,10 +294,10 @@ static void named_cases(void)
             } else
                 mpfr_const_log2(constant, MPFR_RNDN);
             mpfr_get_q(exact, constant);
-            require(num2_is_immortal(sources[i]));
+            require(num_is_immortal(sources[i]));
             check_source(sources[i], exact, precision);
-            require(num2_is_immortal(sources[i]));
-            require(num2_get_default_prec_bits() == precision);
+            require(num_is_immortal(sources[i]));
+            require(num_get_default_prec_bits() == precision);
         }
         mpfr_clear(constant);
     }
@@ -313,17 +315,17 @@ static void dense_cases(void)
         size_t precision = current_precision = precisions[p];
         if (precision > maximum_precision)
             continue;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         mpfr_t captured;
         mpfr_init2(captured, precision);
         for (size_t i = 0; i < sizeof(numerators) / sizeof(*numerators); ++i) {
             mpfr_set_si(captured, numerators[i], MPFR_RNDN);
             mpfr_div_ui(captured, captured, 43, MPFR_RNDN);
             mpfr_get_q(exact, captured);
-            number2_t source = test_num2_from_mpfr(captured);
-            require(num2_is_valid(source));
+            number_t source = test_num_from_mpfr(captured);
+            require(num_is_valid(source));
             check_source(source, exact, precision);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
         mpfr_clear(captured);
         printf("PASS gamma dense operands p=%zu\n", precision);
@@ -341,7 +343,7 @@ static void rounding_boundaries(void)
         size_t precision = current_precision = precisions[p];
         if (precision > maximum_precision)
             continue;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         mpfr_t left, right, point, value, target, nearest;
         mpfr_inits2(precision + 512, left, right, point, value, target, (mpfr_ptr)0);
         mpfr_init2(nearest, precision);
@@ -372,10 +374,10 @@ static void rounding_boundaries(void)
         mpq_init(exact);
         for (unsigned side = 0; side < 2; ++side) {
             mpfr_get_q(exact, side ? right : left);
-            number2_t source = test_num2_from_q(exact);
-            require(num2_is_valid(source));
+            number_t source = test_num_from_q(exact);
+            require(num_is_valid(source));
             check_source(source, exact, precision);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
         mpq_clear(exact);
         mpfr_clears(left, right, point, value, target, nearest, (mpfr_ptr)0);
@@ -384,62 +386,62 @@ static void rounding_boundaries(void)
     }
 }
 
-static number2_t polygamma_three(number2_t value)
+static number_t polygamma_three(number_t value)
 {
-    return num2_polygamma(3, value);
+    return num_polygamma(3, value);
 }
 
-static number2_t polygamma_seven(number2_t value)
+static number_t polygamma_seven(number_t value)
 {
-    return num2_polygamma(7, value);
+    return num_polygamma(7, value);
 }
 
-static number2_t polygamma_sixteen(number2_t value)
+static number_t polygamma_sixteen(number_t value)
 {
-    return num2_polygamma(16, value);
+    return num_polygamma(16, value);
 }
 
-static number2_t polygamma_large_order(number2_t value)
+static number_t polygamma_large_order(number_t value)
 {
-    return num2_polygamma(257, value);
+    return num_polygamma(257, value);
 }
 
-static void allocation_case(number2_t (*operation)(number2_t), number2_t source)
+static void allocation_case(number_t (*operation)(number_t), number_t source)
 {
-    number2_t expected = operation(source), before = num2_clone(source);
-    size_t saved = num2_get_default_prec_bits();
-    require(num2_is_valid(expected) && num2_is_valid(before));
+    number_t expected = operation(source), before = num_clone(source);
+    size_t saved = num_get_default_prec_bits();
+    require(num_is_valid(expected) && num_is_valid(before));
     allocation_requests = 0;
-    number2_t baseline = operation(source);
+    number_t baseline = operation(source);
     size_t requests = allocation_requests;
-    require(num2_is_valid(baseline) && num2_eq(baseline, expected));
-    num2_destroy(&baseline);
+    require(num_is_valid(baseline) && num_eq(baseline, expected));
+    num_destroy(&baseline);
     for (size_t failure = 0; failure <= requests + 1; ++failure) {
         current_failure = failure;
         allocation_requests = 0;
         fail_at = failure;
         errno = 0;
-        number2_t result = operation(source);
+        number_t result = operation(source);
         int reported = errno;
         bool injected = allocation_requests > failure;
         fail_at = SIZE_MAX;
         if (injected)
-            require(!num2_is_valid(result) && reported == ENOMEM);
+            require(!num_is_valid(result) && reported == ENOMEM);
         else
-            require(num2_is_valid(result) && num2_eq(result, expected));
-        num2_destroy(&result);
-        require(num2_is_valid(source) && num2_eq(source, before));
-        require(num2_get_default_prec_bits() == saved);
+            require(num_is_valid(result) && num_eq(result, expected));
+        num_destroy(&result);
+        require(num_is_valid(source) && num_eq(source, before));
+        require(num_get_default_prec_bits() == saved);
     }
-    num2_destroy(&before);
-    num2_destroy(&expected);
+    num_destroy(&before);
+    num_destroy(&expected);
 }
 
 static void allocation_failures(void)
 {
     context = "ordinary deterministic allocation-failure propagation";
-    static number2_t (*const operations[])(number2_t) = {
-        num2_gamma, num2_lgamma, num2_digamma, num2_trigamma, num2_tetragamma,
+    static number_t (*const operations[])(number_t) = {
+        num_gamma, num_lgamma, num_digamma, num_trigamma, num_tetragamma,
         polygamma_three, polygamma_seven, polygamma_sixteen, polygamma_large_order
     };
     const size_t precisions[] = {53, 1024};
@@ -447,27 +449,27 @@ static void allocation_failures(void)
         size_t precision = current_precision = precisions[p];
         if (precision > maximum_precision)
             continue;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         mpfr_t captured;
         mpfr_init2(captured, precision);
         mpfr_set_ui(captured, 17, MPFR_RNDN);
         mpfr_div_ui(captured, captured, 43, MPFR_RNDN);
-        number2_t source = test_num2_from_mpfr(captured);
-        require(num2_is_valid(source));
+        number_t source = test_num_from_mpfr(captured);
+        require(num_is_valid(source));
         for (unsigned operation = 0; operation < sizeof(operations) / sizeof(*operations); ++operation) {
             current_operation = operation;
             allocation_case(operations[operation], source);
         }
-        num2_destroy(&source);
+        num_destroy(&source);
         mpfr_set_si(captured, -513, MPFR_RNDN);
         mpfr_div_2ui(captured, captured, 2, MPFR_RNDN);
-        source = test_num2_from_mpfr(captured);
-        require(num2_is_valid(source));
+        source = test_num_from_mpfr(captured);
+        require(num_is_valid(source));
         for (unsigned operation = 2; operation < 8; ++operation) {
             current_operation = operation + sizeof(operations) / sizeof(*operations);
             allocation_case(operations[operation], source);
         }
-        num2_destroy(&source);
+        num_destroy(&source);
         mpfr_clear(captured);
     }
 }
@@ -481,7 +483,7 @@ typedef struct {
  * state and verifies a separately rounded half-integer identity after one selected allocation fails. */
 static cold_report_t cold_evaluate(unsigned order, size_t precision, size_t failure, unsigned shifts)
 {
-    static number2_t (*const operations[])(number2_t) = {num2_digamma, num2_trigamma, num2_tetragamma};
+    static number_t (*const operations[])(number_t) = {num_digamma, num_trigamma, num_tetragamma};
     cold_report_t report = {0};
     mpfr_t expected, actual;
     mpfr_init2(expected, precision + 256);
@@ -528,39 +530,39 @@ static cold_report_t cold_evaluate(unsigned order, size_t precision, size_t fail
     if (order <= 2)
         mpfr_add_ui(expected, expected, order == 0 ? 2 : order == 1 ? 4 : 16, MPFR_RNDN);
     mpfr_prec_round(expected, precision, MPFR_RNDN);
-    if (num2_set_default_prec_bits(precision))
+    if (num_set_default_prec_bits(precision))
         report.failure = 1;
-    number2_t source = num2_create_from_frac(-(long)(2 * shifts + 1), 2);
-    if (!num2_is_valid(source))
+    number_t source = num_create_from_frac(-(long)(2 * shifts + 1), 2);
+    if (!num_is_valid(source))
         report.failure = 1;
     allocation_requests = 0;
     fail_at = failure;
     errno = 0;
-    number2_t answer = report.failure ? (number2_t){0} :
-        order <= 2 ? operations[order](source) : num2_polygamma(order, source);
+    number_t answer = report.failure ? (number_t){0} :
+        order <= 2 ? operations[order](source) : num_polygamma(order, source);
     int reported = errno;
     report.requests = allocation_requests;
     fail_at = SIZE_MAX;
     bool injected = failure != SIZE_MAX && report.requests > failure;
     if (injected) {
-        report.failure = num2_is_valid(answer) || reported != ENOMEM;
-        num2_destroy(&answer);
+        report.failure = num_is_valid(answer) || reported != ENOMEM;
+        num_destroy(&answer);
         if (!report.failure)
-            answer = order <= 2 ? operations[order](source) : num2_polygamma(order, source);
+            answer = order <= 2 ? operations[order](source) : num_polygamma(order, source);
     }
     if (!report.failure) {
         mpq_t exact;
         mpq_init(exact);
-        report.failure = !num2_is_valid(answer) || !test_num2_to_q(answer, exact);
+        report.failure = !num_is_valid(answer) || !test_num_to_q(answer, exact);
         if (!report.failure) {
             mpfr_set_q(actual, exact, MPFR_RNDN);
             report.failure = !mpfr_equal_p(expected, actual);
         }
         mpq_clear(exact);
     }
-    report.failure |= num2_get_default_prec_bits() != precision || num2_scope_is_active();
-    num2_destroy(&answer);
-    num2_destroy(&source);
+    report.failure |= num_get_default_prec_bits() != precision || num_scope_is_active();
+    num_destroy(&answer);
+    num_destroy(&source);
     mpfr_clears(expected, actual, (mpfr_ptr)0);
     mpfr_free_cache();
     return report;
@@ -635,11 +637,11 @@ static void cold_cache_failures(void)
 }
 
 
-static number2_t (*const inverse_functions[3])(number2_t) = {
-    num2_digammainv, num2_trigammainv, num2_tetragammainv
+static number_t (*const inverse_functions[3])(number_t) = {
+    num_digammainv, num_trigammainv, num_tetragammainv
 };
 
-static void inverse_ownership(number2_t (*const *functions)(number2_t), unsigned count, long numerator, long denominator)
+static void inverse_ownership(number_t (*const *functions)(number_t), unsigned count, long numerator, long denominator)
 {
     context = "inverse Gamma-family source, scope and failure ownership";
     const size_t precisions[] = {53, 256};
@@ -647,34 +649,34 @@ static void inverse_ownership(number2_t (*const *functions)(number2_t), unsigned
         size_t precision = current_precision = precisions[p];
         if (precision > maximum_precision)
             continue;
-        require(!num2_set_default_prec_bits(precision));
-        number2_t source = num2_create_from_double((double)numerator / denominator);
-        number2_t named = num2_const_prec(numerator < 0 ? NUM2_NEG_PI_2 : NUM2_PI, precision);
-        number2_t cartesian = num2_create_from_parts(source, NUM2_ZERO);
-        require(num2_is_valid(source) && num2_is_valid(named) && num2_is_valid(cartesian));
-        number2_t inputs[] = {source, named, cartesian};
-        require(!num2_set_default_prec_bits(17));
+        require(!num_set_default_prec_bits(precision));
+        number_t source = num_create_from_double((double)numerator / denominator);
+        number_t named = num_const_prec(numerator < 0 ? NUM_NEG_PI_2 : NUM_PI, precision);
+        number_t cartesian = num_create_from_parts(source, NUM_ZERO);
+        require(num_is_valid(source) && num_is_valid(named) && num_is_valid(cartesian));
+        number_t inputs[] = {source, named, cartesian};
+        require(!num_set_default_prec_bits(17));
         for (unsigned order = 0; order < count; ++order) {
             current_operation = order;
             for (unsigned selected = 0; selected < 3; ++selected) {
                 context = "inverse initial result with a different default precision";
-                number2_t original = num2_clone(inputs[selected]);
-                number2_t expected = functions[order](inputs[selected]);
-                require(num2_is_valid(original) && num2_is_valid(expected));
-                require(num2_get_effective_prec_bits(expected) == precision);
+                number_t original = num_clone(inputs[selected]);
+                number_t expected = functions[order](inputs[selected]);
+                require(num_is_valid(original) && num_is_valid(expected));
+                require(num_get_effective_prec_bits(expected) == precision);
                 allocation_requests = 0;
-                number2_t baseline = functions[order](inputs[selected]);
+                number_t baseline = functions[order](inputs[selected]);
                 size_t requests = allocation_requests;
-                require(num2_is_valid(baseline) && num2_eq(baseline, expected));
-                num2_destroy(&baseline);
-                num2_scope_t *probe_scope = num2_scope_enter();
+                require(num_is_valid(baseline) && num_eq(baseline, expected));
+                num_destroy(&baseline);
+                num_scope_t *probe_scope = num_scope_enter();
                 require(probe_scope != NULL);
                 allocation_requests = 0;
-                number2_t probe = functions[order](inputs[selected]);
+                number_t probe = functions[order](inputs[selected]);
                 requests = allocation_requests;
-                require(num2_is_valid(probe) && num2_eq(probe, expected));
-                num2_destroy(&probe);
-                num2_scope_leave(&probe_scope);
+                require(num_is_valid(probe) && num_eq(probe, expected));
+                num_destroy(&probe);
+                num_scope_leave(&probe_scope);
                 context = "inverse selected allocation failures, scopes and immediate retries";
                 size_t samples = requests <= 16 ? requests + 2 : 49;
                 for (size_t sample = 0; sample < samples; ++sample) {
@@ -682,32 +684,32 @@ static void inverse_ownership(number2_t (*const *functions)(number2_t), unsigned
                         16 + (requests - 17) * (sample - 16) / 31;
                     if (requests > 16 && sample == 48)
                         current_failure = requests;
-                    num2_scope_t *scope = num2_scope_enter();
+                    num_scope_t *scope = num_scope_enter();
                     require(scope != NULL);
                     allocation_requests = 0;
                     fail_at = current_failure;
                     errno = 0;
-                    number2_t result = functions[order](inputs[selected]);
+                    number_t result = functions[order](inputs[selected]);
                     int reported = errno;
                     bool injected = allocation_requests > current_failure;
                     fail_at = SIZE_MAX;
-                    require(injected ? !num2_is_valid(result) && reported == ENOMEM : num2_is_valid(result));
-                    num2_destroy(&result);
-                    number2_t retry = functions[order](inputs[selected]);
-                    require(num2_is_valid(retry) && num2_eq(retry, expected));
-                    require(num2_eq(inputs[selected], original) && num2_get_default_prec_bits() == 17);
-                    retry = num2_scope_detach(retry);
-                    num2_scope_leave(&scope);
-                    require(num2_is_valid(retry) && num2_eq(retry, expected));
-                    num2_destroy(&retry);
+                    require(injected ? !num_is_valid(result) && reported == ENOMEM : num_is_valid(result));
+                    num_destroy(&result);
+                    number_t retry = functions[order](inputs[selected]);
+                    require(num_is_valid(retry) && num_eq(retry, expected));
+                    require(num_eq(inputs[selected], original) && num_get_default_prec_bits() == 17);
+                    retry = num_scope_detach(retry);
+                    num_scope_leave(&scope);
+                    require(num_is_valid(retry) && num_eq(retry, expected));
+                    num_destroy(&retry);
                 }
-                num2_destroy(&expected);
-                num2_destroy(&original);
+                num_destroy(&expected);
+                num_destroy(&original);
             }
         }
-        num2_destroy(&cartesian);
-        num2_destroy(&named);
-        num2_destroy(&source);
+        num_destroy(&cartesian);
+        num_destroy(&named);
+        num_destroy(&source);
     }
     current_failure = SIZE_MAX;
 }
@@ -723,19 +725,19 @@ static void inverse_cases(void)
         size_t precision = current_precision = precisions[p];
         if (precision > maximum_precision)
             continue;
-        const char *only_precision = getenv("NUMBER2_TEST_INVERSE_PRECISION");
+        const char *only_precision = getenv("NUMBER_TEST_INVERSE_PRECISION");
         if (only_precision && precision != strtoul(only_precision, NULL, 10))
             continue;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         for (unsigned order = 0; order < 3; ++order) {
-            const char *only_order = getenv("NUMBER2_TEST_INVERSE_ORDER");
+            const char *only_order = getenv("NUMBER_TEST_INVERSE_ORDER");
             if (only_order && order != strtoul(only_order, NULL, 10))
                 continue;
             current_operation = order;
             for (unsigned selected = 0; selected < sizeof(targets) / sizeof(*targets); ++selected) {
                 if (order && (order == 1 ? targets[selected][0] <= 0 : targets[selected][0] >= 0))
                     continue;
-                const char *only_case = getenv("NUMBER2_TEST_INVERSE_CASE");
+                const char *only_case = getenv("NUMBER_TEST_INVERSE_CASE");
                 if (only_case && selected != strtoul(only_case, NULL, 10))
                     continue;
                 printf("REFERENCE Gamma inverse order=%u precision=%zu target=%ld/%ld\n",
@@ -752,21 +754,21 @@ static void inverse_cases(void)
                 printf("EVALUATE Gamma inverse order=%u precision=%zu target=%ld/%ld\n",
                        order, precision, targets[selected][0], targets[selected][1]);
                 fflush(stdout);
-                number2_t source = num2_create_from_frac(targets[selected][0], targets[selected][1]);
-                number2_t original = num2_clone(source);
-                require(num2_is_valid(source) && num2_is_valid(original));
+                number_t source = num_create_from_frac(targets[selected][0], targets[selected][1]);
+                number_t original = num_clone(source);
+                require(num_is_valid(source) && num_is_valid(original));
                 size_t count = precision <= 106 ? 4 : 1;
                 for (size_t mode = 0; mode < count; ++mode) {
                     require(!fesetround(modes[mode]));
-                    number2_t result = inverse_functions[order](source);
-                    require(num2_is_valid(result) && num2_get_effective_prec_bits(result) == precision);
-                    require(test_num2_to_mpfr(result, actual) && mpfr_equal_p(actual, expected));
-                    require(num2_eq(source, original) && num2_get_default_prec_bits() == precision);
-                    num2_destroy(&result);
+                    number_t result = inverse_functions[order](source);
+                    require(num_is_valid(result) && num_get_effective_prec_bits(result) == precision);
+                    require(test_num_to_mpfr(result, actual) && mpfr_equal_p(actual, expected));
+                    require(num_eq(source, original) && num_get_default_prec_bits() == precision);
+                    num_destroy(&result);
                 }
                 require(!fesetround(FE_TONEAREST));
-                num2_destroy(&original);
-                num2_destroy(&source);
+                num_destroy(&original);
+                num_destroy(&source);
                 mpfr_clears(target, expected, confirm, actual, (mpfr_ptr)0);
             }
         }
@@ -776,27 +778,27 @@ static void inverse_cases(void)
     require(!fesetround(rounding));
     for (unsigned order = 0; order < 2; ++order) {
         errno = 0;
-        number2_t invalid = inverse_functions[order]((number2_t){0});
-        require(!num2_is_valid(invalid) && errno == EINVAL);
-        number2_t nonreal = num2_create_from_parts(NUM2_ONE, NUM2_ONE);
-        require(num2_is_valid(nonreal));
+        number_t invalid = inverse_functions[order]((number_t){0});
+        require(!num_is_valid(invalid) && errno == EINVAL);
+        number_t nonreal = num_create_from_parts(NUM_ONE, NUM_ONE);
+        require(num_is_valid(nonreal));
         errno = 0;
         invalid = inverse_functions[order](nonreal);
-        require(!num2_is_valid(invalid) && errno == EDOM);
-        num2_destroy(&nonreal);
+        require(!num_is_valid(invalid) && errno == EDOM);
+        num_destroy(&nonreal);
     }
-    number2_t domain[] = {NUM2_ZERO, num2_create_from_long(-1)};
+    number_t domain[] = {NUM_ZERO, num_create_from_long(-1)};
     for (unsigned i = 0; i < 2; ++i) {
         errno = 0;
-        number2_t invalid = num2_trigammainv(domain[i]);
-        require(!num2_is_valid(invalid) && errno == EDOM);
-        num2_destroy(domain + i);
+        number_t invalid = num_trigammainv(domain[i]);
+        require(!num_is_valid(invalid) && errno == EDOM);
+        num_destroy(domain + i);
     }
-    number2_t tetra_domain[] = {NUM2_ZERO, NUM2_ONE};
+    number_t tetra_domain[] = {NUM_ZERO, NUM_ONE};
     for (unsigned i = 0; i < 2; ++i) {
         errno = 0;
-        number2_t invalid = num2_tetragammainv(tetra_domain[i]);
-        require(!num2_is_valid(invalid) && errno == EDOM);
+        number_t invalid = num_tetragammainv(tetra_domain[i]);
+        require(!num_is_valid(invalid) && errno == EDOM);
     }
     inverse_ownership(inverse_functions, 2, 17, 43);
     inverse_ownership(inverse_functions + 2, 1, -17, 43);
@@ -813,12 +815,12 @@ static void tetragamma_inverse_extremes(void)
         size_t precision = current_precision = precisions[p];
         if (precision > maximum_precision)
             continue;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         for (unsigned selected = 0; selected < sizeof(exponents) / sizeof(*exponents); ++selected) {
             current_failure = selected;
-            number2_t magnitude = num2_pow_int(NUM2_TWO, exponents[selected]);
-            number2_t source = num2_is_valid(magnitude) ? num2_neg(magnitude) : (number2_t){0};
-            require(num2_is_valid(source));
+            number_t magnitude = num_pow_int(NUM_TWO, exponents[selected]);
+            number_t source = num_is_valid(magnitude) ? num_neg(magnitude) : (number_t){0};
+            require(num_is_valid(source));
             mpfr_t target, expected, confirm, actual;
             mpfr_init2(target, 2 * precision + 1024);
             mpfr_inits2(precision, expected, confirm, actual, (mpfr_ptr)0);
@@ -826,13 +828,13 @@ static void tetragamma_inverse_extremes(void)
             require(test_gamma_inverse_reference(expected, target, 2, 512));
             require(test_gamma_inverse_reference(confirm, target, 2, 768));
             require(mpfr_equal_p(expected, confirm));
-            number2_t result = num2_tetragammainv(source);
-            require(num2_is_valid(result) && num2_get_effective_prec_bits(result) == precision);
-            require(test_num2_to_mpfr(result, actual) && mpfr_equal_p(actual, expected));
-            require(num2_get_default_prec_bits() == precision);
-            num2_destroy(&result);
-            num2_destroy(&source);
-            num2_destroy(&magnitude);
+            number_t result = num_tetragammainv(source);
+            require(num_is_valid(result) && num_get_effective_prec_bits(result) == precision);
+            require(test_num_to_mpfr(result, actual) && mpfr_equal_p(actual, expected));
+            require(num_get_default_prec_bits() == precision);
+            num_destroy(&result);
+            num_destroy(&source);
+            num_destroy(&magnitude);
             mpfr_clears(target, expected, confirm, actual, (mpfr_ptr)0);
         }
         printf("PASS tetragamma inverse extreme exponents p=%zu\n", precision);
@@ -841,8 +843,8 @@ static void tetragamma_inverse_extremes(void)
     current_failure = SIZE_MAX;
 }
 
-static number2_t (*const gamma_branch_functions[5])(number2_t) = {
-    num2_gammainv, num2_gammainv_m1, num2_lgammainv, num2_lgammainv_m1, num2_factorialinv
+static number_t (*const gamma_branch_functions[5])(number_t) = {
+    num_gammainv, num_gammainv_m1, num_lgammainv, num_lgammainv_m1, num_factorialinv
 };
 
 static bool gamma_branch_reference(mpfr_ptr output, mpfr_srcptr target, unsigned operation, size_t extra)
@@ -863,7 +865,7 @@ static void gamma_branch_smoke(void)
         size_t precision = current_precision = precisions[p];
         if (precision > maximum_precision)
             continue;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         for (unsigned operation = 0; operation < 5; ++operation) {
             current_operation = operation;
             for (unsigned selected = 0; selected < sizeof(targets) / sizeof(*targets); ++selected) {
@@ -871,16 +873,16 @@ static void gamma_branch_smoke(void)
                 long numerator = targets[selected][0];
                 if ((operation & 2) != 0 && !selected)
                     numerator = -1;
-                number2_t target = num2_create_from_frac(numerator, targets[selected][1]);
-                require(num2_is_valid(target));
+                number_t target = num_create_from_frac(numerator, targets[selected][1]);
+                require(num_is_valid(target));
                 printf("INPUT Gamma branch operation=%u precision=%zu target=%ld/%ld\n",
                        operation, precision, numerator, targets[selected][1]);
                 fflush(stdout);
-                number2_t answer = gamma_branch_functions[operation](target);
-                require(num2_is_valid(answer) && num2_get_prec_bits(answer) == precision);
+                number_t answer = gamma_branch_functions[operation](target);
+                require(num_is_valid(answer) && num_get_prec_bits(answer) == precision);
                 mpfr_t x, y, value, slope, error, bound;
                 mpfr_inits2(precision + 128, x, y, value, slope, error, bound, (mpfr_ptr)0);
-                require(test_num2_to_mpfr(answer, x));
+                require(test_num_to_mpfr(answer, x));
                 if (operation == 4)
                     mpfr_add_ui(x, x, 1, MPFR_RNDN);
                 mpfr_set_si(y, numerator, MPFR_RNDN);
@@ -899,8 +901,8 @@ static void gamma_branch_smoke(void)
                 require((operation & 1) ? mpfr_cmp_d(x, 1.462) < 0 : mpfr_cmp_d(x, 1.461) > 0);
                 require(mpfr_sgn(x) > 0);
                 mpfr_clears(x, y, value, slope, error, bound, (mpfr_ptr)0);
-                num2_destroy(&answer);
-                num2_destroy(&target);
+                num_destroy(&answer);
+                num_destroy(&target);
             }
         }
         printf("PASS positive Gamma branch equations precision=%zu\n", precision);
@@ -909,7 +911,7 @@ static void gamma_branch_smoke(void)
     current_failure = SIZE_MAX;
 }
 
-static void gamma_branch_compare(number2_t source, mpfr_srcptr target, unsigned operation, size_t precision)
+static void gamma_branch_compare(number_t source, mpfr_srcptr target, unsigned operation, size_t precision)
 {
     current_operation = operation;
     mpfr_t expected, confirm, actual;
@@ -920,34 +922,34 @@ static void gamma_branch_compare(number2_t source, mpfr_srcptr target, unsigned 
     require(gamma_branch_reference(expected, target, operation, 512));
     require(gamma_branch_reference(confirm, target, operation, 768));
     require(mpfr_equal_p(expected, confirm));
-    number2_t original = num2_clone(source);
-    require(num2_is_valid(original));
+    number_t original = num_clone(source);
+    require(num_is_valid(original));
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     unsigned mode_count = precision <= 106 ? 4 : 1;
     context = "Gamma branch final rounding, source and default preservation";
     for (unsigned mode = 0; mode < mode_count; ++mode) {
         require(!fesetround(modes[mode]));
-        number2_t answer = gamma_branch_functions[operation](source);
-        require(num2_is_valid(answer) && num2_get_effective_prec_bits(answer) == precision);
-        require(test_num2_to_mpfr(answer, actual) && mpfr_equal_p(expected, actual));
-        require(num2_eq(source, original) && num2_get_default_prec_bits() == precision);
-        num2_destroy(&answer);
+        number_t answer = gamma_branch_functions[operation](source);
+        require(num_is_valid(answer) && num_get_effective_prec_bits(answer) == precision);
+        require(test_num_to_mpfr(answer, actual) && mpfr_equal_p(expected, actual));
+        require(num_eq(source, original) && num_get_default_prec_bits() == precision);
+        num_destroy(&answer);
     }
     require(!fesetround(FE_TONEAREST));
-    num2_destroy(&original);
+    num_destroy(&original);
     mpfr_clears(expected, confirm, actual, (mpfr_ptr)0);
 }
 
 /* Named targets regenerate mathematically; reference constants are formed independently at high precision. */
 static void gamma_branch_named_identities(size_t precision)
 {
-    number2_t constants[] = {NUM2_SQRT_PI_OVER_TWO, NUM2_SQRT_PI};
+    number_t constants[] = {NUM_SQRT_PI_OVER_TWO, NUM_SQRT_PI};
     mpfr_t target, expected, actual;
     mpfr_init2(target, 2 * precision + 1024);
     mpfr_inits2(precision, expected, actual, (mpfr_ptr)0);
     for (unsigned branch = 0; branch < 2; ++branch) {
-        number2_t source = num2_const_prec(constants[branch], precision);
-        require(num2_is_valid(source));
+        number_t source = num_const_prec(constants[branch], precision);
+        require(num_is_valid(source));
         mpfr_const_pi(target, MPFR_RNDN);
         if (!branch) mpfr_div_2ui(target, target, 1, MPFR_RNDN);
         mpfr_sqrt(target, target, MPFR_RNDN);
@@ -955,12 +957,12 @@ static void gamma_branch_named_identities(size_t precision)
         gamma_branch_compare(source, target, branch, precision);
         if (!branch) gamma_branch_compare(source, target, 4, precision);
         else {
-            number2_t answer = num2_gammainv_m1(source);
+            number_t answer = num_gammainv_m1(source);
             mpfr_set_d(expected, .5, MPFR_RNDN);
-            require(num2_is_valid(answer) && test_num2_to_mpfr(answer, actual) && mpfr_equal_p(actual, expected));
-            num2_destroy(&answer);
+            require(num_is_valid(answer) && test_num_to_mpfr(answer, actual) && mpfr_equal_p(actual, expected));
+            num_destroy(&answer);
         }
-        num2_destroy(&source);
+        num_destroy(&source);
     }
     mpfr_clears(target, expected, actual, (mpfr_ptr)0);
 }
@@ -970,10 +972,10 @@ static void gamma_branch_named_cases(void)
     const size_t precisions[] = {1, 7, 53, 106, 256};
     int original = fegetround();
     for (unsigned i = 0; i < sizeof(precisions) / sizeof(*precisions); ++i) {
-        const char *selection = getenv("NUMBER2_TEST_BRANCH_PRECISION");
+        const char *selection = getenv("NUMBER_TEST_BRANCH_PRECISION");
         size_t precision = current_precision = precisions[i];
         if (precision > maximum_precision || (selection && precision != strtoul(selection, NULL, 10))) continue;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         gamma_branch_named_identities(precision);
     }
     require(!fesetround(original));
@@ -986,18 +988,18 @@ static void gamma_branch_identities(size_t precision)
     mpfr_t expected, actual;
     mpfr_inits2(precision, expected, actual, (mpfr_ptr)0);
     for (unsigned selected = 0; selected < sizeof(roots) / sizeof(*roots); ++selected) {
-        number2_t source = num2_factorial(roots[selected] - 1);
-        number2_t answer = num2_is_valid(source) ? num2_gammainv(source) : (number2_t){0};
+        number_t source = num_factorial(roots[selected] - 1);
+        number_t answer = num_is_valid(source) ? num_gammainv(source) : (number_t){0};
         mpfr_set_ui(expected, roots[selected], MPFR_RNDN);
-        require(num2_is_valid(source) && num2_is_valid(answer));
-        require(test_num2_to_mpfr(answer, actual) && mpfr_equal_p(actual, expected));
-        num2_destroy(&answer);
-        answer = num2_factorialinv(source);
+        require(num_is_valid(source) && num_is_valid(answer));
+        require(test_num_to_mpfr(answer, actual) && mpfr_equal_p(actual, expected));
+        num_destroy(&answer);
+        answer = num_factorialinv(source);
         mpfr_set_ui(expected, roots[selected] - 1, MPFR_RNDN);
-        require(num2_is_valid(answer));
-        require(test_num2_to_mpfr(answer, actual) && mpfr_equal_p(actual, expected));
-        num2_destroy(&answer);
-        num2_destroy(&source);
+        require(num_is_valid(answer));
+        require(test_num_to_mpfr(answer, actual) && mpfr_equal_p(actual, expected));
+        num_destroy(&answer);
+        num_destroy(&source);
     }
     gamma_branch_named_identities(precision);
     mpfr_clears(expected, actual, (mpfr_ptr)0);
@@ -1013,16 +1015,16 @@ static void gamma_branch_cases(void)
         size_t precision = current_precision = precisions[p];
         if (precision > maximum_precision)
             continue;
-        const char *only_precision = getenv("NUMBER2_TEST_BRANCH_PRECISION");
+        const char *only_precision = getenv("NUMBER_TEST_BRANCH_PRECISION");
         if (only_precision && precision != strtoul(only_precision, NULL, 10))
             continue;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         gamma_branch_identities(precision);
         mpfr_t target, zero, alpha, minimum;
         mpfr_inits2(4 * precision + 1024, target, zero, minimum, (mpfr_ptr)0);
         mpfr_init2(alpha, 2 * precision + 512);
         for (unsigned operation = 0; operation < 5; ++operation) {
-            const char *only_operation = getenv("NUMBER2_TEST_BRANCH_OPERATION");
+            const char *only_operation = getenv("NUMBER_TEST_BRANCH_OPERATION");
             if (only_operation && operation != strtoul(only_operation, NULL, 10))
                 continue;
             for (unsigned selected = 0; selected < sizeof(targets) / sizeof(*targets); ++selected) {
@@ -1030,10 +1032,10 @@ static void gamma_branch_cases(void)
                 long numerator = (operation & 2) != 0 && !selected ? -1 : targets[selected][0];
                 mpfr_set_si(target, numerator, MPFR_RNDN);
                 mpfr_div_ui(target, target, targets[selected][1], MPFR_RNDN);
-                number2_t source = num2_create_from_frac(numerator, targets[selected][1]);
-                require(num2_is_valid(source));
+                number_t source = num_create_from_frac(numerator, targets[selected][1]);
+                require(num_is_valid(source));
                 gamma_branch_compare(source, target, operation, precision);
-                num2_destroy(&source);
+                num_destroy(&source);
             }
             if (precision <= 1024) {
                 current_failure = 6;
@@ -1047,10 +1049,10 @@ static void gamma_branch_cases(void)
                 mpq_t exact;
                 mpq_init(exact);
                 mpfr_get_q(exact, target);
-                number2_t source = test_num2_from_q(exact);
-                require(num2_is_valid(source));
+                number_t source = test_num_from_q(exact);
+                require(num_is_valid(source));
                 gamma_branch_compare(source, target, operation, precision);
-                num2_destroy(&source);
+                num_destroy(&source);
                 mpq_clear(exact);
             }
         }
@@ -1062,14 +1064,14 @@ static void gamma_branch_cases(void)
     require(!fesetround(rounding));
     for (unsigned operation = 0; operation < 5; ++operation) {
         current_operation = operation;
-        number2_t targets[3] = {0};
-        targets[1] = num2_create_from_frac(-1, 8);
-        targets[2] = num2_create_from_parts(NUM2_ONE, NUM2_ONE);
+        number_t targets[3] = {0};
+        targets[1] = num_create_from_frac(-1, 8);
+        targets[2] = num_create_from_parts(NUM_ONE, NUM_ONE);
         for (unsigned selected = 0; selected < 3; ++selected) {
             errno = 0;
-            number2_t invalid = gamma_branch_functions[operation](targets[selected]);
-            require(!num2_is_valid(invalid) && errno == (selected ? EDOM : EINVAL));
-            num2_destroy(targets + selected);
+            number_t invalid = gamma_branch_functions[operation](targets[selected]);
+            require(!num_is_valid(invalid) && errno == (selected ? EDOM : EINVAL));
+            num_destroy(targets + selected);
         }
     }
     inverse_ownership(gamma_branch_functions, 5, 5, 4);
@@ -1089,10 +1091,10 @@ static cold_report_t gamma_branch_cold_evaluate(unsigned operation, size_t preci
     mpfr_div_2ui(target, target, 2, MPFR_RNDN);
     if (!gamma_branch_reference(expected, target, operation, 512))
         report.failure = 1;
-    if (num2_set_default_prec_bits(precision))
+    if (num_set_default_prec_bits(precision))
         report.failure = 1;
-    number2_t source = num2_create_from_frac(5, 4), answer = {0};
-    if (!num2_is_valid(source))
+    number_t source = num_create_from_frac(5, 4), answer = {0};
+    if (!num_is_valid(source))
         report.failure = 1;
     if (!report.failure) {
         allocation_requests = 0;
@@ -1104,26 +1106,26 @@ static cold_report_t gamma_branch_cold_evaluate(unsigned operation, size_t preci
         bool injected = allocation_requests > failure;
         fail_at = SIZE_MAX;
         if (injected) {
-            report.failure = num2_is_valid(answer) || reported != ENOMEM;
-            num2_destroy(&answer);
+            report.failure = num_is_valid(answer) || reported != ENOMEM;
+            num_destroy(&answer);
             if (!report.failure)
                 answer = gamma_branch_functions[operation](source);
         }
         if (!report.failure)
-            report.failure = !num2_is_valid(answer) || !test_num2_to_mpfr(answer, actual) ||
+            report.failure = !num_is_valid(answer) || !test_num_to_mpfr(answer, actual) ||
                              !mpfr_equal_p(actual, expected);
-        report.failure |= num2_get_default_prec_bits() != precision || num2_scope_is_active();
+        report.failure |= num_get_default_prec_bits() != precision || num_scope_is_active();
     }
-    num2_destroy(&answer);
-    num2_destroy(&source);
+    num_destroy(&answer);
+    num_destroy(&source);
     mpfr_clears(target, expected, actual, (mpfr_ptr)0);
     mpfr_free_cache();
     return report;
 }
 
 typedef struct {
-    number2_t source;
-    number2_t result;
+    number_t source;
+    number_t result;
     unsigned operation;
     bool workspace_closed;
 } gamma_thread_t;
@@ -1132,17 +1134,17 @@ typedef struct {
 static void *gamma_branch_thread(void *context)
 {
     gamma_thread_t *thread = context;
-    size_t saved = num2_get_default_prec_bits();
+    size_t saved = num_get_default_prec_bits();
     thread->result = gamma_branch_functions[thread->operation](thread->source);
-    thread->workspace_closed = !num2_scope_is_active() && num2_get_default_prec_bits() == saved;
+    thread->workspace_closed = !num_scope_is_active() && num_get_default_prec_bits() == saved;
     return NULL;
 }
 
 static void gamma_branch_threads(void)
 {
-    require(!num2_set_default_prec_bits(53));
-    number2_t source = num2_create_from_double(1.25);
-    require(num2_is_valid(source));
+    require(!num_set_default_prec_bits(53));
+    number_t source = num_create_from_double(1.25);
+    require(num_is_valid(source));
     gamma_thread_t inputs[5] = {0};
     pthread_t threads[5];
     for (unsigned operation = 0; operation < 5; ++operation) {
@@ -1157,13 +1159,13 @@ static void gamma_branch_threads(void)
     for (unsigned operation = 0; operation < 5; ++operation) {
         current_operation = operation;
         require(!pthread_join(threads[operation], NULL));
-        require(inputs[operation].workspace_closed && num2_is_valid(inputs[operation].result));
+        require(inputs[operation].workspace_closed && num_is_valid(inputs[operation].result));
         require(gamma_branch_reference(expected, target, operation, 512));
-        require(test_num2_to_mpfr(inputs[operation].result, actual) && mpfr_equal_p(expected, actual));
-        num2_destroy(&inputs[operation].result);
+        require(test_num_to_mpfr(inputs[operation].result, actual) && mpfr_equal_p(expected, actual));
+        num_destroy(&inputs[operation].result);
     }
     mpfr_clears(target, expected, actual, (mpfr_ptr)0);
-    num2_destroy(&source);
+    num_destroy(&source);
 }
 
 static void gamma_branch_cold_cases(void)
@@ -1202,7 +1204,7 @@ int main(int argc, char **argv)
     if (argc > 2)
         return 2;
     /* An optional delta cap leaves every original precision and selection in the default suite. */
-    const char *cap = getenv("NUMBER2_GAMMA_MAX_PRECISION");
+    const char *cap = getenv("NUMBER_GAMMA_MAX_PRECISION");
     if (cap) {
         char *end = NULL;
         maximum_precision = strtoul(cap, &end, 10);

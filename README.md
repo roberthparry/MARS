@@ -110,7 +110,6 @@ worked examples, all seven modes and private mobile access through Tailscale.
 
 - GCC or Clang on Linux, compiling C17 with GNU extensions (`-std=gnu17`)
 - Standard C library plus `libm` and pthreads
-- GMP, MPFR, and MPC development libraries
 - SQLCipher 4.1.0 or newer development libraries, with embedded SQLite >= 3.27.0, FTS5 and window functions
   (SQLCipher 4.13.0 is verified; see the [database build requirements](docs/building.md#sqlcipher-version-and-database-features))
 - Zstandard and libsodium development libraries (streaming file compression and authenticated encryption)
@@ -125,8 +124,12 @@ worked examples, all seven modes and private mobile access through Tailscale.
 On Debian/Ubuntu, install the packaged build requirements with:
 
 ```sh
-sudo apt install build-essential pkg-config clang lld libgmp-dev libmpfr-dev libmpc-dev libsqlcipher-dev libunistring-dev libzstd-dev libsodium-dev zlib1g-dev libcurl4-openssl-dev libssl-dev
+sudo apt install build-essential pkg-config clang lld libsqlcipher-dev libunistring-dev libzstd-dev libsodium-dev zlib1g-dev libcurl4-openssl-dev libssl-dev
 ```
+
+GMP, MPFR and MPC development packages (`libgmp-dev`, `libmpfr-dev` and `libmpc-dev`)
+are optional reference dependencies for numerical verification tests and benchmarks.
+Production MARS libraries use native numerical arithmetic.
 
 Run `make typescript-install-help` for the [native TypeScript installation commands](docs/building.md#native-typescript-compiler).
 Put `tsc` on PATH, or set the Make variable `TSC` to its absolute path. Use `make check-deps`
@@ -592,8 +595,8 @@ for further background.
 
 ## Acknowledgements
 
-MARS's multiprecision numeric layer builds directly on the GNU multiprecision
-ecosystem:
+MARS retains the GNU multiprecision ecosystem for independent numerical reference
+tests, comparative benchmarks and the archived numerical implementation:
 
 - [GMP](https://gmplib.org/) provides arbitrary-precision integer and rational
   arithmetic.
@@ -602,9 +605,11 @@ ecosystem:
 - [MPC](https://www.multiprecision.org/mpc/) provides multiprecision complex
   arithmetic.
 
-These projects do the heavy mathematical lifting for `number_t`'s exact and
-multiprecision backends. MARS depends on their development headers and runtime
-libraries.
+These projects supplied the numerical foundations of the earlier implementation
+and remain valuable accuracy and performance references. The current `number_t`
+implementation does not require their development headers or link their runtime
+libraries for production arithmetic. System libraries can have their own indirect
+dependencies: on the development machine, libcurl's RTMP support pulls in GMP.
 
 The [third-party notices](THIRD_PARTY_NOTICES.md) also acknowledge the storage,
 compression, encryption, networking and Unicode libraries, generated-data sources

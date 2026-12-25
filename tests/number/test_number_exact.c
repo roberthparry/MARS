@@ -10,11 +10,16 @@
  */
 
 #include <gmp.h>
+#include <mpfr.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "computation-t.h"
+#include "number-t.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "number_internal.h"
+#include "test_numeric_reference.h"
 #include "test_database.h"
 #include "test_number.h"
 
@@ -72,8 +77,22 @@ static void number_exact_beta_row(const void *data)
     number_t actual = num_beta(a, b), symmetric = num_beta(b, a);
 
     bool exact = !strcmp(string_c_str(row->operation), "beta");
-    ok = ok && num_is_exact(actual) == exact && num_is_exact(symmetric) == exact && num_eq(actual, expected) &&
+    /* The independent backend also retains exact values beyond the old integer-index and precision caps.
+     * Such answers must match every fixture digit; the former rounded cases still check selected-bit rounding. */
+    ok = ok && (!exact || (num_is_exact(actual) && num_is_exact(symmetric))) && num_eq(actual, expected) &&
          num_eq(symmetric, expected) && num_eq(a, a_copy) && num_eq(b, b_copy);
+    if (!exact && ok) {
+        size_t bits = num_get_default_prec_bits();
+        number_t rounded = num_as_inexact_real_prec(actual, bits);
+        mpfr_t reference;
+        mpfr_init2(reference, (mpfr_prec_t)bits);
+        bool captured = test_num_real_to_mpfr(expected, reference);
+        number_t rounded_reference = captured ? test_num_from_mpfr(reference) : (number_t){0};
+        ok = captured && !num_is_exact(rounded) && num_get_prec_bits(rounded) == bits &&
+             num_eq(rounded, rounded_reference) && num_eq(actual, expected);
+        num_destroy(&rounded); num_destroy(&rounded_reference);
+        mpfr_clear(reference);
+    }
     string_t *text = num_to_string(actual);
     test_detail_output("actual = %s\n        expected = %s", text ? string_c_str(text) : "invalid",
                        string_c_str(row->expected));

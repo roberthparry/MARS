@@ -13,15 +13,15 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
-#define MARS_NUMBER2_INVEXPINT_REFERENCE_ACCESS
+#define MARS_NUMBER_INVEXPINT_REFERENCE_ACCESS
 #include "invexpint_reference.h"
 
 static size_t precision, assertions, selected;
 static unsigned family, mode;
-static number2_t (*const functions[])(number2_t) = {
-    num2_invEi, num2_invE1, num2_invLi
+static number_t (*const functions[])(number_t) = {
+    num_invEi, num_invE1, num_invLi
 };
 
 static void require(bool condition, const char *message)
@@ -34,7 +34,7 @@ static void require(bool condition, const char *message)
     }
 }
 
-static void argument(mpfr_ptr output, number2_t source, unsigned kind)
+static void argument(mpfr_ptr output, number_t source, unsigned kind)
 {
     if (kind == 1) {
         mpfr_set_ui(output, 17, MPFR_RNDN);
@@ -44,10 +44,10 @@ static void argument(mpfr_ptr output, number2_t source, unsigned kind)
     else if (kind == 3)
         mpfr_const_euler(output, MPFR_RNDN);
     else
-        require(test_num2_to_mpfr(source, output), "original stored target");
+        require(test_num_to_mpfr(source, output), "original stored target");
 }
 
-static void reference(mpfr_ptr output, number2_t source, unsigned kind, size_t extra)
+static void reference(mpfr_ptr output, number_t source, unsigned kind, size_t extra)
 {
     size_t working = 2 * precision + extra;
     mpfr_t target;
@@ -64,9 +64,9 @@ static void reference(mpfr_ptr output, number2_t source, unsigned kind, size_t e
     mpfr_clear(target);
 }
 
-static void check(number2_t source, unsigned kind)
+static void check(number_t source, unsigned kind)
 {
-    number2_t snapshot = num2_clone(source);
+    number_t snapshot = num_clone(source);
     mpfr_t expected, confirmed, actual;
     mpfr_inits2(precision, expected, confirmed, actual, (mpfr_ptr)0);
     reference(expected, source, kind, 512);
@@ -76,34 +76,34 @@ static void check(number2_t source, unsigned kind)
     int saved = fegetround();
     for (mode = 0; mode < 4; ++mode) {
         require(!fesetround(modes[mode]), "set host mode");
-        number2_t result = functions[family](source);
-        require(num2_is_valid(result) && test_num2_to_mpfr(result, actual), "native owning inverse result");
+        number_t result = functions[family](source);
+        require(num_is_valid(result) && test_num_to_mpfr(result, actual), "native owning inverse result");
         if (!mpfr_equal_p(actual, expected)) {
             mpfr_out_str(stderr, 16, 0, actual, MPFR_RNDN);
             fputc('\n', stderr);
             mpfr_out_str(stderr, 16, 0, expected, MPFR_RNDN);
             fputc('\n', stderr);
         }
-        require(mpfr_equal_p(actual, expected) && num2_get_prec_bits(result) == precision,
+        require(mpfr_equal_p(actual, expected) && num_get_prec_bits(result) == precision,
                 "independent inverse rounding and final precision");
-        require(num2_eq(source, snapshot) && num2_get_default_prec_bits() == precision &&
+        require(num_eq(source, snapshot) && num_get_default_prec_bits() == precision &&
                 fegetround() == modes[mode], "source, default and host mode unchanged");
-        num2_destroy(&result);
+        num_destroy(&result);
     }
     require(!fesetround(saved), "restore host mode");
     mpfr_clears(expected, confirmed, actual, (mpfr_ptr)0);
-    num2_destroy(&snapshot);
+    num_destroy(&snapshot);
 }
 
 int main(void)
 {
-    NUM2_SCOPE(scope);
-    const char *chosen = getenv("NUMBER2_INVEXPINT_PRECISION"), *case_choice = getenv("NUMBER2_INVEXPINT_CASE");
-    const char *family_choice = getenv("NUMBER2_INVEXPINT_FAMILY");
-    const char *random_choice = getenv("NUMBER2_INVEXPINT_RANDOM");
+    NUM_SCOPE(scope);
+    const char *chosen = getenv("NUMBER_INVEXPINT_PRECISION"), *case_choice = getenv("NUMBER_INVEXPINT_CASE");
+    const char *family_choice = getenv("NUMBER_INVEXPINT_FAMILY");
+    const char *random_choice = getenv("NUMBER_INVEXPINT_RANDOM");
     size_t random_count = random_choice ? strtoul(random_choice, NULL, 10) : 0;
     precision = chosen ? strtoul(chosen, NULL, 10) : 53;
-    require(scope && !num2_set_default_prec_bits(precision), "caller scope and requested precision");
+    require(scope && !num_set_default_prec_bits(precision), "caller scope and requested precision");
     require(random_count <= 10000, "bounded full-width sweep");
     mpfr_t generated;
     mpfr_init2(generated, precision);
@@ -119,11 +119,11 @@ int main(void)
             if (family == 1 && selected < count && values[selected] <= 0)
                 continue;
             unsigned kind = selected < count ? 0 : (unsigned)(selected - count + 1);
-            number2_t source = kind == 1 ? num2_create_from_frac(17, 43) : kind == 2 ? num2_clone(NUM2_PI) :
-                               kind == 3 ? num2_clone(NUM2_EULER_MASCHERONI) : num2_create_from_double(values[selected]);
-            require(num2_is_valid(source), "original target construction");
+            number_t source = kind == 1 ? num_create_from_frac(17, 43) : kind == 2 ? num_clone(NUM_PI) :
+                               kind == 3 ? num_clone(NUM_EULER_MASCHERONI) : num_create_from_double(values[selected]);
+            require(num_is_valid(source), "original target construction");
             check(source, kind);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
         for (size_t index = 0; index < random_count; ++index) {
             selected = 1000 + index;
@@ -143,30 +143,30 @@ int main(void)
                 mpfr_neg(generated, generated, MPFR_RNDN);
             if (!active_family || (case_choice && selected != strtoul(case_choice, NULL, 10)))
                 continue;
-            number2_t source = test_num2_from_mpfr(generated);
-            require(num2_is_valid(source), "full-width stored original target");
+            number_t source = test_num_from_mpfr(generated);
+            require(num_is_valid(source), "full-width stored original target");
             check(source, 0);
-            num2_destroy(&source);
+            num_destroy(&source);
         }
         if (!case_choice && active_family) {
             errno = 0;
-            number2_t invalid = functions[family]((number2_t){0});
-            require(!num2_is_valid(invalid) && errno == EINVAL, "invalid target rejected");
-            num2_destroy(&invalid);
+            number_t invalid = functions[family]((number_t){0});
+            require(!num_is_valid(invalid) && errno == EINVAL, "invalid target rejected");
+            num_destroy(&invalid);
             errno = 0;
-            invalid = functions[family](NUM2_I);
-            require(!num2_is_valid(invalid) && errno == EDOM, "unsupported complex target rejected");
-            num2_destroy(&invalid);
+            invalid = functions[family](NUM_I);
+            require(!num_is_valid(invalid) && errno == EDOM, "unsupported complex target rejected");
+            num_destroy(&invalid);
         }
     }
     mpfr_clear(generated);
     if (!case_choice && (!family_choice || strtoul(family_choice, NULL, 10) == 1)) {
-        const number2_t targets[] = {NUM2_ZERO, NUM2_NEG_ONE};
+        const number_t targets[] = {NUM_ZERO, NUM_NEG_ONE};
         for (size_t index = 0; index < sizeof(targets) / sizeof(*targets); ++index) {
             errno = 0;
-            number2_t invalid = num2_invE1(targets[index]);
-            require(!num2_is_valid(invalid) && errno == EDOM, "non-positive E1 target rejected");
-            num2_destroy(&invalid);
+            number_t invalid = num_invE1(targets[index]);
+            require(!num_is_valid(invalid) && errno == EDOM, "non-positive E1 target rejected");
+            num_destroy(&invalid);
         }
     }
     mpfr_free_cache();

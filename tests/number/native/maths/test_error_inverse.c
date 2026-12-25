@@ -15,9 +15,9 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 
 #include "test_numeric_reference.h"
 #define MARS_ERROR_INVERSE_REFERENCE_ACCESS
@@ -59,7 +59,7 @@ static void *native_inverse(void *context)
                                                            working, request->precision, &result) : -1;
         numf_free(owned);
         ++request->attempts;
-        if (getenv("NUMBER2_ERROR_INVERSE_TRACE"))
+        if (getenv("NUMBER_ERROR_INVERSE_TRACE"))
             printf("TRACE inverse p=%zu case=%zu working=%zu status=%d errno=%d\n",
                    request->precision, selected_case, working, status, errno);
         if (status < 0)
@@ -80,12 +80,12 @@ static void *native_inverse(void *context)
 static void check_case(const char *text, bool complement)
 {
     ++executed_cases;
-    require(!num2_set_default_prec_bits(selected_precision), "set selected precision");
+    require(!num_set_default_prec_bits(selected_precision), "set selected precision");
     mpfr_t input, expected, confirmed, actual;
     mpfr_inits2(selected_precision, input, expected, confirmed, actual, (mpfr_ptr)0);
     require(!mpfr_set_str(input, text, 10, MPFR_RNDN), "parse independent input");
-    number2_t source = test_num2_from_mpfr(input), snapshot = num2_clone(source);
-    require(num2_is_valid(source) && num2_is_valid(snapshot), "capture original dyadic");
+    number_t source = test_num_from_mpfr(input), snapshot = num_clone(source);
+    require(num_is_valid(source) && num_is_valid(snapshot), "capture original dyadic");
     require(error_inverse_reference(expected, input, complement, 512) &&
             error_inverse_reference(confirmed, input, complement, 1024) && mpfr_equal_p(expected, confirmed),
             "two independent wider bracketed reference roundings");
@@ -94,7 +94,7 @@ static void check_case(const char *text, bool complement)
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         require(!fesetround(modes[mode]), "set host rounding mode");
         if (selected_precision <= 106) {
-            numr_t real = num2_real_borrow(source);
+            numr_t real = num_real_borrow(source);
             numf_t *owned = NULL, *short_result = NULL;
             const numf_t *captured = numr_float_operand(&real, selected_precision, &owned);
             int status = captured ? numf_error_inverse_short(captured, complement,
@@ -103,33 +103,33 @@ static void check_case(const char *text, bool complement)
             require(status >= 0, "short native attempt");
             if (status > 0) {
                 ++short_acceptances;
-                number2_t short_owner = num2_float_publish(short_result);
-                require(num2_is_valid(short_owner) && test_num2_to_mpfr(short_owner, actual) &&
+                number_t short_owner = num_float_publish(short_result);
+                require(num_is_valid(short_owner) && test_num_to_mpfr(short_owner, actual) &&
                         mpfr_equal_p(actual, expected), "short accepted rounding independently verified");
-                num2_destroy(&short_owner);
+                num_destroy(&short_owner);
             }
             numf_free(owned);
         }
-        inverse_request_t request = {num2_real_borrow(source), selected_precision, complement, 0};
-        number2_t result = num2_float_publish(numf_workspace_run(native_inverse, &request));
-        require(num2_is_valid(result) && test_num2_to_mpfr(result, actual), "native inverse owner");
+        inverse_request_t request = {num_real_borrow(source), selected_precision, complement, 0};
+        number_t result = num_float_publish(numf_workspace_run(native_inverse, &request));
+        require(num_is_valid(result) && test_num_to_mpfr(result, actual), "native inverse owner");
         if (!mpfr_equal_p(actual, expected))
             mpfr_fprintf(stderr, "native=%Ra expected=%Ra input=%Ra host_mode=%u\n", actual, expected, input, mode);
         require(mpfr_equal_p(actual, expected) &&
                 (!mpfr_zero_p(expected) || (mpfr_signbit(actual) != 0) == (mpfr_signbit(expected) != 0)),
                 "independent final rounding and zero sign");
-        require(num2_get_prec_bits(result) == selected_precision && num2_eq(source, snapshot) &&
-                num2_get_default_prec_bits() == selected_precision && fegetround() == modes[mode],
+        require(num_get_prec_bits(result) == selected_precision && num_eq(source, snapshot) &&
+                num_get_default_prec_bits() == selected_precision && fegetround() == modes[mode],
                 "unchanged source/default/mode and requested precision");
-        num2_destroy(&result);
-        result = complement ? num2_erfcinv(source) : num2_erfinv(source);
-        require(num2_is_valid(result) && test_num2_to_mpfr(result, actual) && mpfr_equal_p(actual, expected),
+        num_destroy(&result);
+        result = complement ? num_erfcinv(source) : num_erfinv(source);
+        require(num_is_valid(result) && test_num_to_mpfr(result, actual) && mpfr_equal_p(actual, expected),
                 "owning coordinator agrees with independent reference");
-        num2_destroy(&result);
+        num_destroy(&result);
     }
     require(!fesetround(saved), "restore host mode");
-    num2_destroy(&source);
-    num2_destroy(&snapshot);
+    num_destroy(&source);
+    num_destroy(&snapshot);
     mpfr_clears(input, expected, confirmed, actual, (mpfr_ptr)0);
 }
 
@@ -147,27 +147,27 @@ static void check_contract(void)
 {
     ++executed_cases;
     selected_case = 5000;
-    require(!num2_set_default_prec_bits(selected_precision), "contract precision");
+    require(!num_set_default_prec_bits(selected_precision), "contract precision");
     for (unsigned complement = 0; complement < 2; ++complement) {
         errno = 0;
-        number2_t invalid = complement ? num2_erfcinv((number2_t){0}) : num2_erfinv((number2_t){0});
-        require(!num2_is_valid(invalid) && errno == EINVAL, "invalid source fails without a result");
-        num2_destroy(&invalid);
+        number_t invalid = complement ? num_erfcinv((number_t){0}) : num_erfinv((number_t){0});
+        require(!num_is_valid(invalid) && errno == EINVAL, "invalid source fails without a result");
+        num_destroy(&invalid);
         for (unsigned endpoint = 0; endpoint < 2; ++endpoint) {
             for (unsigned ordinary = 0; ordinary < 2; ++ordinary) {
-                number2_t source = ordinary ? num2_create_from_double(complement ? endpoint ? 2 : 0 :
+                number_t source = ordinary ? num_create_from_double(complement ? endpoint ? 2 : 0 :
                                                                                    endpoint ? 1 : -1) :
-                    num2_clone(complement ? endpoint ? NUM2_TWO : NUM2_ZERO : endpoint ? NUM2_ONE : NUM2_NEG_ONE);
-                number2_t copy = num2_clone(source);
+                    num_clone(complement ? endpoint ? NUM_TWO : NUM_ZERO : endpoint ? NUM_ONE : NUM_NEG_ONE);
+                number_t copy = num_clone(source);
                 errno = 0;
-                number2_t result = complement ? num2_erfcinv(source) : num2_erfinv(source);
-                require(num2_is_valid(result) && num2_is_inf(result) &&
-                        !!signbit(num2_to_double(result)) == (complement ? endpoint != 0 : endpoint == 0) &&
-                        num2_get_prec_bits(result) == selected_precision && num2_eq(source, copy),
+                number_t result = complement ? num_erfcinv(source) : num_erfinv(source);
+                require(num_is_valid(result) && num_is_inf(result) &&
+                        !!signbit(num_to_double(result)) == (complement ? endpoint != 0 : endpoint == 0) &&
+                        num_get_prec_bits(result) == selected_precision && num_eq(source, copy),
                         "signed endpoint infinity retains precision and leaves its source unchanged");
-                num2_destroy(&result);
-                num2_destroy(&source);
-                num2_destroy(&copy);
+                num_destroy(&result);
+                num_destroy(&source);
+                num_destroy(&copy);
             }
         }
     }
@@ -214,8 +214,8 @@ int main(void)
                  {"1e-30", false}, {"1e-1000", false}, {"0.01", true}, {"0.125", true},
                  {"0.5", true}, {"0.875", true}, {"1", true}, {"1.5", true}, {"1.99", true},
                  {"1.999999999999", true}, {"1e-30", true}, {"1e-100", true}, {"1e-1000", true}};
-    const char *precision_choice = getenv("NUMBER2_ERROR_INVERSE_PRECISION");
-    const char *case_choice = getenv("NUMBER2_ERROR_INVERSE_CASE");
+    const char *precision_choice = getenv("NUMBER_ERROR_INVERSE_PRECISION");
+    const char *case_choice = getenv("NUMBER_ERROR_INVERSE_CASE");
     for (unsigned p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         selected_precision = precisions[p];
         if (precision_choice && strtoul(precision_choice, NULL, 10) != selected_precision)
@@ -226,7 +226,7 @@ int main(void)
                 continue;
             check_case(cases[index].input, cases[index].complement);
         }
-        if (selected_precision <= 106 && !case_choice && getenv("NUMBER2_ERROR_INVERSE_RANDOM")) {
+        if (selected_precision <= 106 && !case_choice && getenv("NUMBER_ERROR_INVERSE_RANDOM")) {
             uint64_t state = UINT64_C(0xbd54c89129fac7e3);
             mpfr_t random, low;
             mpfr_inits2(selected_precision + 64, random, low, (mpfr_ptr)0);
@@ -273,7 +273,7 @@ int main(void)
                     selected_case = 2000 + 3 * row + side;
                     check_reference_source(random, false);
                 }
-            if (getenv("NUMBER2_ERROR_INVERSE_WIDE_TAIL")) {
+            if (getenv("NUMBER_ERROR_INVERSE_WIDE_TAIL")) {
                 static const unsigned exponents[] = {40, 48, 53, 64, 100, 300, 1000, 3322};
                 for (unsigned index = 0; index < 32; ++index) {
                     mpfr_set_prec(random, selected_precision + 64);
@@ -313,7 +313,7 @@ int main(void)
                 selected_case = 3000 + index;
                 check_case(text, true);
             }
-            if (getenv("NUMBER2_ERROR_INVERSE_TAIL_BOUNDS"))
+            if (getenv("NUMBER_ERROR_INVERSE_TAIL_BOUNDS"))
                 check_native_tail_enclosures();
         }
         if (!case_choice || strtoul(case_choice, NULL, 10) == 5000)

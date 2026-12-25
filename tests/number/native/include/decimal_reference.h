@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <mpc.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /** @brief One owning original-input fixture, released by destroying source. */
 typedef struct {
@@ -19,7 +19,7 @@ typedef struct {
     size_t precision; /**< Final significant-bit budget. */
     int exponent; /**< Signed decimal exponent, including INT_MIN. */
     bool cartesian; /**< Whether the source explicitly contains two coordinates. */
-    number2_t source; /**< Independent num2_destroy() owner of the original operand. */
+    number_t source; /**< Independent num_destroy() owner of the original operand. */
 } test_decimal_fixture_t;
 
 /**
@@ -27,8 +27,8 @@ typedef struct {
  * @param id Existing non-zero case identity.
  * @param[out] fixture Required fresh destination, assigned only on successful construction.
  * @return True for an owning fixture, false on catalogue or construction failure. The helper sets
- * Number2's calling-thread default to the fixture precision before constructing the source; callers
- * restore their previous default. Release source with num2_destroy(). No source is retained globally.
+ * Number's calling-thread default to the fixture precision before constructing the source; callers
+ * restore their previous default. Release source with num_destroy(). No source is retained globally.
  * Catalogue reads are independent, but callers serialise shared default-precision test setup.
  */
 bool test_decimal_fixture_load(unsigned id, test_decimal_fixture_t *fixture);
@@ -39,9 +39,9 @@ bool test_decimal_fixture_load(unsigned id, test_decimal_fixture_t *fixture);
  * @param[out] output Required initialised MPC destination whose precision selects capture accuracy.
  * @return True for a finite or classified capture, false on conversion failure. The reference exponent window is
  * widened temporarily and restored; output may have an exponent beyond the caller's previous window.
- * No Number2 default or host rounding mode changes. Reference-library state requires serialised calls.
+ * No Number default or host rounding mode changes. Reference-library state requires serialised calls.
  */
-bool test_decimal_capture(number2_t source, mpc_ptr output);
+bool test_decimal_capture(number_t source, mpc_ptr output);
 
 /**
  * @brief Compute an independently widened decimal product from the original source and integer exponent.
@@ -52,9 +52,9 @@ bool test_decimal_capture(number2_t source, mpc_ptr output);
  * @return True for finite or classified reference coordinates, false on conversion, range or resource failure.
  * Reference powers of five and binary shifts use MPFR rather than native arithmetic. Its exponent
  * window is widened temporarily and restored; output can remain outside the earlier window. No
- * Number2 default, source or host-mode mutation occurs. Serialise reference-library state changes.
+ * Number default, source or host-mode mutation occurs. Serialise reference-library state changes.
  */
-bool test_decimal_reference(number2_t source, int exponent, size_t guard, mpc_ptr output);
+bool test_decimal_reference(number_t source, int exponent, size_t guard, mpc_ptr output);
 
 /**
  * @brief Compare independent Cartesian captures, including NaNs, infinity signs and signed finite zeros.

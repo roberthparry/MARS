@@ -12,7 +12,6 @@
 /* Recursive native expression body rendering. */
 
 #include <ctype.h>
-#include <gmp.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -325,7 +324,7 @@ static void emit_expr_inner(const expr_t *f, sbuf_t *b, int parent_prec)
                 sbuf_putc(b, ')');
             return;
         }
-        int child_needs_paren = expr_is_addsub(a);
+        int child_needs_paren = expr_is_addsub(a) || additive_const_needs_visible_parens(a);
         sbuf_putc(b, '-');
         if (child_needs_paren)
             sbuf_putc(b, '(');

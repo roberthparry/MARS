@@ -10,23 +10,23 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "gamma_complex_reference.h"
 #include "bessel_reference.h"
 
-static bool capture(number2_t source, mpc_ptr output)
+static bool capture(number_t source, mpc_ptr output)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
-    bool ok = test_num2_real_to_mpfr(real, mpc_realref(output)) &&
-              test_num2_real_to_mpfr(imaginary, mpc_imagref(output));
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
+    bool ok = test_num_real_to_mpfr(real, mpc_realref(output)) &&
+              test_num_real_to_mpfr(imaginary, mpc_imagref(output));
+    num_destroy(&real);
+    num_destroy(&imaginary);
     return ok;
 }
 
 /* All numerical reference digits come from MPFR/MPC, never the candidate's cylinder or Gamma work. */
-static bool cylinder_reference(number2_t order, number2_t argument, bool modified, bool struve,
+static bool cylinder_reference(number_t order, number_t argument, bool modified, bool struve,
                                 size_t guard, mpc_ptr output)
 {
     size_t target = output ? (size_t)mpfr_get_prec(mpc_realref(output)) : 0;
@@ -116,11 +116,11 @@ static bool cylinder_reference(number2_t order, number2_t argument, bool modifie
             mpfr_gamma(mpc_realref(gamma), mpc_realref(denominator), MPFR_RNDN);
             mpfr_set_zero(mpc_imagref(gamma), 1);
         } else if (completed) {
-            number2_t real = test_num2_from_mpfr(mpc_realref(denominator));
-            number2_t imaginary = test_num2_from_mpfr(mpc_imagref(denominator));
-            number2_t input = num2_create_from_parts(real, imaginary);
+            number_t real = test_num_from_mpfr(mpc_realref(denominator));
+            number_t imaginary = test_num_from_mpfr(mpc_imagref(denominator));
+            number_t input = num_create_from_parts(real, imaginary);
             ok = test_gamma_complex_reference(input, false, 128, gamma);
-            num2_destroy(&real); num2_destroy(&imaginary); num2_destroy(&input);
+            num_destroy(&real); num_destroy(&imaginary); num_destroy(&input);
         }
         if (completed && ok) {
             mpc_add_ui(denominator, nu, struve ? 1 : 0, MPC_RNDNN);
@@ -147,13 +147,13 @@ static bool cylinder_reference(number2_t order, number2_t argument, bool modifie
 }
 
 /* Retain the existing independent Bessel oracle as the non-Struve cylinder column. */
-bool test_bessel_reference(number2_t order, number2_t argument, bool modified, size_t guard, mpc_ptr output)
+bool test_bessel_reference(number_t order, number_t argument, bool modified, size_t guard, mpc_ptr output)
 {
     return cylinder_reference(order, argument, modified, false, guard, output);
 }
 
 /* Compute the Struve column from independent two-denominator recurrence and Gamma work. */
-bool test_struve_reference(number2_t order, number2_t argument, bool modified, size_t guard, mpc_ptr output)
+bool test_struve_reference(number_t order, number_t argument, bool modified, size_t guard, mpc_ptr output)
 {
     return cylinder_reference(order, argument, modified, true, guard, output);
 }

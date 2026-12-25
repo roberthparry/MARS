@@ -19,15 +19,15 @@
 #include <string.h>
 #include <sqlite3.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 
-typedef int (*pair_function_t)(number2_t, number2_t *, number2_t *);
+typedef int (*pair_function_t)(number_t, number_t *, number_t *);
 
-static pair_function_t const functions[] = {num2_sincos, num2_sinhcosh};
+static pair_function_t const functions[] = {num_sincos, num_sinhcosh};
 static size_t assertions;
 static const char *context;
 
@@ -40,11 +40,11 @@ static void require(bool condition)
     }
 }
 
-static void equal(number2_t value, mpfr_srcptr expected, size_t precision)
+static void equal(number_t value, mpfr_srcptr expected, size_t precision)
 {
-    require(num2_is_valid(value) && num2_is_real(value));
-    require(num2_get_prec_bits(value) == precision);
-    char *text = num2_to_c_string(value);
+    require(num_is_valid(value) && num_is_real(value));
+    require(num_get_prec_bits(value) == precision);
+    char *text = num_to_c_string(value);
     require(text != NULL);
     mpfr_t actual;
     mpfr_init2(actual, precision);
@@ -71,7 +71,7 @@ static void real_pairs(void)
     for (unsigned family = 0; family < 2; ++family) {
         for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
             size_t precision = precisions[p];
-            require(!num2_set_default_prec_bits(precision));
+            require(!num_set_default_prec_bits(precision));
             mpfr_t source, sine, cosine;
             mpfr_inits2(precision, source, sine, cosine, (mpfr_ptr)0);
             for (size_t i = 0; i < sizeof(inputs) / sizeof(*inputs); ++i) {
@@ -81,7 +81,7 @@ static void real_pairs(void)
                 context = label;
                 int mode = modes[(p + i) % 4];
                 require(!fesetround(mode));
-                number2_t value = num2_create_from_double(inputs[i]), outputs[2] = {0};
+                number_t value = num_create_from_double(inputs[i]), outputs[2] = {0};
                 mpfr_set_d(source, inputs[i], MPFR_RNDN);
                 if (family)
                     mpfr_sinh_cosh(sine, cosine, source, MPFR_RNDN);
@@ -89,11 +89,11 @@ static void real_pairs(void)
                     mpfr_sin_cos(sine, cosine, source, MPFR_RNDN);
                 require(!functions[family](value, outputs, outputs + 1));
                 require(fegetround() == mode);
-                num2_destroy(&value);
+                num_destroy(&value);
                 equal(outputs[0], sine, precision);
                 equal(outputs[1], cosine, precision);
-                num2_destroy(outputs);
-                num2_destroy(outputs + 1);
+                num_destroy(outputs);
+                num_destroy(outputs + 1);
             }
             mpfr_clears(source, sine, cosine, (mpfr_ptr)0);
         }
@@ -110,7 +110,7 @@ static void complex_pairs(void)
     for (unsigned family = 0; family < 2; ++family) {
         for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
             size_t precision = precisions[p];
-            require(!num2_set_default_prec_bits(precision));
+            require(!num_set_default_prec_bits(precision));
             mpc_t source, sine, cosine;
             mpc_init2(source, precision);
             mpc_init2(sine, precision);
@@ -120,8 +120,8 @@ static void complex_pairs(void)
                     continue;
                 snprintf(label, sizeof(label), "complex family=%u precision=%zu fixture=%zu", family, precision, i);
                 context = label;
-                number2_t value = num2_create_from_cdouble(__builtin_complex(inputs[i][0], inputs[i][1]));
-                number2_t outputs[2] = {0};
+                number_t value = num_create_from_cdouble(__builtin_complex(inputs[i][0], inputs[i][1]));
+                number_t outputs[2] = {0};
                 mpc_set_d_d(source, inputs[i][0], inputs[i][1], MPC_RNDNN);
                 if (family) {
                     mpc_sinh(sine, source, MPC_RNDNN);
@@ -129,15 +129,15 @@ static void complex_pairs(void)
                 } else
                     mpc_sin_cos(sine, cosine, source, MPC_RNDNN, MPC_RNDNN);
                 require(!functions[family](value, outputs, outputs + 1));
-                num2_destroy(&value);
+                num_destroy(&value);
                 for (unsigned component = 0; component < 2; ++component) {
-                    number2_t r = num2_real_part(outputs[component]), im = num2_imag_part(outputs[component]);
+                    number_t r = num_real_part(outputs[component]), im = num_imag_part(outputs[component]);
                     mpc_srcptr expected = component ? cosine : sine;
                     equal(r, mpc_realref(expected), precision);
                     equal(im, mpc_imagref(expected), precision);
-                    num2_destroy(&r);
-                    num2_destroy(&im);
-                    num2_destroy(outputs + component);
+                    num_destroy(&r);
+                    num_destroy(&im);
+                    num_destroy(outputs + component);
                 }
             }
             mpc_clear(source);
@@ -153,7 +153,7 @@ static void rational_pairs(void)
     for (unsigned family = 0; family < 2; ++family) {
         for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
             size_t precision = precisions[p];
-            require(!num2_set_default_prec_bits(precision));
+            require(!num_set_default_prec_bits(precision));
             mpfr_t source, first[2], second[2];
             mpfr_init2(source, precision + 256);
             for (unsigned i = 0; i < 2; ++i) {
@@ -172,14 +172,14 @@ static void rational_pairs(void)
                     else
                         mpfr_sin_cos(a, b, source, MPFR_RNDN);
                 }
-                number2_t value = num2_create_from_frac(numerator, 7), outputs[2] = {0};
+                number_t value = num_create_from_frac(numerator, 7), outputs[2] = {0};
                 require(!functions[family](value, outputs, outputs + 1));
                 for (unsigned i = 0; i < 2; ++i) {
                     require(mpfr_equal_p(first[i], second[i]));
                     equal(outputs[i], first[i], precision);
-                    num2_destroy(outputs + i);
+                    num_destroy(outputs + i);
                 }
-                num2_destroy(&value);
+                num_destroy(&value);
             }
             mpfr_clear(source);
             for (unsigned i = 0; i < 2; ++i) {
@@ -209,7 +209,7 @@ static void dyadic_pairs(void)
     char label[128];
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p];
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         mpfr_t source, low, sine, cosine;
         mpfr_inits2(precision, source, low, sine, cosine, (mpfr_ptr)0);
         for (size_t i = 0; i < sizeof(inputs) / sizeof(*inputs); ++i) {
@@ -223,13 +223,13 @@ static void dyadic_pairs(void)
                     mpfr_sinh_cosh(sine, cosine, source, MPFR_RNDN);
                 else
                     mpfr_sin_cos(sine, cosine, source, MPFR_RNDN);
-                number2_t value = num2_create_from_qfloat(inputs[i]), outputs[2] = {0};
-                require(num2_is_valid(value) && !functions[family](value, outputs, outputs + 1));
-                num2_destroy(&value);
+                number_t value = num_create_from_qfloat(inputs[i]), outputs[2] = {0};
+                require(num_is_valid(value) && !functions[family](value, outputs, outputs + 1));
+                num_destroy(&value);
                 equal(outputs[0], sine, precision);
                 equal(outputs[1], cosine, precision);
-                num2_destroy(outputs);
-                num2_destroy(outputs + 1);
+                num_destroy(outputs);
+                num_destroy(outputs + 1);
             }
         }
         mpfr_clears(source, low, sine, cosine, (mpfr_ptr)0);
@@ -250,13 +250,13 @@ static void dense_pairs(void)
     context = "full-width dyadic paired inputs";
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p], count = precision / 64, byte_count = count * 8;
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         mpfr_t source, sine, cosine;
         mpfr_inits2(precision, source, sine, cosine, (mpfr_ptr)0);
-        number2_t denominators[3] = {0}, one = num2_create_from_double(1.0);
+        number_t denominators[3] = {0}, one = num_create_from_double(1.0);
         const unsigned shifts[] = {0, 4, 8};
         for (unsigned i = 0; i < 3; ++i)
-            denominators[i] = num2_shl(NUM2_ONE, (long)(precision - shifts[i]));
+            denominators[i] = number_shl_floor(NUM_ONE, (long)(precision - shifts[i]));
         for (unsigned fixture = 0; fixture < 16; ++fixture) {
             unsigned pattern = fixture % 8, interval = fixture < 8 ? 0 : fixture < 12 ? 1 : 2;
             for (size_t i = 0; i < count; ++i) {
@@ -280,13 +280,13 @@ static void dense_pairs(void)
                 mpz_neg(integer, integer);
             require(!mpfr_set_z(source, integer, MPFR_RNDN));
             require(!mpfr_div_2ui(source, source, precision - shifts[interval], MPFR_RNDN));
-            number2_t numerator = num2_create_from_bytes(bytes, byte_count, fixture & 1);
-            number2_t values[2] = {0};
-            values[0] = num2_div(numerator, denominators[interval]);
-            values[1] = num2_mul(values[0], one);
-            require(num2_is_valid(values[0]) && num2_is_valid(values[1]) &&
-                    num2_get_prec_bits(values[0]) == 0 && num2_get_prec_bits(values[1]) == precision);
-            num2_destroy(&numerator);
+            number_t numerator = num_create_from_bytes(bytes, byte_count, fixture & 1);
+            number_t values[2] = {0};
+            values[0] = num_div(numerator, denominators[interval]);
+            values[1] = num_mul(values[0], one);
+            require(num_is_valid(values[0]) && num_is_valid(values[1]) &&
+                    num_get_prec_bits(values[0]) == 0 && num_get_prec_bits(values[1]) == precision);
+            num_destroy(&numerator);
             for (unsigned family = 0; family < 2; ++family) {
                 if (family)
                     mpfr_sinh_cosh(sine, cosine, source, MPFR_RNDN);
@@ -296,20 +296,20 @@ static void dense_pairs(void)
                     snprintf(label, sizeof(label), "dense family=%u p=%zu fixture=%u kind=%u",
                              family, precision, fixture, kind);
                     context = label;
-                    number2_t outputs[2] = {0};
+                    number_t outputs[2] = {0};
                     require(!functions[family](values[kind], outputs, outputs + 1));
                     equal(outputs[0], sine, precision);
                     equal(outputs[1], cosine, precision);
-                    num2_destroy(outputs);
-                    num2_destroy(outputs + 1);
+                    num_destroy(outputs);
+                    num_destroy(outputs + 1);
                 }
             }
-            num2_destroy(values);
-            num2_destroy(values + 1);
+            num_destroy(values);
+            num_destroy(values + 1);
         }
         for (unsigned i = 0; i < 3; ++i)
-            num2_destroy(denominators + i);
-        num2_destroy(&one);
+            num_destroy(denominators + i);
+        num_destroy(&one);
         mpfr_clears(source, sine, cosine, (mpfr_ptr)0);
     }
     mpz_clear(integer);
@@ -318,17 +318,17 @@ static void dense_pairs(void)
 static void validation(void)
 {
     context = "invalid paired destinations preserve both prior values";
-    number2_t invalid = {0}, input = num2_create_from_long(1), destination = num2_create_from_long(7);
+    number_t invalid = {0}, input = num_create_from_long(1), destination = num_create_from_long(7);
     long stored;
     for (unsigned family = 0; family < 2; ++family) {
         require(functions[family](input, &destination, &destination) == -1 && errno == EINVAL);
-        require(num2_to_long(destination, &stored) && stored == 7);
+        require(num_to_long(destination, &stored) && stored == 7);
         require(functions[family](input, NULL, &destination) == -1 && errno == EINVAL);
         require(functions[family](invalid, &invalid, &destination) == -1 && errno == EINVAL);
-        require(!num2_is_valid(invalid) && num2_to_long(destination, &stored) && stored == 7);
+        require(!num_is_valid(invalid) && num_to_long(destination, &stored) && stored == 7);
     }
-    num2_destroy(&input);
-    num2_destroy(&destination);
+    num_destroy(&input);
+    num_destroy(&destination);
 }
 
 /* Floor roots have an independent exact integer oracle, including the scratch-allocation boundary. */
@@ -352,16 +352,16 @@ static void grid_roots(void)
             mpz_sqrt(reference, input);
             size_t expected_count = 0;
             mpz_export(expected, &expected_count, -1, sizeof(uint64_t), 0, 0, reference);
-            number2_integer_view_t view = {.words = count ? words : NULL, .count = count};
-            size_t used = num2_integer_sqrt_floor_words(count ? root : NULL, &view);
+            number_integer_view_t view = {.words = count ? words : NULL, .count = count};
+            size_t used = num_integer_sqrt_floor_words(count ? root : NULL, &view);
             require(used == expected_count);
             require(!used || !memcmp(root, expected, used * sizeof(uint64_t)));
         }
     }
-    number2_integer_view_t invalid = {.words = words, .count = 1};
+    number_integer_view_t invalid = {.words = words, .count = 1};
     words[0] = 0;
     root[0] = 17;
-    require(num2_integer_sqrt_floor_words(root, &invalid) == SIZE_MAX && errno == EINVAL && root[0] == 17);
+    require(num_integer_sqrt_floor_words(root, &invalid) == SIZE_MAX && errno == EINVAL && root[0] == 17);
     mpz_clears(input, reference, NULL);
 }
 
@@ -376,14 +376,14 @@ static void scaled_pairs(void)
     char label[160];
     for (size_t p = 0; p < sizeof(precisions) / sizeof(*precisions); ++p) {
         size_t precision = precisions[p];
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         mpfr_t input, sine, cosine;
         mpfr_inits2(precision, input, sine, cosine, (mpfr_ptr)0);
         for (unsigned family = 0; family < 2; ++family) {
             for (size_t i = 0; i < sizeof(inputs) / sizeof(*inputs); ++i) {
                 snprintf(label, sizeof(label), "scaled family=%u precision=%zu input=%a", family, precision, inputs[i]);
                 context = label;
-                number2_t source = num2_create_from_double(inputs[i]), outputs[2] = {0};
+                number_t source = num_create_from_double(inputs[i]), outputs[2] = {0};
                 mpfr_set_d(input, inputs[i], MPFR_RNDN);
                 if (family)
                     mpfr_sinh_cosh(sine, cosine, input, MPFR_RNDN);
@@ -392,9 +392,9 @@ static void scaled_pairs(void)
                 require(!functions[family](source, outputs, outputs + 1));
                 equal(outputs[0], sine, precision);
                 equal(outputs[1], cosine, precision);
-                num2_destroy(&source);
-                num2_destroy(outputs);
-                num2_destroy(outputs + 1);
+                num_destroy(&source);
+                num_destroy(outputs);
+                num_destroy(outputs + 1);
             }
         }
         mpfr_clears(input, sine, cosine, (mpfr_ptr)0);
@@ -402,7 +402,7 @@ static void scaled_pairs(void)
 }
 
 typedef struct {
-    number2_t source;
+    number_t source;
     mpfr_t expected[2];
     size_t precision;
     unsigned family;
@@ -410,7 +410,7 @@ typedef struct {
 
 typedef struct {
     const growth_case_t *cases;
-    number2_t outputs[20][2];
+    number_t outputs[20][2];
     unsigned order;
     bool succeeded;
 } growth_worker_t;
@@ -440,22 +440,22 @@ static void concurrent_growth(void)
     growth_case_t cases[20] = {0};
     growth_worker_t workers[4] = {0};
     pthread_t threads[4];
-    size_t saved = num2_get_default_prec_bits();
+    size_t saved = num_get_default_prec_bits();
     context = "paired immutable seeds survive concurrent precision growth";
     for (unsigned p = 0; p < 5; ++p) {
         size_t precision = precisions[p];
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         for (unsigned n = 0; n < 2; ++n) {
             for (unsigned family = 0; family < 2; ++family) {
                 growth_case_t *fixture = cases + (p * 2 + n) * 2 + family;
                 fixture->precision = precision;
                 fixture->family = family;
-                number2_t ratio = num2_create_from_frac(numerators[n], 43);
-                number2_t one = num2_create_from_double(1);
-                fixture->source = num2_mul(ratio, one);
-                num2_destroy(&ratio);
-                num2_destroy(&one);
-                require(num2_is_valid(fixture->source));
+                number_t ratio = num_create_from_frac(numerators[n], 43);
+                number_t one = num_create_from_double(1);
+                fixture->source = num_mul(ratio, one);
+                num_destroy(&ratio);
+                num_destroy(&one);
+                require(num_is_valid(fixture->source));
                 mpfr_t input;
                 mpfr_init2(input, precision);
                 mpfr_set_ui(input, (unsigned long)numerators[n], MPFR_RNDN);
@@ -470,7 +470,7 @@ static void concurrent_growth(void)
             }
         }
     }
-    require(!num2_set_default_prec_bits(saved));
+    require(!num_set_default_prec_bits(saved));
     for (unsigned i = 0; i < 4; ++i) {
         workers[i].cases = cases;
         workers[i].order = i * 3;
@@ -483,12 +483,12 @@ static void concurrent_growth(void)
         for (unsigned j = 0; j < 20; ++j) {
             for (unsigned component = 0; component < 2; ++component) {
                 equal(workers[i].outputs[j][component], cases[j].expected[component], cases[j].precision);
-                num2_destroy(workers[i].outputs[j] + component);
+                num_destroy(workers[i].outputs[j] + component);
             }
         }
     }
     for (unsigned j = 0; j < 20; ++j) {
-        num2_destroy(&cases[j].source);
+        num_destroy(&cases[j].source);
         mpfr_clear(cases[j].expected[0]);
         mpfr_clear(cases[j].expected[1]);
     }
@@ -507,10 +507,10 @@ static void prefix_boundaries(void)
     for (unsigned p = 0; p < 2; ++p) {
         size_t precision = precisions[p], count = precision / 8;
         context = "dense prefix precision selection";
-        require(!num2_set_default_prec_bits(precision));
+        require(!num_set_default_prec_bits(precision));
         mpfr_t input, sine, cosine;
         mpfr_inits2(precision, input, sine, cosine, (mpfr_ptr)0);
-        number2_t one = num2_create_from_double(1);
+        number_t one = num_create_from_double(1);
         for (unsigned shift = 0; shift < 5; ++shift) {
             for (unsigned prefix = 8; prefix < 16; ++prefix) {
                 memset(bytes, prefix & 1 ? 0 : 0xff, count);
@@ -522,16 +522,16 @@ static void prefix_boundaries(void)
                     mpz_neg(integer, integer);
                 require(!mpfr_set_z(input, integer, MPFR_RNDN));
                 require(!mpfr_mul_2si(input, input, shifts[shift] - (long)precision, MPFR_RNDN));
-                number2_t exact = num2_create_from_bytes(bytes, count, prefix & 1);
-                number2_t floating = num2_mul(exact, one);
-                number2_t source = num2_ldexp(floating, shifts[shift] - (int)precision);
-                num2_destroy(&exact);
-                num2_destroy(&floating);
+                number_t exact = num_create_from_bytes(bytes, count, prefix & 1);
+                number_t floating = num_mul(exact, one);
+                number_t source = num_ldexp(floating, shifts[shift] - (int)precision);
+                num_destroy(&exact);
+                num_destroy(&floating);
                 for (unsigned family = 0; family < 2; ++family) {
                     snprintf(label, sizeof(label), "dense prefix=%u shift=%d p=%zu family=%u",
                              prefix, shifts[shift], precision, family);
                     context = label;
-                    number2_t outputs[2] = {0};
+                    number_t outputs[2] = {0};
                     if (family)
                         mpfr_sinh_cosh(sine, cosine, input, MPFR_RNDN);
                     else
@@ -539,13 +539,13 @@ static void prefix_boundaries(void)
                     require(!functions[family](source, outputs, outputs + 1));
                     equal(outputs[0], sine, precision);
                     equal(outputs[1], cosine, precision);
-                    num2_destroy(outputs);
-                    num2_destroy(outputs + 1);
+                    num_destroy(outputs);
+                    num_destroy(outputs + 1);
                 }
-                num2_destroy(&source);
+                num_destroy(&source);
             }
         }
-        num2_destroy(&one);
+        num_destroy(&one);
         mpfr_clears(input, sine, cosine, (mpfr_ptr)0);
     }
     mpz_clear(integer);
@@ -560,7 +560,7 @@ static void tiny_work_pairs(void)
     require(sqlite3_open_v2("tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK);
     require(sqlite3_prepare_v2(database, "SELECT id,precision,coefficient,shift FROM paired_small_case ORDER BY id",
                              -1, &rows, NULL) == SQLITE_OK);
-    size_t saved = num2_get_default_prec_bits();
+    size_t saved = num_get_default_prec_bits();
     int saved_mode = fegetround(), status;
     const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
     char label[128];
@@ -570,27 +570,27 @@ static void tiny_work_pairs(void)
         long coefficient = (long)sqlite3_column_int64(rows, 2), shift = (long)sqlite3_column_int64(rows, 3);
         snprintf(label, sizeof(label), "small-angle fixture=%u p=%zu", id, precision);
         context = label;
-        require(!num2_set_default_prec_bits(precision) && !fesetround(modes[id % 4]));
+        require(!num_set_default_prec_bits(precision) && !fesetround(modes[id % 4]));
         mpfr_t input, sine, cosine;
         mpfr_inits2(precision, input, sine, cosine, (mpfr_ptr)0);
         mpfr_set_si(input, coefficient, MPFR_RNDN);
         mpfr_mul_2si(input, input, shift, MPFR_RNDN);
         mpfr_sin_cos(sine, cosine, input, MPFR_RNDN);
-        number2_t integer = num2_create_from_long(coefficient);
-        numf_t *source = numf_from_fraction(integer, NUM2_ONE, working), *s = NULL, *c = NULL;
+        number_t integer = num_create_from_long(coefficient);
+        numf_t *source = numf_from_fraction(integer, NUM_ONE, working), *s = NULL, *c = NULL;
         source = numf_scaled_take(source, shift, false);
         require(source && numf_sincos_work(source, working, &s, &c));
-        number2_t a = num2_float_publish(numf_with_precision(s, precision));
-        number2_t b = num2_float_publish(numf_with_precision(c, precision));
+        number_t a = num_float_publish(numf_with_precision(s, precision));
+        number_t b = num_float_publish(numf_with_precision(c, precision));
         equal(a, sine, precision); equal(b, cosine, precision);
-        require(fegetround() == modes[id % 4] && num2_get_default_prec_bits() == precision);
-        num2_destroy(&a); num2_destroy(&b); num2_destroy(&integer);
+        require(fegetround() == modes[id % 4] && num_get_default_prec_bits() == precision);
+        num_destroy(&a); num_destroy(&b); num_destroy(&integer);
         numf_free(source); numf_free(s); numf_free(c);
         mpfr_clears(input, sine, cosine, (mpfr_ptr)0);
     }
     require(status == SQLITE_DONE);
     sqlite3_finalize(rows); sqlite3_close(database);
-    require(!fesetround(saved_mode) && !num2_set_default_prec_bits(saved));
+    require(!fesetround(saved_mode) && !num_set_default_prec_bits(saved));
 }
 
 /* Run ordinary generated-reference checks; an optional family selection supports failure isolation. */

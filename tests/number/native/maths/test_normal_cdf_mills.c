@@ -13,11 +13,11 @@
 #include <stdlib.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
 
 #include "test_numeric_reference.h"
 
@@ -59,27 +59,27 @@ static void check(mpfr_srcptr input)
     reference(expected, input, 512);
     reference(confirmed, input, 768);
     require(mpfr_equal_p(expected, confirmed), "independent wider Mills values agree");
-    number2_t source = test_num2_from_mpfr(input), snapshot = num2_clone(source);
-    numr_t original = num2_real_borrow(source);
+    number_t source = test_num_from_mpfr(input), snapshot = num_clone(source);
+    numr_t original = num_real_borrow(source);
     numf_t *owned = NULL, *work = NULL;
     const numf_t *finite = numr_float_operand(&original, 192, &owned);
     int mode = fegetround();
     require(finite && numf_normal_mills_pair(finite, &work) == 1, "native row work");
-    number2_t result = num2_float_publish(work);
-    require(num2_is_valid(result) && test_num2_to_mpfr(result, actual), "native row digits");
+    number_t result = num_float_publish(work);
+    require(num_is_valid(result) && test_num_to_mpfr(result, actual), "native row digits");
     mpfr_sub(difference, actual, expected, MPFR_RNDN);
     mpfr_abs(difference, difference, MPFR_RNDN);
     mpfr_div(difference, difference, expected, MPFR_RNDU);
     mpfr_set_ui_2exp(radius, 1, -114, MPFR_RNDN);
-    require(mpfr_cmp(difference, radius) <= 0 && num2_eq(source, snapshot) && fegetround() == mode,
+    require(mpfr_cmp(difference, radius) <= 0 && num_eq(source, snapshot) && fegetround() == mode,
             "relative radius, unchanged source and host mode");
     mpfr_div(difference, difference, radius, MPFR_RNDU);
     long double relative = mpfr_get_ld(difference, MPFR_RNDU);
     if (relative > worst)
         worst = relative;
-    num2_destroy(&result);
-    num2_destroy(&snapshot);
-    num2_destroy(&source);
+    num_destroy(&result);
+    num_destroy(&snapshot);
+    num_destroy(&source);
     numf_free(owned);
     mpfr_clears(expected, confirmed, actual, difference, radius, (mpfr_ptr)0);
 }
@@ -88,7 +88,7 @@ int main(void)
 {
     static const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
     int original_mode = fegetround();
-    require(!num2_set_default_prec_bits(106), "requested source precision");
+    require(!num_set_default_prec_bits(106), "requested source precision");
     mpfr_t input, low;
     mpfr_inits2(106, input, low, (mpfr_ptr)0);
     for (unsigned centre = 8; centre <= 16; ++centre) {

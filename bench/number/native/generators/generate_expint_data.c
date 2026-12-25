@@ -13,11 +13,11 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_INTEGER_INTERNAL_ACCESS
-#include "number2_integer_internal.h"
-#define MARS_NUMBER2_NUMERIC_INTERNAL_ACCESS
-#include "number2_numeric_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
+#include "number_integer_internal.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 /* The generator owns the emitted table shape; it never includes Numf's private data header. */
 enum { NUMF_EXPINT_E1_ROWS = 225, NUMF_EXPINT_SERIES_TERMS = 33 };
 
@@ -31,12 +31,12 @@ static bool coefficient(const numf_t *value, uint64_t digits[2])
     numf_view_t view;
     bool ok = numf_borrow(rounded, &view);
     if (ok) {
-        number2_integer_view_t magnitude = {.words = view.words, .count = view.count};
+        number_integer_view_t magnitude = {.words = view.words, .count = view.count};
         __int128 shift = (__int128)view.scale + 126;
         uint64_t temporary[3] = {0};
         size_t count = shift < 0 ?
-            num2_integer_shift_right_words(temporary, &magnitude, (size_t)-shift, NULL, NULL) :
-            num2_integer_shift_left_words(temporary, &magnitude, (size_t)shift);
+            num_integer_shift_right_words(temporary, &magnitude, (size_t)-shift, NULL, NULL) :
+            num_integer_shift_left_words(temporary, &magnitude, (size_t)shift);
         ok = count != SIZE_MAX && count <= 2 && !view.negative;
         if (ok) {
             digits[0] = temporary[0];

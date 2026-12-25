@@ -153,8 +153,6 @@ static void *expr_terms_xrealloc(void *ptr, size_t size)
     abort();
 }
 
-static expr_t *expr_sqrt_radicand_owned_local(const expr_t *expr);
-
 static int term_coeff(const expr_t *term, const expr_t **base, number_t *coeff_out)
 {
     if (expr_simplify_is_plain_real_const(term)) {
@@ -196,8 +194,8 @@ static int addend_bases_equal(const expr_t *lhs, const expr_t *rhs)
         return 1;
     }
 
-    left_radicand = expr_sqrt_radicand_owned_local(lhs);
-    right_radicand = expr_sqrt_radicand_owned_local(rhs);
+    left_radicand = expr_sqrt_radicand_owned(lhs);
+    right_radicand = expr_sqrt_radicand_owned(rhs);
     equal = left_radicand && right_radicand && expr_struct_eq(left_radicand, right_radicand);
     expr_free(right_radicand);
     expr_free(left_radicand);
@@ -1173,20 +1171,12 @@ expr_t *expr_make_pow_like(expr_t *base, number_t exponent)
         expr_free(power);
         return out;
     }
-    if (num_eq(exponent, NUM_TWO) && expr_is_sqrt_expr(base)) {
-        expr_t *inner = base->a;
-
-        expr_retain(inner);
-        expr_free(base);
-        return inner;
-    }
-    if (num_eq(exponent, NUM_TWO) && expr_is_unnamed_const(base) && base->binding_expr &&
-        base->binding_expr->kind == EXPR_BINDING_EXPR_UNARY_OP &&
-        base->binding_expr->u.unary_op.ops == &ops_sqrt) {
-        expr_t *inner = expr_binding_expr_eval_expr(base->binding_expr->u.unary_op.child);
-
-        expr_free(base);
-        return inner;
+    if (num_eq(exponent, NUM_TWO)) {
+        expr_t *radicand = expr_sqrt_radicand_owned(base);
+        if (radicand) {
+            expr_free(base);
+            return radicand;
+        }
     }
     if (num_eq(exponent, NUM_TWO) && expr_is_unnamed_const(base) && !base->binding_expr) {
         number_t squared = num_pow(base->c, exponent);
@@ -1462,8 +1452,23 @@ void expr_combine_exp_terms(expr_t **terms, size_t nterms)
     }
 }
 
-static expr_t *expr_sqrt_radicand_owned_local(const expr_t *expr)
+expr_t *expr_sqrt_radicand_owned(const expr_t *expr)
 {
+    static const struct { long numerator; long denominator; } named_radicands[NUMBER_CONST_COUNT] = {
+        [NUMBER_CONST_SQRT2]          = {2, 1},
+        [NUMBER_CONST_SQRT3]          = {3, 1},
+        [NUMBER_CONST_SQRT_HALF]      = {1, 2},
+        [NUMBER_CONST_SQRT2_OVER_TWO] = {1, 2},
+        [NUMBER_CONST_SQRT3_OVER_TWO] = {3, 4},
+    };
+    number_const_id_t identity;
+    if (expr_is_unnamed_const(expr) && number_const_id_from_immortal(&expr->c, &identity) &&
+        named_radicands[identity].denominator) {
+        number_t value = num_create_from_frac(named_radicands[identity].numerator, named_radicands[identity].denominator);
+        expr_t *radicand = expr_new_const(value);
+        num_destroy(&value);
+        return radicand;
+    }
     if (expr_is_sqrt_expr(expr) && expr->a) {
         expr_retain(expr->a);
         return expr->a;
@@ -1519,7 +1524,7 @@ void expr_merge_coefficient_sqrt_terms(number_t *coefficient, expr_t **terms, si
         return;
 
     for (size_t i = 0u; i < nterms; ++i) {
-        expr_t *radicand = expr_sqrt_radicand_owned_local(terms[i]);
+        expr_t *radicand = expr_sqrt_radicand_owned(terms[i]);
         number_t root;
         number_t ratio;
         number_t rational = num_new();
@@ -1573,13 +1578,13 @@ static bool expr_radicand_nonnegative_local(const expr_t *expr)
 void expr_merge_sqrt_terms(expr_t **terms, size_t nterms)
 {
     for (size_t i = 0; i < nterms; ++i) {
-        expr_t *left_radicand = expr_sqrt_radicand_owned_local(terms[i]);
+        expr_t *left_radicand = expr_sqrt_radicand_owned(terms[i]);
 
         if (!left_radicand)
             continue;
 
         for (size_t j = i + 1; j < nterms; ++j) {
-            expr_t *right_radicand = expr_sqrt_radicand_owned_local(terms[j]);
+            expr_t *right_radicand = expr_sqrt_radicand_owned(terms[j]);
             expr_t *prod;
             expr_t *simp_arg;
             expr_t *raw;
@@ -1622,7 +1627,7 @@ void expr_merge_sqrt_terms(expr_t **terms, size_t nterms)
 void expr_merge_sqrt_quotient_terms(expr_t **terms, size_t nterms, expr_t **den_terms, size_t nden_terms)
 {
     for (size_t i = 0; i < nterms; ++i) {
-        expr_t *numerator_radicand = expr_sqrt_radicand_owned_local(terms[i]);
+        expr_t *numerator_radicand = expr_sqrt_radicand_owned(terms[i]);
         if (!numerator_radicand)
             continue;
 
@@ -1630,7 +1635,7 @@ void expr_merge_sqrt_quotient_terms(expr_t **terms, size_t nterms, expr_t **den_
             expr_t *quotient;
             expr_t *simp_arg;
             expr_t *raw;
-            expr_t *denominator_radicand = expr_sqrt_radicand_owned_local(den_terms[j]);
+            expr_t *denominator_radicand = expr_sqrt_radicand_owned(den_terms[j]);
 
             /* A non-negative denominator preserves principal branches wherever the quotient is defined. */
             if (!denominator_radicand || !expr_radicand_nonnegative_local(denominator_radicand) ||

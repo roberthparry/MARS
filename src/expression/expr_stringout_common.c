@@ -12,7 +12,6 @@
 /* Shared atoms, precedence, factors and temporary-name scopes. */
 
 #include <ctype.h>
-#include <gmp.h>
 #include <limits.h>
 #include <stdint.h>
 #include <stdarg.h>

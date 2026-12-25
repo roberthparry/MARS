@@ -17,7 +17,7 @@
 #include <mpfr.h>
 #include <sqlite3.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions;
@@ -112,27 +112,27 @@ static void reference_clear(reference_t *source)
     mpq_clear(source->exact); mpfr_clear(source->floating);
 }
 
-static void check(number2_t source, qfloat_t expected)
+static void check(number_t source, qfloat_t expected)
 {
-    require(num2_is_valid(source), "valid original source");
-    number2_t before = num2_clone(source);
-    require(num2_is_valid(before), "independently owned snapshot");
-    size_t precision = num2_get_default_prec_bits(), stored = num2_get_prec_bits(source);
+    require(num_is_valid(source), "valid original source");
+    number_t before = num_clone(source);
+    require(num_is_valid(before), "independently owned snapshot");
+    size_t precision = num_get_default_prec_bits(), stored = num_get_prec_bits(source);
     int original_mode = fegetround();
     for (unsigned i = 0; i < 4; ++i) {
         require(!fesetround(modes[i]), "select hardware mode");
-        qfloat_t actual = num2_to_qfloat(source);
+        qfloat_t actual = num_to_qfloat(source);
         if (!same(actual, expected))
             fprintf(stderr, "got=(%016" PRIx64 ",%016" PRIx64 ") expected=(%016" PRIx64 ",%016" PRIx64 ") mode=%d\n",
                     encoding(actual.hi), encoding(actual.lo), encoding(expected.hi), encoding(expected.lo), modes[i]);
         require(same(actual, expected), "independent nearest high and exact-residual low components");
-        require(encoding(num2_to_double(source)) == encoding(expected.hi), "independent leading native scalar");
-        require(fegetround() == modes[i] && num2_get_default_prec_bits() == precision &&
-                num2_get_prec_bits(source) == stored, "host mode, defaults and stored precision preserved");
-        require(num2_eq(source, before), "original source preserved");
+        require(encoding(num_to_double(source)) == encoding(expected.hi), "independent leading native scalar");
+        require(fegetround() == modes[i] && num_get_default_prec_bits() == precision &&
+                num_get_prec_bits(source) == stored, "host mode, defaults and stored precision preserved");
+        require(num_eq(source, before), "original source preserved");
     }
     require(!fesetround(original_mode), "restore hardware mode");
-    num2_destroy(&before);
+    num_destroy(&before);
 }
 
 static void catalogue(unsigned wanted, bool emit)
@@ -144,7 +144,7 @@ static void catalogue(unsigned wanted, bool emit)
     require(sqlite3_prepare_v2(database, "SELECT id,precision,real,imaginary,shift,expected_hi,expected_lo "
                              "FROM qfloat_case WHERE (?1=0 OR id=?1) ORDER BY id", -1, &rows, NULL) == SQLITE_OK &&
             sqlite3_bind_int64(rows, 1, wanted) == SQLITE_OK, "select persistent original inputs");
-    size_t original_precision = num2_get_default_prec_bits();
+    size_t original_precision = num_get_default_prec_bits();
     unsigned count = 0;
     int status;
     while ((status = sqlite3_step(rows)) == SQLITE_ROW) {
@@ -166,72 +166,72 @@ static void catalogue(unsigned wanted, bool emit)
             const char *low_text = (const char *)sqlite3_column_text(rows, 6);
             require(high_text && low_text && strtoull(high_text, NULL, 16) == encoding(expected.hi) &&
                     strtoull(low_text, NULL, 16) == encoding(expected.lo), "stored independent expected encodings");
-            require(!num2_set_default_prec_bits(precision), "recorded constructor precision");
-            number2_t original = num2_create_from_string(text);
-            number2_t value = shift ? num2_ldexp(original, shift) : num2_clone(original);
-            number2_t component = imaginary ? num2_create_from_string(imaginary) : (number2_t){0};
+            require(!num_set_default_prec_bits(precision), "recorded constructor precision");
+            number_t original = num_create_from_string(text);
+            number_t value = shift ? num_ldexp(original, shift) : num_clone(original);
+            number_t component = imaginary ? num_create_from_string(imaginary) : (number_t){0};
             if (imaginary) {
-                number2_t combined = num2_create_from_parts(value, component);
-                num2_destroy(&value); value = combined;
+                number_t combined = num_create_from_parts(value, component);
+                num_destroy(&value); value = combined;
             }
             check(value, expected);
-            num2_destroy(&original); num2_destroy(&value); num2_destroy(&component);
+            num_destroy(&original); num_destroy(&value); num_destroy(&component);
         }
         reference_clear(&real); reference_clear(&imag); ++count;
     }
     require(count && status == SQLITE_DONE, "all selected cases inspected");
-    require(!num2_set_default_prec_bits(original_precision), "restore precision default");
+    require(!num_set_default_prec_bits(original_precision), "restore precision default");
     sqlite3_finalize(rows); sqlite3_close(database);
 }
 
 static void sparse_sources(void)
 {
     selected = 1000;
-    size_t original_precision = num2_get_default_prec_bits();
+    size_t original_precision = num_get_default_prec_bits();
     static const unsigned gaps[] = {54, 64, 127, 128, 200, 1023, 1074, 1075, 2048, 6000};
     for (unsigned i = 0; i < sizeof(gaps) / sizeof(*gaps); ++i) {
         unsigned precision = gaps[i] + 8;
-        require(!num2_set_default_prec_bits(precision), "sparse capture precision");
+        require(!num_set_default_prec_bits(precision), "sparse capture precision");
         mpfr_t source;
         mpfr_init2(source, precision);
         for (unsigned variant = 0; variant < 6; ++variant) {
             mpfr_set_ui_2exp(source, 1, -(mpfr_exp_t)gaps[i], MPFR_RNDN);
             mpfr_add_ui(source, source, variant % 3 + 1, MPFR_RNDN);
             if (variant >= 3) mpfr_neg(source, source, MPFR_RNDN);
-            number2_t value = test_num2_from_mpfr(source);
+            number_t value = test_num_from_mpfr(source);
             check(value, floating_pair(source));
-            num2_destroy(&value);
+            num_destroy(&value);
         }
         mpfr_clear(source);
     }
-    require(!num2_set_default_prec_bits(original_precision), "restore sparse precision policy");
+    require(!num_set_default_prec_bits(original_precision), "restore sparse precision policy");
 }
 
 static void invalid_and_named(void)
 {
     selected = 1001;
-    require(same(num2_to_qfloat((number2_t){0}), QF_NAN) && errno == EINVAL, "invalid native pair indication");
-    size_t original_precision = num2_get_default_prec_bits();
+    require(same(num_to_qfloat((number_t){0}), QF_NAN) && errno == EINVAL, "invalid native pair indication");
+    size_t original_precision = num_get_default_prec_bits();
     static const unsigned precisions[] = {1, 53, 106, 128, 512, 1024, 6656, 53};
     for (unsigned i = 0; i < sizeof(precisions) / sizeof(*precisions); ++i) {
-        require(!num2_set_default_prec_bits(precisions[i]), "named generation precision");
+        require(!num_set_default_prec_bits(precisions[i]), "named generation precision");
         mpfr_t pi;
         mpfr_init2(pi, precisions[i] < 256 ? 256 : precisions[i]); mpfr_const_pi(pi, MPFR_RNDN);
-        check(NUM2_PI, floating_pair(pi));
+        check(NUM_PI, floating_pair(pi));
         mpfr_set_prec(pi, precisions[i]); mpfr_const_pi(pi, MPFR_RNDN);
-        number2_t snapshot = num2_const_prec(NUM2_PI, precisions[i]);
+        number_t snapshot = num_const_prec(NUM_PI, precisions[i]);
         check(snapshot, floating_pair(pi));
-        num2_destroy(&snapshot);
+        num_destroy(&snapshot);
         mpfr_clear(pi);
     }
-    require(!num2_set_default_prec_bits(original_precision), "restore named precision default");
+    require(!num_set_default_prec_bits(original_precision), "restore named precision default");
 }
 
 /* Stateful constructions cross owner-word boundaries and cancellation grids without decimal reference capture. */
 static void word_boundaries(void)
 {
     selected = 1002;
-    size_t original_precision = num2_get_default_prec_bits();
+    size_t original_precision = num_get_default_prec_bits();
     static const unsigned widths[] = {54, 55, 63, 64, 65, 66, 105, 106, 107, 117, 127, 128, 129, 256, 1024, 6656};
     static const int scales[] = {-1076, -1075, -1074, -1050, -1022, -600, 0, 600, 970, 1022, 1024};
     mpz_t digits;
@@ -240,7 +240,7 @@ static void word_boundaries(void)
     mpq_init(rational);
     for (unsigned i = 0; i < sizeof(widths) / sizeof(*widths); ++i) {
         unsigned width = widths[i];
-        require(!num2_set_default_prec_bits(width), "word-boundary precision");
+        require(!num_set_default_prec_bits(width), "word-boundary precision");
         mpfr_t source;
         mpfr_init2(source, width);
         for (unsigned variant = 0; variant < 4; ++variant) {
@@ -251,9 +251,9 @@ static void word_boundaries(void)
             if (variant & 2) mpz_neg(digits, digits);
             for (unsigned j = 0; j < sizeof(scales) / sizeof(*scales); ++j) {
                 mpfr_set_z_2exp(source, digits, scales[j], MPFR_RNDN);
-                number2_t value = test_num2_from_mpfr(source);
+                number_t value = test_num_from_mpfr(source);
                 check(value, floating_pair(source));
-                num2_destroy(&value);
+                num_destroy(&value);
             }
             /* Coprime odd neighbours force positive/negative exact subtraction residuals without reduction shortcuts. */
             mpz_set_ui(mpq_denref(rational), 0);
@@ -263,27 +263,27 @@ static void word_boundaries(void)
             mpq_canonicalize(rational);
             char *text = mpq_get_str(NULL, 10, rational);
             require(text != NULL, "independent exact rational fixture");
-            number2_t value = num2_create_from_string(text);
+            number_t value = num_create_from_string(text);
             check(value, exact_pair(rational));
-            num2_destroy(&value);
+            num_destroy(&value);
             free(text);
         }
         mpfr_clear(source);
     }
     mpq_clear(rational);
     mpz_clear(digits);
-    require(!num2_set_default_prec_bits(original_precision), "restore word-boundary precision default");
+    require(!num_set_default_prec_bits(original_precision), "restore word-boundary precision default");
 }
 
 /* Emit reference updates only by explicit maintenance request; ordinary runs never mutate test storage. */
 int main(int argc, char **argv)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     require(scope != NULL, "automatic temporary ownership");
     bool emit = argc == 2 && !strcmp(argv[1], "--emit-reference-sql");
     require(argc == 1 || emit, "valid explicit maintenance option");
     unsigned wanted = 0;
-    const char *selector = getenv("NUMBER2_QFLOAT_CASE");
+    const char *selector = getenv("NUMBER_QFLOAT_CASE");
     if (selector) {
         char *end = NULL;
         unsigned long parsed = strtoul(selector, &end, 10);

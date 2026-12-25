@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Evaluate independently widened F_D from complete original public numerical inputs.
@@ -27,5 +27,5 @@
  * coordinates. No candidate mathematical answer supplies digits. Number's default is restored;
  * callers serialise changes to that process-wide policy. Every temporary reference owner is released.
  */
-bool test_appell_reference(const number2_t *inputs, size_t variables, size_t working,
+bool test_appell_reference(const number_t *inputs, size_t variables, size_t working,
                            mpfr_ptr real, mpfr_ptr imaginary);

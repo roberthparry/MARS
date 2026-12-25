@@ -13,14 +13,14 @@
 #include <sqlite3.h>
 
 #include "string-t.h"
+#include "legacy_number-t.h"
 #include "number-t.h"
-#include "number2-t.h"
 #include "test_numeric_reference.h"
 #include "zeta_pair_reference.h"
 
-static number2_t operand(const char *text)
+static number_t operand(const char *text)
 {
-    return text && !strcmp(text, "@pi") ? NUM2_PI : num2_create_from_string(text);
+    return text && !strcmp(text, "@pi") ? NUM_PI : num_create_from_string(text);
 }
 
 /* Read complete source text before constructing the fixture at its own stored budget. */
@@ -38,54 +38,54 @@ bool test_zeta_pair_fixture_load(unsigned id, test_zeta_pair_fixture_t *fixture)
         result.precision = (size_t)sqlite3_column_int64(row, 0);
         result.cartesian = sqlite3_column_int(row, 3) != 0;
         result.domain_error = sqlite3_column_int(row, 5) != 0;
-        ok = !num2_set_default_prec_bits(result.precision);
-        number2_t real = ok ? operand((const char *)sqlite3_column_text(row, 1)) : (number2_t){0};
+        ok = !num_set_default_prec_bits(result.precision);
+        number_t real = ok ? operand((const char *)sqlite3_column_text(row, 1)) : (number_t){0};
         if (ok && sqlite3_column_type(row, 4) != SQLITE_NULL) {
             sqlite3_int64 shift = sqlite3_column_int64(row, 4);
             ok = shift >= -10000 && shift <= 10000;
-            number2_t offset = ok ? num2_ldexp(NUM2_ONE, (int)shift) : (number2_t){0};
-            number2_t adjusted = num2_is_valid(offset) ? num2_add(real, offset) : (number2_t){0};
-            num2_destroy(&offset); num2_destroy(&real);
+            number_t offset = ok ? num_ldexp(NUM_ONE, (int)shift) : (number_t){0};
+            number_t adjusted = num_is_valid(offset) ? num_add(real, offset) : (number_t){0};
+            num_destroy(&offset); num_destroy(&real);
             real = adjusted;
         }
         const char *imaginary = (const char *)sqlite3_column_text(row, 2);
-        number2_t part = imaginary ? operand(imaginary) : NUM2_ZERO;
-        result.source = result.cartesian ? num2_create_from_parts(real, part) : num2_clone(real);
-        num2_destroy(&real); num2_destroy(&part);
-        ok = ok && num2_is_valid(result.source);
+        number_t part = imaginary ? operand(imaginary) : NUM_ZERO;
+        result.source = result.cartesian ? num_create_from_parts(real, part) : num_clone(real);
+        num_destroy(&real); num_destroy(&part);
+        ok = ok && num_is_valid(result.source);
     }
     sqlite3_finalize(row); sqlite3_close(database);
     if (ok) *fixture = result;
-    else num2_destroy(&result.source);
+    else num_destroy(&result.source);
     return ok;
 }
 
-static bool original_coordinate(number2_t source, mpfr_ptr output)
+static bool original_coordinate(number_t source, mpfr_ptr output)
 {
-    const char *name = num2_constant_name(source);
-    if (!name) return test_num2_real_to_mpfr(source, output);
+    const char *name = num_constant_name(source);
+    if (!name) return test_num_real_to_mpfr(source, output);
     if (strcmp(name, "π")) return false;
     mpfr_const_pi(output, MPFR_RNDN);
     return true;
 }
 
 /* Stored candidate coordinates are imported without recomputing their mathematical result. */
-bool test_zeta_pair_capture(number2_t source, mpc_ptr output)
+bool test_zeta_pair_capture(number_t source, mpc_ptr output)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
-    bool ok = test_num2_real_to_mpfr(real, mpc_realref(output)) &&
-              test_num2_real_to_mpfr(imaginary, mpc_imagref(output));
-    num2_destroy(&real); num2_destroy(&imaginary);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
+    bool ok = test_num_real_to_mpfr(real, mpc_realref(output)) &&
+              test_num_real_to_mpfr(imaginary, mpc_imagref(output));
+    num_destroy(&real); num_destroy(&imaginary);
     return ok;
 }
 
-static size_t source_budget(number2_t source)
+static size_t source_budget(number_t source)
 {
-    if (num2_constant_name(source)) return 0;
+    if (num_constant_name(source)) return 0;
     mpq_t exact;
     mpq_init(exact);
     size_t bits = 0;
-    if (test_num2_to_q(source, exact)) {
+    if (test_num_to_q(source, exact)) {
         size_t numerator = mpz_sizeinbase(mpq_numref(exact), 2), denominator = mpz_sizeinbase(mpq_denref(exact), 2);
         bits = numerator > denominator ? numerator : denominator;
     }
@@ -116,49 +116,49 @@ static bool real_reference(mpfr_srcptr input, size_t working, mpfr_ptr value, mp
     return ok;
 }
 
-static number_t reference_coordinate(mpfr_srcptr input, size_t working)
+static legacy_number_t reference_coordinate(mpfr_srcptr input, size_t working)
 {
     char *text = NULL;
-    if (mpfr_asprintf(&text, "%.*Re", (int)(working * .30103) + 20, input) < 0) return (number_t){0};
-    number_t result = num_create_from_string(text);
+    if (mpfr_asprintf(&text, "%.*Re", (int)(working * .30103) + 20, input) < 0) return (legacy_number_t){0};
+    legacy_number_t result = legacy_num_create_from_string(text);
     mpfr_free_str(text);
-    if (num_set_prec_bits(&result, working)) { num_destroy(&result); return (number_t){0}; }
+    if (legacy_num_set_prec_bits(&result, working)) { legacy_num_destroy(&result); return (legacy_number_t){0}; }
     return result;
 }
 
-static bool reference_capture(number_t source, mpfr_ptr output)
+static bool reference_capture(legacy_number_t source, mpfr_ptr output)
 {
-    size_t precision = num_get_effective_prec_bits(source);
-    number_t extended = num_const_prec(source, precision + 64);
-    string_t *text = num_is_finite(extended) ? num_to_string(extended) : NULL;
+    size_t precision = legacy_num_get_effective_prec_bits(source);
+    legacy_number_t extended = legacy_num_const_prec(source, precision + 64);
+    string_t *text = legacy_num_is_finite(extended) ? legacy_num_to_string(extended) : NULL;
     bool ok = text && !mpfr_set_str(output, string_c_str(text), 10, MPFR_RNDN);
-    string_free(text); num_destroy(&extended);
+    string_free(text); legacy_num_destroy(&extended);
     return ok;
 }
 
 static bool complex_reference(mpc_srcptr source, size_t working, mpc_ptr value, mpc_ptr derivative)
 {
-    size_t old = num_get_default_prec_bits();
-    NUM_SCOPE(scope);
-    if (!scope || num_set_default_prec_bits(working)) return false;
-    number_t a = reference_coordinate(mpc_realref(source), working);
-    number_t b = reference_coordinate(mpc_imagref(source), working);
-    number_t input = num_add(a, num_mul(NUM_I, b)), slope = {0};
-    bool ok = num_is_finite(input) && !num_set_prec_bits(&input, working);
-    number_t sum = ok ? num_zeta_pair(input, &slope) : (number_t){0};
-    ok = ok && num_is_finite(sum) && num_is_finite(slope) &&
-         reference_capture(num_real_part(sum), mpc_realref(value)) &&
-         reference_capture(num_imag_part(sum), mpc_imagref(value)) &&
-         reference_capture(num_real_part(slope), mpc_realref(derivative)) &&
-         reference_capture(num_imag_part(slope), mpc_imagref(derivative));
-    bool restored = !num_set_default_prec_bits(old);
+    size_t old = legacy_num_get_default_prec_bits();
+    LEGACY_NUM_SCOPE(scope);
+    if (!scope || legacy_num_set_default_prec_bits(working)) return false;
+    legacy_number_t a = reference_coordinate(mpc_realref(source), working);
+    legacy_number_t b = reference_coordinate(mpc_imagref(source), working);
+    legacy_number_t input = legacy_num_add(a, legacy_num_mul(LEGACY_NUM_I, b)), slope = {0};
+    bool ok = legacy_num_is_finite(input) && !legacy_num_set_prec_bits(&input, working);
+    legacy_number_t sum = ok ? legacy_num_zeta_pair(input, &slope) : (legacy_number_t){0};
+    ok = ok && legacy_num_is_finite(sum) && legacy_num_is_finite(slope) &&
+         reference_capture(legacy_num_real_part(sum), mpc_realref(value)) &&
+         reference_capture(legacy_num_imag_part(sum), mpc_imagref(value)) &&
+         reference_capture(legacy_num_real_part(slope), mpc_realref(derivative)) &&
+         reference_capture(legacy_num_imag_part(slope), mpc_imagref(derivative));
+    bool restored = !legacy_num_set_default_prec_bits(old);
     return ok && restored;
 }
 
 /* Two independent work budgets distinguish final rounding from a reference's own cancellation. */
-bool test_zeta_pair_reference(number2_t source, size_t guard, mpc_ptr value, mpc_ptr derivative)
+bool test_zeta_pair_reference(number_t source, size_t guard, mpc_ptr value, mpc_ptr derivative)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
     size_t precision = (size_t)mpfr_get_prec(mpc_realref(value));
     size_t real_bits = source_budget(real), imaginary_bits = source_budget(imaginary);
     size_t budget = real_bits > imaginary_bits ? real_bits : imaginary_bits;
@@ -168,7 +168,7 @@ bool test_zeta_pair_reference(number2_t source, size_t guard, mpc_ptr value, mpc
     size_t working = (precision * 3 + 1) / 2 + guard;
     if (2 * budget + guard > working) working = 2 * budget + guard;
     bool ok = working <= 65536 && precision == (size_t)mpfr_get_prec(mpc_realref(derivative));
-    if (!ok) { num2_destroy(&real); num2_destroy(&imaginary); return false; }
+    if (!ok) { num_destroy(&real); num_destroy(&imaginary); return false; }
     mpc_t input;
     mpc_init2(input, working);
     ok = ok && original_coordinate(real, mpc_realref(input)) && original_coordinate(imaginary, mpc_imagref(input));
@@ -176,6 +176,6 @@ bool test_zeta_pair_reference(number2_t source, size_t guard, mpc_ptr value, mpc
         ok = real_reference(mpc_realref(input), working, mpc_realref(value), mpc_realref(derivative));
         mpfr_set_zero(mpc_imagref(value), 1); mpfr_set_zero(mpc_imagref(derivative), 1);
     } else if (ok) ok = complex_reference(input, working, value, derivative);
-    mpc_clear(input); num2_destroy(&real); num2_destroy(&imaginary);
+    mpc_clear(input); num_destroy(&real); num_destroy(&imaginary);
     return ok;
 }

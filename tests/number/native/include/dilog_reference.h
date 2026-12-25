@@ -5,11 +5,11 @@
  * Complex tests and owning benchmarks share widened MPC analytic-path, reciprocal-power and mapped-power references.
  * It supplies independent rounded coordinates and defining-power error enclosures, never native implementation digits.
  * Real inverse fixtures instead certify trial roots with directed forward rounding-cell endpoints.
- * Number2's public interface remains number2-t.h; this declaration exposes no concrete storage.
+ * Number's public interface remains number-t.h; this declaration exposes no concrete storage.
  */
 #pragma once
-#if !defined(MARS_NUMBER2_DILOG_REFERENCE_ACCESS)
-#error "Define MARS_NUMBER2_DILOG_REFERENCE_ACCESS immediately before this header"
+#if !defined(MARS_NUMBER_DILOG_REFERENCE_ACCESS)
+#error "Define MARS_NUMBER_DILOG_REFERENCE_ACCESS immediately before this header"
 #endif
 
 #include <stdbool.h>
@@ -17,7 +17,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 
 /**
  * @brief Independently round a non-real dilogarithm through analytic continuation or reciprocal powers.
@@ -40,7 +40,7 @@
  * transfers or retained addresses occur; callers clear both MPFR destinations. Separate immutable
  * fixtures and disjoint destinations permit independent calls. Never call inside timed benchmark work.
  */
-bool test_dilog_complex_reference(number2_t real, number2_t imaginary, size_t working,
+bool test_dilog_complex_reference(number_t real, number_t imaginary, size_t working,
                                   mpfr_ptr output_real, mpfr_ptr output_imaginary);
 
 /**
@@ -56,7 +56,7 @@ bool test_dilog_complex_reference(number2_t real, number2_t imaginary, size_t wo
  * both destinations; no source/default/host-mode mutation or retained address occurs. Independent immutable
  * fixtures and disjoint destinations are reentrant. Do not call during timed implementation work.
  */
-bool test_dilog_complex_reference_path(number2_t real, number2_t imaginary, size_t working,
+bool test_dilog_complex_reference_path(number_t real, number_t imaginary, size_t working,
                                         mpfr_ptr output_real, mpfr_ptr output_imaginary);
 
 /**
@@ -73,7 +73,7 @@ bool test_dilog_complex_reference_path(number2_t real, number2_t imaginary, size
  * do not require a relative precision decision. Source/default/host-mode state remains unchanged; callers
  * clear both destinations. Independent fixtures permit reentrant use outside timed native operations.
  */
-bool test_dilog_complex_work_reference(number2_t real, number2_t imaginary, size_t working,
+bool test_dilog_complex_work_reference(number_t real, number_t imaginary, size_t working,
                                        mpc_ptr output, mpfr_ptr radius);
 
 /**
@@ -92,7 +92,7 @@ bool test_dilog_complex_work_reference(number2_t real, number2_t imaginary, size
  * result. Independent immutable inputs and disjoint destinations permit reentrant calls. Never time
  * this reference as part of either numerical implementation's operation.
  */
-bool test_dilog_inverse_reference(number2_t source, size_t extra, mpfr_ptr result);
+bool test_dilog_inverse_reference(number_t source, size_t extra, mpfr_ptr result);
 
 /**
  * @brief Independently enclose both rounded coordinates of the local complex inverse Li2 germ.
@@ -111,5 +111,5 @@ bool test_dilog_inverse_reference(number2_t source, size_t extra, mpfr_ptr resul
  * address occurs. Callers clear both outputs. Independent immutable fixtures are reentrant; keep
  * reference work outside every timed implementation operation.
  */
-bool test_dilog_complex_inverse_reference(number2_t real, number2_t imaginary, size_t working,
+bool test_dilog_complex_inverse_reference(number_t real, number_t imaginary, size_t working,
                                           mpfr_ptr output_real, mpfr_ptr output_imaginary);

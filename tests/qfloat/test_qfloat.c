@@ -119,6 +119,25 @@ static void test_qf_log_references(void)
     TEST_ASSERT_TRUE(qf_isnan(qf_log(QF_NAN)), "logarithm preserves NaN");
 }
 
+static void test_qf_constant_reference_case(const void *data)
+{
+    static const qfloat_t *const constants[] = {&QF_PI_SQUARED, &QF_2PI_CUBED};
+    const test_database_case_t *row = data;
+    unsigned index = 0;
+    qfloat_t expected = QF_NAN;
+    bool parsed = sscanf(string_c_str(row->input), "%u", &index) == 1 &&
+                  index < sizeof constants / sizeof *constants &&
+                  sscanf(string_c_str(row->expected), "%la %la", &expected.hi, &expected.lo) == 2;
+    TEST_ASSERT_TRUE(parsed && qf_eq(*constants[index], expected),
+                     "reflection constants retain both independently generated high-precision components");
+}
+
+static void test_qf_constant_references(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "qfloat.constant_references", "tests.test_qf_constant_references",
+                            test_qf_constant_reference_case);
+}
+
 static qfloat_t reference_mul_double(qfloat_t left, qfloat_t right)
 {
     return qf_mul_double(left, right.hi);
@@ -505,6 +524,7 @@ int tests_main()
     TEST_RUN_IN_GROUP(test_qf_random, tests, "qfloat,random,precision");
     TEST_RUN_IN_GROUP(test_qf_exp_references, tests, "qfloat,exp,reference,precision");
     TEST_RUN_IN_GROUP(test_qf_log_references, tests, "qfloat,log,reference,precision");
+    TEST_RUN_IN_GROUP(test_qf_constant_references, tests, "qfloat,constants,reference,precision");
     TEST_RUN_IN_GROUP(test_qf_arithmetic_references, tests, "qfloat,arithmetic,reference,precision");
     TEST_RUN_IN_GROUP(test_qf_transcendental_references, tests, "qfloat,transcendental,reference,precision");
     TEST_RUN_IN_GROUP(test_qf_error_references, tests, "qfloat,error,normal,reference,precision");

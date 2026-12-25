@@ -6,7 +6,7 @@
  * It expands an exact quotient midpoint into shifted divisor words, applies a one-unit displacement
  * and derives the nearest-even answer directly from parity. Only ordinary unsigned C arithmetic is
  * used. No numerical implementation, precision policy, reference engine or mutable global state is
- * involved. Public numerical callers use number2-t.h rather than this test-support interface.
+ * involved. Public numerical callers use number-t.h rather than this test-support interface.
  */
 #ifndef MARS_TEST_DIVISION_FIXTURE_H
 #define MARS_TEST_DIVISION_FIXTURE_H

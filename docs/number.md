@@ -12,48 +12,31 @@ rendering and borrowing rules.
 
 ## Implementation organisation
 
-Related algorithms are grouped by function family, with common numerical kernels shared where needed:
+The public API is declared in `include/number-t.h`. Numerical code lives in
+`src/number/`, with private concrete modules grouped by responsibility:
 
-- `src/number/number_maths.c` defines the ordinary scalar dispatch for each
-  forward function and its inverse together. Shared root refinement receives
-  each family's forward value, derivative and branch bounds; backend promotion,
-  ownership and precision follow the same rules as other mathematical functions.
-- `src/number/number_bessel.c` contains the principal Bessel K and Y algorithms.
-  `number_cylindrical_series.c` contains Bessel I and Struve H/L,
-  their shared guarded series and cylindrical precision selection. Integral and half-integral
-  normalisation uses factorial identities; other complex orders share the
-  number module's guarded logarithmic-gamma implementation.
-- `src/number/number_special.c` contains Chebyshev and Hermite recurrences
-  together with the scalar signal functions. Both groups use the existing
-  generic numeric arithmetic and precision policy.
-- `src/number/number_appell.c` contains all four Appell functions, including F₁'s
-  linear total-degree recurrence and the guarded F₂–F₄ recurrences and finite polynomials.
-- `src/number/number_gamma.c` groups guarded complex gamma and logarithmic gamma,
-  staged inverse-gamma refinement, and checked binary splitting for the lower incomplete-gamma series.
-- `src/number/number_polygamma.c` selects bounded coefficient precision for asymptotic
-  digamma and polygamma corrections and supplies guarded reciprocal-power blocks for finite recurrences.
-- `src/number/number_lerch.c` groups real defining sums, weighted binomial blocks and
-  finite rational evaluations at non-positive integer orders. Real sums stay in MPFR arithmetic;
-  complex kernels retain their guarded MPC arithmetic and bounded result reuse.
-- `src/number/number_zeta.c` groups real and complex Euler–Maclaurin tails, finite Dirichlet
-  sums, shifted-sum blocks and bounded shifted-logarithm reuse. Values and order derivatives share
-  their existing convergence bounds, coefficient budgets and cache ownership.
-- `src/number/number_coefficients.c` owns bounded coefficient reuse;
-  `number_complex_bounds.c` supplies conservative convergence bounds.
-  `number_chi.c` contains direct Legendre chi summation.
-- `src/number/number_series_power.c` supplies checked exact machine-word
-  denominators for polylogarithm and Legendre chi series, with arbitrary-precision
-  fallback when the integer power does not fit.
-- `src/number/number_polylog_blocks.c` supplies guarded power blocks for real
-  and complex integer polylogarithms.
+- `numz/` supplies exact integers and their portable or selected assembly kernels.
+- `numq/` supplies reduced rational arithmetic.
+- `numf/` supplies real floating-point arithmetic and mathematical kernels.
+- `numr/` groups real integer, rational and floating values.
+- `numc/` supplies complex values with two independently represented real components.
 
-Scoped allocation declarations live in `src/number/number_internal.h`.
-Applications continue to use `number-t.h`; this organisation does not change
-the public API or ownership rules.
+The `number_*.c` files coordinate these modules, ownership, precision, presentation
+and mathematical families. Shared declaration-only interfaces live in
+`src/internal/`; concrete storage remains private to its owning module.
+Applications include `number-t.h` and use the ordinary public ownership rules.
+The native handle has a new binary layout: rebuild C consumers against the current
+header and library, as described in the [build guide](building.md).
+
+The former GNU-backed implementation is retained under `bench/number/reference/`
+for independent numerical verification and comparative benchmarks. Backend-specific
+notes below that refer to GMP, MPFR or MPC describe that archived implementation.
+They do not introduce a production dependency on those libraries. Historical
+timings remain recorded separately from native implementation qualification.
 
 Native application snapshots, including [Marscalc sessions](marscalc.md#what-is-remembered),
 retain numeric representations independently of display text: exact fractions,
-native floating-point words, signed zeros and MPFR significands with their
+native floating-point words, signed zeros and floating significands with their
 original precision. Restoring a snapshot does not re-evaluate expressions or
 resample a saved random value. Exact rational components remain exact even when
 the caller's current arithmetic precision is smaller than their denominators.
@@ -61,6 +44,27 @@ Marscalc uses the same lossless records for its retained Undo and Redo values,
 including when those histories are restored after reopening the application.
 The storage codec is a controlled internal
 interface; `num_to_string()` remains the ordinary display conversion API.
+
+Native qfloat construction retains the complete supplied value with a 106-bit
+working precision, including any small low component. Cloning or increasing its
+precision preserves those supplied digits; subsequent arithmetic rounds its
+result to the selected working precision. Exact fractions keep their fraction
+spelling in `num_to_string()`, independently of a decimal presentation preference.
+Session records preserve every supplied binary component too, even when their
+exact sum needs more digits than the selected working precision.
+Owned mathematical constant snapshots use their selected decimal digit budget
+for ordinary output, including at 53 and 106 bits.
+
+Square roots of exact catalogue radicands retain their mathematical identity,
+including when captured at a particular precision. Increasing the precision of
+such a value regenerates the root's digits. An ordinary floating-point value
+near a root does not acquire that identity.
+
+Comparisons between exact real values remain exact. When a real comparison
+includes a floating-point operand, exact operands are rounded to the common
+working precision before comparison; no tolerance is added. Complex equality
+compares both coordinates, while ordering requires real values. NaN is unequal
+to every value, including itself.
 
 The controlled numeric formatting interface also supports
 [Marscalc's explicit Frac presentation](marscalc.md#percentages-and-fractions).
@@ -125,6 +129,9 @@ follow the [expression-level definitions](expression.md#signal-functions-and-dis
 using the existing numeric precision policy. Step and pulse functions require real
 arguments; sinc has an entire complex continuation and an exact removable value
 of one at zero. Distributional impulses and principal values are not numeric APIs.
+At either real infinity, the rectangular, triangular and circular profiles return
+zero. Step returns zero at negative infinity and one at positive infinity. These
+limits do not admit NaN or genuinely non-real arguments to the ordered profiles.
 
 `num_sgn(x)` compares real inputs at their existing precision and returns an
 owning exact integer -1, zero or +1. Either signed zero gives zero, and signed
@@ -132,6 +139,11 @@ infinities give their signs. Finite non-real values return `x/abs(x)`: their
 direction with unit magnitude. Purely imaginary values give `i` or `-i`.
 Scaling avoids overflow when the unscaled magnitude would be too large.
 NaN and non-real infinite inputs return NaN. The input is unchanged.
+
+Principal logarithms on coordinate axes retain their proved rational multiples
+of π through precision changes. Complex powers can therefore retain a structural
+zero component when their phase is exactly a whole or half turn. Nearby non-axis
+inputs keep their nonzero components; no numerical zero tolerance is applied.
 
 README signum example:
 
@@ -147,7 +159,7 @@ int main(void)
     number_t sign = num_sgn(num_create_from_frac(-2, 3));
     fmt_print("sgn(-2/3) = {value:.0f}\n", FMT(value, num_to_double(sign)));
     number_t direction = num_sgn(num_create_from_string("3+4i"));
-    fmt_print("sgn(3 + 4i) = {direction:.1n}\n", FMT(direction));
+    fmt_print("sgn(3 + 4i) = {direction:0.0}\n", FMT(direction));
     return 0;
 }
 ```
@@ -158,6 +170,9 @@ Output:
 sgn(-2/3) = -1
 sgn(3 + 4i) = 0.6 + 0.8i
 ```
+
+The `0.0` mask requests decimal components. Native `n` presentation preserves the exact result
+`⅗ + ⅘i` for this input.
 
 README example (the scope owns temporary numbers):
 
@@ -184,13 +199,14 @@ rect(1/2) = 0.5
 
 It gives the library a single by-value public numeric handle that can represent:
 
-- exact integers via an internal MPZ-backed representation
-- exact rationals via an internal MPQ-backed representation
-- fixed-precision real values via `double` and `qfloat_t`
-- fixed-precision complex values via `double _Complex` and `qcomplex_t`
-- multiprecision real values via an internal MPFR-backed representation
-- multiprecision complex values via an internal `complex_t` with MPC-backed
-  acceleration for inexact complex operations
+- exact arbitrary-width integers
+- exact reduced rational numbers
+- real floating-point values at the selected precision
+- complex values whose real and imaginary components retain their own exactness
+
+These operations use MARS's native numerical implementation. GMP, MPFR and MPC
+are optional independent references for numerical verification and benchmarking;
+they are not production arithmetic dependencies.
 
 The goal is to let callers work at the level of "a number" without having to
 manually pick a backend for every operation.
@@ -203,16 +219,11 @@ such as `NUM_ZERO`, `NUM_HALF`, `NUM_PI`, `NUM_INF`, `NUM_I`, and their related
 tables are intentionally immortal during normal execution so shared constants
 cannot be cleared accidentally by ordinary value destruction.
 
-At process shutdown, the number layer now runs an automatic destructor that:
-
-- clears the coefficient caches used by higher special functions
-- clears any initialised GMP/MPFR backing storage owned by immortal `NUM_*`
-  constants
-- clears MPC cache state attached to the immortal imaginary constants
-- calls `mpfr_free_cache()` to release MPFR's process-local cache allocations
-
-This keeps normal ownership simple while allowing Valgrind to report that the
-test process exits with no reachable heap blocks left behind.
+Shared constant and coefficient data may remain available for the lifetime of
+the process. Applications must still release ordinary owned values or put their
+temporaries in a `NUM_SCOPE()`. No GNU numerical cache-cleanup call is required
+by the production implementation. Memory-tool verification is separate from
+ordinary accuracy tests; cache retention alone is not an ownership test.
 
 ## Public Representation
 
@@ -220,7 +231,7 @@ test process exits with no reachable heap blocks left behind.
 
 ```c
 typedef struct _number_t {
-    uint64_t storage[5];
+    uintptr_t storage[3];
 } number_t;
 ```
 
@@ -305,7 +316,8 @@ requested precision. The division by two is inside the square root.
 `NUM_CATALAN` and `NUM_APERY` supply Catalan's constant G and Apéry's
 constant ζ(3). The constant registry accepts `catalan` / `G` and
 `apery` / `ζ(3)`; both retain their identities through clones and storage.
-They use MPFR's `mpfr_const_catalan()` and `mpfr_zeta_ui(..., 3, ...)`.
+Their digits are generated by the native numerical implementation and checked
+against independent, wider reference values in the test suite.
 
 ```c
 #include "format-t.h"
@@ -337,18 +349,17 @@ values:
 - `num_const_prec(...)`
 - `num_const_prec_digits(...)`
 
-Cloning a named MPFR mathematical constant retains its identity. An explicit
+Cloning a named mathematical constant retains its identity. An explicit
 precision increase can therefore recompute that constant, rather than simply
 padding its previously rounded approximation with more digits. Ordinary
 computed values retain their existing approximation when widened.
 Borrowed shared mathematical constants also grow to the current working precision
 when it increases. Explicitly materialised, owned snapshots retain their chosen precision.
 
-Named MPFR mathematical constants are correctly rounded to their requested
-binary precision. Direct constants use MPFR's correctly rounded operations.
-Composed constants, including φ, π/6 and √(2π), use outward-rounded lower and
-upper bounds and increase working precision until both bounds round identically.
-Repeated reads and same-precision clones reuse the certified binary value.
+Named mathematical constants are evaluated at the requested binary precision.
+Native lower and upper bounds settle the final rounding for composed constants,
+including φ, π/6 and √(2π). Repeated reads and same-precision clones share immutable
+constant data, while explicit precision increases retain the mathematical identity.
 
 Native decimal output and the `n` / `N` brace presentations certify the final
 decimal rounding separately, using the retained identity rather than rounding
@@ -805,6 +816,11 @@ existing library implementation, so callers must link the MARS library.
 
 ### Elementary, Trigonometric, and Hyperbolic Functions
 
+Finite exponential arguments beyond the supported exponent range underflow to
+positive zero or overflow to positive infinity. For sufficiently negative arguments,
+`num_expm1` rounds to minus one. Representable tiny results remain nonzero;
+this range handling does not round small numbers to zero according to display precision.
+
 Named π constants retain their identity when materialised at a chosen precision.
 Addition or subtraction of rational π multiples, multiplication or division by a
 rational scalar, negation, copies and precision changes preserve the exact π
@@ -1114,8 +1130,10 @@ preimages can have Re(s) > 1. Complex targets have independently ordered upper a
 the negative index is not generally the conjugate of the positive-index result at the same complex target.
 This is height ordering, not continuation of numbered zeroes as the target varies.
 
-Native contours establish the ordinal before guarded arbitrary-precision refinement. Current finite
-resources limit indices and imaginary heights to 512, the right search boundary to 64, target precision
+Native contours establish the ordinal before guarded arbitrary-precision refinement. Upper-half-plane
+searches select the requested height interval without isolating preceding or later preimages. Each zero's
+copied search rectangle is cached independently; a cached higher index never implies that lower entries exist.
+Current finite resources limit indices and imaginary heights to 512, the right search boundary to 64, target precision
 to 65536 bits, and contour observations to two million. Unresolved boundary roots (including the target −1/2 at s = 0), height ties,
 cancellation or failed refinement return NaN rather than another branch. Native elementary error
 allowances and agreement at increasing precision remain experimental, not a universal rounding proof.
@@ -2008,6 +2026,10 @@ non-negative integer orders, the falling product `n(n−1)…(n−k+1)/k!` avoid
 coefficients within the usual precision budget. Thus C(1/2, 2) = −1/8 and C(−4, 3) = −20. Inexact operands,
 including π, keep their working precision; C(π, 3) is approximately 1.280108130702. Other lower arguments use
 the supported gamma continuation, retaining the signs of real gamma factors.
+For a non-integral lower argument, a denominator Gamma pole gives zero when the numerator is regular;
+for example C(−1/2, 1/2) = 0. A negative integral upper argument with a non-integral lower argument has
+an uncancelled numerator pole and fails with `EDOM`. These cases are distinct from the exact
+integer-order polynomial continuation described above.
 
 ```c
 #include <stdio.h>
@@ -2265,6 +2287,10 @@ It exercises the public `number_t` API across the representative arithmetic,
 elementary, and special-function workload used to track numeric performance.
 
 ## Benchmark Coverage
+
+The recorded tables below describe the archived GNU-backed implementation and
+are retained as historical performance evidence. They do not qualify the current
+native implementation against its replacement performance target.
 
 The dedicated `number_t` maths benchmark includes matching timing cases at:
 
@@ -3102,6 +3128,100 @@ For broader benchmark notes, see [`docs/benchmarks.md`](./benchmarks.md).
 
 ## API Reference
 
+### Exact interchange and checked conversions
+
+These calls borrow their inputs. Constructors return owning values released with `num_destroy()`;
+allocated C strings are released with `free()`. Failed checked conversions preserve their output
+arguments. The header documents individual size and domain limits.
+
+| API | Use and result |
+| :--- | :--- |
+| `num_create_from_base(text, base)` | Parse a signed integer without surrounding whitespace, in radix 2–62. Letters are case-insensitive through radix 36; higher radices distinguish uppercase and lowercase. |
+| `num_to_base(value, base)` | Return an allocated signed integer spelling in radix 2–62. |
+| `num_create_from_bytes(bytes, count, negative)` | Copy a big-endian unsigned magnitude and a separate sign into an exact integer. Leading zero bytes are accepted. |
+| `num_to_bytes(value, bytes, capacity, used)` | Export a minimal big-endian magnitude; query its required length with a null buffer. Zero requires zero bytes. The sign is obtained separately. |
+| `num_to_c_string(value)` | Return allocated numerical C text, retaining exact integer and fraction values. |
+| `num_create_from_parts(real, imaginary)` | Copy two independently represented real coordinates into an owning complex value. |
+| `num_to_long(value, output)` | Convert an integer exactly to a signed native long; return false if it does not fit. |
+| `num_to_ulong(value, output)` | Convert an integer exactly to an unsigned native long; negative inputs fail. |
+| `num_fits_integer(value, bits, is_signed)` | Test whether an integer fits the requested positive primitive width. |
+| `num_to_double_exp(value, exponent)` | Return a signed binary mantissa and separate exponent for an exact integer or fraction. Integer mantissas truncate; fraction mantissas round to nearest even. |
+| `fmt_scan_adapter_number()` | Obtain the borrowed, read-only Number scan adapter. Ordinary callers use `SCAN(value)` automatically. |
+
+### Exact integer and rational tools
+
+All arguments below must be integers unless fractions are explicitly admitted. Returned numerical
+values have independent ownership. Output handles must be distinct where the operation has several
+outputs; failures preserve those outputs.
+
+| API | Use and result |
+| :--- | :--- |
+| `num_addmul(accumulator, left, right)` | Compute `accumulator + left*right` exactly for integer or rational inputs. |
+| `num_submul(accumulator, left, right)` | Compute `accumulator - left*right` exactly for integer or rational inputs. |
+| `num_divmod_round(a, b, rounding, quotient, remainder)` | Divide using `NUMBER_TRUNCATE`, `NUMBER_FLOOR` or `NUMBER_CEILING`, preserving `a = quotient*b + remainder`. |
+| `num_divexact(a, b)` | Return the quotient only when the non-zero divisor divides the dividend exactly. |
+| `num_is_divisible(value, divisor)` | Test exact divisibility; a zero divisor divides only zero. |
+| `num_is_congruent(left, right, modulus)` | Test congruence; zero modulus requests ordinary equality. |
+| `num_iroot(value, degree)` | Return a truncated integer root. The degree must be positive, and negative values require an odd degree. |
+| `num_irootrem(value, degree, root, remainder)` | Also return the exact difference `value - root^degree`. |
+| `num_is_square(value)` | Test whether a non-negative integer is a perfect square. |
+| `num_is_power(value)` | Test whether an integer is a perfect power with exponent greater than one. |
+| `num_remove_factor(value, factor, reduced, multiplicity)` | Remove every occurrence of a factor of magnitude greater than one from a non-zero integer, retaining its sign. |
+| `num_popcount(value)` | Count set bits; negative integers have infinitely many and report `SIZE_MAX`. |
+| `num_hamdist(left, right)` | Count differing bits; differing signs report `SIZE_MAX`. |
+| `num_scan_bit(value, start, set)` | Find a one or zero bit at or above `start`, using infinite sign extension. Report `SIZE_MAX` when no representable position exists. |
+| `num_toggle_bit(value, index)` | Return an independent integer with the selected bit inverted. |
+| `num_jacobi(numerator, denominator)` | Return the Jacobi symbol for a positive odd denominator. |
+| `num_kronecker(numerator, denominator)` | Return the generalised symbol, also admitting zero, negative and even denominators. |
+| `num_legendre(numerator, prime)` | Return the Legendre symbol; the caller must supply a positive odd prime. |
+| `num_powmod_sec(base, exponent, modulus)` | Use the fixed-schedule modular-power interface with positive exponent and positive odd modulus. Its experimental security limitations are documented in the header. |
+
+The residue-symbol calls return −1, 0 or 1; a failure also returns zero and sets `errno`.
+Clear `errno` first when a caller needs to distinguish a genuine zero symbol from an error.
+Bit-count and bit-search functions also use `SIZE_MAX` for invalid input or an unrepresentable result.
+
+### Sequences, constants and elementary variants
+
+| API | Use and result |
+| :--- | :--- |
+| `num_multifactorial(n, step)` | Return the exact product `n*(n-step)*...`; the decrement must be positive. |
+| `num_primorial(n)` | Return the exact product of all primes not exceeding `n`. |
+| `num_fibonacci_pair(n, current, previous)` | Return `F(n)` and `F(n-1)` together; at zero the previous value is `F(-1)=1`. |
+| `num_lucas(n)` | Return the exact Lucas number, with `L(0)=2` and `L(1)=1`. |
+| `num_lucas_pair(n, current, previous)` | Return `L(n)` and `L(n-1)` together; at zero the previous value is `L(-1)=-1`. |
+| `num_pi()` | Return the shared immortal `NUM_PI` identity. |
+| `num_e()` | Return the shared immortal `NUM_E` identity. |
+| `num_is_immortal(value)` | Identify shared constants; destroying a local alias is harmless. Never mutate a global constant directly. |
+| `num_exp2(value)` | Evaluate the base-two exponential. |
+| `num_exp10(value)` | Evaluate the base-ten exponential. |
+| `num_expm1(value)` | Evaluate `exp(value)-1`, retaining small non-zero inputs. |
+| `num_log1p(value)` | Evaluate `log(1+value)`, retaining small inputs and principal complex branches. |
+| `num_log2(value)` | Evaluate the principal base-two logarithm. |
+
+The sequence functions return owning exact integers; paired functions return zero on success and
+preserve their destinations on failure. Constant accessors return immortal aliases, while
+`num_const_prec()` obtains an owned precision snapshot. Elementary results follow their source's
+effective precision, domains and failure rules in `number-t.h`.
+
+### Random distributions and reproducible streams
+
+`num_rand_norm()` returns a standard normal real sample with mean zero and standard deviation one,
+rounded at the default precision. Rounding discretises the distribution; its finite-precision
+variance need not be exactly one. It shares the automatically seeded per-thread stream used by
+`num_rand()`. Neither API is a cryptographic interface.
+
+| API | Use and result |
+| :--- | :--- |
+| `num_random_new(seed)` | Create a reproducible, independently owned integer generator. |
+| `num_random_free(random)` | Release that generator; a null pointer is allowed. |
+| `num_random_bits(random, bits)` | Return a uniform owning integer in `[0, 2^bits)`. |
+| `num_random_below(random, bound)` | Return a uniform owning integer below a positive integer bound. |
+| `num_random_runs(random, bits)` | Return an owning integer with alternating random-length bit runs for stress testing; this distribution is deliberately non-uniform. |
+
+Release generated numbers with `num_destroy()` and generators with `num_random_free()`.
+Generator state may advance on failure. Use separate generators in different threads, or serialise
+access to a shared generator. These reproducible streams are also unsuitable for cryptography.
+
 ### `num_constant_name()`
 
 Returns the public result described by constant name.
@@ -3291,6 +3411,32 @@ are preserved; values outside the scalar's range may overflow.
 qfloat_t num_to_qfloat(const number_t number);
 ```
 
+The leading double and its separately rounded residual can retain a sparse low component more than
+106 binary positions below the leading value. Give the source sufficient precision before doing the
+arithmetic: the double constructor itself always captures at 53 bits.
+
+```c
+#include <stdio.h>
+
+#include "number-t.h"
+
+int main(void)
+{
+    NUM_SCOPE(scope);
+    if (!scope || num_set_default_prec_bits(256)) return 1;
+    number_t one = num_create_from_double(1.0);
+    if (!num_is_valid(one) || num_set_prec_bits(&one, 256)) return 1;
+    number_t value = num_add(one, num_ldexp(one, -200));
+    qfloat_t pair = num_to_qfloat(value);
+    printf("hi=%a; lo=%a\n", pair.hi, pair.lo);
+    return pair.hi != 1.0 || pair.lo != 0x1p-200;
+}
+```
+
+```text
+hi=0x1p+0; lo=0x1p-200
+```
+
 ### `num_vsprintf_text()`
 
 Returns the public result described by vsprintf text.
@@ -3299,77 +3445,6 @@ Returns the public result described by vsprintf text.
 string_t *num_vsprintf_text(const char *fmt, va_list ap);
 ```
 
-### `number_inline_kind()`
-
-Returns the storage kind tag without validating the value. This trivial
-accessor remains inline.
-
-```c
-static inline uint32_t number_inline_kind(number_t number);
-```
-
-### `number_inline_make_qcomplex()`
-
-Constructs a fixed-precision complex value without changing its components.
-This trivial wrapper remains inline and calls the out-of-line component constructor.
-
-```c
-static inline number_t number_inline_make_qcomplex(qcomplex_t value);
-```
-
-### `number_inline_make_qcomplex_parts()`
-
-Constructs a fixed-precision complex value from its real and imaginary
-components. The implementation is out of line; the existing name is retained.
-
-```c
-number_t number_inline_make_qcomplex_parts(qfloat_t real, qfloat_t imag);
-```
-
-### `number_inline_make_qfloat()`
-
-Constructs a fixed-precision real value without changing its double-double
-components. The implementation is out of line; the existing name is retained.
-
-```c
-number_t number_inline_make_qfloat(qfloat_t value);
-```
-
-### `number_inline_qcomplex()`
-
-Extracts the stored complex value from a number using the qcomplex backend.
-The implementation is out of line; the existing name is retained.
-
-```c
-qcomplex_t number_inline_qcomplex(number_t number);
-```
-
-### `number_inline_qcomplex_imag()`
-
-Extracts the imaginary component from a number using the qcomplex backend.
-The implementation is out of line; the existing name is retained.
-
-```c
-qfloat_t number_inline_qcomplex_imag(number_t number);
-```
-
-### `number_inline_qcomplex_real()`
-
-Extracts the real component from a number using the qcomplex backend.
-The implementation is out of line; the existing name is retained.
-
-```c
-qfloat_t number_inline_qcomplex_real(number_t number);
-```
-
-### `number_inline_qfloat()`
-
-Extracts the stored double-double value from a number using the qfloat backend.
-The implementation is out of line; the existing name is retained.
-
-```c
-qfloat_t number_inline_qfloat(number_t number);
-```
 
 
 ## Chebyshev and Hermite polynomials
@@ -3568,7 +3643,7 @@ body td > .katex:has(.mfrac) {
 </style>
 
 Spreadsheet cell format masks are also accepted by typed interpolation. Exact integers,
-MPFR values and native low components retain their stored precision in decimal
+floating-point values and native low components retain their stored precision in decimal
 and scientific fields; rational fields use a guarded decimal coefficient.
 Positive/negative/zero/text sections, conditions, ANSI colours, percentages,
 scaling, fractions and numeric date serials follow the

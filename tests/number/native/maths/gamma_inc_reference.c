@@ -16,14 +16,16 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric_internal.h"
 #include "test_numeric_reference.h"
 #include "gamma_complex_reference.h"
 #include "gamma_inc_reference.h"
 
-static bool capture(number2_t source, mpfr_ptr destination)
+static bool capture(number_t source, mpfr_ptr destination)
 {
-    const char *name = num2_constant_name(source);
+    const char *name = num_constant_name(source);
     if (name && !strcmp(name, "π")) {
         mpfr_const_pi(destination, MPFR_RNDN);
         return true;
@@ -37,35 +39,35 @@ static bool capture(number2_t source, mpfr_ptr destination)
         mpfr_const_log2(destination, MPFR_RNDN);
         return true;
     }
-    return test_num2_real_to_mpfr(source, destination);
+    return test_num_real_to_mpfr(source, destination);
 }
 
-static bool import(number2_t source, mpc_ptr destination)
+static bool import(number_t source, mpc_ptr destination)
 {
-    number2_t real = num2_real_part(source), imaginary = num2_imag_part(source);
-    bool ok = num2_is_valid(real) && num2_is_valid(imaginary) &&
+    number_t real = num_real_part(source), imaginary = num_imag_part(source);
+    bool ok = num_is_valid(real) && num_is_valid(imaginary) &&
         capture(real, mpc_realref(destination)) && capture(imaginary, mpc_imagref(destination));
-    num2_destroy(&real);
-    num2_destroy(&imaginary);
+    num_destroy(&real);
+    num_destroy(&imaginary);
     return ok;
 }
 
-static size_t source_budget(number2_t source)
+static size_t source_budget(number_t source)
 {
-    size_t budget = num2_get_prec_bits(source);
-    if (num2_constant_name(source) && !num2_is_exact(source))
+    size_t budget = num_get_prec_bits(source);
+    if (num_constant_name(source) && !num_is_exact(source))
         return budget;
-    number2_t parts[] = {num2_real_part(source), num2_imag_part(source)};
+    number_t parts[] = {num_real_part(source), num_imag_part(source)};
     for (unsigned part = 0; part < 2; ++part) {
-        number2_t numerator = {0}, denominator = {0};
-        if (num2_get_fraction_parts(parts[part], &numerator, &denominator)) {
-            size_t a = num2_bit_length(numerator), b = num2_bit_length(denominator);
+        number_t numerator = {0}, denominator = {0};
+        if (number_real_fraction_parts(parts[part], &numerator, &denominator)) {
+            size_t a = num_bit_length(numerator), b = num_bit_length(denominator);
             if (a != SIZE_MAX && b != SIZE_MAX && a + b > budget)
                 budget = a + b;
         }
-        num2_destroy(&numerator);
-        num2_destroy(&denominator);
-        num2_destroy(parts + part);
+        num_destroy(&numerator);
+        num_destroy(&denominator);
+        num_destroy(parts + part);
     }
     return budget;
 }
@@ -184,7 +186,7 @@ static void integer_upper(mpc_srcptr z, unsigned shape, mpc_ptr result)
 }
 
 /* Keep source capture, the reference construction and final output rounding independently owned. */
-bool test_gamma_inc_reference(number2_t shape, number2_t coordinate, unsigned kind, size_t guard, mpc_ptr output)
+bool test_gamma_inc_reference(number_t shape, number_t coordinate, unsigned kind, size_t guard, mpc_ptr output)
 {
     if (!output || kind >= 4 || !guard)
         return false;

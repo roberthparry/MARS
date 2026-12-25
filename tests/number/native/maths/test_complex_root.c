@@ -17,7 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 
 static unsigned selected, assertions;
@@ -34,16 +34,16 @@ static void require(bool condition, const char *message)
 
 static void check(sqlite3_stmt *row)
 {
-    NUM2_SCOPE(scope);
+    NUM_SCOPE(scope);
     size_t precision = (size_t)sqlite3_column_int(row, 1);
     double real = ldexp(sqlite3_column_double(row, 2), sqlite3_column_int(row, 3));
     double imaginary = ldexp(sqlite3_column_double(row, 4), sqlite3_column_int(row, 5));
     unsigned signs = (unsigned)sqlite3_column_int(row, 6);
     if (signs & 1) real = -real;
     if (signs & 2) imaginary = -imaginary;
-    require(scope && !num2_set_default_prec_bits(precision), "selected ordinary precision and scope");
-    number2_t source = num2_create_from_cdouble(__builtin_complex(real, imaginary));
-    require(num2_is_valid(source), "original captured source");
+    require(scope && !num_set_default_prec_bits(precision), "selected ordinary precision and scope");
+    number_t source = num_create_from_cdouble(__builtin_complex(real, imaginary));
+    require(num_is_valid(source), "original captured source");
     mpc_t captured, work, value, expected, wider;
     mpc_init2(captured, precision); mpc_init2(work, precision + 512); mpc_init2(value, precision + 512);
     mpc_init2(expected, precision); mpc_init2(wider, precision);
@@ -63,19 +63,19 @@ static void check(sqlite3_stmt *row)
     mpfr_init2(observed, precision);
     for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         require(!fesetround(modes[mode]), "host rounding selection");
-        number2_t answer = num2_sqrt(source);
-        require(num2_is_valid(answer) && num2_is_finite(answer), "finite owning square root");
+        number_t answer = num_sqrt(source);
+        require(num_is_valid(answer) && num_is_finite(answer), "finite owning square root");
         for (unsigned part = 0; part < 2; ++part) {
-            number2_t coordinate = part ? num2_imag_part(answer) : num2_real_part(answer);
+            number_t coordinate = part ? num_imag_part(answer) : num_real_part(answer);
             mpfr_srcptr target = part ? mpc_imagref(expected) : mpc_realref(expected);
-            require(num2_get_prec_bits(coordinate) == precision, "physical coordinate precision");
-            require(test_num2_real_to_mpfr(coordinate, observed) && mpfr_equal_p(observed, target),
+            require(num_get_prec_bits(coordinate) == precision, "physical coordinate precision");
+            require(test_num_real_to_mpfr(coordinate, observed) && mpfr_equal_p(observed, target),
                     "complete coordinate significand");
-            require(!!signbit(num2_to_double(coordinate)) == !!mpfr_signbit(target), "coordinate sign");
-            num2_destroy(&coordinate);
+            require(!!signbit(num_to_double(coordinate)) == !!mpfr_signbit(target), "coordinate sign");
+            num_destroy(&coordinate);
         }
-        num2_destroy(&answer);
-        require(fegetround() == modes[mode] && num2_get_default_prec_bits() == precision,
+        num_destroy(&answer);
+        require(fegetround() == modes[mode] && num_get_default_prec_bits() == precision,
                 "host mode and precision default unchanged");
     }
     require(!fesetround(original_mode), "restore host rounding direction");
@@ -86,9 +86,9 @@ static void check(sqlite3_stmt *row)
 /* Read stable fixture identities without changing the database or any stored test selection. */
 int main(void)
 {
-    const char *filter = getenv("NUMBER2_COMPLEX_ROOT_CASE");
+    const char *filter = getenv("NUMBER_COMPLEX_ROOT_CASE");
     unsigned wanted = filter ? (unsigned)strtoul(filter, NULL, 10) : 0, inspected = 0;
-    size_t saved = num2_get_default_prec_bits();
+    size_t saved = num_get_default_prec_bits();
     sqlite3 *database = NULL;
     sqlite3_stmt *rows = NULL;
     require(sqlite3_open_v2("tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
@@ -103,7 +103,7 @@ int main(void)
     }
     require(status == SQLITE_DONE && inspected, "complete selected complex-root cursor");
     sqlite3_finalize(rows); sqlite3_close(database);
-    require(!num2_set_default_prec_bits(saved), "restore original precision default");
+    require(!num_set_default_prec_bits(saved), "restore original precision default");
     printf("Complex square roots: %u fixtures; %u ordinary assertions passed\n", inspected, assertions);
     return 0;
 }

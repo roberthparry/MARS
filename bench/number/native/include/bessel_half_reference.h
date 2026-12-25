@@ -3,7 +3,7 @@
  * @brief Independent closed half-order cylinder identities for optional numerical references.
  *
  * Reference generators and benchmarks use MPFR/MPC directly. Ordinary native tests consume
- * their persisted answers instead. No Number2 value or implementation enters these formulas.
+ * their persisted answers instead. No Number value or implementation enters these formulas.
  */
 #ifndef MARS_BESSEL_HALF_REFERENCE_H
 #define MARS_BESSEL_HALF_REFERENCE_H

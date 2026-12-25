@@ -13,7 +13,7 @@
 #include <mpc.h>
 #include <mpfr.h>
 
-#include "number2-t.h"
+#include "number-t.h"
 #include "test_numeric_reference.h"
 #include "lambert_sum_reference.h"
 
@@ -64,7 +64,7 @@ done:
 }
 
 /* Compare independently wider original-source evaluations before accepting a fixture's final rounding. */
-bool test_lambert_sum_reference(const number2_t inputs[3], unsigned weight, int order, size_t count,
+bool test_lambert_sum_reference(const number_t inputs[3], unsigned weight, int order, size_t count,
                                 bool cartesian, size_t extra, mpfr_ptr real, mpfr_ptr imaginary)
 {
     if (!inputs || !real || !imaginary || real == imaginary || extra < 256 ||
@@ -72,13 +72,13 @@ bool test_lambert_sum_reference(const number2_t inputs[3], unsigned weight, int 
         (count != SIZE_MAX && count > 100000) || extra > SIZE_MAX - (size_t)mpfr_get_prec(real)) {
         errno = EINVAL; return false;
     }
-    if (!count || num2_is_zero(inputs[0])) {
+    if (!count || num_is_zero(inputs[0])) {
         mpfr_set_zero(real, 1); mpfr_set_zero(imaginary, 1); return true;
     }
-    if (num2_is_real(inputs[0]) && num2_is_zero(inputs[2]) && !weight && !order && count == 1) {
+    if (num_is_real(inputs[0]) && num_is_zero(inputs[2]) && !weight && !order && count == 1) {
         mpq_t source, denominator, value;
         mpq_inits(source, denominator, value, NULL);
-        bool ok = test_num2_to_q(inputs[0], source);
+        bool ok = test_num_to_q(inputs[0], source);
         if (ok) {
             mpq_set_ui(denominator, 1, 1); mpq_sub(denominator, denominator, source);
             ok = mpq_sgn(denominator) != 0;
@@ -97,10 +97,10 @@ bool test_lambert_sum_reference(const number2_t inputs[3], unsigned weight, int 
     mpc_init2(sum, working); mpc_init2(coordinate, working); mpc_init2(initial, working);
     bool ok = true;
     for (unsigned k = 0; k < 3; ++k) {
-        number2_t r = num2_real_part(inputs[k]), i = num2_imag_part(inputs[k]);
-        ok = ok && test_num2_real_to_mpfr(r, mpc_realref(values[k])) &&
-                   test_num2_real_to_mpfr(i, mpc_imagref(values[k]));
-        num2_destroy(&r); num2_destroy(&i);
+        number_t r = num_real_part(inputs[k]), i = num_imag_part(inputs[k]);
+        ok = ok && test_num_real_to_mpfr(r, mpc_realref(values[k])) &&
+                   test_num_real_to_mpfr(i, mpc_imagref(values[k]));
+        num_destroy(&r); num_destroy(&i);
     }
     if (!mpfr_zero_p(mpc_imagref(values[1])) || mpfr_cmp_ui(mpc_realref(values[1]), 1)) {
         mpc_pow(initial, values[1], values[2], MPC_RNDNN); mpc_mul(w, values[0], initial, MPC_RNDNN);

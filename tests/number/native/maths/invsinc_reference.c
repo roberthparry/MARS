@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include <mpfr.h>
 
-#define MARS_NUMBER2_INVSINC_REFERENCE_ACCESS
+#define MARS_NUMBER_INVSINC_REFERENCE_ACCESS
 #include "invsinc_reference.h"
 
 bool invsinc_reference(mpfr_ptr output, mpfr_srcptr source, size_t working, size_t cancellation)

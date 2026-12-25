@@ -1,6 +1,6 @@
 /**
  * @file test_elementary.c
- * @brief Independent MPFR checks for native Number2 elementary mathematical families.
+ * @brief Independent MPFR checks for native Number elementary mathematical families.
  *
  * Dyadic fixtures and endpoint perturbations exercise function domains, signed zero and increasing
  * precision. Wide logarithms additionally straddle the AGM dispatch and cancellation boundaries using
@@ -16,11 +16,11 @@
 #include <mpfr.h>
 #include <stdlib.h>
 
-#include "number2-t.h"
-#define MARS_NUMBER2_DISPATCH_INTERNAL_ACCESS
-#include "number2_dispatch_internal.h"
-#define MARS_NUMBER2_MATH_INTERNAL_ACCESS
-#include "number2_math_internal.h"
+#include "number-t.h"
+#define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
+#include "number_dispatch_internal.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math_internal.h"
 #define MARS_NUMF_MATHS_INTERNAL_ACCESS
 #include "numf_maths.h"
 
@@ -217,12 +217,12 @@ static void binary_logarithm_powers(size_t requested)
 /* A named descriptor must not lose source precision when the result budget is smaller. */
 static void binary_logarithm_named(size_t requested)
 {
-    const number2_t constants[] = {NUM2_PHI, NUM2_PI, NUM2_E, NUM2_LN2};
+    const number_t constants[] = {NUM_PHI, NUM_PI, NUM_E, NUM_LN2};
     const size_t precisions[] = {1, 2, 16, 53, 64, 106, 256};
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
-    size_t saved_precision = num2_get_default_prec_bits();
+    size_t saved_precision = num_get_default_prec_bits();
     int saved_mode = fegetround();
-    if (num2_set_default_prec_bits(384))
+    if (num_set_default_prec_bits(384))
         abort();
     mpfr_t reference[4];
     for (size_t i = 0; i < 4; ++i)
@@ -241,7 +241,7 @@ static void binary_logarithm_named(size_t requested)
             for (size_t m = 0; m < sizeof(modes) / sizeof(*modes); ++m) {
                 if (fesetround(modes[m]))
                     abort();
-                check(NUMF_LOG2, num2_payload(constants + i), reference[i], precisions[p]);
+                check(NUMF_LOG2, num_payload(constants + i), reference[i], precisions[p]);
                 if (fegetround() != modes[m])
                     abort();
             }
@@ -249,7 +249,7 @@ static void binary_logarithm_named(size_t requested)
     }
     for (size_t i = 0; i < 4; ++i)
         mpfr_clear(reference[i]);
-    if (num2_set_default_prec_bits(saved_precision) || fesetround(saved_mode))
+    if (num_set_default_prec_bits(saved_precision) || fesetround(saved_mode))
         abort();
 }
 
@@ -1207,7 +1207,7 @@ static void atan_newton_boundaries(size_t requested)
 
 int main(int argc, char **argv)
 {
-    if (getenv("NUMBER2_PAIR_WORK_BOUNDS_ONLY")) {
+    if (getenv("NUMBER_PAIR_WORK_BOUNDS_ONLY")) {
         paired_work_bounds();
         printf("PASS pair work bounds: %zu comparisons\n", assertions);
         return 0;

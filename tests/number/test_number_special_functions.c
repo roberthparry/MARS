@@ -18,6 +18,7 @@
 
 #include "string-t.h"
 #include "test_database.h"
+#include "test_numeric_reference.h"
 #include "test_number.h"
 
 static void assert_number_close_text(const char *label, number_t got, const char *want_text,
@@ -163,12 +164,47 @@ static void restore_modified_test_precision(size_t *precision)
     (void)num_set_default_prec_bits(*precision);
 }
 
+/* The Stieltjes expansion of K0(x) alternates, and its first omitted term bounds the remainder.
+ * At x=1001, 64 terms enclose the full256-bit fixture. Independent512-bit elementary work and a
+ * relative2^-480 allowance also cover rounded coefficient accumulation and the prefactor. */
+static bool bessel_k_far_matches(number_t actual)
+{
+    size_t bits = num_get_prec_bits(actual);
+    if (!num_is_finite(actual) || !bits || bits > 384) return false;
+    mpfr_t term, sum, prefactor, centre, radius, lower, upper, slack;
+    mpfr_inits2(512, term, sum, prefactor, centre, radius, lower, upper, slack, (mpfr_ptr)0);
+    mpfr_set_ui(term, 1, MPFR_RNDN); mpfr_set_ui(sum, 1, MPFR_RNDN);
+    for (unsigned long k = 1; k <= 65; ++k) {
+        mpfr_mul_si(term, term, -(long)((2 * k - 1) * (2 * k - 1)), MPFR_RNDN);
+        mpfr_div_ui(term, term, 8 * k * 1001, MPFR_RNDN);
+        if (k <= 64) mpfr_add(sum, sum, term, MPFR_RNDN);
+    }
+    mpfr_const_pi(prefactor, MPFR_RNDN);
+    mpfr_div_ui(prefactor, prefactor, 2002, MPFR_RNDN);
+    mpfr_sqrt(prefactor, prefactor, MPFR_RNDN);
+    mpfr_set_si(slack, -1001, MPFR_RNDN); mpfr_exp(slack, slack, MPFR_RNDN);
+    mpfr_mul(prefactor, prefactor, slack, MPFR_RNDN);
+    mpfr_mul(centre, prefactor, sum, MPFR_RNDN);
+    mpfr_abs(radius, term, MPFR_RNDU); mpfr_mul_2ui(radius, radius, 1, MPFR_RNDU);
+    mpfr_set_ui_2exp(slack, 1, -480, MPFR_RNDN); mpfr_add(radius, radius, slack, MPFR_RNDU);
+    mpfr_mul(radius, radius, prefactor, MPFR_RNDU);
+    mpfr_sub(lower, centre, radius, MPFR_RNDD); mpfr_add(upper, centre, radius, MPFR_RNDU);
+    mpfr_t rounded_lower, rounded_upper, observed;
+    mpfr_inits2((mpfr_prec_t)bits, rounded_lower, rounded_upper, observed, (mpfr_ptr)0);
+    mpfr_set(rounded_lower, lower, MPFR_RNDN); mpfr_set(rounded_upper, upper, MPFR_RNDN);
+    bool ok = mpfr_equal_p(rounded_lower, rounded_upper) && test_num_to_mpfr(actual, observed) &&
+              mpfr_equal_p(observed, rounded_lower);
+    mpfr_clears(rounded_lower, rounded_upper, observed, (mpfr_ptr)0);
+    mpfr_clears(term, sum, prefactor, centre, radius, lower, upper, slack, (mpfr_ptr)0);
+    return ok;
+}
+
 /* Detached public results survive input scopes; helper temporaries must not escape as leaks. */
 void run_number_bessel_k_ownership_tests(void)
 {
     __attribute__((cleanup(restore_modified_test_precision))) size_t saved_precision = num_get_default_prec_bits();
     number_t k0, k1, k2, half_real, half_complex, opposite_half, singular, nonfinite, oversized;
-    number_t opposite_real, cut_half;
+    number_t opposite_real, cut_half, unsupported;
     bool real_results, retained_precision, rejected_inputs;
 
     ASSERT_EQ_INT(num_set_default_prec_bits(256u), 0);
@@ -188,6 +224,7 @@ void run_number_bessel_k_ownership_tests(void)
         singular = num_scope_detach(num_bessel_K(NUM_ZERO, NUM_ZERO));
         nonfinite = num_scope_detach(num_bessel_K(NUM_NAN, NUM_ONE));
         oversized = num_scope_detach(num_bessel_K(NUM_ZERO, num_create_from_long(1001)));
+        unsupported = num_scope_detach(num_bessel_K(num_create_from_frac(1, 4), num_create_from_long(1001)));
     }
     {
         NUM_SCOPE(scope);
@@ -215,8 +252,10 @@ void run_number_bessel_k_ownership_tests(void)
                                    num_create_from_qcomplex(qc_bessel_K(qc_make(QF_HALF, QF_ZERO),
                                                                        qc_make(QF_ONE, QF_ONE))),
                                    expected_complex, "1e-30");
-        rejected_inputs = num_is_nan(singular) && num_is_nan(nonfinite) && num_is_nan(oversized);
+        rejected_inputs = num_is_nan(singular) && num_is_nan(nonfinite) && num_is_nan(unsupported);
+        ASSERT_TRUE(bessel_k_far_matches(oversized));
     }
+    num_destroy(&unsupported);
     num_destroy(&oversized);
     num_destroy(&nonfinite);
     num_destroy(&singular);
@@ -1404,7 +1443,7 @@ void run_number_special_function_tests(void)
         number_t q = num_create_from_string("1/2");
         number_t one = num_create_from_long(1L);
         number_t two = num_create_from_long(2L);
-        number_t psi_two = number_qdigamma(q, two);
+        number_t psi_two = num_qdigamma(q, two);
         number_t psi_one = num_qdigamma(q, one);
         number_t recurrence = num_sub(psi_two, psi_one);
 

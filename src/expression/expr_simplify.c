@@ -30,6 +30,7 @@
  */
 
 #include <limits.h>
+#include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -69,6 +70,13 @@ static void *expr_xrealloc(void *ptr, size_t size)
 static expr_t *expr_new_const_owned_local(number_t value)
 {
     NUM_SCOPE_SUSPEND(saved_scope);
+    /* Exact cancellation of imaginary coefficients has no signed-zero cut side. */
+    if (num_is_complex_backend(value) && num_is_exact(value) && num_is_real(value)) {
+        number_t real = num_real_part(value);
+        expr_t *out = expr_new_const(real);
+        num_destroy(&real);
+        return out;
+    }
     expr_t *out = expr_new_const(value);
 
     return out;
@@ -1600,10 +1608,10 @@ int expr_inverse_trig_exact_pi_ratio(const expr_ops_t *ops, const number_t *in, 
     neg_half = num_neg(NUM_HALF);
     neg_sqrt2_over_two = num_neg(NUM_SQRT2_OVER_TWO);
     neg_sqrt3_over_two = num_neg(NUM_SQRT3_OVER_TWO);
-    sqrt3_over_three = num_div(NUM_SQRT3, three);
+    sqrt3_over_three = num_div(NUM_ONE, NUM_SQRT3);
     neg_sqrt3_over_three = num_neg(sqrt3_over_three);
     two_sqrt3 = num_mul(NUM_TWO, NUM_SQRT3);
-    two_sqrt3_over_three = num_div(two_sqrt3, three);
+    two_sqrt3_over_three = num_div(NUM_TWO, NUM_SQRT3);
     neg_two_sqrt3_over_three = num_neg(two_sqrt3_over_three);
     neg_sqrt3 = num_neg(NUM_SQRT3);
     neg_sqrt2 = num_neg(NUM_SQRT2);
@@ -3116,7 +3124,7 @@ expr_t *expr_simplify_neg_operator(const expr_t *expr, expr_t *a, expr_t *b)
     }
     /* neg(c) -> -c, but only for plain numeric literals. Named constants
      * and numeric-expression constants must keep their symbolic identity. */
-    if (expr_is_unnamed_const(a) && !a->binding_expr) {
+    if (expr_simplify_is_plain_real_const(a) && !a->binding_expr) {
         number_t c = num_neg(a->c);
         expr_t *out = expr_new_const_owned_local(c);
 
@@ -3804,8 +3812,8 @@ static expr_t *expr_simplify_try_squared_quotient_sum_product_local(const expr_t
         !expr_struct_eq(quotient->b, denominator))
         return NULL;
 
-    numerator_squared = expr_mul(quotient->a, quotient->a);
-    denominator_squared = expr_mul(denominator, denominator);
+    numerator_squared = expr_mul_simplify_owned(expr_clone(quotient->a), expr_clone(quotient->a));
+    denominator_squared = expr_mul_simplify_owned(expr_clone(denominator), expr_clone(denominator));
     sum = (numerator_squared && denominator_squared) ? expr_add(numerator_squared, denominator_squared) : NULL;
     if (sum && expr_collect_single_var(sum, &var) && var) {
         polynomial = expr_simplify_number_array_alloc_local(9u);
@@ -4216,6 +4224,37 @@ static long expr_simplify_poly_exponent_local(number_t value, size_t n)
     return -1L;
 }
 
+/* Exact polynomial arithmetic may capture an ordinary integral point without changing its value.
+ * Named irrational sources retain their algebra even when coarse rounding happens to produce an integer. */
+static bool expr_simplify_exact_polynomial_constant_local(const expr_t *expr, number_t *out)
+{
+    number_t value = num_new();
+    if (!expr_match_const_value(expr, &value))
+        return false;
+    if (!num_is_exact(value)) {
+        if (!num_is_real(value) || !num_is_finite(value) || !num_is_integer(value) || num_constant_name(value)) {
+            num_destroy(&value);
+            return false;
+        }
+        double small = num_to_double(value);
+        if (!isfinite(small) || small < (double)LONG_MIN || small >= -(double)LONG_MIN) {
+            num_destroy(&value);
+            return false;
+        }
+        number_t integer = num_create_from_long((long)small);
+        if (!num_eq(value, integer)) {
+            num_destroy(&integer);
+            num_destroy(&value);
+            return false;
+        }
+        num_destroy(&value);
+        value = integer;
+    }
+    num_destroy(out);
+    *out = value;
+    return true;
+}
+
 static bool expr_simplify_poly_degree_local(const expr_t *expr, const expr_t *var, size_t max_degree,
                                             size_t *degree_out)
 {
@@ -4238,7 +4277,7 @@ static bool expr_simplify_poly_degree_local(const expr_t *expr, const expr_t *va
         goto cleanup;
     }
 
-    if (expr_match_const_value(expr, &value)) {
+    if (expr_simplify_exact_polynomial_constant_local(expr, &value)) {
         *degree_out = 0u;
         ok = true;
         goto cleanup;
@@ -4304,7 +4343,7 @@ static bool expr_simplify_collect_poly_local(const expr_t *expr, const expr_t *v
         return true;
     }
 
-    if (expr_match_const_value(expr, &value)) {
+    if (expr_simplify_exact_polynomial_constant_local(expr, &value)) {
         expr_simplify_reset_number_array_local(out, n);
         num_destroy(&out[0]);
         out[0] = num_clone(value);
@@ -5363,7 +5402,8 @@ div_fallback_2:
         expr_free(b);
         return expr_new_const(NUM_ZERO);
     }
-    if (expr_is_unnamed_const(a) && !a->binding_expr && expr_is_unnamed_const(b) && !b->binding_expr) {
+    if (expr_simplify_is_plain_real_const(a) && !a->binding_expr &&
+        expr_simplify_is_plain_real_const(b) && !b->binding_expr) {
         number_t q = num_div(a->c, b->c);
 
         expr_free(a);
@@ -5804,6 +5844,11 @@ expr_t *expr_simplify_pow_d_operator(const expr_t *expr, expr_t *a, expr_t *b)
     }
 
     if (num_eq(exponent, NUM_TWO)) {
+        expr_t *radicand = expr_sqrt_radicand_owned(a);
+        if (radicand) {
+            expr_free(a);
+            return radicand;
+        }
         expr_t *cartesian_root_square = expr_simplify_try_cartesian_root_square_local(a);
 
         if (cartesian_root_square) {
@@ -6164,6 +6209,44 @@ static expr_t *expr_simplify_mark_current(expr_t *expr)
     return expr;
 }
 
+/* Rewrite stability observes stored undefined literals; it does not establish algebraic equality. */
+static bool expr_rewrite_number_equal(number_t left, number_t right)
+{
+    return num_eq(left, right) || (num_is_nan(left) && num_is_nan(right) &&
+        num_display_kind(left) == num_display_kind(right) && num_get_prec_bits(left) == num_get_prec_bits(right));
+}
+
+/* Keep the mathematical matcher strict: recognising an unchanged NaN-containing tree must never
+ * make NaN factors cancellable. Ordered children and binding metadata identify rewrite state only. */
+static bool expr_rewrite_state_equal(const expr_t *left, const expr_t *right)
+{
+    if (expr_struct_eq(left, right))
+        return true;
+    if (!left || !right || left->ops != right->ops)
+        return false;
+    if (expr_is_const(left)) {
+        const char *left_name = left->name ? left->name : "";
+        const char *right_name = right->name ? right->name : "";
+        return !strcmp(left_name, right_name) && expr_rewrite_number_equal(left->c, right->c) &&
+               expr_binding_expr_struct_eq(left->binding_expr, right->binding_expr);
+    }
+    if (expr_is_var(left))
+        return false;
+    if (expr_is_pow_d_expr(left) && !expr_rewrite_number_equal(left->c, right->c))
+        return false;
+    if (expr_is_formal_derivative(left)) {
+        if (left->formal_wrt_count != right->formal_wrt_count)
+            return false;
+        for (size_t i = 0; i < left->formal_wrt_count; ++i)
+            if (!expr_rewrite_state_equal(left->formal_wrts[i], right->formal_wrts[i]))
+                return false;
+    }
+    if (expr_is_arbitrary_function(left) &&
+        (!left->name || !right->name || strcmp(left->name, right->name)))
+        return false;
+    return expr_rewrite_state_equal(left->a, right->a) && expr_rewrite_state_equal(left->b, right->b);
+}
+
 static expr_t *expr_simplify_once(const expr_t *expr)
 {
     expr_t *out;
@@ -6249,7 +6332,7 @@ static expr_t *expr_simplify_once(const expr_t *expr)
 
     /* Rebuilt but unchanged trees are already fixed points. Recognise them before
      * revisiting fresh child chains, which otherwise repeat the same rewrites. */
-    if (out == expr || expr_struct_eq(out, expr))
+    if (expr_rewrite_state_equal(out, expr))
         return expr_simplify_mark_current(out);
 
     return out;
@@ -6295,7 +6378,7 @@ static expr_t *expr_simplify_impl(const expr_t *expr)
             return expr_simplify_mark_current(next);
         }
 
-        if (expr_struct_eq(next, cur)) {
+        if (expr_rewrite_state_equal(next, cur)) {
             expr_free(cur);
             return expr_simplify_mark_current(next);
         }

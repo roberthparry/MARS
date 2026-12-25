@@ -6784,3 +6784,24 @@ INSERT OR IGNORE INTO qcomplex_cases(name,operation,input,expected,precision) VA
 INSERT OR IGNORE INTO qcomplex_cases(name,operation,input,expected,precision) VALUES ('round11_magnitude_2861','magnitude_comparison','1 0x1.8p+101 0x0p+0 0x1p+102 0x0p+0 0x1.4p+102 0x1.4p-3','1',31);
 INSERT OR IGNORE INTO qcomplex_cases(name,operation,input,expected,precision) VALUES ('round11_magnitude_2862','magnitude_comparison','2 0x1.8p+101 0x0p+0 0x1p+102 0x0p+0 0x1.4p+102 0x1.4p-3','0',31);
 INSERT OR IGNORE INTO qcomplex_cases(name,operation,input,expected,precision) VALUES ('round11_magnitude_2863','magnitude_comparison','3 0x1.8p+101 0x0p+0 0x1p+102 0x0p+0 0x1.4p+102 0x1.4p-3','0',31);
+-- Independent 512- and 768-bit archived polygamma references for exact binary64 coordinates.
+INSERT INTO qcomplex_cases(name,operation,input,expected,precision) VALUES
+    ('polygamma_0_0','transcendental_components','27 0x1.3333333333333p+0 0 0x1.3333333333333p-2 0','-0x1.ce65f254c6f52p-3 0x1.bf51667c6648cp-58 0x1.7731b4174e23ap-2 0x1.e864bd729d4ap-56',28),
+    ('polygamma_0_1','transcendental_components','27 0x1p-1 0 0x1.999999999999ap-3 0','-0x1.abda4e7becb78p+0 0x1.fa62ba72119b8p-55 0x1.bfe152f36686cp-1 0x1.58891904149ddp-55',28),
+    ('polygamma_0_2','transcendental_components','27 -0x1p-2 0 0x1.8p-2 0','0x1.cc8fae9b6f572p-2 0x1.bfb9009a2d0f3p-56 0x1.546294168de9ep+1 0x1.c2f450b97f47ap-53',28),
+    ('polygamma_0_3','transcendental_components','27 0x1p+1 0 0x1p+0 0','0x1.307601bf4247bp-1 -0x1.b27d3cf8e2a3p-55 0x1.2741d21ca8b54p-1 -0x1.a20966d127d66p-56',28),
+    ('polygamma_0_4','transcendental_components','27 0x1p+1 0 0x1.f4p+7 0','0x1.615fe65057ad6p+2 -0x1.6f8343d8825fcp-54 0x1.90967f0b5bc7ep+0 -0x1.4939e361d1a8bp-55',28),
+    ('polygamma_0_5','transcendental_components','27 -0x1.800346dc5d639p+1 0 0x1.a36e2eb1c432dp-13 0','0x1.f4505f4e8cd9dp+10 0x1.449eef3601b7dp-44 0x1.f40004ecd2bp+11 0x1.456fd612a05b8p-44',28),
+    ('polygamma_1_0','transcendental_components','28 0x1.3333333333333p+0 0 0x1.3333333333333p-2 0','0x1.225bd32b74a1bp+0 0x1.262615f1fe593p-56 -0x1.9ae6d814d7024p-2 0x1.bfc12ab36c538p-58',28),
+    ('polygamma_1_1','transcendental_components','28 0x1p-1 0 0x1.999999999999ap-3 0','0x1.b3c26fb78e0a6p+1 -0x1.8a19b3f7cad12p-55 -0x1.4509cc7a7c20ep+1 0x1.793c34076ae58p-55',28),
+    ('polygamma_1_2','transcendental_components','28 -0x1p-2 0 0x1.8p-2 0','-0x1.50b7ba65d6574p-2 0x1.9869ff6d2394bp-57 0x1.9ad5baac13dd7p+1 0x1.ea74f92ab322ep-53',28),
+    ('polygamma_1_3','transcendental_components','28 0x1p+1 0 0x1p+0 0','0x1.da1cb284288fbp-2 -0x1.e574999578a9fp-56 -0x1.2d4b8ece26645p-2 -0x1.82f4f226abad2p-56',28),
+    ('polygamma_1_4','transcendental_components','28 0x1p+1 0 0x1.f4p+7 0','0x1.92a3eaaa09c18p-16 -0x1.c523c082329ffp-71 -0x1.062289a1f523bp-8 -0x1.98d7f7363b5d7p-62',28),
+    ('polygamma_1_5','transcendental_components','28 -0x1.800346dc5d639p+1 0 0x1.a36e2eb1c432dp-13 0','-0x1.6e35f9fce1c13p+23 0x1.b20fe4b1701e7p-31 0x1.e847fffffec0bp+23 0x1.a119b6b0dd41bp-31',28),
+    ('polygamma_2_0','transcendental_components','29 0x1.3333333333333p+0 0 0x1.3333333333333p-2 0','-0x1.148378f355061p+0 0x1.a32b59a07a7dep-54 0x1.9e21c2a7cdc6dp-1 -0x1.38dad87c956e7p-64',28),
+    ('polygamma_2_1','transcendental_components','29 0x1p-1 0 0x1.999999999999ap-3 0','-0x1.85e9b3dc25c43p+2 -0x1.6317f50f49186p-54 0x1.7d300614249adp+3 0x1.21aa7b987d59p-51',28),
+    ('polygamma_2_2','transcendental_components','29 -0x1p-2 0 0x1.8p-2 0','-0x1.680d26539088fp+4 -0x1.1f4baa507759ep-52 0x1.f2f3bb1186ce3p+2 -0x1.baee9db6aae5cp-53',28),
+    ('polygamma_2_3','transcendental_components','29 0x1p+1 0 0x1p+0 0','-0x1.0d341edfe10fap-3 -0x1.844ed1847330ap-60 0x1.110d71de780e3p-2 0x1.474e29f8b82aep-56',28),
+    ('polygamma_2_4','transcendental_components','29 0x1p+1 0 0x1.f4p+7 0','0x1.0c68548bdfef8p-16 -0x1.2cf8dc492e966p-72 0x1.9c4a5c737ddd5p-23 0x1.2f69e9996c53ep-80',28),
+    ('polygamma_2_5','transcendental_components','29 -0x1.800346dc5d639p+1 0 0x1.a36e2eb1c432dp-13 0','-0x1.47d356ffff842p+37 0x1.fd1056b3fe89cp-17 -0x1.dcd64fffe0b79p+34 0x1.e2245994dd622p-20',28)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected,precision=excluded.precision;
