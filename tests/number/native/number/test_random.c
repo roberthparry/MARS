@@ -21,9 +21,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_RANDOM_INTERNAL_ACCESS
-#include "number_random_internal.h"
+#include "number_random.h"
 
 static _Atomic size_t assertions;
 static _Thread_local const char *context;

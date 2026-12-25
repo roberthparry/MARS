@@ -16,13 +16,13 @@
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMZ_SEQUENCES_INTERNAL_ACCESS
 #include "numz_sequences.h"
 #define MARS_NUMZ_PRODUCTS_INTERNAL_ACCESS

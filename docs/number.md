@@ -10,6 +10,25 @@ header or runtime registration is needed. Capturing allocates no memory;
 the immutable module-owned adapter validates presentations and preserves native
 rendering and borrowing rules.
 
+## API organisation
+
+The declarations in [`number-t.h`](../include/number-t.h) and the [API reference](#api-reference)
+follow the same order. Related functions stay together within each group; shared constants and
+their lookup and snapshot helpers form the final group.
+
+| Group | Facilities |
+| :--- | :--- |
+| [1. Types and handle](#1-types-and-handle) | Numerical values, presentation policies, scopes, generators and factorisation results. |
+| [2. Construction, replacement and lifetime](#2-construction-replacement-and-lifetime) | Constructors, setters, cloning, destruction, temporary scopes and random real values. |
+| [3. Queries and comparisons](#3-queries-and-comparisons) | Validity, exactness, classification, signs, components and ordering. |
+| [4. Arithmetic](#4-arithmetic) | Basic operations, accumulated products, powers, scaling and integer division. |
+| [5. Number theory and integer operations](#5-number-theory-and-integer-operations) | GCD, modular arithmetic, roots, primes, factors, sequences, bit operations and integer generators. |
+| [6. Precision and conversion](#6-precision-and-conversion) | Precision settings, significand queries, primitive conversions and text or byte interchange. |
+| [7. Elementary functions](#7-elementary-functions) | Exponentials, logarithms, circular and hyperbolic functions, roots and rounding. |
+| [8. Special functions](#8-special-functions) | Gamma, zeta, probability, cylindrical, hypergeometric and polynomial families. |
+| [9. Formatting and scanning](#9-formatting-and-scanning) | Presentation queries, DMS, printf-style output and `FMT`/`SCAN` adapters. |
+| [10. Constants](#10-constants) | Immortal values, names, lookup and owned precision snapshots. |
+
 ## Implementation organisation
 
 The public API is declared in `include/number-t.h`. Numerical code lives in
@@ -22,9 +41,22 @@ The public API is declared in `include/number-t.h`. Numerical code lives in
 - `numc/` supplies complex values with two independently represented real components.
 
 The `number_*.c` files coordinate these modules, ownership, precision, presentation
-and mathematical families. Shared declaration-only interfaces live in
-`src/internal/`; concrete storage remains private to its owning module.
+and mathematical families. Their dispatch, concrete-value interfaces and mathematical work declarations
+belong to `src/number/internal/`, for Number's implementation and its own verification clients.
+Other modules use only three declaration-only facades in `src/internal/`: `number_internal.h`
+for symbolic identities, precision conversion and scoped results; `number_format_internal.h`
+for native presentation; and `number_storage_internal.h` for lossless session records.
+These facades expose numerical handles and bounded views, rather than backend layouts or dispatch tables.
+Concrete storage remains private to its owning module.
 Applications include `number-t.h` and use the ordinary public ownership rules.
+The ordinary Number regression target builds without external numerical development libraries.
+Live GMP, MPFR and MPC comparisons remain available through `make -j1 bench-reference-tests`,
+with their original cases retained in a separate reference build; see [Testing MARS](testing.md#optional-reference-benchmarks).
+The main Makefile compiles the numerical objects directly into the MARS and Marscalc libraries.
+Shared build rules in `packaging/number.mk` select portable or native kernels for both the full
+repository and calculator-only source distributions; they also track each C source's actual header
+dependencies. The optional developer checks and comparative benchmarks have their own coordinators
+under `tests/number/native/` and `bench/number/native/`, as described in [Testing MARS](testing.md).
 The native handle has a new binary layout: rebuild C consumers against the current
 header and library, as described in the [build guide](building.md).
 
@@ -298,9 +330,16 @@ This applies to:
 
 - `num_create_from_string(...)` for decimal/scientific real input
 - inexact components of `num_create_from_string(...)` complex input
-- `num_new(...)`
 - `num_const(...)` when materialising inexact constants such as `NUM_PI`
 - promotion from exact values into multiprecision real or complex work
+
+`num_new()` constructs an exact zero. Use `num_new_with_prec_bits(bits)` when a
+floating zero at an explicit precision is required.
+
+Ordinary mixed arithmetic uses the greatest stored floating precision among its operands.
+Exact operands do not raise that budget. When all operands are exact and an operation needs
+a floating result, it uses the current default. Individual functions document exceptions,
+including precision-neutral order and branch selectors.
 
 Fixed-precision constructors deliberately keep their fixed precision:
 
@@ -793,7 +832,7 @@ owning `number_t`.
 | `num_pow_int(x, n)` | Raises `x` to an integer power; negative powers return the reciprocal of the corresponding positive power. |
 | `num_ldexp(x, n)` | Multiplies `x` by the exact binary scale `2^n`. |
 | `num_mul_pow10(x, n)` | Multiplies `x` by the decimal scale `10^n`. |
-| `num_sqr(x)` | Returns `x²`, preserving exact integer and rational arithmetic within the precision budget. |
+| `num_sqr(x)` | Returns `x²`, preserving exact integer and rational arithmetic. |
 | `num_abs(x)` | Returns the real magnitude `\|x\|`. |
 | `num_conj(x)` | Returns the complex conjugate; real inputs are unchanged. |
 | `num_real_part(x)` | Extracts the real component. |
@@ -802,9 +841,9 @@ owning `number_t`.
 | `num_floor(x)` | Returns the greatest integer not exceeding a real input; exact integer and rational inputs retain exactness regardless of the precision budget. |
 | `num_round(x)` | Returns the nearest integer, with exact halves away from zero; complex components are rounded independently. Exact integers and rationals are not converted to double, and non-finite inputs are preserved. |
 | `num_roundn(x, n)` | Rounds to signed decimal places; negative n rounds to powers of ten. Exact halves round away from zero. |
-| `num_rounds(x, n)` | Rounds to an unsigned count of significant decimal digits; zero digits returns NaN. Complex components are rounded independently. |
+| `num_rounds(x, n)` | Rounds to an unsigned count of significant decimal digits; zero digits returns an invalid value with `EDOM`. Complex components are rounded independently. |
 | `num_ceil(x)` | Returns the least integer not less than a real input. |
-| `num_hypot(x, y)` | Returns `sqrt(x² + y²)` with scaling that avoids needless overflow or underflow. |
+| `num_hypot(x, y)` | Returns the non-negative real norm `sqrt(abs(x)² + abs(y)²)`, including for complex operands. |
 
 The `num_add_slow`, `num_sub_slow`, `num_mul_slow`, and `num_div_slow`
 variants perform the same four operations through the full generic dispatcher.
@@ -928,6 +967,11 @@ the principal branch cuts of inverse circular and hyperbolic functions. Thus
 `num_asin(2)` and `num_acosh(1/2)` return complex principal values rather than
 discarding the imaginary component. The double and double-double backends keep
 their existing backend-specific precision and representation.
+
+For non-zero real `x` with `-1 < x < 1`, `num_acoth(x)` has real part `num_atanh(x)` and
+an imaginary part of magnitude `π/2`. Its sign follows the signed-zero rules of
+the composition `num_atanh(num_inv(x))`. Preserve the imaginary zero's sign
+when constructing complex inputs to select that composition's cut side.
 
 ### Special Functions
 
@@ -3128,59 +3172,225 @@ For broader benchmark notes, see [`docs/benchmarks.md`](./benchmarks.md).
 
 ## API Reference
 
-### Exact interchange and checked conversions
+The following groups follow the declaration order in [`number-t.h`](../include/number-t.h).
+Inputs are borrowed unless stated otherwise. Release owned numbers with `num_destroy()`,
+MARS strings with `string_free()` and allocated C strings with `free()`. The header gives
+each function's precise domain, branch, precision and failure contract.
 
-These calls borrow their inputs. Constructors return owning values released with `num_destroy()`;
-allocated C strings are released with `free()`. Failed checked conversions preserve their output
-arguments. The header documents individual size and domain limits.
+### 1. Types and handle
+
+| Type | Purpose |
+| :--- | :--- |
+| `number_t` | Owning numerical handle, passed and returned by value; treat its storage as opaque. |
+| `num_display_t` | Presentation preference, separate from the stored numerical value. |
+| `number_round_t` | Truncation, floor or ceiling policy for integer division. |
+| `num_random_t` | Opaque reproducible integer generator. |
+| `string_t` | MARS text type used by string conversions and formatting. |
+| `num_scope_t` | Opaque temporary lifetime scope belonging to the calling thread. |
+| `number_primality_t` | Proven-prime, composite or unresolved result. |
+| `number_factor_t` | One owned prime and its positive multiplicity. |
+| `number_factors_t` | Complete factorisation, released with `num_factors_free()`. |
+
+See [Public Representation](#public-representation) for the handle's ownership boundary.
+
+### 2. Construction, replacement and lifetime
+
+`num_new()` creates exact zero. The typed constructors capture their supplied values;
+`num_create_from_double()` and `num_create_from_cdouble()` use 53 bits, while their qfloat
+counterparts use 106 bits. Use `num_new_with_prec_bits()` for a floating zero at an explicit
+precision. [Parsing Policy](#parsing-policy) describes text literals.
 
 | API | Use and result |
 | :--- | :--- |
 | `num_create_from_base(text, base)` | Parse a signed integer without surrounding whitespace, in radix 2–62. Letters are case-insensitive through radix 36; higher radices distinguish uppercase and lowercase. |
-| `num_to_base(value, base)` | Return an allocated signed integer spelling in radix 2–62. |
 | `num_create_from_bytes(bytes, count, negative)` | Copy a big-endian unsigned magnitude and a separate sign into an exact integer. Leading zero bytes are accepted. |
-| `num_to_bytes(value, bytes, capacity, used)` | Export a minimal big-endian magnitude; query its required length with a null buffer. Zero requires zero bytes. The sign is obtained separately. |
-| `num_to_c_string(value)` | Return allocated numerical C text, retaining exact integer and fraction values. |
 | `num_create_from_parts(real, imaginary)` | Copy two independently represented real coordinates into an owning complex value. |
-| `num_to_long(value, output)` | Convert an integer exactly to a signed native long; return false if it does not fit. |
-| `num_to_ulong(value, output)` | Convert an integer exactly to an unsigned native long; negative inputs fail. |
-| `num_fits_integer(value, bits, is_signed)` | Test whether an integer fits the requested positive primitive width. |
-| `num_to_double_exp(value, exponent)` | Return a signed binary mantissa and separate exponent for an exact integer or fraction. Integer mantissas truncate; fraction mantissas round to nearest even. |
-| `fmt_scan_adapter_number()` | Obtain the borrowed, read-only Number scan adapter. Ordinary callers use `SCAN(value)` automatically. |
+| `num_clone(value)` | Obtain independent ownership; shared immortal constants retain their identity. |
+| `num_destroy(value)` | Release an owned value and clear its handle. |
 
-### Exact integer and rational tools
+Assignment alone does not create independent ownership. See [Ownership Model](#ownership-model)
+and [Temporary Scopes](#temporary-scopes) for cloning, cleanup and `NUM_SCOPE()`.
 
-All arguments below must be integers unless fractions are explicitly admitted. Returned numerical
-values have independent ownership. Output handles must be distinct where the operation has several
-outputs; failures preserve those outputs.
+`num_rand()` returns a uniform finite real in `[0,1)` at the default precision.
+`num_rand_norm()` returns a standard normal real sample with mean zero and standard deviation one,
+rounded at that precision. Rounding discretises the distribution; its finite-precision variance
+need not be exactly one. Both use the automatically seeded per-thread stream. Neither API is a
+cryptographic interface. See [Random values](#random-values) for the runnable uniform example.
+
+#### `num_create_from_text()`
+
+Parse the same numerical literals as `num_create_from_string()` from a borrowed MARS string,
+including fractions, finite decimals and complex components. The result is owned; the input
+is not retained. Invalid text returns an invalid handle.
+
+```c
+number_t num_create_from_text(const string_t *text);
+```
+
+#### `num_set_from_string()`
+
+Replace a live or cleared owning destination using the ordinary numerical literal parser.
+Return zero on success or minus one on failure, preserving the previous value on failure.
+
+```c
+int num_set_from_string(number_t *number, const char *text);
+```
+
+#### `num_set_from_text()`
+
+Perform the same transactional replacement from a borrowed MARS string. The string is not
+retained, and the return convention matches `num_set_from_string()`.
+
+```c
+int num_set_from_text(number_t *number, const string_t *text);
+```
+
+#### `num_destroy_slow()`
+
+Compatibility entry with the same ownership, handle-clearing and constant-alias rules as
+`num_destroy()`. A null pointer or already cleared handle is harmless.
+
+```c
+void num_destroy_slow(number_t *number);
+```
+
+#### `num_scope_is_active()`
+
+Return whether the calling thread has an active numerical lifetime scope. No scope is
+created and no value is adopted by this query.
+
+```c
+bool num_scope_is_active(void);
+```
+
+### 3. Queries and comparisons
+
+Classification, sign, component and comparison queries are grouped together. Use
+`num_is_valid()` to distinguish a live value from a cleared handle. The [comparison rules](#comparisons)
+explain ordered real comparisons and equality of complex coordinates. `num_real_part()` and
+`num_imag_part()` return independently owned real values.
+
+#### `num_is_exact()`
+
+True for an exact integer or rational, or a complex value whose two components are exact.
+Invalid values return false. Mathematical integrality is a separate property: an ordinary
+floating value such as `3.0` can be integral without being an exact-arithmetic value.
+
+```c
+bool num_is_exact(const number_t number);
+```
+
+#### `num_is_integer()`
+
+True for a mathematically integral finite value, including an integral floating value or a
+complex value with an integral real component and zero imaginary component. The query does
+not change the value's representation or precision.
+
+```c
+bool num_is_integer(const number_t number);
+```
+
+#### `num_is_finite()`
+
+True when the value, including both complex components, is finite. Invalid values return false.
+
+```c
+bool num_is_finite(const number_t number);
+```
+
+#### `num_is_nan()`
+
+True for an invalid handle or a value with a NaN component. A complex value can have NaN in
+one component and infinity in the other, so this and `num_is_inf()` can both return true.
+
+```c
+bool num_is_nan(const number_t number);
+```
+
+#### `num_is_inf()`
+
+True when either component is an infinity of either sign, even if the other component is NaN.
+Invalid handles return false.
+
+```c
+bool num_is_inf(const number_t number);
+```
+
+#### `num_is_one()`
+
+Test whether the numerical value is one without modifying it. Invalid input returns false.
+
+```c
+bool num_is_one(const number_t number);
+```
+
+#### `num_sign()`
+
+Return minus one, zero or one for a real value; either signed zero gives zero. A non-real
+value gives zero with `EDOM`. Use `num_sgn()` for a complex unit direction instead.
+
+```c
+int num_sign(const number_t number);
+```
+
+### 4. Arithmetic
+
+The [core arithmetic and component table](#core-arithmetic-and-components) covers sums,
+products, division, powers and scaling. Exact arithmetic retains exact results where defined.
+Floating division follows its classified zero, infinity and NaN rules; exact division by zero
+fails with `EDOM`.
 
 | API | Use and result |
 | :--- | :--- |
-| `num_addmul(accumulator, left, right)` | Compute `accumulator + left*right` exactly for integer or rational inputs. |
-| `num_submul(accumulator, left, right)` | Compute `accumulator - left*right` exactly for integer or rational inputs. |
-| `num_divmod_round(a, b, rounding, quotient, remainder)` | Divide using `NUMBER_TRUNCATE`, `NUMBER_FLOOR` or `NUMBER_CEILING`, preserving `a = quotient*b + remainder`. |
-| `num_divexact(a, b)` | Return the quotient only when the non-zero divisor divides the dividend exactly. |
+| `num_addmul(accumulator, left, right)` | Compute `accumulator + left*right`; exact inputs stay exact. Floating work is not promised a single fused rounding. |
+| `num_submul(accumulator, left, right)` | Compute `accumulator - left*right` with the same precision and ownership rules. |
+| `num_divmod_round(a, b, rounding, quotient, remainder)` | Divide integers using `NUMBER_TRUNCATE`, `NUMBER_FLOOR` or `NUMBER_CEILING`, preserving `a = quotient*b + remainder`. |
+| `num_divexact(a, b)` | Return an integer quotient only when the non-zero divisor divides the dividend exactly. |
+
+Integer division outputs must be distinct, initialised owning handles or cleared handles.
+Successful calls replace and release preceding values; failure preserves the destinations.
+
+#### `num_pow10()`
+
+Return the exact power `10^exponent10`. Negative exponents produce exact fractions.
+The result is owned and must be released with `num_destroy()` or a temporary scope.
+
+```c
+number_t num_pow10(int exponent10);
+```
+
+### 5. Number theory and integer operations
+
+Integer operations include divisibility, GCD, modular arithmetic, residue symbols, roots,
+primality, factors, exact sequences and bit operations. See the extended
+[integer and number-theory reference](#exact-integer-and-number-theory-functions).
+Output handles must be initialised or already own valid values, and must be distinct where
+several outputs are required. Failures preserve them; release successful numerical results
+with `num_destroy()`.
+
+| API | Use and result |
+| :--- | :--- |
 | `num_is_divisible(value, divisor)` | Test exact divisibility; a zero divisor divides only zero. |
 | `num_is_congruent(left, right, modulus)` | Test congruence; zero modulus requests ordinary equality. |
+| `num_kronecker(numerator, denominator)` | Return the generalised residue symbol, also admitting zero, negative and even denominators. |
+| `num_jacobi(numerator, denominator)` | Return the Jacobi symbol for a positive odd denominator. |
+| `num_legendre(numerator, prime)` | Return the Legendre symbol; the caller must supply a positive odd prime. |
+| `num_remove_factor(value, factor, reduced, multiplicity)` | Remove every occurrence of a factor of magnitude greater than one from a non-zero integer, retaining its sign. |
 | `num_iroot(value, degree)` | Return a truncated integer root. The degree must be positive, and negative values require an odd degree. |
 | `num_irootrem(value, degree, root, remainder)` | Also return the exact difference `value - root^degree`. |
 | `num_is_square(value)` | Test whether a non-negative integer is a perfect square. |
 | `num_is_power(value)` | Test whether an integer is a perfect power with exponent greater than one. |
-| `num_remove_factor(value, factor, reduced, multiplicity)` | Remove every occurrence of a factor of magnitude greater than one from a non-zero integer, retaining its sign. |
 | `num_popcount(value)` | Count set bits; negative integers have infinitely many and report `SIZE_MAX`. |
 | `num_hamdist(left, right)` | Count differing bits; differing signs report `SIZE_MAX`. |
 | `num_scan_bit(value, start, set)` | Find a one or zero bit at or above `start`, using infinite sign extension. Report `SIZE_MAX` when no representable position exists. |
 | `num_toggle_bit(value, index)` | Return an independent integer with the selected bit inverted. |
-| `num_jacobi(numerator, denominator)` | Return the Jacobi symbol for a positive odd denominator. |
-| `num_kronecker(numerator, denominator)` | Return the generalised symbol, also admitting zero, negative and even denominators. |
-| `num_legendre(numerator, prime)` | Return the Legendre symbol; the caller must supply a positive odd prime. |
 | `num_powmod_sec(base, exponent, modulus)` | Use the fixed-schedule modular-power interface with positive exponent and positive odd modulus. Its experimental security limitations are documented in the header. |
 
 The residue-symbol calls return −1, 0 or 1; a failure also returns zero and sets `errno`.
-Clear `errno` first when a caller needs to distinguish a genuine zero symbol from an error.
+Clear `errno` first when distinguishing a genuine zero symbol from an error.
 Bit-count and bit-search functions also use `SIZE_MAX` for invalid input or an unrepresentable result.
 
-### Sequences, constants and elementary variants
+#### Exact sequences
 
 | API | Use and result |
 | :--- | :--- |
@@ -3189,26 +3399,20 @@ Bit-count and bit-search functions also use `SIZE_MAX` for invalid input or an u
 | `num_fibonacci_pair(n, current, previous)` | Return `F(n)` and `F(n-1)` together; at zero the previous value is `F(-1)=1`. |
 | `num_lucas(n)` | Return the exact Lucas number, with `L(0)=2` and `L(1)=1`. |
 | `num_lucas_pair(n, current, previous)` | Return `L(n)` and `L(n-1)` together; at zero the previous value is `L(-1)=-1`. |
-| `num_pi()` | Return the shared immortal `NUM_PI` identity. |
-| `num_e()` | Return the shared immortal `NUM_E` identity. |
-| `num_is_immortal(value)` | Identify shared constants; destroying a local alias is harmless. Never mutate a global constant directly. |
-| `num_exp2(value)` | Evaluate the base-two exponential. |
-| `num_exp10(value)` | Evaluate the base-ten exponential. |
-| `num_expm1(value)` | Evaluate `exp(value)-1`, retaining small non-zero inputs. |
-| `num_log1p(value)` | Evaluate `log(1+value)`, retaining small inputs and principal complex branches. |
-| `num_log2(value)` | Evaluate the principal base-two logarithm. |
 
-The sequence functions return owning exact integers; paired functions return zero on success and
-preserve their destinations on failure. Constant accessors return immortal aliases, while
-`num_const_prec()` obtains an owned precision snapshot. Elementary results follow their source's
-effective precision, domains and failure rules in `number-t.h`.
+The sequence functions return owning exact integers. Paired functions return zero on success
+and replace both initialised destinations, preserving them on failure.
 
-### Random distributions and reproducible streams
+#### `num_factors_free()`
 
-`num_rand_norm()` returns a standard normal real sample with mean zero and standard deviation one,
-rounded at the default precision. Rounding discretises the distribution; its finite-precision
-variance need not be exactly one. It shares the automatically seeded per-thread stream used by
-`num_rand()`. Neither API is a cryptographic interface.
+Release a factorisation returned by `num_factors()`, including every owned prime and its
+array of entries. A null pointer is harmless; individual entries must not be freed separately.
+
+```c
+void num_factors_free(number_factors_t *factors);
+```
+
+#### Reproducible integer streams
 
 | API | Use and result |
 | :--- | :--- |
@@ -3220,192 +3424,74 @@ variance need not be exactly one. It shares the automatically seeded per-thread 
 
 Release generated numbers with `num_destroy()` and generators with `num_random_free()`.
 Generator state may advance on failure. Use separate generators in different threads, or serialise
-access to a shared generator. These reproducible streams are also unsuitable for cryptography.
+access to a shared generator. These reproducible streams are unsuitable for cryptography.
 
-### `num_constant_name()`
+### 6. Precision and conversion
 
-Returns the public result described by constant name.
+The [Precision Model](#precision-model) describes default and per-value budgets. Exact values
+have no stored floating precision. Ordinary mixed arithmetic uses the greatest stored floating
+precision, falling back to the default when all inputs are exact and a floating result is needed.
 
-```c
-const char *num_constant_name(number_t value);
-```
+#### `num_get_effective_prec_bits()`
 
-### `num_constant_value()`
-
-Reports whether the condition described by constant value holds.
-
-```c
-bool num_constant_value(const char *text, number_t *out);
-```
-
-### `num_constant_value_text()`
-
-Reports whether the condition described by constant value text holds.
-
-```c
-bool num_constant_value_text(const string_t *text, number_t *out);
-```
-
-### `num_create_from_text()`
-
-Creates or reconstructs the public value described by create from text.
-
-```c
-number_t num_create_from_text(const string_t *text);
-```
-
-### `num_destroy_slow()`
-
-Performs the public operation described by destroy slow.
-
-```c
-void num_destroy_slow(number_t *number);
-```
-
-### `num_factors_free()`
-
-Releases or clears the resources associated with factors free.
-
-```c
-void num_factors_free(number_factors_t *factors);
-```
-
-### `num_get_effective_prec_bits()`
-
-Returns the public result described by get effective prec bits.
+Return the stored precision of an inexact value, the current default for an exact value, or
+zero for an invalid handle. This does not round the value or change the default.
 
 ```c
 size_t num_get_effective_prec_bits(const number_t number);
 ```
 
-### `num_get_mantissa_bits()`
+#### `num_get_mantissa_bits()`
 
-Returns the public result described by get mantissa bits.
+Return the significant-bit length of a floating value's odd unsigned significand, excluding
+binary trailing zeros. This measures stored digits rather than precision capacity. Zero,
+invalid and exact integer/rational inputs return zero; complex inputs inspect their real component.
 
 ```c
 size_t num_get_mantissa_bits(const number_t number);
 ```
 
-### `num_get_mantissa_u64()`
+#### `num_get_mantissa_u64()`
 
-Reports whether the condition described by get mantissa u64 holds.
+Copy that non-zero unsigned significand when it fits in 64 bits. Return false and preserve
+the output otherwise. The sign is queried separately.
 
 ```c
 bool num_get_mantissa_u64(const number_t number, uint64_t *out);
 ```
 
-### `num_is_exact()`
+#### Exact interchange and checked conversions
 
-Reports whether the condition described by is exact holds.
+Failed checked conversions preserve their output arguments. The header documents individual
+size and domain limits.
 
-```c
-bool num_is_exact(const number_t number);
-```
+| API | Use and result |
+| :--- | :--- |
+| `num_to_long(value, output)` | Convert an integer exactly to a signed native long; return false if it does not fit. |
+| `num_to_ulong(value, output)` | Convert an integer exactly to an unsigned native long; negative inputs fail. |
+| `num_fits_integer(value, bits, is_signed)` | Test whether an integer fits the requested positive primitive width. |
+| `num_to_double_exp(value, exponent)` | Return a signed binary mantissa and separate exponent for an exact integer or fraction. Integer mantissas truncate; fraction mantissas round to nearest even. |
+| `num_to_bytes(value, bytes, capacity, used)` | Export a minimal big-endian magnitude; query its required length with a null buffer. Zero requires zero bytes. The sign is obtained separately. |
+| `num_to_base(value, base)` | Return an allocated signed integer spelling in radix 2–62. |
+| `num_to_c_string(value)` | Return allocated numerical C text. Integers and fractions retain exact ASCII spelling; floating and complex values use their numerical text presentation, including signed zero. |
+| `num_to_string(value)` | Return an owned MARS string with native mathematical typography, including Unicode fractions. |
 
-### `num_is_finite()`
+#### `num_to_double()`
 
-Reports whether the condition described by is finite holds.
-
-```c
-bool num_is_finite(const number_t number);
-```
-
-### `num_is_inf()`
-
-Reports whether the condition described by is inf holds.
-
-```c
-bool num_is_inf(const number_t number);
-```
-
-### `num_is_integer()`
-
-Reports whether the condition described by is integer holds.
-
-```c
-bool num_is_integer(const number_t number);
-```
-
-### `num_is_nan()`
-
-Reports whether the condition described by is nan holds.
-
-```c
-bool num_is_nan(const number_t number);
-```
-
-### `num_is_one()`
-
-Reports whether the condition described by is one holds.
-
-```c
-bool num_is_one(const number_t number);
-```
-
-### `num_pow10()`
-
-Returns the public result described by pow10.
-
-```c
-number_t num_pow10(int exponent10);
-```
-
-### `num_scope_is_active()`
-
-Reports whether the condition described by scope is active holds.
-
-```c
-bool num_scope_is_active(void);
-```
-
-### `num_set_from_string()`
-
-Creates or reconstructs the public value described by set from string.
-
-```c
-int num_set_from_string(number_t *number, const char *text);
-```
-
-### `num_set_from_text()`
-
-Creates or reconstructs the public value described by set from text.
-
-```c
-int num_set_from_text(number_t *number, const string_t *text);
-```
-
-### `num_sign()`
-
-Returns the public result described by sign.
-
-```c
-int num_sign(const number_t number);
-```
-
-### `num_sprintf_text()`
-
-Returns the public result described by sprintf text.
-
-```c
-string_t *num_sprintf_text(const char *fmt, ...);
-```
-
-### `num_to_double()`
-
-Converts a real value to a machine double, including a value stored in any complex
-backend whose imaginary component is exactly zero. A nonzero imaginary component
-or invalid value returns `NAN`. Conversion rounds to double precision and may
-overflow outside its range; it preserves the input and default precision.
+Convert a real value to IEEE binary64 with nearest-even rounding, including a complex value
+whose imaginary component is zero. Invalid or non-real values return `NAN` with `EINVAL` or
+`EDOM`. Overflow produces signed infinity and underflow can produce signed zero. The source,
+its precision, the default precision and the host rounding mode are preserved.
 
 ```c
 double num_to_double(const number_t number);
 ```
 
-### `num_to_qfloat()`
+#### `num_to_qfloat()`
 
-Converts a real value to a double-double scalar, including real-valued complex
-storage. Non-real or invalid values return `QF_NAN`. The input and default precision
-are preserved; values outside the scalar's range may overflow.
+Convert a real value to a nearest-leading-double and nearest exact-residual pair, including
+real-valued complex storage. Non-real or invalid values return `QF_NAN`. The input and default
+precision are preserved; values outside the scalar's range may overflow.
 
 ```c
 qfloat_t num_to_qfloat(const number_t number);
@@ -3437,14 +3523,116 @@ int main(void)
 hi=0x1p+0; lo=0x1p-200
 ```
 
-### `num_vsprintf_text()`
+### 7. Elementary functions
 
-Returns the public result described by vsprintf text.
+See [Elementary, Trigonometric, and Hyperbolic Functions](#elementary-trigonometric-and-hyperbolic-functions)
+for the circular, inverse, hyperbolic and root families. Circular angles use radians.
+Rounding functions follow the root and norm functions in the header.
+
+| API | Use and result |
+| :--- | :--- |
+| `num_expm1(value)` | Evaluate `exp(value)-1`, retaining small non-zero inputs. |
+| `num_exp2(value)` | Evaluate the base-two exponential. |
+| `num_exp10(value)` | Evaluate the base-ten exponential. |
+| `num_log1p(value)` | Evaluate `log(1+value)`, retaining small inputs and principal complex branches. |
+| `num_log2(value)` | Evaluate the principal base-two logarithm. |
+
+Elementary results follow their source's effective precision, domain and failure rules.
+Named-angle identities can retain exact results; ordinary rounded values do not acquire those identities.
+
+### 8. Special functions
+
+The header keeps each mathematical family together, including selected inverse branches and
+paired evaluations. Its current domain and accuracy limits apply to the native implementation.
+
+| Family | Entry points and further reading |
+| :--- | :--- |
+| Gamma and beta | `num_gamma`, `num_lgamma`, their selected inverses, incomplete gamma and beta densities; see [Special Functions](#special-functions) and [Incomplete gamma precision](#incomplete-gamma-precision). |
+| Digamma and derivatives | `num_digamma`, `num_trigamma`, `num_tetragamma`, `num_polygamma` and selected inverses. |
+| Gaussian and probability | `num_erf`, `num_erfc`, their inverses, `num_normal_cdf`, `num_normal_pdf` and log-density variants. |
+| Exponential integrals | `num_Ei`, `num_E1`, `num_Li` and their selected inverses. |
+| Zeta and Lerch | `num_zeta`, `num_zetap`, `num_zeta_pair`, indexed preimages, Hurwitz variants and `num_lerch_phi`. |
+| Polylogarithm and Clausen | `num_polylog`, `num_polylog1`, `num_dilog`, selected inverses, `num_legendre_chi` and [Clausen functions](#clausen-functions). |
+| Lambert | `num_lambert_W0`, `num_lambert_Wm1`, `num_lambert_Wn`, `num_productlog` and the MARS-defined `num_lambert_S`. |
+| Cylindrical and hypergeometric | Bessel, Struve, Lommel, `num_hypergeometric_pFq`, Appell and Lauricella functions. |
+| Polynomials and profiles | Chebyshev, Hermite and harmonic polynomials, with step and pulse profiles; see [Signal functions](#signal-functions). |
+
+### 9. Formatting and scanning
+
+Presentation queries, `num_to_dms()`, printf-style helpers and the typed adapters follow the
+mathematical functions. See [Formatting](#formatting), [Result-display categories](#result-display-categories)
+and [Angle presentation](#angle-presentation).
+
+`fmt_arg_number()` captures a borrowed value for `FMT()`; keep it alive and unchanged while
+rendering. `fmt_scan_adapter_number()` returns a borrowed read-only adapter, selected by
+`SCAN(value)`. Initialise scan destinations to cleared handles or valid unique owners;
+successful scans replace their values, while parse failures preserve them.
+
+#### `num_sprintf_text()`
+
+Return owned MARS text using the Number printf-style conversions. Numerical arguments are
+borrowed by value, never consumed. Release the result with `string_free()`; failures return null.
+
+```c
+string_t *num_sprintf_text(const char *fmt, ...);
+```
+
+#### `num_vsprintf_text()`
+
+The `va_list` form of `num_sprintf_text()`, with the same conversion and ownership rules.
+Use `va_copy()` if the argument list must remain available after formatting.
 
 ```c
 string_t *num_vsprintf_text(const char *fmt, va_list ap);
 ```
 
+### 10. Constants
+
+The final header group contains shared immortal constants, their names, lookup functions and
+owned precision snapshots. See [Physical immortal constants](#physical-immortal-constants)
+for defined physical values and units.
+
+| API | Use and result |
+| :--- | :--- |
+| `num_pi()` | Return the shared immortal `NUM_PI` identity. |
+| `num_e()` | Return the shared immortal `NUM_E` identity. |
+| `num_is_immortal(value)` | Identify shared constants; destroying a local alias is harmless. Never mutate a global constant directly. |
+| `num_const(value)` | Obtain an owned snapshot at the current default precision. |
+| `num_const_prec(value, bits)` | Obtain an owned snapshot at an explicit binary precision. |
+| `num_const_prec_digits(value, digits)` | Obtain an owned snapshot using a decimal digit budget. |
+
+Release snapshots with `num_destroy()`. Increasing the precision of a named floating snapshot
+regenerates its mathematical digits; widening an ordinary rounded value does not recover discarded
+information. Shared exact constants can produce rounded snapshots when their ratio does not fit the
+requested budget. The shared constant remains exact; ordinary exact inputs remain exact.
+
+#### `num_constant_name()`
+
+Return the canonical name of a shared constant or named floating snapshot, or null for an
+unnamed or invalid value. The returned text has static lifetime and must not be freed or modified.
+
+```c
+const char *num_constant_name(number_t value);
+```
+
+#### `num_constant_value()`
+
+Look up a canonical constant name and write its shared handle into a fresh output slot.
+Return true on success; an unknown name or invalid argument returns false with `EINVAL`
+and preserves the output. The name is borrowed and not retained.
+
+```c
+bool num_constant_value(const char *text, number_t *out);
+```
+
+#### `num_constant_value_text()`
+
+Perform the same lookup from a borrowed MARS string. Embedded NUL bytes are invalid;
+ownership, output preservation and return conventions match `num_constant_value()`.
+
+```c
+bool num_constant_value_text(const string_t *text, number_t *out);
+```
 
 
 ## Chebyshev and Hermite polynomials
@@ -3838,7 +4026,8 @@ Accuracy target for each: 1e-18
 
 `number_t num_rand(void)` returns an owned multiprecision real in `[0, 1)` at
 `num_get_default_prec_bits()`. For precision `p`, it samples uniformly from `k/2^p`, where `0 <= k < 2^p`.
-All `p` bits come directly from the existing libsodium random source; there is no double or qfloat intermediate.
+All `p` bits are captured without a double or qfloat intermediate. Each thread has an automatically
+seeded stream, which is reseeded after a process fork; this is not a cryptographic interface.
 Set the default precision in bits or decimal digits before drawing. Changing it affects subsequent draws,
 while existing values keep their precision. Release the result with `num_destroy()` or an active numeric scope.
 

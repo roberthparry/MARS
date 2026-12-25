@@ -15,7 +15,7 @@
 #include "matrix-t.h"
 #include "number-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 #define MARS_MATRIX_INTERNAL_ACCESS
 #include "matrix_internal.h"
 

@@ -140,3 +140,12 @@ bool numz_test_copy_bounded(const numz_test_span_t *source, uint64_t *output, si
  */
 bool numz_test_storage_lifecycle(const numz_test_span_t *source, size_t capacity, size_t first, size_t second,
                                  bool allocate, numz_test_storage_report_t *report, number_t *result);
+
+/**
+ * @brief Release the calling thread's idle integer allocation caches for ownership fixtures.
+ * @return Nothing; this cannot fail. Every live numerical value and the thread's cache-reuse policy remain unchanged.
+ * This test-only operation releases cached empty controls and adjacent spans, without transferring ownership.
+ * Call it with allocation injection disabled before checking balanced releases or imposing a fresh failure budget.
+ * No other thread's storage is inspected. The implementation is linked only into verification executables.
+ */
+void numz_test_release_idle_storage(void);

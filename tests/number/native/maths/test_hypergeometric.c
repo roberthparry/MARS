@@ -17,7 +17,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #include "test_numeric_reference.h"
 #include "hypergeometric_reference.h"
 

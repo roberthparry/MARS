@@ -19,7 +19,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #include "test_harness.h"
 #include "root_capture_fixture.h"
 #include "division_fixture.h"

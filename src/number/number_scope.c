@@ -15,9 +15,9 @@
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
-#include "number_scope_internal.h"
+#include "number_scope.h"
 
 enum { RECORDS_PER_BLOCK = 128, INITIAL_INDEX_CAPACITY = 64 };
 

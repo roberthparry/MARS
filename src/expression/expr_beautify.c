@@ -23,7 +23,7 @@
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_internal.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 
 static bool expr_beautify_cartesian_parts(const expr_t *expr, expr_t **real_out, expr_t **imaginary_out,
                                            bool *has_imaginary_out, bool recognise_named_imaginary);

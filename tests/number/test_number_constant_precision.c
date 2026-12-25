@@ -281,16 +281,3 @@ void run_number_constant_precision_tests(void)
 }
 
 /* README example: materialise and print the two direct MPFR constants at a chosen precision. */
-void example_number_certified_constants(void)
-{
-    size_t saved = num_get_default_prec_bits();
-    num_set_default_prec_bits(256);
-    number_t catalan = num_const(NUM_CATALAN);
-    number_t apery = num_const(NUM_APERY);
-    int bytes = fmt_print("Catalan: {catalan:0.0(12)}\nApéry: {apery:0.0(12)}\n", FMT(catalan), FMT(apery));
-    num_destroy(&catalan);
-    num_destroy(&apery);
-    num_set_default_prec_bits(saved);
-    TEST_ASSERT_TRUE(bytes == (int)strlen("Catalan: 0.915965594177\nApéry: 1.202056903160\n"),
-                     "README named constants produce the complete documented output");
-}

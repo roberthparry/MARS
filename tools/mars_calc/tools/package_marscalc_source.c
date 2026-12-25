@@ -59,12 +59,12 @@ static bool copy_one(const char *destination_root, const char *source_path, cons
 static bool supported_file(const char *name)
 {
     static const char *const extensions[] = {
-        ".c", ".css", ".csv", ".def", ".desktop", ".h", ".inc", ".png", ".supp", ".svg", ".txt", ".wav"
+        ".c", ".css", ".csv", ".def", ".desktop", ".h", ".inc", ".png", ".s", ".supp", ".svg", ".txt", ".wav"
     };
     const char *extension = strrchr(name, '.');
     if (!extension)
         return false;
-    /* This fixed twelve-entry set bounds the per-file check independently of repository size. */
+    /* This fixed thirteen-entry set bounds the per-file check independently of repository size. */
     for (size_t i = 0; i < sizeof(extensions) / sizeof(extensions[0]); ++i)
         if (!strcmp(extension, extensions[i]))
             return true;
@@ -204,36 +204,9 @@ int main(int argc, char **argv)
         "src/internal/computation_internal.h",
         "src/internal/format_precision_internal.h",
         "src/internal/format_rational_internal.h",
-        "src/internal/number_appell_internal.h",
-        "src/internal/number_clausen_internal.h",
-        "src/internal/number_complex_internal.h",
-        "src/internal/number_constants_internal.h",
-        "src/internal/number_control_internal.h",
-        "src/internal/number_core_internal.h",
-        "src/internal/number_dispatch_internal.h",
-        "src/internal/number_display_internal.h",
-        "src/internal/number_float_internal.h",
         "src/internal/number_format_internal.h",
-        "src/internal/number_hurwitz_inverse_internal.h",
-        "src/internal/number_hypergeometric_internal.h",
-        "src/internal/number_integer_internal.h",
         "src/internal/number_internal.h",
-        "src/internal/number_inverse_internal.h",
-        "src/internal/number_lambert_sum_internal.h",
-        "src/internal/number_lerch_internal.h",
-        "src/internal/number_math_internal.h",
-        "src/internal/number_native_internal.h",
-        "src/internal/number_numeric_internal.h",
-        "src/internal/number_polylog_internal.h",
-        "src/internal/number_presentation_internal.h",
-        "src/internal/number_primitive_internal.h",
-        "src/internal/number_random_internal.h",
-        "src/internal/number_rational_internal.h",
-        "src/internal/number_real_internal.h",
-        "src/internal/number_scope_internal.h",
         "src/internal/number_storage_internal.h",
-        "src/internal/number_zeta_internal.h",
-        "src/internal/number_zeta_inverse_internal.h",
         "src/internal/qcomplex_format_internal.h",
         "src/internal/qfloat_format_internal.h",
         "src/internal/qfloat_internal.h",
@@ -244,6 +217,7 @@ int main(int argc, char **argv)
         "tools/mars_calc/tests/gui/session-bus.conf",
         "tools/mars_lab/assets/css/theme.css",
         "tools/mars_lab/assets/css/skins.css",
+        "packaging/number.mk",
         "packaging/marscalc/Makefile",
         "packaging/marscalc/control",
         "packaging/marscalc/copyright",

@@ -47,7 +47,10 @@ int tests_main(void)
 
     TEST_SECTION("Constants");
     TEST_RUN_IN_GROUP(run_number_constant_tests, tests, "number,constants");
+#ifdef MARS_BENCHMARK_REFERENCES
     TEST_RUN_IN_GROUP(run_number_constant_precision_tests, tests, "number,constants,precision");
+#endif
+
     TEST_RUN_IN_GROUP(run_number_physical_constant_tests, tests, "number,physical-constants");
 
     TEST_SECTION("Formatting");
@@ -55,9 +58,18 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(run_number_dms_tests, tests, "number,format,dms");
 
     TEST_SECTION("Special Functions");
+#ifdef MARS_BENCHMARK_REFERENCES
     TEST_RUN_IN_GROUP(run_number_cache_tests, tests, "number,cache,precision,thread");
+#endif
+
+#ifdef MARS_BENCHMARK_REFERENCES
     TEST_RUN_IN_GROUP(run_number_appell_alias_tests, tests, "number,appell,precision,alias");
+#endif
+
+#ifdef MARS_BENCHMARK_REFERENCES
     TEST_RUN_IN_GROUP(run_number_benchmark_regressions, tests, "number,special-functions,precision");
+#endif
+
     TEST_RUN_IN_GROUP(run_number_special_function_tests, tests, "number,special-functions");
     TEST_RUN_IN_GROUP(run_number_inverse_tests, tests, "number,inverse,precision");
     TEST_RUN_IN_GROUP(run_number_bessel_k_ownership_tests, tests, "number,bessel-k,scope,ownership");

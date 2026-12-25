@@ -13,7 +13,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_RATIONAL_INTERNAL_ACCESS
-#include "number_rational_internal.h"
+#include "number_rational.h"
 
 /* Reverse typography indexes use already validated canonical coefficients and never allocate. */
 const char *numq_vulgar_glyph(uint64_t numerator, uint64_t denominator)

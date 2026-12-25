@@ -128,8 +128,10 @@ sudo apt install build-essential pkg-config clang lld libsqlcipher-dev libunistr
 ```
 
 GMP, MPFR and MPC development packages (`libgmp-dev`, `libmpfr-dev` and `libmpc-dev`)
-are optional reference dependencies for numerical verification tests and benchmarks.
-Production MARS libraries use native numerical arithmetic.
+are required only for explicitly requested reference benchmarks. Ordinary MARS builds and
+`make test` use native numerical arithmetic and self-contained regression fixtures.
+Run `make -j1 bench-reference-tests` to include the retained live-oracle comparisons;
+`make check-reference-deps` checks their development packages separately.
 
 Run `make typescript-install-help` for the [native TypeScript installation commands](docs/building.md#native-typescript-compiler).
 Put `tsc` on PATH, or set the Make variable `TSC` to its absolute path. Use `make check-deps`

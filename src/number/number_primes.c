@@ -16,11 +16,11 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CONTROL_INTERNAL_ACCESS
-#include "number_control_internal.h"
+#include "number_control.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMZ_GCD_INTERNAL_ACCESS
 #include "numz_gcd.h"
 

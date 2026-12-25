@@ -1232,6 +1232,38 @@ INSERT INTO number_parse_cases(name, operation, input, expected) VALUES
     ('constant_empty_sign', 'parse_constant', '+', 'invalid')
 ON CONFLICT(name) DO UPDATE SET input=excluded.input, expected=excluded.expected;
 
+-- Real-cut phases match independently evaluated MPC reciprocal/atanh compositions, including signed zeros.
+CREATE TABLE IF NOT EXISTS number_reciprocal_axis_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module, source, parent, table_name, operation) VALUES
+    ('number.reciprocal_axis', 'tests/number/test_number_public_api.c', 'tests.run_number_public_api_tests',
+     'number_reciprocal_axis_cases', NULL)
+ON CONFLICT(module) DO UPDATE SET source=excluded.source, parent=excluded.parent,
+    table_name=excluded.table_name, operation=excluded.operation;
+WITH precisions(digits) AS (VALUES(16),(32),(80),(300),(2000)),
+sides(operation) AS (VALUES('real'),('upper'),('lower')),
+sources(name, input, negative) AS (VALUES
+    ('half', '0.5', 0),
+    ('negative_half', '-0.5', 1),
+    ('fraction', '1/3', 0),
+    ('negative_fraction', '-1/3', 1),
+    ('ordinary_decimal', '0.3141592653589793', 0),
+    ('inside_axis_bound', '0.8749999999999999', 0),
+    ('axis_bound', '0.875', 0),
+    ('tiny', '1e-1000', 0),
+    ('negative_tiny', '-1e-1000', 1),
+    ('near_endpoint', '0.9999999999999999', 0),
+    ('negative_near_endpoint', '-0.9999999999999999', 1))
+INSERT INTO number_reciprocal_axis_cases(name, operation, input, expected, precision)
+SELECT 'acoth_axis_' || name || '_' || operation || '_' || digits, operation, input,
+       CASE WHEN negative AND operation <> 'lower' THEN '-1' ELSE '1' END, digits
+FROM sources CROSS JOIN sides CROSS JOIN precisions WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation, input=excluded.input,
+    expected=excluded.expected, precision=excluded.precision;
+
 -- Uniform random construction has its own table, separate from mathematical regression operations.
 CREATE TABLE IF NOT EXISTS number_random_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,

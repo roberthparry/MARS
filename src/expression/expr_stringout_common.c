@@ -37,7 +37,7 @@
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_notation_internal.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 
 
 static const char *sup_digits[10] = {"⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"};

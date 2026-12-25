@@ -1,5 +1,5 @@
 /**
- * @file number_rational_internal.h
+ * @file number_rational.h
  * @brief Controlled construction and inspection of the experimental exact rational backend.
  *
  * The number facade, rational implementation and its differential tests share these
@@ -7,6 +7,10 @@
  * storage is private to numq; borrowed views expose only immutable integer digits.
  * The rational operation row participates in ordinary number ownership and dispatch.
  * Application callers continue to use number-t.h, without selecting concrete types.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 
@@ -20,7 +24,7 @@
 /** @brief Private exact rational owner; release only with numq_free(). */
 typedef struct _numq_t numq_t;
 
-/** @brief Declaration-only immutable integer view shared through number_integer_internal.h. */
+/** @brief Declaration-only immutable integer view shared through number_integer.h. */
 typedef struct _number_integer_view_t number_integer_view_t;
 
 /** @brief Immutable canonical rational digits, borrowed until their owner is released. */

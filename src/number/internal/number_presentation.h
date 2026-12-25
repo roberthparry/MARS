@@ -1,10 +1,14 @@
 /**
- * @file number_presentation_internal.h
+ * @file number_presentation.h
  * @brief Controlled human numerical presentation shared by Number's optional output adapters.
  *
  * The printf extension and typed formatter consume this declaration-only interface. It retains exact
  * scalar fraction spelling and rounds finite decimal output natively. Applications use number-t.h;
  * neither private numerical storage nor formatter dispatch representations cross this boundary.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_PRESENTATION_INTERNAL_ACCESS) && \

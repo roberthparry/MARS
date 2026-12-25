@@ -27,9 +27,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #include "bench_reference.h"
 
 static volatile size_t checksum;

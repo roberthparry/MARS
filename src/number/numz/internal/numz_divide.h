@@ -19,7 +19,7 @@
 #include <stdint.h>
 
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 
 /**
  * @brief Select recursive exact division from the shared operand-length policy.

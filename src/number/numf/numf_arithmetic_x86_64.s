@@ -39,6 +39,7 @@
  * The shared126-fractional-bit product retains its complete middle/high carries in caller-saved
  * integer registers. Its four MUL instructions need no stack scratch, extra dispatch or CPU extension.
  * A direct short-root owner checks the concrete payload before creating its one-register frame.
+ * Ordinary one-word caches enter that same kernel; radicands one and three retain their named-root path.
  * Persistent unscoped results publish their ordinary floating row directly; every other owner
  * retains the C escape/scope path. Private offsets are asserted by the owning C source.
  */
@@ -56,12 +57,29 @@ num_float_square_root:
     cmpb $0, 39(%rax)
     jne .Lroot_owner_general
     movq 8(%rsp), %rax
-    cmpw $0, 24(%rax)
+    cmpb $0, 24(%rax)
     jne .Lroot_owner_general
     cmpb $0, 27(%rax)
     jne .Lroot_owner_general
     cmpq $2, 8(%rax)
+    je .Lroot_owner_words
+    cmpq $1, 8(%rax)
     jne .Lroot_owner_general
+    cmpb $2, 25(%rax)
+    ja .Lroot_owner_general
+    cmpb $0, 25(%rax)
+    je .Lroot_owner_word
+    cmpq $3, 40(%rax)
+    jbe .Lroot_owner_general
+    jmp .Lroot_owner_ready
+.Lroot_owner_word:
+    cmpq $3, 32(%rax)
+    jbe .Lroot_owner_general
+    jmp .Lroot_owner_ready
+.Lroot_owner_words:
+    cmpb $0, 25(%rax)
+    jne .Lroot_owner_general
+.Lroot_owner_ready:
     movq (%rax), %rsi
     leaq -65(%rsi), %rdx
     cmpq $53, %rdx

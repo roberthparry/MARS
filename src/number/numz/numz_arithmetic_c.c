@@ -10,7 +10,7 @@
  * or numerical dependencies.
  */
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMZ_ARITHMETIC_INTERNAL_ACCESS
 #include "numz_arithmetic.h"
 

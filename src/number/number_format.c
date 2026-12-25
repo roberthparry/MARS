@@ -13,15 +13,15 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_RATIONAL_INTERNAL_ACCESS
-#include "number_rational_internal.h"
+#include "number_rational.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_PRESENTATION_INTERNAL_ACCESS
-#include "number_presentation_internal.h"
+#include "number_presentation.h"
 
 _Static_assert(sizeof(number_t) <= FMT_ADAPTER_CAPACITY, "Number handle exceeds the formatting payload capacity");
 

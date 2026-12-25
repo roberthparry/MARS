@@ -25,11 +25,11 @@
 #include "string-t.h"
 #include "number-t.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #include "test_harness.h"
 #include "root_capture_fixture.h"
 

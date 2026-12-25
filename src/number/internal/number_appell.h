@@ -1,10 +1,14 @@
 /**
- * @file number_appell_internal.h
+ * @file number_appell.h
  * @brief Declaration-only original-source Lauricella work shared by the facade and Numc.
  *
  * Only borrowed real-component sources, finite result owners and an absolute error exponent cross
  * this controlled boundary. Recurrence controllers, bound storage and concrete numerical layouts
  * remain private. Public callers use number-t.h.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_APPELL_INTERNAL_ACCESS) && \

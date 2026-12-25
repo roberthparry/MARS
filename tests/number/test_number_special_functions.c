@@ -11,14 +11,20 @@
  */
 
 #include <complex.h>
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <mpfr.h>
+#endif
+
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "string-t.h"
 #include "test_database.h"
+#ifdef MARS_BENCHMARK_REFERENCES
 #include "test_numeric_reference.h"
+#endif
+
 #include "test_number.h"
 
 static void assert_number_close_text(const char *label, number_t got, const char *want_text,
@@ -167,6 +173,7 @@ static void restore_modified_test_precision(size_t *precision)
 /* The Stieltjes expansion of K0(x) alternates, and its first omitted term bounds the remainder.
  * At x=1001, 64 terms enclose the full256-bit fixture. Independent512-bit elementary work and a
  * relative2^-480 allowance also cover rounded coefficient accumulation and the prefactor. */
+#ifdef MARS_BENCHMARK_REFERENCES
 static bool bessel_k_far_matches(number_t actual)
 {
     size_t bits = num_get_prec_bits(actual);
@@ -198,6 +205,8 @@ static bool bessel_k_far_matches(number_t actual)
     mpfr_clears(term, sum, prefactor, centre, radius, lower, upper, slack, (mpfr_ptr)0);
     return ok;
 }
+#endif
+
 
 /* Detached public results survive input scopes; helper temporaries must not escape as leaks. */
 void run_number_bessel_k_ownership_tests(void)
@@ -253,7 +262,10 @@ void run_number_bessel_k_ownership_tests(void)
                                                                        qc_make(QF_ONE, QF_ONE))),
                                    expected_complex, "1e-30");
         rejected_inputs = num_is_nan(singular) && num_is_nan(nonfinite) && num_is_nan(unsupported);
+#ifdef MARS_BENCHMARK_REFERENCES
         ASSERT_TRUE(bessel_k_far_matches(oversized));
+#endif
+
     }
     num_destroy(&unsupported);
     num_destroy(&oversized);
@@ -647,6 +659,7 @@ static void test_number_sgn(void)
 }
 
 /* Independent half-order erf identity and finite integer recurrences, with ample cancellation headroom. */
+#ifdef MARS_BENCHMARK_REFERENCES
 static void number_gamma_reference(mpfr_ptr lower, mpfr_ptr complete, unsigned twice_order, mpfr_srcptr x)
 {
     mpfr_t root, decay, power, temporary;
@@ -680,7 +693,10 @@ static void number_gamma_reference(mpfr_ptr lower, mpfr_ptr complete, unsigned t
     }
     mpfr_clears(root, decay, power, temporary, (mpfr_ptr)0);
 }
+#endif
 
+
+#ifdef MARS_BENCHMARK_REFERENCES
 static void test_number_incomplete_gamma_precision(void)
 {
     NUM_SCOPE(scope);
@@ -745,6 +761,8 @@ static void test_number_incomplete_gamma_precision(void)
     ok = num_set_default_prec_bits(saved) == 0 && ok;
     ASSERT_TRUE(ok);
 }
+#endif
+
 
 static void test_number_zeta_high_precision(void)
 {
@@ -838,7 +856,10 @@ void run_number_special_function_tests(void)
 
     test_number_clausen();
     TEST_RUN_SUBTEST(test_number_zeta_high_precision, "number,zeta,precision");
+#ifdef MARS_BENCHMARK_REFERENCES
     TEST_RUN_SUBTEST(test_number_incomplete_gamma_precision, "number,gamma,precision");
+#endif
+
     TEST_RUN_SUBTEST(test_number_sgn, "number,signal,sgn,precision");
     TEST_RUN_SUBTEST(test_number_struve_l, "number,struve,precision");
     TEST_RUN_SUBTEST(test_number_struve_h, "number,struve,precision");

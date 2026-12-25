@@ -1,17 +1,21 @@
 /**
- * @file number_native_internal.h
+ * @file number_native.h
  * @brief Declaration-only owning primitive kernels supplied by complete x86-64 functions.
  *
  * Only the primitive table implementation consumes these native entry points.
  * Their ABI writes a 24-byte owning result directly into the caller's return
  * destination. Portable builds use the private C methods instead. Numerical
  * callers use number-t.h and cannot select a concrete kernel.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 
 #if !defined(MARS_NUMBER_NATIVE_INTERNAL_ACCESS) && \
     (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)
-#error "Define MARS_NUMBER_NATIVE_INTERNAL_ACCESS immediately before including number_native_internal.h"
+#error "Define MARS_NUMBER_NATIVE_INTERNAL_ACCESS immediately before including number_native.h"
 #endif
 
 #include "number-t.h"

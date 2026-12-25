@@ -19,7 +19,7 @@
 #define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
 #include "number_format_internal.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 
 typedef struct {
     number_t numerator;

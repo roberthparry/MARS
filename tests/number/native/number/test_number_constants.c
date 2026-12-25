@@ -20,15 +20,15 @@
 #include "legacy_number-t.h"
 #include "number-t.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 #define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
-#include "number_scope_internal.h"
+#include "number_scope.h"
 
 void *__real_malloc(size_t size);
 void *__real_calloc(size_t count, size_t size);

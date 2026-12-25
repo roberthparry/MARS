@@ -12,15 +12,15 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_RATIONAL_INTERNAL_ACCESS
-#include "number_rational_internal.h"
+#include "number_rational.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 
 typedef struct {
     number_t real, owned;

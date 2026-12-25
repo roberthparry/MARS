@@ -12,7 +12,7 @@
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_internal.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 
 /* Finite algebraic rules for causal unilateral transforms; no numerical contour integration. */
 enum { inverse_degree_limit = 16, inverse_coefficient_count = inverse_degree_limit + 1 };

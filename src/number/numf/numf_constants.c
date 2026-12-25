@@ -24,7 +24,7 @@
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMF_ARITHMETIC_INTERNAL_ACCESS
 #include "numf_arithmetic.h"
 #define MARS_NUMF_MATHS_INTERNAL_ACCESS

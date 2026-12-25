@@ -15,7 +15,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 
 typedef struct {
     const char *name;

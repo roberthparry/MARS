@@ -17,7 +17,7 @@
 #include <stdlib.h>
 
 #define MARS_SHARED_NUMBER_ZETA_INVERSE_INTERNAL_ACCESS
-#include "number_zeta_inverse_internal.h"
+#include "number_zeta_inverse.h"
 
 typedef struct {
     long double complex centre;

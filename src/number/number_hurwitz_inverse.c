@@ -12,15 +12,15 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
-#include "number_scope_internal.h"
+#include "number_scope.h"
 #define MARS_NUMBER_INVERSE_INTERNAL_ACCESS
-#include "number_inverse_internal.h"
+#include "number_inverse.h"
 #define MARS_NUMBER_HURWITZ_INVERSE_INTERNAL_ACCESS
-#include "number_hurwitz_inverse_internal.h"
+#include "number_hurwitz_inverse.h"
 
 typedef struct {
     int target_sign;

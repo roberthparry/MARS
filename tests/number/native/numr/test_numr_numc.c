@@ -17,17 +17,19 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
-#include "number_scope_internal.h"
+#include "number_scope.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #define MARS_NUMBER_REAL_INTERNAL_ACCESS
-#include "number_real_internal.h"
+#include "number_real.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
-#include "number_complex_internal.h"
+#include "number_complex.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
+#define MARS_NUMZ_TEST_INTERNAL_ACCESS
+#include "numz_test.h"
 
 void *__real_malloc(size_t size);
 void *__real_calloc(size_t count, size_t size);
@@ -1022,6 +1024,7 @@ static void operation_failures(void)
 typedef struct {
     size_t count;
     bool nested;
+    size_t capacity;
 } workspace_case_t;
 
 static void *workspace_values(void *context)
@@ -1036,7 +1039,7 @@ static void *workspace_values(void *context)
             return NULL;
     }
     if (row->nested) {
-        workspace_case_t inner = {17, false};
+        workspace_case_t inner = {17, false, 0};
         numf_t *child = numf_workspace_run(workspace_values, &inner);
         if (!child) {
             numf_free(last);
@@ -1049,6 +1052,13 @@ static void *workspace_values(void *context)
         return NULL;
     }
     return last;
+}
+
+/* A one-byte region forces the heap path independently of temporary free-list reuse. */
+static numf_t *run_workspace_case(workspace_case_t *row)
+{
+    return row->capacity ? numf_workspace_run_sized(workspace_values, row, row->capacity) :
+                           numf_workspace_run(workspace_values, row);
 }
 
 typedef struct {
@@ -1078,7 +1088,7 @@ static void *workspace_publication(void *context)
 static void finite_workspaces(void)
 {
     context = "temporary finite regions, nesting, heap fallback and every escaping allocation failure";
-    const workspace_case_t rows[] = {{16, false}, {16, true}, {1000, false}, {1000, true}};
+    const workspace_case_t rows[] = {{16, false, 0}, {16, true, 0}, {1000, false, 1}, {1000, true, 1}};
     mpfr_t expected;
     mpfr_init2(expected, 128);
     for (size_t i = 0; i < sizeof(rows) / sizeof(*rows); ++i) {
@@ -1086,7 +1096,7 @@ static void finite_workspaces(void)
         mpfr_set_ui(expected, row.count, MPFR_RNDN);
         size_t before = live_allocations;
         allocation_requests = 0;
-        numf_t *probe = numf_workspace_run(workspace_values, &row);
+        numf_t *probe = run_workspace_case(&row);
         require(probe != NULL);
         size_t count = allocation_requests;
         require(count >= 1 && (row.count < 1000 || count > 1));
@@ -1097,7 +1107,7 @@ static void finite_workspaces(void)
             allocation_requests = 0;
             fail_at = failure;
             errno = 0;
-            numf_t *result = numf_workspace_run(workspace_values, &row);
+            numf_t *result = run_workspace_case(&row);
             fail_at = SIZE_MAX;
             require((result != NULL) == (failure == count));
             if (result)
@@ -1130,7 +1140,7 @@ static void finite_workspaces(void)
         fail_at = SIZE_MAX;
         require(ok == (failure == count));
         if (ok) {
-            workspace_case_t overwrite = {1000, false};
+            workspace_case_t overwrite = {1000, false, 0};
             numf_t *temporary = numf_workspace_run(workspace_values, &overwrite);
             require(temporary != NULL);
             numf_free(temporary);
@@ -1192,6 +1202,7 @@ int main(int argc, char **argv)
     failures();
     operation_failures();
     finite_workspaces();
+    numz_test_release_idle_storage();
     require(!live_allocations);
     printf("PASS real arithmetic, complex component ownership and roots: %zu assertions\n", assertions);
     return 0;

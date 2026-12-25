@@ -19,7 +19,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_DISPLAY_INTERNAL_ACCESS
-#include "number_display_internal.h"
+#include "number_display.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions, cases, precision;

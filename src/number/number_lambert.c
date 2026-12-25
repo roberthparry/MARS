@@ -15,13 +15,13 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CONTROL_INTERNAL_ACCESS
-#include "number_control_internal.h"
+#include "number_control.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
-#include "number_complex_internal.h"
+#include "number_complex.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 
 static number_t known_branch(number_t source, const number_backend_t *backend, bool lower)
 {

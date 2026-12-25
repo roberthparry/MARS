@@ -3,7 +3,7 @@
  * @brief Module-private direct complementary-error tail with an explicit Cartesian radius.
  *
  * Numc's entire forward error family and its inverse residual coordinator share this bounded
- * tail. No concrete storage is exposed. Value-layer callers use number_numeric_internal.h;
+ * tail. No concrete storage is exposed. Value-layer callers use number_numeric.h;
  * ordinary users use the public number-t.h mathematical entries.
  */
 #pragma once

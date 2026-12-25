@@ -18,9 +18,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #include "test_harness.h"
 #include "root_capture_fixture.h"
 #include "numeric_fixture.h"

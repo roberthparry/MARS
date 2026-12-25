@@ -1,15 +1,19 @@
 /**
- * @file number_inverse_internal.h
+ * @file number_inverse.h
  * @brief Declaration-only continuation policy shared by native inverse-function coordinators.
  *
  * Number's mathematical families share a selected real germ, a straight target path and guarded
  * Cartesian Newton refinement. Concrete finite storage and temporary owners remain private. Ordinary
  * callers use the named inverse functions in number-t.h rather than this implementation interface.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_INVERSE_INTERNAL_ACCESS) && \
     (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)
-#error "Define MARS_NUMBER_INVERSE_INTERNAL_ACCESS immediately before including number_inverse_internal.h"
+#error "Define MARS_NUMBER_INVERSE_INTERNAL_ACCESS immediately before including number_inverse.h"
 #endif
 
 #include <stddef.h>

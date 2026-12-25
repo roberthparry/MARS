@@ -18,9 +18,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 #define MARS_NUMBER_REAL_INTERNAL_ACCESS
-#include "number_real_internal.h"
+#include "number_real.h"
 
 static unsigned selected;
 static size_t assertions, precision;

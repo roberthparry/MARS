@@ -1,11 +1,15 @@
 /**
- * @file number_lambert_sum_internal.h
+ * @file number_lambert_sum.h
  * @brief Declaration-only exact moments and rational kernels shared by Lambert-sum evaluation and tests.
  *
  * The owning Lambert controller and focused ordinary tests share exact algebra before any floating
  * capture. Integer power sums avoid traversing a long finite section, and non-positive polylogarithm
  * orders reuse the Lerch generating polynomials. Numerical source controllers and concrete storage
  * remain private. Ordinary callers use number-t.h.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_LAMBERT_SUM_INTERNAL_ACCESS) && \
@@ -17,6 +21,21 @@
 #include <stddef.h>
 
 #include "number-t.h"
+
+/**
+ * @brief Evaluate the weighted polylogarithmic Lambert kernel used by Number's q-function calculus.
+ * @param a Borrowed polylogarithm multiplier.
+ * @param q Borrowed non-zero base, with principal powers.
+ * @param z Borrowed initial coordinate.
+ * @param weight Non-negative integer polynomial weight, at most 64.
+ * @param order Integer polylogarithm order in [-32,32].
+ * @param count Number of terms, at most 100000, or SIZE_MAX for the infinite section.
+ * @return Owned sum of (n+z)^weight Li_order(a q^(n+z)), starting at n=0; release with num_destroy().
+ * Unsupported integer bounds return an invalid handle with EDOM. Other domain and failure conventions
+ * follow num_lambert_S(); infinite sections require |q|<1. Inputs are unchanged, and local scratch and
+ * temporary precision follow the calling thread.
+ */
+number_t number_lambert_series(number_t a, number_t q, number_t z, unsigned weight, long order, size_t count);
 
 /** @brief Opaque native finite work owner; independent returned values require numf_free(). */
 typedef struct _numf_t numf_t;

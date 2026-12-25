@@ -26,15 +26,14 @@ ifeq ($(ENABLE_UNISTRING),1)
 CFLAGS += $(UNISTRING_CFLAGS) -DHAVE_UNISTRING
 endif
 CFLAGS += $(SODIUM_CFLAGS)
-NUMBER_ARCHIVE := $(abspath $(BUILD_DIR)/number/libnumber.a)
-NUMBER_SOURCES := $(shell find src/number -type f | sort) $(wildcard src/internal/number*.h) include/number-t.h
+include packaging/number.mk
 MARSCALC_MODULES := array computation diagnostic dictionary format qcomplex qfloat string
 MARSCALC_SUPPORT_SRCS := src/file/file_directory.c src/file/file_info.c src/file/file_ops.c \
     src/file/file_stream.c src/file/file_text.c
 MARSCALC_SRCS := $(filter-out src/qfloat/qfloat_basic.c src/qfloat/qfloat_tables.c,$(sort $(foreach module,$(MARSCALC_MODULES),$(wildcard src/$(module)/*.c)) $(MARSCALC_SUPPORT_SRCS)))
 MARSCALC_STYLE_OBJ := $(BUILD_DIR)/marscalc/format_numeric_style.o
 MARSCALC_OBJS := $(filter-out $(BUILD_DIR)/format/format_numeric_style.o,$(MARSCALC_SRCS:src/%.c=$(BUILD_DIR)/%.o)) \
-    $(MARSCALC_STYLE_OBJ)
+    $(MARSCALC_STYLE_OBJ) $(NUMBER_OBJECTS)
 MARSCALC_STATIC_LIB := $(BUILD_DIR)/libmarscalc.a
 MARSCALC_LDLIBS := $(if $(filter 1,$(ENABLE_UNISTRING)),$(if $(strip $(UNISTRING_LIBS)),$(UNISTRING_LIBS),-lunistring)) \
     -lm -pthread $(if $(strip $(SODIUM_LIBS)),$(SODIUM_LIBS),-lsodium)
@@ -62,13 +61,10 @@ $(MARSCALC_STYLE_OBJ): src/format/format_numeric_style.c Makefile | build-tempor
 	@mkdir -p $(@D) $(@D)/.deps
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -DMARS_FORMAT_NUMERIC_ONLY -c $< -o $@
 
-$(NUMBER_ARCHIVE): $(NUMBER_SOURCES) Makefile
-	$(MAKE) -f src/number/module.mk BUILD_DIR="$(abspath $(BUILD_DIR)/number)" CFLAGS="$(if $(filter 1,$(DEBUG)),$(CFLAGS),$(filter-out -O0 -O1 -O2 -Og,$(CFLAGS)) -O3)" "$@"
-
-$(MARSCALC_STATIC_LIB): $(MARSCALC_OBJS) $(NUMBER_ARCHIVE)
+$(MARSCALC_STATIC_LIB): Makefile $(NUMBER_LINK_SELECTION) $(MARSCALC_OBJS)
 	@mkdir -p $(@D)
 	$(RM) $@.tmp
-	$(AR) $@.tmp $(MARSCALC_OBJS) $$(ar t $(NUMBER_ARCHIVE) | sed 's|^|$(dir $(NUMBER_ARCHIVE))|')
+	$(AR) $@.tmp $(MARSCALC_OBJS)
 	mv -f $@.tmp $@
 
 $(BUILD_DIR)/tools/generate_format_colours: tools/generate_format_colours.c $(MARSCALC_STATIC_LIB)

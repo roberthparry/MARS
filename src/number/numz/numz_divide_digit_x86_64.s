@@ -8,7 +8,7 @@
  * call frames. Divisors from two through 65535 and at least three words select the shared exact
  * reciprocal reduction. Exact input/output aliasing is safe because both paths read from high to low.
  * No frame, saved registers, optional instructions or source macros are needed. numz_divide.h
- * declares the private digit kernel; number_integer_internal.h controls the shared span entry.
+ * declares the private digit kernel; number_integer.h controls the Number span entry.
  */
 .text
 .p2align 4

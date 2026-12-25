@@ -4,7 +4,7 @@
  *
  * The finite owner, arithmetic and mathematical families consume these declarations. Neither storage layouts
  * nor dispatch controllers escape. Public numerical callers use number-t.h; controlled consumers borrow
- * dyadic views through number_float_internal.h. Integer-rounding entries share their numerical owner
+ * dyadic views through number_float.h. Integer-rounding entries share their numerical owner
  * and publication contracts with the module's native wrappers.
  */
 #pragma once
@@ -18,7 +18,7 @@
 #include <stdint.h>
 
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 
 /**
  * @brief Try allocation-free correctly rounded binary64 decimal scaling of an original dyadic view.

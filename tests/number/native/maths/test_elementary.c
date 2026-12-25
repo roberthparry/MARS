@@ -18,9 +18,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 #define MARS_NUMF_MATHS_INTERNAL_ACCESS
 #include "numf_maths.h"
 

@@ -19,17 +19,17 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CONTROL_INTERNAL_ACCESS
-#include "number_control_internal.h"
+#include "number_control.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
-#include "number_complex_internal.h"
+#include "number_complex.h"
 #define MARS_NUMBER_POLYLOG_INTERNAL_ACCESS
-#include "number_polylog_internal.h"
+#include "number_polylog.h"
 #define MARS_NUMBER_LAMBERT_SUM_INTERNAL_ACCESS
-#include "number_lambert_sum_internal.h"
+#include "number_lambert_sum.h"
 #define MARS_NUMC_ZETA_INTERNAL_ACCESS
 #include "numc_zeta.h"
 

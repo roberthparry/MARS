@@ -15,9 +15,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 /* The generator owns the emitted table shape; it never includes Numf's private data header. */
 enum { NUMF_EXPINT_E1_ROWS = 225, NUMF_EXPINT_SERIES_TERMS = 33 };
 

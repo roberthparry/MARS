@@ -14,19 +14,19 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_PRIMITIVE_INTERNAL_ACCESS
-#include "number_primitive_internal.h"
+#include "number_primitive.h"
 #define MARS_NUMBER_CONSTANTS_INTERNAL_ACCESS
-#include "number_constants_internal.h"
+#include "number_constants.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #define MARS_NUMBER_REAL_INTERNAL_ACCESS
-#include "number_real_internal.h"
+#include "number_real.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
-#include "number_complex_internal.h"
+#include "number_complex.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 
 struct _numc_t {
     numr_t real;

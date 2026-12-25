@@ -21,9 +21,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions;

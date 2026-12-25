@@ -15,13 +15,13 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_ZETA_INTERNAL_ACCESS
-#include "number_zeta_internal.h"
+#include "number_zeta.h"
 #define MARS_NUMF_MATHS_INTERNAL_ACCESS
 #include "numf_maths.h"
 #define MARS_NUMBER_CLAUSEN_INTERNAL_ACCESS
-#include "number_clausen_internal.h"
+#include "number_clausen.h"
 
 typedef struct _clausen_positive_t {
     size_t precision;

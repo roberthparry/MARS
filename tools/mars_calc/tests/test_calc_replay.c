@@ -15,7 +15,7 @@
 #include "file-t.h"
 #include "format-t.h"
 #define MARS_SHARED_NUMBER_STORAGE_INTERNAL_ACCESS
-#include "internal/number_storage_internal.h"
+#include "number_storage_internal.h"
 #include "calc_engine.h"
 #include "calc_session.h"
 #define MARS_SHARED_CALC_INTERNAL_ACCESS

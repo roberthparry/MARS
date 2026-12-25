@@ -13,13 +13,13 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
-#include "number_complex_internal.h"
+#include "number_complex.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_CLAUSEN_INTERNAL_ACCESS
-#include "number_clausen_internal.h"
+#include "number_clausen.h"
 
 typedef struct {
     numf_t *(*real)(unsigned long, const numr_t *, size_t);

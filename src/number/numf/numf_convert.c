@@ -14,7 +14,7 @@
 #include "qfloat-t.h"
 #include "number-t.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 
 typedef struct {
     const uint64_t *words;

@@ -9,8 +9,14 @@
  * run suites sequentially; this source is not part of the installed library.
  */
 
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <gmp.h>
+#endif
+
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <mpfr.h>
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,7 +25,10 @@
 #include "number-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
+#ifdef MARS_BENCHMARK_REFERENCES
 #include "test_numeric_reference.h"
+#endif
+
 #include "test_database.h"
 #include "test_number.h"
 
@@ -84,14 +93,21 @@ static void number_exact_beta_row(const void *data)
     if (!exact && ok) {
         size_t bits = num_get_default_prec_bits();
         number_t rounded = num_as_inexact_real_prec(actual, bits);
+#ifdef MARS_BENCHMARK_REFERENCES
         mpfr_t reference;
         mpfr_init2(reference, (mpfr_prec_t)bits);
         bool captured = test_num_real_to_mpfr(expected, reference);
         number_t rounded_reference = captured ? test_num_from_mpfr(reference) : (number_t){0};
+#else
+        number_t rounded_reference = num_as_inexact_real_prec(expected, bits);
+        bool captured = num_is_finite(rounded_reference);
+#endif
         ok = captured && !num_is_exact(rounded) && num_get_prec_bits(rounded) == bits &&
              num_eq(rounded, rounded_reference) && num_eq(actual, expected);
         num_destroy(&rounded); num_destroy(&rounded_reference);
+#ifdef MARS_BENCHMARK_REFERENCES
         mpfr_clear(reference);
+#endif
     }
     string_t *text = num_to_string(actual);
     test_detail_output("actual = %s\n        expected = %s", text ? string_c_str(text) : "invalid",
@@ -199,6 +215,7 @@ static void run_number_partition_control_tests(void)
     }
 }
 
+#ifdef MARS_BENCHMARK_REFERENCES
 static void run_number_partition_reference_tests(void)
 {
     /* Independent generating-function coefficients, rather than the implementation's pentagonal recurrence. */
@@ -231,6 +248,8 @@ static void run_number_partition_reference_tests(void)
     free(values);
     TEST_ASSERT_TRUE(ok, "partition agrees with independent generating coefficients on both sides of the algorithm boundary");
 }
+#endif
+
 
 static void run_number_exact_integer_construction_tests(void)
 {
@@ -705,7 +724,10 @@ void run_number_exact_backend_tests(void)
     run_number_exact_number_theory_tests();
     run_number_exact_bit_tests();
     run_number_factor_control_tests();
+#ifdef MARS_BENCHMARK_REFERENCES
     run_number_partition_reference_tests();
+#endif
+
     run_number_partition_control_tests();
     test_run_database_cases(__FILE__, __LINE__, "number.partition", "tests.run_number_exact_backend_tests.partition",
                             number_partition_row);

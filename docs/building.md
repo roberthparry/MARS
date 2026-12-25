@@ -406,7 +406,7 @@ Required libraries:
 Optional libraries:
 
 - libunistring, enabled by default with `ENABLE_UNISTRING=1`
-- GMP, MPFR and MPC for numerical reference verification tests and comparative benchmarks
+- GMP, MPFR and MPC for explicitly requested reference benchmarks
 
 On Debian/Ubuntu, install the packaged requirements used by the default build with:
 
@@ -861,8 +861,12 @@ both source references and undefined object symbols to ensure that the qfloat
 and qcomplex modules do not include MPFR/MPC headers or call their APIs directly.
 Bessel Y/I/K and Struve H/L deliberately delegate through the public number API;
 their kernels use native arithmetic inside the number module. GMP, MPFR and MPC
-are confined to optional numerical reference verification and benchmarks. The
-guard checks the qfloat/qcomplex source boundary:
+are confined to explicitly requested reference benchmarks. Ordinary test targets use
+stored expected values, native identities and application contracts. The retained
+live-oracle cases run with `make -j1 bench-reference-tests`; their objects and executables
+use separate benchmark directories. `make check-reference-deps` checks these optional
+development packages without adding them to native or calculator dependency checks.
+The guard checks the qfloat/qcomplex source boundary:
 
 ```sh
 make check-native-numeric-boundaries

@@ -1,10 +1,14 @@
 /**
- * @file number_primitive_internal.h
+ * @file number_primitive.h
  * @brief Declaration-only concrete primitive dispatch, coercion and overflow promotion.
  *
  * The numerical facade, primitive implementations and arbitrary-width bridge
  * share these declarations. Native union layout remains private to its source.
  * Public callers use number-t.h and never select concrete integer types.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_PRIMITIVE_INTERNAL_ACCESS) && \
@@ -13,7 +17,7 @@
 #endif
 
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 
 /**
  * @brief Test a validated primitive handle for exact zero without a second concrete dispatch.

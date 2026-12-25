@@ -13,7 +13,9 @@
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
+#define MARS_NUMBER_LAMBERT_SUM_INTERNAL_ACCESS
+#include "number_lambert_sum.h"
 
 /* Adapt bounded native index parameters to the same defining Lambert sum used by public callers. */
 number_t number_lambert_series(number_t a, number_t q, number_t z, unsigned weight, long order, size_t count)

@@ -3,7 +3,7 @@
  * @brief Private finite-pair arithmetic shared by Numc zeta recurrences and polynomial tails.
  *
  * Only the owning Numc family sees this work representation. A missing imaginary owner denotes an
- * exact zero. Public and cross-module consumers use number-t.h or number_zeta_internal.h instead.
+ * exact zero. Public and cross-module consumers use number-t.h or number_zeta.h instead.
  * Work owners must be escaped before a temporary region expires; no public numerical storage is exposed.
  */
 #pragma once
@@ -16,7 +16,7 @@
 #include <stddef.h>
 
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 
 /** @brief Borrowed real component; its original owning handle must outlive a work capture. */
 typedef struct _numr_t numr_t;

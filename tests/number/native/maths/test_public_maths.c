@@ -19,9 +19,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 
 static size_t assertions;
 
@@ -210,6 +210,12 @@ static void check(unsigned op, size_t p, double r, double i, bool complex_input)
     mpc_set_d_d(input, r, i, MPC_RNDNN);
     reference(op, expected, input, p);
     number_t real = num_create_from_double(r), imaginary = num_create_from_double(i);
+    /* Fixed binary64 constructors retain 53 bits independently of the default. Round both
+     * engines' captured operands once at the same requested precision before comparison. */
+    if (num_set_prec_bits(&real, p) || num_set_prec_bits(&imaginary, p)) {
+        fputs("FAIL public input precision capture\n", stderr);
+        exit(1);
+    }
     number_t source = complex_input ? num_create_from_parts(real, imaginary) : num_clone(real);
     errno = 0;
     number_t answer = operations[op](source);
@@ -302,8 +308,10 @@ static void native_interchange(void)
             NUM_SCOPE(scope);
             require(scope != NULL, "native interchange ownership scope");
             number_t z = num_create_from_qcomplex(pairs[pair]);
-            require(num_is_valid(z) && num_get_prec_bits(z) == p, "qcomplex constructor precision");
+            require(num_is_valid(z) && num_get_prec_bits(z) == 106, "qcomplex constructor precision");
             number_t real = num_create_from_qfloat(pairs[pair].re);
+            require(num_get_prec_bits(real) == 106 && !num_set_prec_bits(&z, p) && !num_set_prec_bits(&real, p),
+                    "paired inputs explicitly select the independent reference precision");
             for (unsigned component = 0; component < 2; ++component) {
                 qfloat_t source = component ? pairs[pair].im : pairs[pair].re;
                 mpfr_set_d(exact, source.hi, MPFR_RNDN);
@@ -318,7 +326,7 @@ static void native_interchange(void)
                             mpfr_signbit(actual) == mpfr_signbit(expected), "exact qfloat pair capture");
             }
             number_t destination = num_create_from_double(7.0);
-            require(num_set_default_prec_bits(p + 7) == 0 &&
+            require(num_set_prec_bits(&destination, p) == 0 && num_set_default_prec_bits(p + 7) == 0 &&
                     num_set_qfloat(&destination, pairs[pair].re) == 0 &&
                     num_get_prec_bits(destination) == p && num_eq(destination, real),
                     "real setter preserves destination precision");
@@ -387,7 +395,8 @@ static void integration(void)
     number_t pi = num_pi(), e = num_e();
     require(num_get_prec_bits(pi) == 128 && num_get_prec_bits(e) == 128, "native constants");
     number_t power = num_pow_int(floating, -3), power_wanted = num_create_from_frac(64, 125);
-    require(num_eq(power, power_wanted) == false &&
+    require(!num_is_exact(power) && num_get_prec_bits(power) == num_get_prec_bits(floating) &&
+            num_eq(power, power_wanted) &&
             fabs(num_to_double(power) - .512) < 1e-16, "negative floating integer power");
     number_t rounded = num_floor(floating), one = num_create_from_long(1);
     require(num_eq(rounded, one), "floating floor uses exact stored dyadic");
@@ -481,6 +490,7 @@ static void wide_paired_compositions(int selected, size_t requested)
                 long imaginary = signs & 2 ? -coordinates[variant][1] : coordinates[variant][1];
                 number_t r = num_create_from_frac(real, 43), i = num_create_from_frac(imaginary, coordinates[variant][2]);
                 number_t one = num_create_from_double(1.0);
+                require(num_set_prec_bits(&one, precision) == 0, "select the wide floating operand precision");
                 number_t rounded_r = num_mul(r, one), rounded_i = num_mul(i, one);
                 number_t source = num_create_from_parts(rounded_r, rounded_i);
                 mpfr_set_si(mpc_realref(input), real, MPFR_RNDN);
@@ -526,7 +536,7 @@ static void wide_paired_compositions(int selected, size_t requested)
 
 int main(int argc, char **argv)
 {
-    const size_t precisions[] = {16, 52, 53, 54, 64, 80, 81, 106, 128, 256};
+    const size_t precisions[] = {16, 52, 53, 54, 64, 65, 80, 81, 106, 118, 119, 128, 256};
     const double values[][2] = {{0.125, 0.25}, {-0.75, 0.5}, {2.0, 0.0}, {2.0, -0.0},
                                {-2.0, 0.0}, {-2.0, -0.0}, {0.0, 2.0}, {-0.0, -2.0}, {0.0, 0.0},
                                {0.0, .125}, {-0.0, .125}, {0.0, -.125}, {-0.0, -.125},

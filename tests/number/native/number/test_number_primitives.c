@@ -13,11 +13,11 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 #define MARS_NUMBER_PRIMITIVE_INTERNAL_ACCESS
-#include "number_primitive_internal.h"
+#include "number_primitive.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 
 typedef struct {
     number_kind_t kind;

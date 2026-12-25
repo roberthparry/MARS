@@ -17,17 +17,17 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_PRIMITIVE_INTERNAL_ACCESS
-#include "number_primitive_internal.h"
+#include "number_primitive.h"
 #define MARS_NUMBER_RATIONAL_INTERNAL_ACCESS
-#include "number_rational_internal.h"
+#include "number_rational.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_DISPLAY_INTERNAL_ACCESS
-#include "number_display_internal.h"
+#include "number_display.h"
 
 typedef bool (*binary_t)(const void *, const void *, void *);
 

@@ -267,6 +267,21 @@ static void number_readme_display_categories(void)
                 mixed_display && real_exact && imaginary_floating);
 }
 
+/* Run the documented constant output with the ordinary self-contained README suite. */
+void example_number_certified_constants(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_bits(256);
+    number_t catalan = num_const(NUM_CATALAN);
+    number_t apery = num_const(NUM_APERY);
+    int bytes = fmt_print("Catalan: {catalan:0.0(12)}\nApéry: {apery:0.0(12)}\n", FMT(catalan), FMT(apery));
+    num_destroy(&catalan);
+    num_destroy(&apery);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(bytes == (int)strlen("Catalan: 0.915965594177\nApéry: 1.202056903160\n"),
+                     "README named constants produce the complete documented output");
+}
+
 void run_number_readme_example_tests(void)
 {
     number_readme_rational_basic();

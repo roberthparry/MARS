@@ -15,7 +15,7 @@
 #include <string.h>
 
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 #define MARS_SHARED_COMPUTATION_INTERNAL_ACCESS
 #include "internal/computation_internal.h"
 #define MARS_PLOT_INTERNAL_ACCESS

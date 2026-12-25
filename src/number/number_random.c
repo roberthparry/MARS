@@ -19,11 +19,11 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_RANDOM_INTERNAL_ACCESS
-#include "number_random_internal.h"
+#include "number_random.h"
 
 struct _num_random_t {
     uint64_t state[4];

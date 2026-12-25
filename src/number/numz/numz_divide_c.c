@@ -10,7 +10,7 @@
 #include <stdint.h>
 
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMZ_WORDS_INTERNAL_ACCESS
 #include "numz_words.h"
 #define MARS_NUMZ_DIVIDE_INTERNAL_ACCESS

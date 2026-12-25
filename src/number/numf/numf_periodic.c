@@ -12,7 +12,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 
 static bool literal_pair(long sine, long cosine, bool negative_zero, size_t precision,
                           numf_t **sine_result, numf_t **cosine_result)

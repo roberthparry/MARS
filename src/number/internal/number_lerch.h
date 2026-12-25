@@ -1,9 +1,13 @@
 /**
- * @file number_lerch_internal.h
+ * @file number_lerch.h
  * @brief Declaration-only finite Lerch work shared by the numerical and Cartesian modules.
  *
  * Captured finite pairs and an absolute error exponent cross this controlled boundary. Storage,
  * source descriptors and callback controllers remain private. Ordinary users include number-t.h.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_LERCH_INTERNAL_ACCESS) && \

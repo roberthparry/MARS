@@ -1,9 +1,13 @@
 /**
- * @file number_integer_internal.h
+ * @file number_integer.h
  * @brief Declaration-only integer construction, exact text and transactional ownership helpers.
  *
  * Integer family implementations share these small operations without inspecting
  * any concrete payload layout. Public callers use number-t.h.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_INTEGER_INTERNAL_ACCESS) && \

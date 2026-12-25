@@ -11,7 +11,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 #define MARS_NUMZ_ARENA_INTERNAL_ACCESS
 #include "numz_arena.h"
 #include "test_numz_support.h"

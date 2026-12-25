@@ -18,7 +18,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_RATIONAL_INTERNAL_ACCESS
-#include "number_rational_internal.h"
+#include "number_rational.h"
 
 typedef struct {
     number_t numerator;

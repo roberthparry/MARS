@@ -7,7 +7,10 @@
  * The shared harness records inputs, expectations and timing, with the documented README example last.
  */
 #include <math.h>
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <mpfr.h>
+#endif
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -535,6 +538,7 @@ static void test_calculator_named_constants(void)
             unsigned bits = precisions[p];
             unsigned working = bits + CALC_GUARD_BITS;
             ok = calc_set_precision(calculator, bits) && ok;
+#ifdef MARS_BENCHMARK_REFERENCES
             mpfr_t reference[CALC_NAMED_CONSTANTS], parsed, guard;
             mpfr_init2(parsed, working);
             mpfr_init2(guard, working + 64);
@@ -547,6 +551,9 @@ static void test_calculator_named_constants(void)
             mpfr_const_euler(reference[1], MPFR_RNDN);
             mpfr_const_catalan(reference[2], MPFR_RNDN);
             mpfr_zeta_ui(reference[3], 3, MPFR_RNDN);
+#else
+            const number_t references[] = {NUM_PHI, NUM_EULER_MASCHERONI, NUM_CATALAN, NUM_APERY};
+#endif
             for (unsigned i = 0; i < CALC_NAMED_CONSTANTS; ++i) {
                 const calc_named_constant_t *constant = calc_constant_at(i);
                 bool valid = !strcmp(calc_constant_symbol(constant->name), constant->symbol) &&
@@ -555,19 +562,27 @@ static void test_calculator_named_constants(void)
                 unsigned digits = (unsigned)num_get_prec_digits(value) + 3;
                 string_t *mask = fmt_string("{{value:.{digits}n}}", FMT(digits));
                 string_t *text = mask ? fmt_string(string_c_str(mask), FMT(value)) : NULL;
+#ifdef MARS_BENCHMARK_REFERENCES
                 valid = text && mpfr_set_str(parsed, string_c_str(text), 10, MPFR_RNDN) == 0 &&
                         mpfr_equal_p(parsed, reference[i]) && num_get_prec_bits(value) == working && valid;
-                test_detail_output("constant=%s; mode=%u; precision=%u bits; agrees with MPFR=%s",
+#else
+                number_t expected = num_const_prec(references[i], working);
+                valid = text && num_eq(value, expected) && num_get_prec_bits(value) == working && valid;
+                num_destroy(&expected);
+#endif
+                test_detail_output("constant=%s; mode=%u; precision=%u bits; matches reference=%s",
                                     constant->symbol, mode, bits, valid ? "yes" : "no");
                 ok = valid && num_get_default_prec_bits() == saved && ok;
                 string_free(mask);
                 string_free(text);
                 num_destroy(&value);
             }
+#ifdef MARS_BENCHMARK_REFERENCES
             for (unsigned i = 0; i < CALC_NAMED_CONSTANTS; ++i)
                 mpfr_clear(reference[i]);
             mpfr_clear(guard);
             mpfr_clear(parsed);
+#endif
         }
     }
     number_t invalid = NUM_NAN;
@@ -576,7 +591,7 @@ static void test_calculator_named_constants(void)
          calc_enter(calculator, "gamma(5)") && ok;
     number_t gamma = calc_result(calculator), twenty_four = num_create_from_long(24);
     TEST_ASSERT_TRUE(ok && num_eq(gamma, twenty_four) && num_get_default_prec_bits() == saved,
-                     "symbolic constants match independent MPFR references in both modes without shadowing Gamma");
+                     "symbolic constants match precision-selected references in both modes without shadowing Gamma");
     num_destroy(&twenty_four);
     num_destroy(&gamma);
     calc_free(calculator);

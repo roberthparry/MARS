@@ -14,7 +14,7 @@
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_internal.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 
 #define EXPR_GOAL_DEFAULT_DIGITS 64u
 #define EXPR_GOAL_DEFAULT_ITERATIONS 120u

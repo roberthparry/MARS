@@ -16,7 +16,7 @@
 #include "string-t.h"
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 
 static bool replace(number_t *destination, number_t next)
 {

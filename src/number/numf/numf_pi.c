@@ -16,9 +16,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
-#include "number_scope_internal.h"
+#include "number_scope.h"
 #define MARS_NUMF_STORAGE_INTERNAL_ACCESS
 #include "numf_storage.h"
 

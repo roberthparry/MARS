@@ -8,6 +8,7 @@
  */
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "format-t.h"
 #include "number-t.h"
@@ -18,10 +19,32 @@
 #include "test_database.h"
 #include "test_random.h"
 #include "test_number.h"
-#include "test_number_reference.h"
-#include "test_numeric_reference.h"
-#define MARS_NUMBER_REFERENCE_INTERNAL_ACCESS
-#include "number_oracle_internal.h"
+
+/* Decode the stored hexadecimal fixture with exact integer arithmetic, independently of random sampling. */
+static number_t random_expected_value(const string_t *literal)
+{
+    const char *text = string_c_str(literal), *point = NULL;
+    if (!text || strncmp(text, "0x", 2)) return NUM_NAN;
+    number_t result = num_create_from_long(0);
+    const char *cursor = text + 2;
+    for (; *cursor && *cursor != 'p'; ++cursor) {
+        if (*cursor == '.' && !point) { point = cursor; continue; }
+        unsigned digit = *cursor >= '0' && *cursor <= '9' ? (unsigned)(*cursor - '0') :
+                         *cursor >= 'a' && *cursor <= 'f' ? (unsigned)(*cursor - 'a' + 10) : 16;
+        if (digit > 15) { num_destroy(&result); return NUM_NAN; }
+        number_t shifted = num_mul_long(result, 16), next = num_add_long(shifted, digit);
+        num_destroy(&shifted);
+        num_destroy(&result);
+        result = next;
+    }
+    char *end = NULL;
+    long exponent = *cursor == 'p' ? strtol(cursor + 1, &end, 10) : 0;
+    if (!end || *end) { num_destroy(&result); return NUM_NAN; }
+    if (point) exponent -= 4 * (long)(cursor - point - 1);
+    number_t scaled = num_ldexp(result, (int)exponent);
+    num_destroy(&result);
+    return scaled;
+}
 
 static void test_num_random_case(const void *data)
 {
@@ -33,36 +56,35 @@ static void test_num_random_case(const void *data)
     TEST_ASSERT_TRUE(parsed, "random precision fixture is valid");
     if (!parsed)
         return;
-    size_t count = (precision - 1) / GMP_NUMB_BITS + 1;
-    mp_limb_t *limbs = calloc(count, sizeof *limbs);
+    size_t count = (precision - 1) / 64 + 1;
+    uint64_t *limbs = calloc(count, sizeof *limbs);
     TEST_ASSERT_TRUE(limbs != NULL, "allocate scripted multiprecision random bytes");
     if (!limbs)
         return;
     if (pattern == 1) {
         for (size_t i = 0; i < count; ++i)
-            limbs[i] = ~(mp_limb_t)0;
+            limbs[i] = UINT64_MAX;
     } else if (pattern == 2 || pattern == 3) {
         limbs[0] = 1;
         if (pattern == 3)
-            limbs[(precision - 1) / GMP_NUMB_BITS] |= (mp_limb_t)1 << ((precision - 1) % GMP_NUMB_BITS);
-    } else if (pattern == 4 && precision % GMP_NUMB_BITS) {
-        limbs[count - 1] = GMP_NUMB_MASK ^ (((mp_limb_t)1 << (precision % GMP_NUMB_BITS)) - 1);
+            limbs[(precision - 1) / 64] |= UINT64_C(1) << ((precision - 1) % 64);
+    } else if (pattern == 4 && precision % 64) {
+        limbs[count - 1] = UINT64_MAX ^ ((UINT64_C(1) << (precision % 64)) - 1);
     }
-    mpfr_t expected, captured;
-    mpfr_inits2((mpfr_prec_t)precision, expected, captured, (mpfr_ptr)0);
-    bool ok = mpfr_set_str(expected, string_c_str(row->expected), 0, MPFR_RNDN) == 0 &&
-              num_set_default_prec_bits(precision) == 0;
+    bool ok = num_set_default_prec_bits(precision) == 0;
+    number_t expected = random_expected_value(row->expected);
+    ok = num_is_finite(expected) && ok;
     test_random_begin(limbs, count * sizeof *limbs);
     number_t result = num_rand();
     size_t consumed = test_random_end();
     ok = ok && consumed == count * sizeof *limbs && num_get_prec_bits(result) == precision &&
          num_is_inexact_real_backend(result) && num_ge(result, NUM_ZERO) && num_lt(result, NUM_ONE);
     if (ok)
-        ok = test_num_snapshot_to_mpfr(result, captured) && mpfr_equal_p(captured, expected);
+        ok = num_eq(result, expected);
     TEST_ASSERT_TRUE(ok, "random number matches every independently expected bit at the requested precision");
     num_destroy(&result);
     num_set_default_prec_bits(saved);
-    mpfr_clears(expected, captured, (mpfr_ptr)0);
+    num_destroy(&expected);
     free(limbs);
 }
 

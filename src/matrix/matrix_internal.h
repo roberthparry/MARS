@@ -23,7 +23,7 @@
 
 #include "matrix-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 #include "string-t.h"
 
 /** Evaluate a scalar expression's Taylor series on an equal-diagonal triangular numeric matrix. */

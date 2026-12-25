@@ -1,9 +1,13 @@
 /**
- * @file number_numeric_internal.h
+ * @file number_numeric.h
  * @brief Controlled publication and real/complex dispatch for public numerical handles.
  *
  * The facade and owning real/complex implementations share transfers without exposing finite or complex
  * storage. Exact owners retain their existing scope policy; new floating/complex roots register once.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_NUMERIC_INTERNAL_ACCESS) && \
@@ -12,9 +16,9 @@
 #endif
 
 #define MARS_NUMBER_REAL_INTERNAL_ACCESS
-#include "number_real_internal.h"
+#include "number_real.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 
 /** @brief Opaque complex owner; its components remain real-only values. */
 typedef struct _numc_t numc_t;

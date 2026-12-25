@@ -9,7 +9,10 @@
  * Protocol parsing and text ownership use the shared native fixture helpers.
  */
 #include <math.h>
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <mpfr.h>
+#endif
+
 
 #include "test_lab_math_support.h"
 
@@ -51,6 +54,7 @@ static double complex lab_math_bessel_Y_reference(double complex order, double c
     return (first - second) / pi;
 }
 
+#ifdef MARS_BENCHMARK_REFERENCES
 static void lab_math_bessel_Y_precision_reference(mpfr_t real, mpfr_t imaginary)
 {
     mpfr_t pi, gamma, angle, power, logarithm, term_real, term_imaginary, j_real, j_imaginary;
@@ -118,6 +122,8 @@ static void lab_math_bessel_Y_precision_reference(mpfr_t real, mpfr_t imaginary)
     mpfr_clears(pi, gamma, angle, power, logarithm, term_real, term_imaginary, j_real, j_imaginary,
                 weighted_real, weighted_imaginary, harmonic, next_real, next_imaginary, temporary, (mpfr_ptr)NULL);
 }
+#endif
+
 
 static void test_bessel_y_independent_quadrature(void)
 {
@@ -133,6 +139,7 @@ static void test_bessel_y_independent_quadrature(void)
         }
 }
 
+#ifdef MARS_BENCHMARK_REFERENCES
 static void test_bessel_y_y0_complex_precision(void)
 {
     mpfr_t real, imaginary;
@@ -156,6 +163,8 @@ static void test_bessel_y_y0_complex_precision(void)
         mpfr_free_str(imaginary_text);
     mpfr_clears(real, imaginary, (mpfr_ptr)NULL);
 }
+#endif
+
 
 static void test_bessel_y_half_integer_principal_values(void)
 {
@@ -282,7 +291,10 @@ void test_lab_math_cylindrical_bessel_y_cases(void)
 {
     TEST_RUN_IN_GROUP(test_bessel_y_independent_quadrature, tests, NULL);
     lab_math_reset();
+#ifdef MARS_BENCHMARK_REFERENCES
     TEST_RUN_IN_GROUP(test_bessel_y_y0_complex_precision, tests, NULL);
+#endif
+
     lab_math_reset();
     TEST_RUN_IN_GROUP(test_bessel_y_half_integer_principal_values, tests, NULL);
     lab_math_reset();

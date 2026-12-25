@@ -12,17 +12,17 @@
 #define MARS_SHARED_COMPUTATION_INTERNAL_ACCESS
 #include "computation_internal.h"
 #define MARS_NUMBER_CONTROL_INTERNAL_ACCESS
-#include "number_control_internal.h"
+#include "number_control.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
 #define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
 #include "number_format_internal.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
-#include "number_complex_internal.h"
+#include "number_complex.h"
 
 #pragma weak computation_poll_current
 #pragma weak computation_step_current

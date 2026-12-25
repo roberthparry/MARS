@@ -31,7 +31,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 #include "bench_numz_support.h"
 
 enum { OP_ADD, OP_SUB, OP_MUL, OP_GCD, OP_SQUARE, OP_DOUBLE, OP_CANCEL, OP_COUNT };

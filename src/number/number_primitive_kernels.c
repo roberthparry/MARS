@@ -16,11 +16,11 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_PRIMITIVE_INTERNAL_ACCESS
-#include "number_primitive_internal.h"
+#include "number_primitive.h"
 #define MARS_NUMZ_GCD_INTERNAL_ACCESS
 #include "numz_gcd.h"
 #define MARS_NUMZ_DIVIDE_INTERNAL_ACCESS
@@ -29,7 +29,7 @@
 #include "numz_root.h"
 #if defined(MARS_NUMBER_PRIMITIVE_NATIVE)
 #define MARS_NUMBER_NATIVE_INTERNAL_ACCESS
-#include "number_native_internal.h"
+#include "number_native.h"
 #endif
 
 static number_t from_bits_u16(unsigned __int128 bits);

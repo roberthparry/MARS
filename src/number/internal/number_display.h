@@ -1,10 +1,14 @@
 /**
- * @file number_display_internal.h
+ * @file number_display.h
  * @brief Controlled per-handle presentation metadata for the numerical facade and real components.
  *
  * Presentation variants retain the existing concrete dispatch layout and numerical ownership. Only
  * facade implementations and ordinary policy tests may attach overrides. Public callers use the two
  * observation queries in number-t.h; no storage or allocation controls are exposed by this interface.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_DISPLAY_INTERNAL_ACCESS) && \

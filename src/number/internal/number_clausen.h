@@ -1,11 +1,15 @@
 /**
- * @file number_clausen_internal.h
+ * @file number_clausen.h
  * @brief Controlled native integer-order Clausen evaluation and immutable coefficient views.
  *
  * The numerical facade and the independent finite/Cartesian implementations consume these
  * declaration-only facilities. Read-only coefficient views expose no cache-controller or concrete
  * storage layout. Public callers use number-t.h; work helpers retain explicit accuracy/resource
  * contracts and must not be mistaken for independently rounded public operations.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_CLAUSEN_INTERNAL_ACCESS) && \

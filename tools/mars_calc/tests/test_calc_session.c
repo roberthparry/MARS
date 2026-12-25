@@ -8,7 +8,10 @@
  */
 #include <complex.h>
 #include <math.h>
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <mpfr.h>
+#endif
+
 #include <sodium.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +19,9 @@
 #include "file-t.h"
 #include "format-t.h"
 #define MARS_SHARED_NUMBER_STORAGE_INTERNAL_ACCESS
-#include "internal/number_storage_internal.h"
+#include "number_storage_internal.h"
+#define MARS_SHARED_NUMBER_INTERNAL_ACCESS
+#include "number_internal.h"
 #include "calc_session.h"
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_storage_internal.h"
@@ -155,6 +160,8 @@ static bool session_equal(calc_t *first, calc_t *second)
 
 static bool session_factorial_rounded(number_t value, unsigned long n, unsigned bits)
 {
+    size_t saved = num_get_default_prec_bits();
+#ifdef MARS_BENCHMARK_REFERENCES
     mpfr_t expected;
     mpfr_init2(expected, bits);
     mpfr_fac_ui(expected, n, MPFR_RNDN);
@@ -162,15 +169,22 @@ static bool session_factorial_rounded(number_t value, unsigned long n, unsigned 
     char *digits = mpfr_get_str(NULL, &exponent, 10, 0, expected, MPFR_RNDN);
     long shift = digits ? (long)exponent - (long)strlen(digits) : 0;
     string_t *literal = digits ? fmt_string("{digits}e{shift}", FMT(digits), FMT(shift)) : NULL;
-    size_t saved = num_get_default_prec_bits();
     num_set_default_prec_bits(bits);
     number_t reference = literal ? num_create_from_text(literal) : NUM_NAN;
+#else
+    num_set_default_prec_bits(bits);
+    number_t exact = num_factorial(n);
+    number_t reference = num_as_inexact_real_prec(exact, bits);
+    num_destroy(&exact);
+#endif
     bool ok = num_is_finite(value) && !num_is_exact(value) && num_get_prec_bits(value) == bits && num_eq(value, reference);
     num_destroy(&reference);
     num_set_default_prec_bits(saved);
+#ifdef MARS_BENCHMARK_REFERENCES
     string_free(literal);
     mpfr_free_str(digits);
     mpfr_clear(expected);
+#endif
     return ok;
 }
 

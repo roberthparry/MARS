@@ -14,9 +14,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_PRIMITIVE_INTERNAL_ACCESS
-#include "number_primitive_internal.h"
+#include "number_primitive.h"
 #define MARS_NUMZ_MULTIPLY_INTERNAL_ACCESS
 #include "numz_multiply.h"
 #define MARS_NUMZ_WORDS_INTERNAL_ACCESS

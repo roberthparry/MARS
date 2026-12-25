@@ -18,9 +18,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 #define MARS_NUMZ_ARENA_INTERNAL_ACCESS
 #include "numz_arena.h"
 #define MARS_NUMZ_TEST_INTERNAL_ACCESS
@@ -184,6 +184,7 @@ static void run_case(bool arena_buffer, bool allocate, bool scoped, size_t count
     }
     num_destroy(&escaped);
     num_scope_leave(&scope);
+    numz_test_release_idle_storage();
     require(live == 0, "all explicitly allocated descriptors, grown digits and captured owners were released");
 }
 
@@ -214,6 +215,7 @@ static void check_arithmetic_temporaries(void)
             require(num_word(&product, word) == expected, "sparse product agrees with the independent algebraic expansion");
         }
         num_destroy(&product);
+        numz_test_release_idle_storage();
         second[0] = 1;
         require(num_set_words(&b, second, count, false), "reuse the divisor's persistent capacity");
         number_t q = {0}, r = {0};
@@ -227,6 +229,7 @@ static void check_arithmetic_temporaries(void)
         num_destroy(&r);
         num_destroy(&a);
         num_destroy(&b);
+        numz_test_release_idle_storage();
         require(live == 0, "arithmetic temporaries and persistent inputs release independently");
     }
     budget = 1;
@@ -238,6 +241,7 @@ static void check_arithmetic_temporaries(void)
     require(num_word_count(&parsed) == 3 && num_word(&parsed, 0) == 1 &&
             num_word(&parsed, 1) == 0 && num_word(&parsed, 2) == 1, "parsed value is exactly two to power128 plus one");
     num_destroy(&parsed);
+    numz_test_release_idle_storage();
     require(live == 0, "parsed result retained no temporary descriptor");
 }
 
@@ -275,6 +279,7 @@ static void check_shift_allocation_boundaries(void)
             for (size_t i = 0; i < count; ++i)
                 require(num_word(&input, i) == saved[i], "owning shifts preserve the borrowed input value");
             num_destroy(&input);
+            numz_test_release_idle_storage();
             require(live == 0, "all guarded shift owners have been released");
         }
     }

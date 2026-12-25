@@ -3,7 +3,7 @@
  * @brief Private native real exponential-integral algorithm declarations.
  *
  * Only Numf's owning family and its real series implementations consume these declarations.
- * Other modules use the declaration-only number_numeric_internal.h facade; public numerical
+ * Other modules use the declaration-only number_numeric.h facade; public numerical
  * callers use number-t.h. Returned work is provisional until an enclosing rounding check.
  */
 #pragma once

@@ -17,7 +17,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #include "test_numeric_reference.h"
 
 static size_t assertions, selected_precision, executed_cases;

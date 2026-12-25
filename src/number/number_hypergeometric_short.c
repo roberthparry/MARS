@@ -16,11 +16,11 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_HYPERGEOMETRIC_INTERNAL_ACCESS
-#include "number_hypergeometric_internal.h"
+#include "number_hypergeometric.h"
 
 typedef struct { qfloat_t real, imaginary; } pair_t;
 

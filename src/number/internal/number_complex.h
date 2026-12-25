@@ -1,11 +1,15 @@
 /**
- * @file number_complex_internal.h
+ * @file number_complex.h
  * @brief Controlled complex ownership built from independent real-only numr components.
  *
  * Number's value layer, the complex implementation and focused tests share these declaration-only
  * operations. Each private numc owner contains two numr values by value, preserving independent integer,
  * fraction or classified floating storage and precision. Neither component is a recursive number complex
  * value. Public callers use number-t.h; concrete control storage remains private.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_COMPLEX_INTERNAL_ACCESS) && \
@@ -17,15 +21,15 @@
 #include <stddef.h>
 
 #define MARS_NUMBER_REAL_INTERNAL_ACCESS
-#include "number_real_internal.h"
+#include "number_real.h"
 
 /** @brief Private complex owner, released with numc_free(). */
 typedef struct _numc_t numc_t;
 
-/** @brief Real-only owning value handle, defined by number_real_internal.h. */
+/** @brief Real-only owning value handle, defined by number_real.h. */
 typedef struct _numr_t numr_t;
 
-/** @brief Semantic discrete floating recipe, defined by number_float_internal.h. */
+/** @brief Semantic discrete floating recipe, defined by number_float.h. */
 typedef struct _numf_literal_t numf_literal_t;
 
 /** @brief Read-only component indices; these do not expose the complex owner's layout. */

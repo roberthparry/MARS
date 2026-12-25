@@ -1,16 +1,20 @@
 /**
- * @file number_random_internal.h
+ * @file number_random.h
  * @brief Declaration-only native random-stream facilities shared by the Number samplers and their tests.
  *
  * The stream layout and lazy comparison storage remain private to their implementations. Public callers
  * use num_rand(), num_rand_norm() or the reproducible integer interface in number-t.h. These facilities
  * supply numerical pseudo-random sampling, with no cryptographic guarantee or external numerical engine.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 
 #if !defined(MARS_NUMBER_RANDOM_INTERNAL_ACCESS) && \
     (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)
-#error "Define MARS_NUMBER_RANDOM_INTERNAL_ACCESS immediately before including number_random_internal.h"
+#error "Define MARS_NUMBER_RANDOM_INTERNAL_ACCESS immediately before including number_random.h"
 #endif
 
 #include "number-t.h"

@@ -9,7 +9,10 @@
  * fixture helpers. No test starts a compiler or an interpreter.
  */
 #include <math.h>
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <mpfr.h>
+#endif
+
 
 #include "test_lab_math_support.h"
 
@@ -85,6 +88,7 @@ static void test_struve_l_half_integer_closed_forms(void)
     }
 }
 
+#ifdef MARS_BENCHMARK_REFERENCES
 static void test_struve_l_precision(void)
 {
     mpfr_t pi, term, total, actual, error, tolerance;
@@ -108,6 +112,8 @@ static void test_struve_l_precision(void)
                    "Struve L0(1), 80 digits: independent MPFR reference has error below 1e-76");
     mpfr_clears(pi, term, total, actual, error, tolerance, (mpfr_ptr)NULL);
 }
+#endif
+
 
 static void test_struve_l_aliases_and_rendering(void)
 {
@@ -195,7 +201,10 @@ void test_lab_math_cylindrical_struve_l_cases(void)
     lab_math_reset();
     TEST_RUN_IN_GROUP(test_struve_l_half_integer_closed_forms, tests, NULL);
     lab_math_reset();
+#ifdef MARS_BENCHMARK_REFERENCES
     TEST_RUN_IN_GROUP(test_struve_l_precision, tests, NULL);
+#endif
+
     lab_math_reset();
     TEST_RUN_IN_GROUP(test_struve_l_aliases_and_rendering, tests, NULL);
     lab_math_reset();

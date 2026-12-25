@@ -8,7 +8,17 @@ The numerical migration preserves the established `tests/number` groups, authore
 expectations. Additional native-backend cases live under `tests/number/native`; their fixtures are
 explicitly synchronised into the same `tests/tests.db`, preserving existing case identities, selections,
 results and timing history. Reference programmes and numerical benchmark support live under
-`bench/number/native`. The native coordinator is `src/number/module.mk`. The retained number suite uses
+`bench/number/native`. Production numerical objects are compiled directly by the main Makefile;
+`packaging/number.mk` shares their source selection, backend flags and dependency rules with the
+calculator-only build. Developer verification is coordinated by `tests/number/native/Makefile`, which
+includes the benchmark rules in `bench/number/native/Makefile` and requests its arithmetic archive from
+the main build. Use `make -f tests/number/native/Makefile -j1 test test-format` for the retained public
+Number suite and native README checks. Its `bench-reference-tests` target preserves the complete
+developer oracle suite, and `bench-reference-format` preserves comparisons with the archived format
+adapters. Both are optional reference benchmarks; ordinary targets do not link their reference libraries.
+The same coordinator retains the existing `bench-*` targets. `NUMBER_BACKEND=c` selects
+portable production kernels, and `BACKEND=c` selects them for developer verification. Backend-specific
+object directories keep native and portable builds separate. The retained number suite uses
 the active implementation; its optional verification executable under `build/release/bench/number`
 also links the independent oracles in `bench/number/reference`. Production libraries do not link those
 reference libraries. Run ordinary programmes sequentially and run their README examples afterwards.
@@ -404,6 +414,18 @@ checker. Memory-test dates record execution, not a claim that a later Valgrind
 leak report was clean. Older reports did not record instrumentation, and retain
 their original ordinary classification when imported.
 
+Number's allocation-failure fixtures drain only idle integer caches before checking
+balanced releases, preserving the normal reuse policy and every live value. Finite
+workspace fixtures use an explicitly bounded region to force heap fallback; repeated
+allocation and release alone need not exhaust a workspace that reuses freed blocks.
+
+For full-precision numerical checks under Memcheck, select `NUMBER_BACKEND=c`.
+Memcheck does not emulate 80-bit x87 arithmetic, so it cannot validate a native
+quotient shortcut that requires a 64-bit significand. The portable backend uses
+exact integer quotients without relaxing accuracy assertions or leak reporting.
+Native ownership fixtures can still be checked separately, and ordinary native
+tests retain their complete floating-point coverage.
+
 Repeated runs retain at most one configured timing window per case alongside the
 bounded detailed reports. Lifetime aggregates and migration fallback estimates
 use constant space per case; adding new cases or increasing the configured window
@@ -632,6 +654,28 @@ make test_bitset
 make test_matrix
 make test_integrator
 ```
+
+## Optional reference benchmarks
+
+Ordinary `make test` and individual module targets build without GMP, MPFR or MPC
+development packages. Their stored fixtures, exact identities and application contracts
+remain part of the normal regression suites.
+
+Use `make -j1 bench-reference-tests` for the additional live external-oracle comparisons
+in Number, Marscalc and MARS Lab. This target checks the optional development packages,
+builds separate reference objects and executables, and runs the suites sequentially.
+Existing reference cases, SQL identities and recorded results are retained. Number's
+cache, Appell alias, constant-precision and numerical benchmark regression groups belong
+to this explicit reference run; mixed suites add their external comparisons in the same
+build. `make check-reference-deps` checks the reference packages alone.
+The reference Lab executable runs its numerical comparison families. Unrelated application
+and dataset checks remain in the ordinary suite. The Checks benchmark driver uses native
+Number arithmetic, so its worker, catalogue, retention and reporting tests also remain
+independent of the external reference packages.
+
+The reference build uses `BENCH_REFERENCE_TESTS=1`; ordinary objects never inherit its
+`MARS_BENCHMARK_REFERENCES` definition. Switching between ordinary and reference checks
+therefore preserves the dependency and object-file separation.
 
 ## Typical Workflow
 

@@ -15,9 +15,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 
 enum { grid_precision = 320, grid_rows = 15, grid_terms = 100 };
 

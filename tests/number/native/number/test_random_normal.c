@@ -19,9 +19,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #define MARS_NUMBER_RANDOM_INTERNAL_ACCESS
-#include "number_random_internal.h"
+#include "number_random.h"
 
 uint64_t __real_num_random_word(num_random_t *random);
 

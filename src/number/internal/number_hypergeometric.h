@@ -1,10 +1,14 @@
 /**
- * @file number_hypergeometric_internal.h
+ * @file number_hypergeometric.h
  * @brief Controlled bounded-series entry shared by the hypergeometric coordinator and its native work.
  *
  * Only original real-component views and final finite owners cross this declaration-only boundary.
  * Concrete integer, real, complex and allocator storage remain private to their owning modules.
  * Public callers use num_hypergeometric_pFq() in number-t.h.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_HYPERGEOMETRIC_INTERNAL_ACCESS) && \

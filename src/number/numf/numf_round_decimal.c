@@ -14,7 +14,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #define MARS_NUMF_MATHS_INTERNAL_ACCESS
 #include "numf_maths.h"
 

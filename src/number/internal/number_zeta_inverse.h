@@ -1,11 +1,15 @@
 /**
- * @file number_zeta_inverse_internal.h
+ * @file number_zeta_inverse.h
  * @brief Controlled native contour counting for height-ordered zeta preimages.
  *
- * The Number implementation and the independent local numerical experiment share these portable
+ * The Number implementation and the independent local Number implementation share these portable
  * probes without importing a numerical backend. Copied Cartesian observations and rectangles expose
  * no controller or concrete numerical layouts. Final significant digits belong to the caller's
  * precision-aware real/complex backend; ordinary callers use number-t.h.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_SHARED_NUMBER_ZETA_INVERSE_INTERNAL_ACCESS) && \

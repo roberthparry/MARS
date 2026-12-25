@@ -3,7 +3,7 @@
  * @brief Private finite-owner layout and owned rational multiples of pi.
  *
  * Only Numf's ownership and pi-provenance implementations inspect this representation. Ordinary
- * consumers use number_float_internal.h and its immutable numerical views. The fixed prefix also
+ * consumers use number_float.h and its immutable numerical views. The fixed prefix also
  * supplies the documented offsets of Numf's native rounding kernels; auxiliary pi caches never
  * change ordinary owners or their fast paths.
  */
@@ -14,7 +14,7 @@
 #endif
 
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 
 /** @brief Private payload classification; finite classes precede the special-value boundary. */
 typedef enum {

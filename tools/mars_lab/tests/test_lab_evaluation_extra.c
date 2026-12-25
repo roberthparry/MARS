@@ -22,7 +22,7 @@
 #include "lab_presentation.h"
 #include "lab_wire.h"
 #define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
-#include "internal/number_format_internal.h"
+#include "number_format_internal.h"
 #define MARS_SHARED_EXPR_INTERNAL_ACCESS
 #include "internal/expr_internal.h"
 #define MARS_SHARED_LAB_CALENDAR_INTERNAL_ACCESS

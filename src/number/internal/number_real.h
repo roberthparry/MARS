@@ -1,11 +1,15 @@
 /**
- * @file number_real_internal.h
+ * @file number_real.h
  * @brief Controlled owning real-value union for numz, numq and numf components.
  *
  * The real implementation, complex implementation and focused tests share this opaque by-value handle.
  * Its private representation admits primitive/arbitrary integers, exact fractions and classified floats, never
  * a complex value. Numc embeds two handles directly. Component storage and tags remain private; ordinary
  * numerical callers continue to use number-t.h. Assignment is a shallow alias: clone before owning twice.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_REAL_INTERNAL_ACCESS) && \
@@ -18,10 +22,10 @@
 /** @brief Private classified floating owner, declared without exposing its representation. */
 typedef struct _numf_t numf_t;
 
-/** @brief Read-only finite dyadic view, defined by number_float_internal.h. */
+/** @brief Read-only finite dyadic view, defined by number_float.h. */
 typedef struct _numf_view_t numf_view_t;
 
-/** @brief Semantic classified floating recipe, defined by number_float_internal.h. */
+/** @brief Semantic classified floating recipe, defined by number_float.h. */
 typedef struct _numf_literal_t numf_literal_t;
 
 /** @brief Owning real-only value; release with numr_destroy(), never inspect its opaque words. */
@@ -334,7 +338,7 @@ const numf_t *numr_ordinary_float_borrow(const numr_t *value);
 /**
  * @brief Read numerical class without treating a permanent non-finite descriptor as finite storage.
  * @param value Borrowed valid real handle or NULL, unchanged and never retained.
- * @return Classification flags matching number_float_internal.h: zero for finite exact or floating
+ * @return Classification flags matching number_float.h: zero for finite exact or floating
  * values, one for infinity, two for NaN, or four for NULL. Regenerating finite identities need no
  * materialisation. The call allocates nothing, preserves errno/defaults/host mode and transfers no
  * ownership; immutable calls are reentrant. A non-NULL handle must remain valid throughout the query.
@@ -358,7 +362,7 @@ int numr_capture_dyadic(const numr_t *value, size_t maximum_bits, numf_t **resul
 /**
  * @brief Borrow immutable floating digits from a real component without exposing its owner layout.
  * @param value Borrowed floating real handle, unchanged and never retained.
- * @param view Required destination defined by number_float_internal.h; its digits borrow the real owner.
+ * @param view Required destination defined by number_float.h; its digits borrow the real owner.
  * @return True on success, false with EINVAL for non-floating/invalid inputs. The view expires when
  * its real owner is destroyed. Ordinary inputs allocate nothing; named snapshots may materialise or
  * grow their shared generation and fail with errno set. No ownership transfer or default change occurs.

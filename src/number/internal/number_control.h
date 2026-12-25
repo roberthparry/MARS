@@ -1,10 +1,14 @@
 /**
- * @file number_control_internal.h
+ * @file number_control.h
  * @brief Optional computation checkpoints shared by the native numerical algorithms.
  *
  * Number's concrete algorithms call these declaration-only helpers at bounded work boundaries and before
  * publishing results. Applications establish cancellation and work budgets through computation-t.h. A standalone
  * numerical build without the computation module simply continues. No controller representation is exposed.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #ifndef MARS_NUMBER_CONTROL_H
 #define MARS_NUMBER_CONTROL_H

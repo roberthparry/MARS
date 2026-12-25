@@ -20,7 +20,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 
 /**
  * @brief Form the exact infinite-two's-complement conjunction of two heap integers.

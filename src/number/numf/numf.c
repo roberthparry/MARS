@@ -33,23 +33,23 @@
 #include "qfloat-t.h"
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
-#include "number_complex_internal.h"
+#include "number_complex.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
-#include "number_scope_internal.h"
+#include "number_scope.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_CONSTANTS_INTERNAL_ACCESS
-#include "number_constants_internal.h"
+#include "number_constants.h"
 #define MARS_NUMBER_DISPLAY_INTERNAL_ACCESS
-#include "number_display_internal.h"
+#include "number_display.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 #define MARS_NUMF_ARITHMETIC_INTERNAL_ACCESS
 #include "numf_arithmetic.h"
 #define MARS_NUMF_NORMAL_INTERNAL_ACCESS
@@ -570,7 +570,7 @@ _Static_assert(offsetof(numf_t, count) == 8 && offsetof(numf_t, scale) == 16 &&
                offsetof(numf_t, negative) == 24 && sizeof(bool) == 1 && offsetof(numf_t, storage) == 25 &&
                offsetof(numf_t, short_bits) == 26 && offsetof(numf_t, constant_id) == 27 &&
                offsetof(numf_t, lifetime) == 28 && NUMF_PERSISTENT == 0 &&
-               offsetof(numf_t, digits) == 32 && NUMF_WORDS == 0,
+               offsetof(numf_t, digits) == 32 && NUMF_WORDS == 0 && NUMF_QFLOAT == 1 && NUMF_EXACT_DOUBLE == 2,
                "The native bounded root follows the finite owner's private layout");
 _Static_assert(offsetof(number_backend_t, inline_payload) == 39 && sizeof(number_t) == 24 &&
                offsetof(number_t, storage[0]) == 0 && offsetof(number_t, storage[2]) == 16,

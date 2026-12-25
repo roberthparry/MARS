@@ -15,7 +15,7 @@
 #include "legacy_number-t.h"
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_BENCH_VALUES_ACCESS
 #include "bench_reference_values.h"
 #define MARS_NUMBER_BENCH_ORIGINAL_ACCESS

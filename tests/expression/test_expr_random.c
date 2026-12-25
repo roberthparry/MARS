@@ -9,7 +9,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <gmp.h>
 
 #include "format-t.h"
 #include "json-t.h"
@@ -35,8 +34,8 @@ static void random_expression_row(const void *data)
     const json_t *draws = json_array_get(fixture, 1);
     const string_t *source = json_string_value(json_array_get(fixture, 0));
     size_t count = json_array_size(draws), bits = row->precision, saved = num_get_default_prec_bits();
-    size_t limbs_per_draw = (bits - 1) / GMP_NUMB_BITS + 1;
-    mp_limb_t *stream = calloc((count ? count : 1) * limbs_per_draw, sizeof *stream);
+    size_t limbs_per_draw = (bits - 1) / 64 + 1;
+    uint64_t *stream = calloc((count ? count : 1) * limbs_per_draw, sizeof *stream);
     bool valid = fixture && source && stream && bits >= 2 && bits <= 4096 && count <= 8;
     TEST_ASSERT_TRUE(valid, "scripted random expression fixture is valid");
     if (!valid) {
@@ -50,14 +49,14 @@ static void random_expression_row(const void *data)
             memset(stream + i * limbs_per_draw, 0xa5, limbs_per_draw * sizeof *stream);
         } else if (quarter == 6) {
             for (size_t place = bits - 5; place < bits; ++place)
-                stream[i * limbs_per_draw + place / GMP_NUMB_BITS] |= (mp_limb_t)1 << (place % GMP_NUMB_BITS);
+                stream[i * limbs_per_draw + place / 64] |= UINT64_C(1) << (place % 64);
         } else if (quarter == 4) {
             stream[i * limbs_per_draw] = 1;
         } else {
             for (unsigned bit = 0; bit < 2; ++bit) {
                 size_t place = bits - 2 + bit;
                 if (quarter & (1L << bit))
-                    stream[i * limbs_per_draw + place / GMP_NUMB_BITS] |= (mp_limb_t)1 << (place % GMP_NUMB_BITS);
+                    stream[i * limbs_per_draw + place / 64] |= UINT64_C(1) << (place % 64);
             }
         }
     }

@@ -18,9 +18,9 @@
 
 #include "qfloat-t.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
-#include "number_complex_internal.h"
+#include "number_complex.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMC_LOG_INTERNAL_ACCESS
 #include "numc_log.h"
 
@@ -1094,11 +1094,11 @@ static finite_pair_t cube_root(finite_pair_t z, size_t p)
     return result;
 }
 
-/* The ordinary reciprocal retains the same signed-zero arithmetic as the established composition. */
 /* For real |x|<1, acosh(1/|x|)=asech(|x|) retains x's endpoint distance. The input's
- * signed imaginary zero selects the cut after reciprocal conjugation, without constructing 1/x. */
+ * signed imaginary zero selects the cut after reciprocal conjugation, without constructing 1/x.
+ * The component kernel and constant retain separate rounding decisions. */
 static int reciprocal_real_circular_axis(const numf_t *source, bool imaginary_negative, bool cosine,
-                                          bool rounded_height, size_t p, finite_pair_t *result)
+                                          bool rounded_component, size_t p, finite_pair_t *result)
 {
     numf_view_t real;
     if (!source || !numf_borrow(source, &real))
@@ -1108,8 +1108,8 @@ static int reciprocal_real_circular_axis(const numf_t *source, bool imaginary_ne
     int saved = errno;
     numf_t *owned = real.negative ? numf_scaled(source, 0, true, numf_precision(source)) : NULL;
     const numf_t *magnitude = real.negative ? owned : source;
-    numf_t *height = magnitude ? (rounded_height ? numf_elementary(NUMF_ASECH, magnitude, p) :
-                                                   eval(NUMF_ASECH, magnitude, p)) : NULL;
+    numf_t *height = magnitude ? (rounded_component ? numf_elementary(NUMF_ASECH, magnitude, p) :
+                                                      eval(NUMF_ASECH, magnitude, p)) : NULL;
     numf_free(owned);
     if (!height) {
         if (errno == EDOM) {
@@ -1121,7 +1121,7 @@ static int reciprocal_real_circular_axis(const numf_t *source, bool imaginary_ne
     bool negative = reciprocal_zero_negative(real.negative, imaginary_negative) != cosine;
     height = numf_scaled_take(height, 0, negative);
     numf_t *angle = cosine ? (real.negative ? numf_constant_work(NUMF_CONST_PI, p) : numf_small(0, p)) :
-                            numf_scaled_take(numf_constant_work(NUMF_CONST_PI_2, p), 0, real.negative);
+                            numf_constant_work(real.negative ? NUMF_CONST_NEG_PI_2 : NUMF_CONST_PI_2, p);
     *result = complete(angle, height);
     return valid(*result) ? 1 : -1;
 }
@@ -1131,6 +1131,24 @@ static int reciprocal_circular_axis(finite_pair_t z, bool cosine, size_t p, fini
     numf_view_t imaginary;
     if (!valid(z) || !numf_borrow(z.i, &imaginary)) return -1;
     return imaginary.count ? 0 : reciprocal_real_circular_axis(z.r, imaginary.negative, cosine, false, p, result);
+}
+
+/* On the bounded real interval acoth(x)=atanh(x)+/-i*pi/2. Its exact-axis sign follows
+ * the established Cartesian reciprocal's zero arithmetic. Non-zero imaginary parts retain
+ * their ordinary continuation; each public component keeps its own rounding decision. */
+static int reciprocal_real_hyperbolic_axis(const numf_t *source, bool imaginary_negative,
+                                           bool rounded_component, size_t p, finite_pair_t *result)
+{
+    numf_view_t real;
+    if (!source || !numf_borrow(source, &real))
+        return -1;
+    if (!real.count || !bounded_component(source))
+        return 0;
+    numf_t *coordinate = rounded_component ? numf_elementary(NUMF_ATANH, source, p) : eval(NUMF_ATANH, source, p);
+    numf_t *angle = coordinate ? numf_constant_work(reciprocal_zero_negative(real.negative, imaginary_negative) ?
+                                    NUMF_CONST_NEG_PI_2 : NUMF_CONST_PI_2, p) : NULL;
+    *result = complete(coordinate, angle);
+    return valid(*result) ? 1 : -1;
 }
 
 static finite_pair_t inverse_reciprocal(finite_pair_t z, complex_function_t operation,
@@ -1227,22 +1245,29 @@ static finite_pair_t inverse_hyperbolic_cosecant(finite_pair_t z, size_t p)
 static finite_pair_t inverse_hyperbolic_cotangent(finite_pair_t z, size_t p)
 {
     finite_pair_t axis = {0};
+    numf_view_t imaginary;
+    if (!valid(z) || !numf_borrow(z.i, &imaginary))
+        return axis;
+    if (!imaginary.count) {
+        int status = reciprocal_real_hyperbolic_axis(z.r, imaginary.negative, false, p, &axis);
+        if (status)
+            return axis;
+    }
     int status = real_axis_work(z, NUMF_ACOTH, p, &axis);
     if (status)
         return axis;
     if (valid(z) && bounded_component(z.r) && bounded_component(z.i)) {
         /* The off-axis continuation differs from atanh(z) by the signed half-period. */
         finite_pair_t result = cartesian_atanh(z, p);
-        numf_view_t imaginary;
         const numf_t *half_pi = numf_constant_borrow(NUMF_CONST_PI_2, p);
-        if (!valid(result) || !half_pi || !numf_borrow(z.i, &imaginary) ||
+        if (!valid(result) || !half_pi ||
             !numf_replace(&result.i, numf_binary(result.i, half_pi,
                                                 imaginary.negative ? NUMF_ADD : NUMF_SUBTRACT, p)))
             clear(&result);
         return result;
     }
     finite_pair_t argument = reciprocal(z, p), result = {0};
-    numf_view_t real, imaginary, reciprocal_imaginary;
+    numf_view_t real, reciprocal_imaginary;
     if (valid(argument) && numf_borrow(z.r, &real) && real.count &&
         numf_borrow(z.i, &imaginary) && !imaginary.count && numf_top(z.r) <= 0 &&
         numf_borrow(argument.i, &reciprocal_imaginary)) {
@@ -2349,16 +2374,18 @@ numc_t *numc_elementary(const numc_t *value, numf_math_t operation, size_t preci
     int limit_status = nonfinite_axis(value, operation, precision, &limit);
     if (limit_status)
         return limit_status > 0 ? limit : NULL;
-    /* An ordinary real dyadic is already an exact captured source. Its axis height has the real
+    /* An ordinary real dyadic is already an exact captured source. Its finite coordinate has the real
      * kernel's own rounding acceptance; the independent catalogue angle needs no paired refinement. */
-    if (operation == NUMF_ASEC || operation == NUMF_ACOSEC) {
+    if (operation == NUMF_ASEC || operation == NUMF_ACOSEC || operation == NUMF_ACOTH) {
         const numr_t *real = numc_component(value, NUMC_REAL);
         const numr_t *imaginary = numc_component(value, NUMC_IMAGINARY);
         const numf_t *source = numr_ordinary_float_borrow(real);
         if (source && numr_is_zero(imaginary) && numf_top(source) <= 0) {
             finite_pair_t rounded = {0};
-            int status = reciprocal_real_circular_axis(source, numr_signbit(imaginary), operation == NUMF_ASEC,
-                                                       true, precision, &rounded);
+            int status = operation == NUMF_ACOTH ?
+                reciprocal_real_hyperbolic_axis(source, numr_signbit(imaginary), true, precision, &rounded) :
+                reciprocal_real_circular_axis(source, numr_signbit(imaginary), operation == NUMF_ASEC,
+                                               true, precision, &rounded);
             if (status) return status > 0 ? take_pair(&rounded) : NULL;
         }
     }

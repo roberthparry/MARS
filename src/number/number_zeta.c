@@ -20,19 +20,19 @@
 #include "qfloat-t.h"
 #include "number-t.h"
 #define MARS_NUMBER_CONTROL_INTERNAL_ACCESS
-#include "number_control_internal.h"
+#include "number_control.h"
 #define MARS_NUMBER_INVERSE_INTERNAL_ACCESS
-#include "number_inverse_internal.h"
+#include "number_inverse.h"
 #define MARS_SHARED_NUMBER_ZETA_INVERSE_INTERNAL_ACCESS
-#include "number_zeta_inverse_internal.h"
+#include "number_zeta_inverse.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
-#include "number_scope_internal.h"
+#include "number_scope.h"
 #define MARS_NUMBER_ZETA_INTERNAL_ACCESS
-#include "number_zeta_internal.h"
+#include "number_zeta.h"
 
 static number_t floating(const numf_t *value, size_t bits)
 {

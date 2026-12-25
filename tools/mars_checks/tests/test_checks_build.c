@@ -8,6 +8,7 @@
  * must fail before compilation and print usable installation instructions,
  * while native-only checks remain independent. The overall success message
  * must appear only after every dependency check has passed.
+ * External numerical packages are checked only for explicitly requested reference benchmarks.
  * No application assets, repository settings or installed tools are modified.
  */
 #include <stdio.h>
@@ -21,10 +22,11 @@
 static bool test_build_makefiles(const string_t *temporary)
 {
     const char *const files[] = {
-        "Makefile", "tools/mars_lab/Makefile", "tools/to_be_announced_lab/Makefile",
+        "Makefile", "packaging/number.mk", "tools/mars_lab/Makefile", "tools/to_be_announced_lab/Makefile",
         "tools/mars_config/Makefile", "tools/mars_checks/Makefile", "tools/mars_calc/Makefile",
         "tools/mars_checks/sqlcipher_probe.c",
         "tools/mars_checks/curl_probe.c", "tools/mars_checks/tests/fixtures/checks_curl_fixture.c",
+        "bench/number/reference/checks/reference_probe.c",
         "tools/mars_checks/tests/fixtures/checks_sqlcipher_fixture.c",
         "docs/building.md",
         "include/attributes-t.h", "include/array-t.h", "include/string-t.h", "src/array/array.c", "src/array/array_mutex.h"
@@ -372,12 +374,61 @@ static void test_checks_curl_readme(void)
     TEST_ASSERT_TRUE(ok, "README libcurl repair commands match printed help and parse without modifying the host");
 }
 
+static bool test_build_reference_probe(const string_t *root, const char *target, bool references)
+{
+    checks_strings_t *arguments = checks_strings_new();
+    const char *const options[] = {"make", "--no-print-directory", "-j1"};
+    for (size_t i = 0; i < sizeof(options) / sizeof(*options); ++i)
+        checks_strings_add(arguments, checks_text(options[i]));
+    checks_strings_add(arguments, checks_text(target));
+    checks_strings_add(arguments, checks_text("CC=./no-reference-cc"));
+    string_t *output = NULL, *errors = NULL;
+    int status = -1;
+    bool ran = checks_process_run(arguments, root, 90, &output, &errors, &status);
+    bool ok = ran && (references ? status > 0 && errors &&
+        string_find(errors, "Reference benchmarks require GMP, MPFR and MPC development files.") >= 0 &&
+        string_find(errors, "libgmp-dev libmpfr-dev libmpc-dev") >= 0 : status == 0);
+    if (!ok)
+        fprintf(stderr, "Reference dependency probe %s: status=%d\n%s\n%s\n", target, status,
+                output ? string_c_str(output) : "", errors ? string_c_str(errors) : "");
+    string_free(errors);
+    string_free(output);
+    checks_strings_free(arguments);
+    return ok;
+}
+
+static void test_checks_reference_dependencies(void)
+{
+    string_t *root = test_checks_root();
+    bool ok = test_build_makefiles(root) && test_checks_write(root, "no-reference-cc",
+        "#!/bin/sh\nfor argument do\n"
+        "    case \"$argument\" in -lgmp|-lmpfr|-lmpc) exit 73 ;; esac\n"
+        "done\nexec cc -I./unavailable-reference-headers \"$@\"\n");
+    string_t *path = checks_path(root, "no-reference-cc");
+    file_t *compiler = file_new(path);
+    ok = compiler && file_chmod(compiler, 0700) && ok;
+    const char *const headers[] = {"gmp", "mpfr", "mpc"};
+    for (size_t i = 0; i < sizeof(headers) / sizeof(*headers); ++i) {
+        string_t *header = string_sprintf("unavailable-reference-headers/%s.h", headers[i]);
+        ok = header && test_checks_write(root, string_c_str(header), "#error Reference headers are unavailable\n") && ok;
+        string_free(header);
+    }
+    ok = test_build_reference_probe(root, "check-native-deps", false) && ok;
+    ok = test_build_reference_probe(root, "check-calculator-native-deps", false) && ok;
+    ok = test_build_reference_probe(root, "check-reference-deps", true) && ok;
+    file_free(compiler);
+    string_free(path);
+    ok = test_checks_finish(root) && ok;
+    TEST_ASSERT_TRUE(ok, "only explicit reference benchmarks require external numerical development packages");
+}
+
 /* Register database and compiler dependency checks before the README examples. */
 void test_checks_build_cases(void)
 {
     TEST_RUN_IN_GROUP(test_checks_sqlcipher_dependencies, tests, "build,sqlcipher");
     TEST_RUN_IN_GROUP(test_checks_curl_dependencies, tests, "build,http");
     TEST_RUN_IN_GROUP(test_checks_typescript_dependencies, tests, "build,typescript");
+    TEST_RUN_IN_GROUP(test_checks_reference_dependencies, tests, "build,number,reference");
 }
 
 /* Check the documented repair commands after ordinary dependency regressions. */

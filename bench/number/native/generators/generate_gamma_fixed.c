@@ -14,7 +14,7 @@
 #include "string-t.h"
 #include "number-t.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 
 /* Write reproducible native words only after both checked constructions finish. */
 int main(int argc, char **argv)

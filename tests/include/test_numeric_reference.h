@@ -1,9 +1,9 @@
 /**
  * @file test_numeric_reference.h
- * @brief Ordinary reusable numerical reference support for local Number tests and benchmarks.
+ * @brief Independent numerical reference support for benchmark verification.
  *
- * These fixture bridges and exact reference calculations are linked only into developer executables,
- * never the numerical archive. GMP/MPFR references remain independent of Number's implementation.
+ * These fixture bridges and exact reference calculations are linked only into explicitly requested reference
+ * benchmarks, never the numerical archive or ordinary regressions. GMP/MPFR references remain independent of Number.
  * No private implementation layout is exposed and callers own every fixture and reference destination.
  */
 #ifndef MARS_NUMBER_TEST_NUMERIC_REFERENCE_H

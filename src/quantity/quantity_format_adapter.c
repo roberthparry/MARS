@@ -13,7 +13,7 @@
 #include <string.h>
 
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 #define MARS_QUANTITY_INTERNAL_ACCESS
 #include "quantity_internal.h"
 

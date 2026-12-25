@@ -21,9 +21,9 @@
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
 #define MARS_NUMBER_CONTROL_INTERNAL_ACCESS
-#include "number_control_internal.h"
+#include "number_control.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMZ_ROOT_INTERNAL_ACCESS
 #include "numz_root.h"
 #define MARS_NUMZ_SEQUENCES_INTERNAL_ACCESS

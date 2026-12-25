@@ -57,9 +57,10 @@ LAB_SHARED_LIB := $(LAB_BUILD_DIR)/$(notdir $(SHARED_LIB))
 LAB_SUPPORT_OBJS := $(filter-out $(LAB_BUILD_DIR)/app/lab_main.o,$(LAB_OBJS))
 LAB_TEST_SRCS := $(filter-out tools/mars_lab/tests/test_lab_cache_memory.c,$(sort $(wildcard tools/mars_lab/tests/*.c)))
 LAB_TEST_HEADERS := $(wildcard tools/mars_lab/tests/*.h)
-LAB_TEST_OBJS := $(patsubst tools/mars_lab/tests/%.c,$(LAB_BUILD_DIR)/tests/%.o,$(LAB_TEST_SRCS))
-LAB_TEST_OBJS += $(LAB_BUILD_DIR)/tests/lab_serial_native.o
-LAB_TEST_BIN := $(LAB_BUILD_DIR)/tests/test_lab_native
+LAB_TEST_DIR := $(if $(filter 1,$(BENCH_REFERENCE_TESTS)),$(BUILD_DIR)/bench/reference-tests/lab,$(LAB_BUILD_DIR)/tests)
+LAB_TEST_OBJS := $(patsubst tools/mars_lab/tests/%.c,$(LAB_TEST_DIR)/%.o,$(LAB_TEST_SRCS))
+LAB_TEST_OBJS += $(LAB_TEST_DIR)/lab_serial_native.o
+LAB_TEST_BIN := $(LAB_TEST_DIR)/test_lab_native
 
 LAB_CACHE_MEMORY_BIN := $(LAB_BUILD_DIR)/tests/test_lab_cache_memory
 LAB_CACHE_MEMORY_SRCS := tools/mars_lab/tests/test_lab_cache_memory.c \
@@ -401,20 +402,20 @@ $(LAB_SERVER): $(LAB_OBJS) $(LAB_SHARED_LIB) $(LAB_WASM) $(LAB_CODEC_WASM) $(IMA
 	@mkdir -p $(dir $@)
 	$(CC) $(LDFLAGS) -Wl,-rpath,'$$ORIGIN' -o $@ $(LAB_OBJS) -L"$(LAB_BUILD_DIR)" -l:$(notdir $(SHARED_LIB)) $(LDLIBS)
 
-$(LAB_BUILD_DIR)/tests/%.o: tools/mars_lab/tests/%.c $(LAB_TEST_HEADERS) $(TEST_SHARED_HEADERS) tools/mars_lab/Makefile Makefile
+$(LAB_TEST_DIR)/%.o: tools/mars_lab/tests/%.c $(LAB_TEST_HEADERS) $(TEST_SHARED_HEADERS) tools/mars_lab/Makefile Makefile
 	@mkdir -p $(dir $@) $(dir $@).deps
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -Itools/mars_lab/include -Itools/mars_lab/src -c $< -o $@
 
 # Link the same native adapters as the application, excluding its main function.
-$(LAB_BUILD_DIR)/tests/lab_serial_native.o: tools/mars_lab/wasm/src/lab_serial.c tools/mars_lab/wasm/include/lab_serial.h
+$(LAB_TEST_DIR)/lab_serial_native.o: tools/mars_lab/wasm/src/lab_serial.c tools/mars_lab/wasm/include/lab_serial.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(INCLUDES) -Itools/mars_lab/wasm/include -c $< -o $@
 
-$(LAB_BUILD_DIR)/tests/test_lab_wasm_build.o: CFLAGS += -Itools/mars_lab/wasm/include
+$(LAB_TEST_DIR)/test_lab_wasm_build.o: CFLAGS += -Itools/mars_lab/wasm/include
 
 $(LAB_TEST_BIN): $(LAB_TEST_OBJS) $(LAB_SUPPORT_OBJS) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(LAB_SERVER)
 	@mkdir -p $(dir $@)
-	$(CC) $(LDFLAGS) -o $@ $(LAB_TEST_OBJS) $(LAB_SUPPORT_OBJS) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(LDLIBS) -lmpfr -lgmp
+	$(CC) $(LDFLAGS) -o $@ $(LAB_TEST_OBJS) $(LAB_SUPPORT_OBJS) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(LDLIBS) $(if $(filter 1,$(BENCH_REFERENCE_TESTS)),$(REFERENCE_LDLIBS))
 
 .PHONY: native-lab clean-lab
 native-lab: $(LAB_SERVER) $(IMAGE_WASM)
@@ -422,9 +423,9 @@ native-lab: $(LAB_SERVER) $(IMAGE_WASM)
 LAB_BROWSER_SRCS := tools/mars_lab/tests/browser/test_lab_browser.c tools/mars_lab/tests/browser/test_lab_browser_fixtures.c
 # The fixture reads generated checks at runtime; direct builds must refresh them too.
 $(LAB_BUILD_DIR)/tests/test_lab_browser: | lab-test-typescript
-$(LAB_BUILD_DIR)/tests/test_lab_browser: $(LAB_BROWSER_SRCS) tools/mars_lab/tests/browser/test_lab_browser_fixtures.h $(LAB_TEST_HEADERS) $(LAB_BUILD_DIR)/tests/test_lab_support.o $(TEST_COMMON_HELPER_OBJS) $(LAB_SUPPORT_OBJS) $(STATIC_LIB) $(LAB_SERVER) $(LAB_WASM)
+$(LAB_BUILD_DIR)/tests/test_lab_browser: $(LAB_BROWSER_SRCS) tools/mars_lab/tests/browser/test_lab_browser_fixtures.h $(LAB_TEST_HEADERS) $(LAB_TEST_DIR)/test_lab_support.o $(TEST_COMMON_HELPER_OBJS) $(LAB_SUPPORT_OBJS) $(STATIC_LIB) $(LAB_SERVER) $(LAB_WASM)
 	$(CC) $(CFLAGS) $(INCLUDES) -Itools/mars_lab/include -Itools/mars_lab/src -Itools/mars_lab/tests -o $@ $(LAB_BROWSER_SRCS) \
-	    $(LAB_BUILD_DIR)/tests/test_lab_support.o $(TEST_COMMON_HELPER_OBJS) $(LAB_SUPPORT_OBJS) $(STATIC_LIB) $(LDFLAGS) $(LDLIBS)
+    $(LAB_TEST_DIR)/test_lab_support.o $(TEST_COMMON_HELPER_OBJS) $(LAB_SUPPORT_OBJS) $(STATIC_LIB) $(LDFLAGS) $(LDLIBS)
 
 .PHONY: lab-browser-test
 FIREFOX ?= firefox

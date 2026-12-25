@@ -16,9 +16,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_ZETA_INTERNAL_ACCESS
-#include "number_zeta_internal.h"
+#include "number_zeta.h"
 
 typedef struct _zeta_generation_t {
     numf_t *value;

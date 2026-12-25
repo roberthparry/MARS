@@ -17,13 +17,13 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_LERCH_INTERNAL_ACCESS
-#include "number_lerch_internal.h"
+#include "number_lerch.h"
 #define MARS_NUMBER_POLYLOG_INTERNAL_ACCESS
-#include "number_polylog_internal.h"
+#include "number_polylog.h"
 #define MARS_NUMC_DIRICHLET_INTERNAL_ACCESS
 #include "numc_dirichlet.h"
 

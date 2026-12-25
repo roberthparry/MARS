@@ -1,5 +1,5 @@
 /**
- * @file number_dispatch_internal.h
+ * @file number_dispatch.h
  * @brief Private representation registry and primitive operation contract for number.
  *
  * The common numerical facade and backend implementations share these declarations.
@@ -10,12 +10,16 @@
  * integer and floating values. The private numc owner contains two numr components. Registry kinds
  * identify concrete storage backends rather than the collective real-value layer.
  * Public callers use number-t.h and never select or inspect an operation table.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 
 #if !defined(MARS_NUMBER_DISPATCH_INTERNAL_ACCESS) && \
     (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)
-#error "Define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS immediately before including number_dispatch_internal.h"
+#error "Define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS immediately before including number_dispatch.h"
 #endif
 
 #include "number-t.h"

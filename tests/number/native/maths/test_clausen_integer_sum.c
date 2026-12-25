@@ -16,9 +16,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_ZETA_INTERNAL_ACCESS
-#include "number_zeta_internal.h"
+#include "number_zeta.h"
 #include "test_numeric_reference.h"
 
 static unsigned selected, assertions;

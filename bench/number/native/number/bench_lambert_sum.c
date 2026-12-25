@@ -23,11 +23,11 @@
 #define MARS_SHARED_LEGACY_NUMBER_INTERNAL_ACCESS
 #include "legacy_number_internal.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
-#include "number_complex_internal.h"
+#include "number_complex.h"
 #include "test_numeric_reference.h"
 #include "lambert_sum_reference.h"
 #define MARS_NUMBER_BENCH_VALUES_ACCESS

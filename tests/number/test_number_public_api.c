@@ -9,7 +9,9 @@
  * run suites sequentially; this source is not part of the installed library.
  */
 
+#include <fenv.h>
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +19,8 @@
 #include "string-t.h"
 #define MARS_SHARED_NUMBER_STORAGE_INTERNAL_ACCESS
 #include "number_storage_internal.h"
+#include "test_harness.h"
+#include "test_database.h"
 #include "test_number.h"
 
 static void test_scoped_payload_index(void)
@@ -247,9 +251,55 @@ static void test_exact_radical_identity(void)
     number_t reciprocal = num_div(NUM_ONE, num_sqrt(NUM_TWO));
     TEST_ASSERT_TRUE(num_eq(widened, reference) && num_eq(reciprocal, NUM_SQRT_HALF),
                      "proven exact radicands preserve named roots and their reciprocal identity");
+    number_t point = num_create_from_double(1.25);
+    TEST_ASSERT_TRUE(num_set_prec_bits(&point, 106) == 0, "select an ordinary scoped root's stored precision");
+    number_t rounded = num_sqrt(point), residual = num_abs(num_sub(num_sqr(rounded), point));
+    TEST_ASSERT_TRUE(num_get_prec_bits(rounded) == 106 && !num_is_exact(rounded) &&
+                     num_lt(residual, num_ldexp(NUM_ONE, -103)) && native_record_roundtrip(rounded),
+                     "an ordinary one-word root retains its scope, precision and serialised value");
     TEST_ASSERT_TRUE(num_get_default_prec_bits() == saved, "root evaluation leaves the working policy unchanged");
 }
 
+/* Stored cut-side fixtures exercise exact and floating sources under every hardware rounding direction. */
+static void test_reciprocal_real_axis_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    size_t saved_precision = num_get_default_prec_bits();
+    int saved_rounding = fegetround();
+    bool prepared = num_set_default_prec_digits(row->precision) == 0;
+    TEST_ASSERT_TRUE(prepared, "select the stored reciprocal-axis precision");
+    if (!prepared)
+        return;
+    size_t precision = num_get_default_prec_bits();
+    const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+    for (size_t i = 0; i < sizeof modes / sizeof *modes; ++i) {
+        NUM_SCOPE(scope);
+        TEST_ASSERT_TRUE(fesetround(modes[i]) == 0, "select the reciprocal-axis hardware rounding direction");
+        bool real_input = !strcmp(string_c_str(row->operation), "real");
+        bool lower = !strcmp(string_c_str(row->operation), "lower");
+        number_t source = num_create_from_string(string_c_str(row->input));
+        number_t zero = num_create_from_string(lower ? "-0.0" : "0.0");
+        number_t argument = real_input ? num_clone(source) : num_create_from_parts(source, zero);
+        number_t before = num_clone(argument), result = num_acoth(argument);
+        number_t real = num_real_part(result), imaginary = num_imag_part(result);
+        number_t expected_real = num_atanh(source);
+        number_t angle_sign = num_create_from_string(string_c_str(row->expected));
+        number_t angle = num_const_prec(NUM_PI_2, precision), expected_imaginary = num_mul(angle, angle_sign);
+        TEST_ASSERT_TRUE(num_is_finite(result) && num_get_prec_bits(result) == precision &&
+                         num_eq(real, expected_real) && num_eq(imaginary, expected_imaginary),
+                         "the real cut retains its scalar value and independently recorded reciprocal-side angle");
+        number_t retained_zero = num_imag_part(argument);
+        TEST_ASSERT_TRUE(num_eq(argument, before) && (real_input ||
+                         (bool)signbit(num_to_double(retained_zero)) == lower),
+                         "reciprocal-axis evaluation preserves its source and the imaginary zero's sign");
+        TEST_ASSERT_TRUE(fegetround() == modes[i] && num_get_default_prec_bits() == precision,
+                         "reciprocal-axis evaluation preserves the hardware and default precision policies");
+    }
+    fesetround(saved_rounding);
+    num_set_default_prec_bits(saved_precision);
+}
+
+/* Register public contracts and their persistent axis fixtures before README examples. */
 void run_number_public_api_tests(void)
 {
     printf(C_CYAN "Testing number_t as a standalone public API...\n" C_RESET);
@@ -262,6 +312,8 @@ void run_number_public_api_tests(void)
     TEST_RUN_SUBTEST(test_native_pair_capture, NULL);
     TEST_RUN_SUBTEST(test_dyadic_angle_provenance, NULL);
     TEST_RUN_SUBTEST(test_exact_radical_identity, NULL);
+    test_run_database_cases(__FILE__, __LINE__, "number.reciprocal_axis", "tests.run_number_public_api_tests",
+                            test_reciprocal_real_axis_case);
 
     /* Internal arithmetic scopes must return their results to the caller's temporary scope. */
     {

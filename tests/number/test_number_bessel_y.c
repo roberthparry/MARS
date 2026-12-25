@@ -9,7 +9,10 @@
  * run suites sequentially; this source is not part of the installed library.
  */
 
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <mpfr.h>
+#endif
+
 #include <string.h>
 
 #include "format-t.h"
@@ -155,6 +158,7 @@ void run_number_bessel_y_tests(void)
     }
     /* Retain the original half-order boundary input. Its closed formula now extends past the
      * general series limit, so verify its full value independently instead of requiring rejection. */
+#ifdef MARS_BENCHMARK_REFERENCES
     mpfr_t boundary, reference;
     mpfr_inits2(640, boundary, reference, (mpfr_ptr)0);
     mpfr_const_pi(reference, MPFR_RNDN);
@@ -170,6 +174,14 @@ void run_number_bessel_y_tests(void)
     number_t boundary_reference = num_create_from_string(reference_text);
     mpfr_free_str(reference_text);
     mpfr_clears(boundary, reference, (mpfr_ptr)0);
+#else
+    size_t reference_precision = num_get_default_prec_bits();
+    num_set_default_prec_bits(640);
+    number_t boundary = num_create_from_long(1001);
+    number_t boundary_reference = num_neg(num_mul(num_sqrt(num_div(NUM_TWO, num_mul(NUM_PI, boundary))),
+                                                 num_cos(boundary)));
+    num_set_default_prec_bits(reference_precision);
+#endif
     assert_bessel_Y_close(num_bessel_Y(half, num_create_from_long(1001)), boundary_reference, "1e-108");
     num_destroy(&boundary_reference);
     number_t large_value = num_bessel_Y(NUM_ZERO, num_create_from_long(1001));

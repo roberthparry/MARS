@@ -14,17 +14,17 @@
 #include "string-t.h"
 #include "number-t.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_RATIONAL_INTERNAL_ACCESS
-#include "number_rational_internal.h"
+#include "number_rational.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #define MARS_NUMBER_PRESENTATION_INTERNAL_ACCESS
-#include "number_presentation_internal.h"
+#include "number_presentation.h"
 #define MARS_NUMBER_DISPLAY_INTERNAL_ACCESS
-#include "number_display_internal.h"
+#include "number_display.h"
 
 static const char *literal_bytes(const string_t *text)
 {

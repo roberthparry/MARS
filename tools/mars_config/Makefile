@@ -124,6 +124,15 @@ $(LAB_BUILD_DIR)/mars-config.db: $(CONFIG_BUILD_DIR)/mars-config.db
 $(LAB_SERVER): | $(LAB_BUILD_DIR)/mars-config.db
 $(CONFIG_TEST_BIN): | $(CONFIG_BUILD_DIR)/mars-config.db
 
+# Reference checks live outside the application's build directory but use the same resource defaults.
+ifeq ($(BENCH_REFERENCE_TESTS),1)
+$(LAB_TEST_DIR)/mars-config.db: $(CONFIG_BUILD_DIR)/mars-config.db
+	@mkdir -p $(@D)
+	cp "$<" "$@"
+
+$(LAB_TEST_BIN): | $(LAB_TEST_DIR)/mars-config.db
+endif
+
 $(TBA_BUILD_DIR)/mars-config.db: $(CONFIG_BUILD_DIR)/mars-config.db
 	@mkdir -p $(@D)
 	cp "$<" "$@"

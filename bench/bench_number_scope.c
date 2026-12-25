@@ -12,7 +12,7 @@
 
 #include "number-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 
 enum { REAL_BATCHES = 600, REAL_STEPS = 64, COMPLEX_BATCHES = 500, COMPLEX_STEPS = 48 };
 

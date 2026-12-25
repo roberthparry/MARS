@@ -19,9 +19,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_DISPLAY_INTERNAL_ACCESS
-#include "number_display_internal.h"
+#include "number_display.h"
 #include "test_numeric_reference.h"
 
 static number_t (*const functions[])(number_t) = {num_floor, num_ceil, num_round};

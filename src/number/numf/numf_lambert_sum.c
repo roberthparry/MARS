@@ -18,11 +18,11 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CONTROL_INTERNAL_ACCESS
-#include "number_control_internal.h"
+#include "number_control.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_LAMBERT_SUM_INTERNAL_ACCESS
-#include "number_lambert_sum_internal.h"
+#include "number_lambert_sum.h"
 #define MARS_NUMF_MATHS_INTERNAL_ACCESS
 #include "numf_maths.h"
 

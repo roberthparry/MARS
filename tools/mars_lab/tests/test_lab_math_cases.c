@@ -71,14 +71,19 @@ void test_lab_math_style_readme_cases(void);
 /* Register every ordinary mathematical worker case before README examples. */
 void test_lab_math_cases(void)
 {
+#ifndef MARS_BENCHMARK_REFERENCES
     test_lab_math_support_cases();
     test_lab_math_imaginary_cases();
+#endif
     test_lab_math_cylindrical_bessel_i_cases();
     test_lab_math_cylindrical_bessel_y_cases();
     test_lab_math_cylindrical_struve_h_cases();
     test_lab_math_cylindrical_struve_l_cases();
+#ifndef MARS_BENCHMARK_REFERENCES
     test_lab_math_fourier_analytic_cases();
+#endif
     test_lab_math_fourier_asinh_cases();
+#ifndef MARS_BENCHMARK_REFERENCES
     test_lab_math_fourier_atan_cases();
     test_lab_math_fourier_bessel_cases();
     test_lab_math_fourier_branch_cases();
@@ -104,6 +109,7 @@ void test_lab_math_cases(void)
     test_lab_math_round_trips_cases();
     test_lab_math_sgn_cases();
     test_lab_math_style_cases();
+#endif
 }
 
 /* Run all mathematical README examples after the ordinary Lab regressions. */

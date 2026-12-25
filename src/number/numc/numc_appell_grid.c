@@ -11,7 +11,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMC_APPELL_GRID_INTERNAL_ACCESS
 #include "numc_appell_grid.h"
 

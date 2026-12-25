@@ -15,7 +15,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 
 static size_t assertions;
 static uint64_t random_state = UINT64_C(0xa7eb019e518fbad3);

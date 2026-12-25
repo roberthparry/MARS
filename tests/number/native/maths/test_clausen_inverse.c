@@ -18,9 +18,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
-#include "number_complex_internal.h"
+#include "number_complex.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #include "test_numeric_reference.h"
 #define MARS_NUMBER_CLAUSEN_REFERENCE_ACCESS
 #include "clausen_reference.h"

@@ -10,7 +10,10 @@
  * tests, independent of GTK and memory tools.
  */
 #include <complex.h>
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <mpfr.h>
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,7 +21,7 @@
 #include "format-t.h"
 #include "qcomplex-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 #include "mars_precision.h"
 #include "calc_engine.h"
 #include "calc_functions.h"
@@ -69,19 +72,29 @@ static bool precision_component(number_t actual, number_t expected, unsigned bit
     num_destroy(&exact);
     if (num_is_zero(expected))
         return ok;
+#ifdef MARS_BENCHMARK_REFERENCES
     mpfr_t target;
     mpfr_init2(target, bits + 128);
     mpfr_set_d(target, reference, MPFR_RNDN);
     char *digits = NULL;
     int length = mpfr_asprintf(&digits, "%.*Rg", (int)mars_precision_digits(bits), target);
+#else
+    string_t *formatted = string_sprintf("%.*g", (int)mars_precision_digits(bits), reference);
+    const char *digits = formatted ? string_c_str(formatted) : NULL;
+    int length = formatted ? (int)string_byte_length(formatted) : -1;
+#endif
     string_t *shown = calc_value_text(actual, bits);
     bool point = length >= 0 && !strpbrk(digits, ".eE");
     ok = ok && length >= 0 && shown && string_byte_length(shown) == (size_t)length + (point ? 2 : 0) &&
          !strncmp(string_c_str(shown), digits, (size_t)length) &&
          !strcmp(string_c_str(shown) + length, point ? ".0" : "");
     string_free(shown);
+#ifdef MARS_BENCHMARK_REFERENCES
     mpfr_free_str(digits);
     mpfr_clear(target);
+#else
+    string_free(formatted);
+#endif
     return ok;
 }
 
@@ -237,29 +250,52 @@ static void test_large_integer_presentation(void)
     bool ok = calculator && calc_set_mode(calculator, CALC_RPN) && calc_set_precision(calculator, 256) &&
               calc_enter(calculator, "1000000") && calc_apply(calculator, "fibonacci", "");
     number_t original = calc_result(calculator);
+#ifdef MARS_BENCHMARK_REFERENCES
     mpz_t expected;
     mpz_init(expected);
     mpz_fib_ui(expected, 1000000);
     mpfr_t reference;
     mpfr_init2(reference, 6656);
+#else
+    num_set_default_prec_bits(6656);
+    number_t exact_reference = num_fibonacci(1000000);
+    number_t reference = num_as_inexact_real_prec(exact_reference, 6656);
+    num_destroy(&exact_reference);
+    num_set_default_prec_bits(saved);
+#endif
     const unsigned precisions[] = {256, 512, 79, 256};
     for (size_t i = 0; i < sizeof precisions / sizeof *precisions; ++i) {
         unsigned bits = precisions[i], line = 9;
         unsigned working = 6656;
+#ifdef MARS_BENCHMARK_REFERENCES
         mpfr_set_prec(reference, working);
         mpfr_set_z(reference, expected, MPFR_RNDN);
+#endif
         ok = calc_set_precision(calculator, bits) && ok;
         num_set_default_prec_bits(53);
+#ifdef MARS_BENCHMARK_REFERENCES
         char *rounded = NULL;
         int bytes = mpfr_asprintf(&rounded, "%.*Rg", (int)mars_precision_digits(bits), reference);
+#else
+        string_t *rounded_text = calc_value_text(reference, bits);
+        const char *rounded = rounded_text ? string_c_str(rounded_text) : NULL;
+        int bytes = rounded_text ? (int)string_byte_length(rounded_text) : -1;
+#endif
         string_t *answer = calc_result_text(calculator), *clipboard = calc_result_input_text(calculator);
         string_t *fraction = calc_result_present(calculator, CALC_FRACTION);
         number_t retained = calc_result(calculator), x = calc_stack_value(calculator, 0);
         string_t *grid = calc_value_grid_text(x, bits, false, &line);
+#ifdef MARS_BENCHMARK_REFERENCES
         mpfr_exp_t exponent;
         char *digits = mpfr_get_str(NULL, &exponent, 10, 0, reference, MPFR_RNDN);
         long shift = digits ? (long)exponent - (long)strlen(digits) : 0;
         string_t *literal = digits ? fmt_string("{digits}e{shift}", FMT(digits), FMT(shift)) : NULL;
+#else
+        unsigned digits = (unsigned)num_get_prec_digits(reference) + 3;
+        string_t *reference_mask = fmt_string("{{reference:.{digits}n}}", FMT(digits));
+        string_t *literal = reference_mask ? fmt_string(string_c_str(reference_mask), FMT(reference)) : NULL;
+        string_free(reference_mask);
+#endif
         num_set_default_prec_bits(working);
         number_t rounded_reference = literal ? num_create_from_text(literal) : NUM_NAN;
         number_t copied = clipboard ? num_create_from_text(clipboard) : NUM_NAN;
@@ -282,20 +318,30 @@ static void test_large_integer_presentation(void)
         num_destroy(&copied);
         num_destroy(&rounded_reference);
         string_free(literal);
+#ifdef MARS_BENCHMARK_REFERENCES
         mpfr_free_str(digits);
+#endif
         string_free(grid);
         string_free(fraction);
         string_free(clipboard);
         string_free(answer);
+#ifdef MARS_BENCHMARK_REFERENCES
         mpfr_free_str(rounded);
+#else
+        string_free(rounded_text);
+#endif
     }
     /* Once excess integer digits are discarded, adding one below the retained precision has no effect. */
     ok = calc_action(calculator, "dup") && calc_enter(calculator, "1") && calc_apply(calculator, "+", "") &&
          calc_action(calculator, "swap") && calc_apply(calculator, "-", "") && ok;
     number_t difference = calc_result(calculator);
     ok = num_is_zero(difference) && num_display_kind(difference) == NUM_DISPLAY_FLOATING && ok;
+#ifdef MARS_BENCHMARK_REFERENCES
     mpfr_clear(reference);
     mpz_clear(expected);
+#else
+    num_destroy(&reference);
+#endif
     calc_free(calculator);
     num_set_default_prec_bits(saved);
     TEST_ASSERT_TRUE(ok, "large integer results retain 6656 stored bits in X and Copy while display uses selected precision");

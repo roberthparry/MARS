@@ -1,10 +1,14 @@
 /**
- * @file number_polylog_internal.h
+ * @file number_polylog.h
  * @brief Controlled native integer-polylogarithm work and immutable lower coefficients.
  *
  * The public mathematical coordinator and the Cartesian implementation consume this declaration-only
  * facade. Real coefficients remain owned by Numf; no concrete real or complex layouts are exposed.
  * Public callers use number-t.h. Work results require the enclosing caller's final error rounding.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_POLYLOG_INTERNAL_ACCESS) && \

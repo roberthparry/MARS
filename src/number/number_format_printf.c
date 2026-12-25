@@ -21,13 +21,13 @@
 #define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
 #include "number_format_internal.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_PRESENTATION_INTERNAL_ACCESS
-#include "number_presentation_internal.h"
+#include "number_presentation.h"
 #define MARS_NUMBER_DISPLAY_INTERNAL_ACCESS
-#include "number_display_internal.h"
+#include "number_display.h"
 
 /* Fixed-point endpoints settle named decimal rounding without truncating an entered ordinary point. */
 static char *floating_text(const numf_t *source, int precision, bool scientific)

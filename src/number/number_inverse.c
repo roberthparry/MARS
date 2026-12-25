@@ -14,11 +14,11 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CONTROL_INTERNAL_ACCESS
-#include "number_control_internal.h"
+#include "number_control.h"
 #define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
-#include "number_scope_internal.h"
+#include "number_scope.h"
 #define MARS_NUMBER_INVERSE_INTERNAL_ACCESS
-#include "number_inverse_internal.h"
+#include "number_inverse.h"
 
 typedef struct {
     number_t (*value)(number_t, number_t);

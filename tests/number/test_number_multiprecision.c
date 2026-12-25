@@ -9,17 +9,24 @@
  * run suites sequentially; this source is not part of the installed library.
  */
 
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <mpc.h>
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "string-t.h"
+#ifdef MARS_BENCHMARK_REFERENCES
 #include "test_number_reference.h"
+#endif
+
 #include "test_number.h"
 
 /* Named pi quotients regenerate when functions grow their working budget. Construct their reference
  * independently, rather than silently replacing the mathematical argument with its short stored snapshot. */
+#ifdef MARS_BENCHMARK_REFERENCES
 static bool pi_quotient_unary_matches(number_t actual, unsigned denominator,
                                       int (*evaluate)(mpc_ptr, mpc_srcptr, mpc_rnd_t))
 {
@@ -35,6 +42,8 @@ static bool pi_quotient_unary_matches(number_t actual, unsigned denominator,
     mpc_clear(input);
     return ok;
 }
+#endif
+
 
 void run_number_multiprecision_tests(void)
 {
@@ -244,16 +253,28 @@ void run_number_multiprecision_tests(void)
                                     "0.481574618807528644332162353056970575219078891");
 
         ASSERT_NUMBER_EQ(trig_identity, NUM_ONE);
+#ifdef MARS_BENCHMARK_REFERENCES
         ASSERT_TRUE(pi_quotient_unary_matches(sin_x, 7, mpc_sin));
+#endif
+
+#ifdef MARS_BENCHMARK_REFERENCES
         ASSERT_TRUE(pi_quotient_unary_matches(cos_x, 7, mpc_cos));
+#endif
+
+#ifdef MARS_BENCHMARK_REFERENCES
         ASSERT_TRUE(pi_quotient_unary_matches(tan_x, 7, mpc_tan));
+#endif
+
         /* Independently rounded sin, cos and tan need not satisfy the quotient identity bit for bit.
          * At this well-conditioned argument, sixteen relative precision units enclose their combined
          * rounding. Each direct function must additionally match its independently rounded oracle above. */
         number_t tangent_error = num_abs(num_sub(tan_x, tan_identity));
         number_t tangent_bound = num_ldexp(NUM_ONE, (int)num_get_exponent2(tan_x) - MATH_PRECISION_BITS + 4);
         ASSERT_TRUE(num_le(tangent_error, tangent_bound));
+#ifdef MARS_BENCHMARK_REFERENCES
         ASSERT_TRUE(pi_quotient_unary_matches(sqrt_x, 7, mpc_sqrt));
+#endif
+
         number_t root_error = num_abs(num_sub(sqrt_identity, x));
         number_t root_bound = num_ldexp(NUM_ONE, (int)num_get_exponent2(x) - MATH_PRECISION_BITS + 3);
         ASSERT_TRUE(num_le(root_error, root_bound));

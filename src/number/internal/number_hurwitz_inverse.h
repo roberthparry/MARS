@@ -1,10 +1,14 @@
 /**
- * @file number_hurwitz_inverse_internal.h
+ * @file number_hurwitz_inverse.h
  * @brief Declaration-only boundary for the native real inverse Hurwitz engine.
  *
  * The numerical controller borrows original sources through staged refinement and receives an escaped
  * independent result. This controlled interface exposes no private finite, collective-real, numerical
  * controller or callback representation; ordinary callers use number-t.h.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_HURWITZ_INVERSE_INTERNAL_ACCESS) && \

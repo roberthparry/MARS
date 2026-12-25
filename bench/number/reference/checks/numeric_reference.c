@@ -14,7 +14,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #include "test_numeric_reference.h"
 
 static int decimal_compare_power(mpq_srcptr magnitude, long exponent)

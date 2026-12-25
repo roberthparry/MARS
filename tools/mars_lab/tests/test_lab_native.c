@@ -581,6 +581,12 @@ int tests_main(void)
         perror("Native Lab calculation service");
         return 1;
     }
+#ifdef MARS_BENCHMARK_REFERENCES
+    TEST_SECTION("Reference mathematical worker checks");
+    test_lab_math_cases();
+    lab_proc_workers_stop();
+    return TEST_EXIT_CODE();
+#endif
     TEST_SECTION("Native MARS Lab child processes");
     TEST_RUN_IN_GROUP(test_process_worker_paths, tests, NULL);
     TEST_RUN_IN_GROUP(test_process_builtin_workers, tests, NULL);

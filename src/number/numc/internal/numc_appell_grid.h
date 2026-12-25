@@ -18,7 +18,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 
 /** @brief Borrowed original real component; its source owner must outlive capture. */
 typedef struct _numr_t numr_t;

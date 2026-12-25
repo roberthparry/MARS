@@ -1,16 +1,20 @@
 /**
- * @file number_core_internal.h
- * @brief Controlled word import, inspection and scratch policy for the numerical experiment.
+ * @file number_core.h
+ * @brief Controlled word import, inspection and scratch policy for the Number implementation.
  *
  * The owning integer implementation, differential tests and developer benchmarks share these
  * declarations. They expose no numerical or allocator layout. Application callers construct,
  * clone, destroy and calculate with numbers through number-t.h; they never select arenas.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 
 #if !defined(MARS_NUMBER_CORE_INTERNAL_ACCESS) && \
     (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)
-#error "Define MARS_NUMBER_CORE_INTERNAL_ACCESS immediately before including number_core_internal.h"
+#error "Define MARS_NUMBER_CORE_INTERNAL_ACCESS immediately before including number_core.h"
 #endif
 
 #include <stddef.h>

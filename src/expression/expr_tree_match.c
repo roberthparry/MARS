@@ -21,7 +21,7 @@
 #include "expr_internal.h"
 #include "expression-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 
 static bool expr_is_op_kind(const expr_t *expr, expr_op_kind_t kind)
 {

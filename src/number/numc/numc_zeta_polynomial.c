@@ -21,9 +21,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_ZETA_INTERNAL_ACCESS
-#include "number_zeta_internal.h"
+#include "number_zeta.h"
 #define MARS_NUMC_ZETA_INTERNAL_ACCESS
 #include "numc_zeta.h"
 

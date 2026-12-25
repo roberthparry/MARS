@@ -264,20 +264,23 @@ static numf_t *inverse_reciprocal(const numf_t *x, size_t p, numf_math_t operati
 /* asech(x)=log((1+sqrt(1-x*x))/x). Factoring the root retains the original distance
  * from one; near that endpoint, log1p((sqrt((1-x)*(1+x))+(1-x))/x) also retains the
  * small answer. Both positive forms require one root, without rebuilding a second root inside asinh.
- * For x<1/2, the ordinary logarithm has an argument above 2+sqrt(3), avoiding log1p's extra offset. */
+ * For x<1/2, the ordinary logarithm has an argument above 2+sqrt(3), avoiding log1p's extra offset.
+ * Both endpoint offsets share the original decoded view and a borrowed exact unit. */
 static numf_t *inverse_secant(const numf_t *x, size_t p)
 {
     numf_view_t view;
-    if (!numf_borrow(x, &view))
+    if (!numf_borrow_prec(x, p, &view))
         return NULL;
     if (!view.count || view.negative) {
         errno = EDOM;
         return NULL;
     }
-    numf_t *v[6] = {numf_small(1, p), numf_with_long(x, 1, NUMF_ADD, p)};
+    uint64_t word = 1;
+    numf_view_t unit = {.words = &word, .count = 1};
+    numf_t *v[6] = {numf_binary_views(&unit, &view, NUMF_SUBTRACT, p),
+                    numf_binary_views(&view, &unit, NUMF_ADD, p)};
     numf_t *result = NULL;
-    if (v[0] && v[1] && numf_replace(v, numf_binary(v[0], x, NUMF_SUBTRACT, p)) &&
-        numf_replace(v + 2, numf_binary(v[0], v[1], NUMF_MULTIPLY, p)) &&
+    if (v[0] && v[1] && numf_replace(v + 2, numf_binary(v[0], v[1], NUMF_MULTIPLY, p)) &&
         numf_replace(v + 3, numf_sqrt(v[2], p))) {
         bool separated = numf_top(x) <= -1;
         numf_t *numerator = separated ? numf_with_long(v[3], 1, NUMF_ADD, p) :

@@ -5,7 +5,7 @@
  * Owning arithmetic borrows aligned word spans through stack-allocated LIFO
  * scope tokens. Blocks and arena control storage remain opaque. Tests inspect
  * read-only counters without duplicating allocator representations. Internal
- * consumers select arenas through number_core_internal.h; public callers use only
+ * consumers select arenas through number_core.h; public callers use only
  * the numerical lifecycle and arithmetic in number-t.h.
  */
 #pragma once
@@ -16,7 +16,7 @@
 #endif
 
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
-#include "number_core_internal.h"
+#include "number_core.h"
 
 /** @brief Opaque backing block, owned exclusively by an arena. */
 typedef struct _numz_arena_block_t numz_arena_block_t;

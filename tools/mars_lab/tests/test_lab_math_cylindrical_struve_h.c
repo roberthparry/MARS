@@ -9,7 +9,10 @@
  * All worker text is managed by the shared string_t fixture arena.
  */
 #include <math.h>
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <mpfr.h>
+#endif
+
 
 #include "test_lab_math_support.h"
 
@@ -69,6 +72,7 @@ static void test_struve_h_half_integer_identities(void)
     }
 }
 
+#ifdef MARS_BENCHMARK_REFERENCES
 static void test_struve_h_precision(void)
 {
     mpfr_t pi, term, total, actual, error, tolerance;
@@ -93,6 +97,8 @@ static void test_struve_h_precision(void)
                    "H0(1), 80 digits: independent MPFR reference has error below 1e-76");
     mpfr_clears(pi, term, total, actual, error, tolerance, (mpfr_ptr)NULL);
 }
+#endif
+
 
 static void test_struve_h_aliases_renderings_and_hermite_distinction(void)
 {
@@ -183,7 +189,10 @@ void test_lab_math_cylindrical_struve_h_cases(void)
     lab_math_reset();
     TEST_RUN_IN_GROUP(test_struve_h_half_integer_identities, tests, NULL);
     lab_math_reset();
+#ifdef MARS_BENCHMARK_REFERENCES
     TEST_RUN_IN_GROUP(test_struve_h_precision, tests, NULL);
+#endif
+
     lab_math_reset();
     TEST_RUN_IN_GROUP(test_struve_h_aliases_renderings_and_hermite_distinction, tests, NULL);
     lab_math_reset();

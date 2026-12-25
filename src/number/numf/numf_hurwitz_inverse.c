@@ -13,13 +13,13 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_CONTROL_INTERNAL_ACCESS
-#include "number_control_internal.h"
+#include "number_control.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_ZETA_INTERNAL_ACCESS
-#include "number_zeta_internal.h"
+#include "number_zeta.h"
 #define MARS_NUMBER_HURWITZ_INVERSE_INTERNAL_ACCESS
-#include "number_hurwitz_inverse_internal.h"
+#include "number_hurwitz_inverse.h"
 
 typedef struct _request_t request_t;
 

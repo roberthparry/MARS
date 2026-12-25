@@ -13,9 +13,9 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 /* The generator owns the emitted shape without including a private implementation header. */
 enum { NUMF_LOGINT_ROWS = 225, NUMF_LOGINT_TERMS = 34 };
 

@@ -14,9 +14,9 @@
 #include <stdint.h>
 
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMF_ERROR_INVERSE_INTERNAL_ACCESS
 #include "numf_error_inverse.h"
 

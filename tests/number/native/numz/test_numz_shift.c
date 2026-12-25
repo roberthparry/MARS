@@ -21,7 +21,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMZ_SHIFT_INTERNAL_ACCESS
 #include "numz_shift.h"
 

@@ -19,9 +19,9 @@
 #include "format-t.h"
 #include "mars_precision.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 #define MARS_SHARED_NUMBER_FORMAT_INTERNAL_ACCESS
-#include "internal/number_format_internal.h"
+#include "number_format_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_internal.h"
 

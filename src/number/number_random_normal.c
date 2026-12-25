@@ -17,11 +17,11 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_RANDOM_INTERNAL_ACCESS
-#include "number_random_internal.h"
+#include "number_random.h"
 
 /* Keep distribution sampling separate from stream state, including deterministic reference-byte injection. */
 number_t num_rand(void)

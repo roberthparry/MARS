@@ -13,13 +13,13 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
-#include "number_complex_internal.h"
+#include "number_complex.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
-#include "number_numeric_internal.h"
+#include "number_numeric.h"
 #define MARS_NUMBER_CLAUSEN_INTERNAL_ACCESS
-#include "number_clausen_internal.h"
+#include "number_clausen.h"
 #define MARS_NUMBER_POLYLOG_INTERNAL_ACCESS
-#include "number_polylog_internal.h"
+#include "number_polylog.h"
 
 typedef struct {
     unsigned order;

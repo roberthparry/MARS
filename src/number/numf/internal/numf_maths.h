@@ -3,7 +3,7 @@
  * @brief Private convergence helpers and real elementary family implementations.
  *
  * Finite implementations and their differential tests use this interface. Shared finite mathematical
- * operations are declared by number_math_internal.h; complex and public value code use that controlled
+ * operations are declared by number_math.h; complex and public value code use that controlled
  * facade without gaining access to private finite implementation headers or storage.
  */
 #pragma once
@@ -13,7 +13,7 @@
 #endif
 
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 
 /** @brief Borrowed original real-only component; its concrete storage remains in the Numr module. */
 typedef struct _numr_t numr_t;

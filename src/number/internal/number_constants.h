@@ -1,10 +1,14 @@
 /**
- * @file number_constants_internal.h
+ * @file number_constants.h
  * @brief Controlled identities for Number's shared immutable numerical constants.
  *
  * Concrete modules own their private constant storage; the numerical facade owns names and snapshot
  * construction. Identities occupy the reserved word of non-primitive handles, never primitive digits.
  * Ordinary callers use number-t.h. No backend layout or mutable constant storage crosses this boundary.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_CONSTANTS_INTERNAL_ACCESS) && \

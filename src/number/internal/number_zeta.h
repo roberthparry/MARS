@@ -1,14 +1,18 @@
 /**
- * @file number_zeta_internal.h
+ * @file number_zeta.h
  * @brief Declaration-only native zeta work and immutable coefficient generations.
  *
  * Number's coordinator and the Numc zeta family share captured Cartesian work and borrowed mathematical
  * data without exposing finite storage. Persistent numerical results retain two real-only Numr components.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_ZETA_INTERNAL_ACCESS) && \
     (!defined(__INTELLISENSE__) || !defined(__INCLUDE_LEVEL__) || __INCLUDE_LEVEL__ > 0)
-#error "Define MARS_NUMBER_ZETA_INTERNAL_ACCESS immediately before including number_zeta_internal.h"
+#error "Define MARS_NUMBER_ZETA_INTERNAL_ACCESS immediately before including number_zeta.h"
 #endif
 
 #include <stdbool.h>

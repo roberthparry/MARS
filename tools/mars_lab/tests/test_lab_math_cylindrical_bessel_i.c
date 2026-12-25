@@ -8,7 +8,10 @@
  * the shared string_t fixture arena; README registration remains separate.
  */
 #include <math.h>
+#ifdef MARS_BENCHMARK_REFERENCES
 #include <mpfr.h>
+#endif
+
 
 #include "test_lab_math_support.h"
 
@@ -68,6 +71,7 @@ static void test_bessel_i_half_integer_formulas(void)
     }
 }
 
+#ifdef MARS_BENCHMARK_REFERENCES
 static void test_bessel_i_precision(void)
 {
     mpfr_t term, total, actual, error, tolerance;
@@ -88,6 +92,8 @@ static void test_bessel_i_precision(void)
                    "I0(1), 80 digits: independent MPFR reference has error below 1e-76");
     mpfr_clears(term, total, actual, error, tolerance, (mpfr_ptr)NULL);
 }
+#endif
+
 
 static void test_bessel_i_aliases_and_renderings(void)
 {
@@ -170,7 +176,10 @@ void test_lab_math_cylindrical_bessel_i_cases(void)
     lab_math_reset();
     TEST_RUN_IN_GROUP(test_bessel_i_half_integer_formulas, tests, NULL);
     lab_math_reset();
+#ifdef MARS_BENCHMARK_REFERENCES
     TEST_RUN_IN_GROUP(test_bessel_i_precision, tests, NULL);
+#endif
+
     lab_math_reset();
     TEST_RUN_IN_GROUP(test_bessel_i_aliases_and_renderings, tests, NULL);
     lab_math_reset();

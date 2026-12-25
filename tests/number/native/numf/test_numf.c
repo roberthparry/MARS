@@ -29,15 +29,15 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
-#include "number_dispatch_internal.h"
+#include "number_dispatch.h"
 #define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
-#include "number_scope_internal.h"
+#include "number_scope.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
-#include "number_math_internal.h"
+#include "number_math.h"
 #define MARS_NUMF_ARITHMETIC_INTERNAL_ACCESS
 #include "numf_arithmetic.h"
 
@@ -2065,6 +2065,7 @@ static void inline_scaling(void)
         for (size_t input = 0; input < sizeof(inputs) / sizeof(*inputs); ++input) {
             mpfr_set_d(original, inputs[input], MPFR_RNDN);
             number_t source = num_create_from_double(inputs[input]);
+            require(num_is_valid(source) && !num_set_prec_bits(&source, precision));
             require(num_is_valid(source) && num_backend_of(&source)->inline_payload);
             for (size_t shift = 0; shift < sizeof(shifts) / sizeof(*shifts); ++shift) {
                 for (unsigned negate = 0; negate < 2; ++negate) {
@@ -2091,7 +2092,7 @@ static void inline_scaling(void)
 
 static void owned_scaling(void)
 {
-    context = "unique scaling preserves digits, updates native caches and drops transformed named identities";
+    context = "unique scaling preserves digits and native caches, and retains only proved angle identities";
     const uint64_t words[] = {UINT64_C(0x8123ef), UINT64_C(0x123456789abcdef1), UINT64_MAX, 1, 3};
     const size_t counts[] = {1, 2, 5};
     const int shifts[] = {-2100, -1074, -53, -1, 0, 1, 53, 1024, 2100};
@@ -2113,11 +2114,23 @@ static void owned_scaling(void)
                 equal(value, expected, 512);
                 numf_free(value);
             }
-    numf_t *snapshot = numf_constant_work(NUMF_CONST_PI, 128);
+    mpfr_set_prec(expected, 128);
+    mpfr_set_ui(expected, 1, MPFR_RNDN);
+    mpfr_exp(expected, expected, MPFR_RNDN);
+    mpfr_div_2ui(expected, expected, 1, MPFR_RNDN);
+    numf_t *snapshot = numf_constant_work(NUMF_CONST_E, 128);
     require(snapshot && numf_is_named(snapshot));
-    numf_t *original = snapshot;
     snapshot = numf_scaled_take(snapshot, -1, false);
-    require(snapshot == original && !numf_is_named(snapshot));
+    require(snapshot && !numf_is_named(snapshot));
+    equal(snapshot, expected, 128);
+    numf_free(snapshot);
+    snapshot = numf_constant_work(NUMF_CONST_PI, 128);
+    require(snapshot && numf_is_named(snapshot));
+    snapshot = numf_scaled_take(snapshot, -1, false);
+    require(snapshot && numf_is_named(snapshot));
+    mpfr_const_pi(expected, MPFR_RNDN);
+    mpfr_div_2ui(expected, expected, 1, MPFR_RNDN);
+    equal(snapshot, expected, 128);
     numf_free(snapshot);
     numf_t *shared = num_payload(&NUM_PI), *shifted = numf_scaled_take(shared, -1, true);
     require(shifted && shifted != shared && numf_is_immortal(shared));
@@ -2883,6 +2896,11 @@ static void general_root_extents(void)
 
 int main(int argc, char **argv)
 {
+    if (argc > 1 && !strcmp(argv[1], "owned_scaling")) {
+        owned_scaling();
+        printf("PASS isolated owned scaling: %zu assertions\n", assertions);
+        return 0;
+    }
     if (argc > 1 && !strcmp(argv[1], "inline_scaling")) {
         inline_scaling();
         printf("PASS isolated inline scaling: %zu assertions\n", assertions);

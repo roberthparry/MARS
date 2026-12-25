@@ -29,7 +29,7 @@
 #include "expr_stringout_internal.h"
 #include "expression-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 #include "string-t.h"
 
 static _Thread_local bool preserve_function_operations;

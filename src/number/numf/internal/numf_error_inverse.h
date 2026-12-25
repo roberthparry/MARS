@@ -3,7 +3,7 @@
  * @brief Module-private bounded short inverse-error kernels and their planning controls.
  *
  * Only numf's real inverse family consumes these declarations. The Number coordinator uses
- * the declaration-only number_math_internal.h facade instead. These helpers retain source bits,
+ * the declaration-only number_math.h facade instead. These helpers retain source bits,
  * return independent work owners and never publish a public number or change numerical defaults.
  */
 #pragma once

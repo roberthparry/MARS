@@ -1,11 +1,15 @@
 /**
- * @file number_math_internal.h
+ * @file number_math.h
  * @brief Controlled elementary-function identities and finite numerical evaluation.
  *
  * The numerical facade, real/complex families and differential tests share operation identities without
  * seeing finite storage or callback tables. A controlled developer interface reproduces immutable
  * Gamma coefficient grids. Implementations remain independent of reference libraries.
  * These experimental kernels use guarded refinement; universal correct-rounding certification is pending.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_MATH_INTERNAL_ACCESS) && \
@@ -14,7 +18,7 @@
 #endif
 
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
-#include "number_float_internal.h"
+#include "number_float.h"
 
 /**
  * @brief Select the working precision of a binary numerical operation.

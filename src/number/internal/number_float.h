@@ -1,11 +1,15 @@
 /**
- * @file number_float_internal.h
+ * @file number_float.h
  * @brief Declaration-only precision, classification and floating construction for the private numf backend.
  *
  * Number's value facade, the numf implementation and its differential tests share this interface.
  * Concrete storage remains private. A view borrows immutable significand words until its owner is freed;
  * the represented finite value is (-1)^negative * significand * 2^scale. NaN and infinity have explicit
  * classifications and never expose a finite significand view. Public callers use number-t.h.
+ *
+ * This interface is private to Number and its own verification clients. Other modules use
+ * number-t.h or the controlled Number facades in src/internal/.
+ *
  */
 #pragma once
 #if !defined(MARS_NUMBER_FLOAT_INTERNAL_ACCESS) && \

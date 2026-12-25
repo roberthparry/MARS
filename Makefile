@@ -4,6 +4,7 @@
 DEBUG ?= 0
 RELEASE_OPT_FLAGS ?= -O2
 C_STANDARD := gnu17
+BENCH_REFERENCE_TESTS ?= 0
 
 ifeq ($(DEBUG),1)
     BUILD_DIR      := build/debug
@@ -15,6 +16,10 @@ else
     TEST_BUILD_DIR := tests/build/release
     CFLAGS         := -Wall -Wextra -Werror $(RELEASE_OPT_FLAGS) -fPIC
     RELEASE_BUILD  := 1
+endif
+
+ifeq ($(BENCH_REFERENCE_TESTS),1)
+    TEST_BUILD_DIR := build/bench/reference-tests/$(notdir $(BUILD_DIR))
 endif
 
 # Keep compiler spill files on the build filesystem; explicit TMPDIR remains supported.
@@ -72,7 +77,7 @@ TO_BE_ANNOUNCED_LAB_LAUNCHER ?= $(MARS_LAB_BINDIR)/to-be-announced-lab
 TO_BE_ANNOUNCED_LAB_DESKTOP ?= $(MARS_LAB_APPDIR)/to-be-announced-lab.desktop
 TO_BE_ANNOUNCED_LAB_ICON ?= $(MARS_LAB_ICONDIR)/to-be-announced-lab.svg
 
-INCLUDES := -I. -Iinclude -Isrc -Itests -Itests/include -Itools/common
+INCLUDES := -I. -Iinclude -Isrc -Isrc/internal -Itests -Itests/include -Itools/common
 
 # ------------------------------------------------------------
 # Optional libunistring
@@ -131,14 +136,11 @@ LDLIBS += $(if $(strip $(CURL_LIBS)),$(CURL_LIBS),-lcurl)
 # ------------------------------------------------------------
 # Source discovery
 # ------------------------------------------------------------
+include packaging/number.mk
 SRCS    := $(filter-out src/number/% src/qfloat/qfloat_basic.c src/qfloat/qfloat_tables.c,$(shell find src -name '*.c' | sort))
-OBJS    := $(SRCS:src/%.c=$(BUILD_DIR)/%.o)
-NUMBER_ARCHIVE := $(abspath $(BUILD_DIR)/number/libnumber.a)
-NUMBER_SOURCES := $(shell find src/number -type f | sort) $(wildcard src/internal/number*.h) include/number-t.h
-NUMBER_SOURCES += src/qfloat/qfloat_basic.c src/qfloat/qfloat_tables.c src/qfloat/qfloat_internal.h \
-    src/internal/qfloat_internal.h include/qfloat-t.h include/qcomplex-t.h include/format-t.h \
-    include/string-t.h include/attributes-t.h
-QFLOAT_OBJS   := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(wildcard src/qfloat/*.c))
+OBJS    := $(SRCS:src/%.c=$(BUILD_DIR)/%.o) $(NUMBER_OBJECTS)
+QFLOAT_OBJS   := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(filter-out $(NUMBER_QFLOAT_SOURCES),$(wildcard src/qfloat/*.c))) \
+    $(NUMBER_QFLOAT_OBJECTS)
 QCOMPLEX_OBJS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(wildcard src/qcomplex/*.c))
 
 # Calculator arithmetic and presentation, without the symbolic expression engine.
@@ -148,7 +150,7 @@ MARSCALC_SUPPORT_SRCS := src/file/file_directory.c src/file/file_info.c src/file
 MARSCALC_SRCS := $(filter-out src/qfloat/qfloat_basic.c src/qfloat/qfloat_tables.c,$(sort $(foreach module,$(MARSCALC_MODULES),$(wildcard src/$(module)/*.c)) $(MARSCALC_SUPPORT_SRCS)))
 MARSCALC_STYLE_OBJ := $(BUILD_DIR)/marscalc/format_numeric_style.o
 MARSCALC_OBJS := $(filter-out $(BUILD_DIR)/format/format_numeric_style.o,$(MARSCALC_SRCS:src/%.c=$(BUILD_DIR)/%.o)) \
-    $(MARSCALC_STYLE_OBJ)
+    $(MARSCALC_STYLE_OBJ) $(NUMBER_OBJECTS)
 MARSCALC_LDLIBS := $(if $(filter 1,$(ENABLE_UNISTRING)),$(if $(strip $(UNISTRING_LIBS)),$(UNISTRING_LIBS),-lunistring)) \
     -lm -pthread $(if $(strip $(SODIUM_LIBS)),$(SODIUM_LIBS),-lsodium)
 
@@ -164,6 +166,12 @@ TEST_CORE_BIN := $(TEST_BUILD_DIR)/test_test_harness/test_harness_bootstrap
 TEST_EXPR_SUPPORT_OBJ := $(TEST_BUILD_DIR)/expression/test_expr_support.o
 TEST_COMMON_SRCS := $(shell find tests/test_harness -name '*.c' 2>/dev/null | sort)
 TEST_HELPER_SRCS := $(filter-out $(TEST_SRCS) $(TEST_COMMON_SRCS),$(TEST_ALL_SRCS))
+NUMBER_REFERENCE_TEST_SRCS := tests/number/test_number_appell.c \
+    tests/number/test_number_caches.c tests/number/test_number_constant_precision.c \
+    tests/number/test_number_cylindrical_regressions.c tests/number/test_number_special_regressions.c
+ifneq ($(BENCH_REFERENCE_TESTS),1)
+TEST_HELPER_SRCS := $(filter-out $(NUMBER_REFERENCE_TEST_SRCS),$(TEST_HELPER_SRCS))
+endif
 TEST_SHARED_HEADERS := $(wildcard tests/include/*.h)
 TEST_SUITE_HEADERS  := $(shell find tests -mindepth 2 -maxdepth 2 -name 'test_*.h' | sort)
 TEST_OBJS         := $(TEST_SRCS:tests/%.c=$(TEST_BUILD_DIR)/%.o)
@@ -252,12 +260,9 @@ all: check-deps native-tools check-public-distribution check-native-numeric-boun
 .PHONY: marscalc-libs
 marscalc-libs: $(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB)
 
-# Keep the independent implementation buildable during the numerical cutover.
+# Build the optional numerical subset for developer tests and benchmarks.
 .PHONY: number-stage
 number-stage: $(NUMBER_ARCHIVE)
-
-$(NUMBER_ARCHIVE): $(NUMBER_SOURCES) Makefile
-	$(MAKE) -f src/number/module.mk BUILD_DIR="$(abspath $(BUILD_DIR)/number)" CFLAGS="$(if $(filter 1,$(DEBUG)),$(CFLAGS),$(filter-out -O0 -O1 -O2 -Og,$(CFLAGS)) -O3)" "$@"
 
 debug:
 	$(MAKE) DEBUG=1 all
@@ -514,15 +519,9 @@ $(BUILD_DIR)/%.o: src/%.c Makefile | build-temporary
 	@mkdir -p $(dir $@) $(dir $@).deps
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -c $< -o $@
 
-# Number tests consume declaration-only library facades by filename, without backend-private include paths.
-$(TEST_BUILD_DIR)/number/%.o: private INCLUDES += -Isrc/internal
+# Number's own tests may use its private interfaces; other test modules use the shared facades.
+$(TEST_BUILD_DIR)/number/%.o: private INCLUDES += -Isrc/number/internal
 $(TEST_BUILD_DIR)/number/%.o: private INCLUDES += -Ibench/number/reference/include -Ibench/number/reference/internal
-
-# Exact-rational format adapters share a declaration-only facade rather than private module headers.
-$(BUILD_DIR)/format/format_mask_fraction.o $(BUILD_DIR)/format/format_mask_number.o: private INCLUDES += -Isrc/internal
-$(BUILD_DIR)/format/format_precision.o $(BUILD_DIR)/format/format_mask_counts.o $(BUILD_DIR)/format/format_render.o: private INCLUDES += -Isrc/internal
-
-$(BUILD_DIR)/number/number_zeta_index.o $(BUILD_DIR)/number/number_zeta_inverse.o: private INCLUDES += -Isrc/internal
 
 $(TEST_BUILD_DIR)/%.o: tests/%.c Makefile $(TEST_SHARED_HEADERS) $(TEST_SUITE_HEADERS) | build-temporary
 	@mkdir -p $(dir $@) $(dir $@).deps
@@ -539,15 +538,15 @@ $(BUILD_DIR)/scratch/%.o: scratch/%.c Makefile | build-temporary
 # ------------------------------------------------------------
 # Libraries
 # ------------------------------------------------------------
-$(STATIC_LIB): Makefile $(OBJS) $(NUMBER_ARCHIVE)
+$(STATIC_LIB): Makefile $(NUMBER_LINK_SELECTION) $(OBJS)
 	@mkdir -p $(dir $@)
 	# Rebuild the archive from scratch so renamed object files cannot linger.
 	rm -f $@
-	$(AR) $@ $(OBJS) $$(ar t $(NUMBER_ARCHIVE) | sed 's|^|$(dir $(NUMBER_ARCHIVE))|')
+	$(AR) $@ $(OBJS)
 
-$(SHARED_LIB): Makefile $(OBJS) $(NUMBER_ARCHIVE)
+$(SHARED_LIB): Makefile $(NUMBER_LINK_SELECTION) $(OBJS)
 	@mkdir -p $(dir $@)
-	$(CC) -shared -Wl,-z,defs -o $@.tmp $(OBJS) -Wl,--whole-archive $(NUMBER_ARCHIVE) -Wl,--no-whole-archive $(LDLIBS)
+	$(CC) -shared -Wl,-z,defs -o $@.tmp $(OBJS) $(LDLIBS)
 	mv -f $@.tmp $@
 
 # Compile the same percentage implementation without the optional jurisdiction/currency backend.
@@ -555,22 +554,24 @@ $(MARSCALC_STYLE_OBJ): src/format/format_numeric_style.c Makefile | check-calcul
 	@mkdir -p $(@D) $(@D)/.deps
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -DMARS_FORMAT_NUMERIC_ONLY -c $< -o $@
 
-$(MARSCALC_STATIC_LIB): Makefile $(MARSCALC_OBJS) $(NUMBER_ARCHIVE)
+$(MARSCALC_STATIC_LIB): Makefile $(NUMBER_LINK_SELECTION) $(MARSCALC_OBJS)
 	@mkdir -p $(dir $@)
 	$(RM) $@.tmp
-	$(AR) $@.tmp $(MARSCALC_OBJS) $$(ar t $(NUMBER_ARCHIVE) | sed 's|^|$(dir $(NUMBER_ARCHIVE))|')
+	$(AR) $@.tmp $(MARSCALC_OBJS)
 	mv -f $@.tmp $@
 
-$(MARSCALC_SHARED_LIB): Makefile $(MARSCALC_OBJS) $(NUMBER_ARCHIVE)
+$(MARSCALC_SHARED_LIB): Makefile $(NUMBER_LINK_SELECTION) $(MARSCALC_OBJS)
 	@mkdir -p $(dir $@)
-	$(CC) $(LDFLAGS) -shared -Wl,-z,defs -Wl,-soname,libmarscalc.so -o $@.tmp $(MARSCALC_OBJS) -Wl,--whole-archive $(NUMBER_ARCHIVE) -Wl,--no-whole-archive $(MARSCALC_LDLIBS)
+	$(CC) $(LDFLAGS) -shared -Wl,-z,defs -Wl,-soname,libmarscalc.so -o $@.tmp $(MARSCALC_OBJS) $(MARSCALC_LDLIBS)
 	mv -f $@.tmp $@
 
 # ------------------------------------------------------------
 # Test binaries
 # ------------------------------------------------------------
-# Independent numerical references are optional test-only link dependencies.
-$(TEST_BUILD_DIR)/expression/test_expression $(TEST_BUILD_DIR)/plot/test_plot: private LDLIBS += $(REFERENCE_LDLIBS)
+# Live external numerical oracles belong only to explicitly requested benchmark verification builds.
+ifeq ($(BENCH_REFERENCE_TESTS),1)
+$(TEST_OBJS) $(TEST_HELPER_OBJS) $(CALC_TEST_OBJS) $(LAB_TEST_OBJS): private override CFLAGS += -DMARS_BENCHMARK_REFERENCES
+endif
 
 $(TEST_BUILD_DIR)/matrix/test_matrix: TEST_LINK_FLAGS = -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=string_free -Wl,--wrap=expr_to_text_symbolic
 $(TEST_BUILD_DIR)/executor/test_executor: TEST_LINK_FLAGS = -Wl,--wrap=calloc -Wl,--wrap=thread_new
@@ -588,12 +589,41 @@ NUMBER_REFERENCE_LIBRARY := build/bench/number/reference/liblegacy_number.a
 NUMBER_REFERENCE_SUPPORT_DIR := $(BUILD_DIR)/bench/number/verification
 NUMBER_REFERENCE_SUPPORT_OBJS := $(addprefix $(NUMBER_REFERENCE_SUPPORT_DIR)/,numeric_reference.o \
     number_regression_reference.o bench_original_values.o bench_reference_values.o)
-NUMBER_REFERENCE_INCLUDES := -Iinclude -Isrc/internal -Itests/include -Itests/number \
+NUMBER_REFERENCE_INCLUDES := -Iinclude -Isrc/internal -Isrc/number/internal -Itests/include -Itests/number \
     -Ibench/number/native/include -Ibench/number/reference/include -Ibench/number/reference/internal
 $(TEST_BUILD_DIR)/number/test_number: TEST_OUTPUT = $(NUMBER_REFERENCE_SUPPORT_DIR)/verify_number
+ifeq ($(BENCH_REFERENCE_TESTS),1)
 $(TEST_BUILD_DIR)/number/test_number: TEST_CONFIGURATION_OBJS += $(NUMBER_REFERENCE_SUPPORT_OBJS) $(NUMBER_REFERENCE_LIBRARY)
 $(TEST_BUILD_DIR)/number/test_number: private LDLIBS += $(REFERENCE_LDLIBS)
 $(TEST_BUILD_DIR)/number/test_number: $(NUMBER_REFERENCE_SUPPORT_OBJS) $(NUMBER_REFERENCE_LIBRARY)
+$(NUMBER_REFERENCE_SUPPORT_OBJS) $(NUMBER_REFERENCE_LIBRARY) \
+    $(filter $(TEST_BUILD_DIR)/number/%,$(TEST_OBJS) $(TEST_HELPER_OBJS)): | check-reference-deps
+$(CALC_TEST_OBJS) $(LAB_TEST_OBJS) $(CALC_TEST_BIN) $(LAB_TEST_BIN): | check-reference-deps
+else
+$(TEST_BUILD_DIR)/number/test_number: TEST_OUTPUT =
+endif
+
+.PHONY: check-reference-deps bench-reference-tests bench-reference-suites
+check-reference-deps: | build-temporary
+	@probe_dir=$$(mktemp -d "$(TMPDIR)/reference-deps.XXXXXX") || exit 1; \
+	trap 'rm -rf "$$probe_dir"' EXIT; \
+	if ! $(CC) -std=$(C_STANDARD) bench/number/reference/checks/reference_probe.c $(REFERENCE_LDLIBS) \
+	    -o "$$probe_dir/probe" >"$$probe_dir/diagnostics" 2>&1 || ! "$$probe_dir/probe"; then \
+	    cat "$$probe_dir/diagnostics" >&2; \
+	    printf '%s\n' 'Reference benchmarks require GMP, MPFR and MPC development files.' \
+	        '  Debian/Ubuntu: sudo apt install libgmp-dev libmpfr-dev libmpc-dev' >&2; \
+	    exit 1; \
+	fi
+
+bench-reference-tests: check-reference-deps
+	+$(MAKE) --no-print-directory -j1 BENCH_REFERENCE_TESTS=1 bench-reference-suites
+
+ifeq ($(BENCH_REFERENCE_TESTS),1)
+bench-reference-suites: $(TEST_BUILD_DIR)/number/test_number $(CALC_TEST_BIN) $(LAB_TEST_BIN) | $(CHECKS_BIN)
+	@set -e; for executable in $^; do "$(CHECKS_BIN)" test-suite --detailed "$$executable"; done
+else
+bench-reference-suites: bench-reference-tests
+endif
 
 $(NUMBER_REFERENCE_LIBRARY): $(wildcard bench/number/reference/src/* bench/number/reference/include/* \
     bench/number/reference/internal/*) bench/number/reference/format_bridge.c bench/number/reference/module.mk
@@ -679,6 +709,7 @@ $(patsubst tests/%.c,$(TEST_BUILD_DIR)/%,$(1)): \
     $(TEST_COMMON_HELPER_OBJS) $(if $(filter tests/matrix/%,$(1)),$(TEST_EXPR_SUPPORT_OBJ)) \
     $(filter $(TEST_BUILD_DIR)/$(dir $(patsubst tests/%,%,$(1)))%.o,$(TEST_HELPER_OBJS))
 	@mkdir -p $$(dir $$@) $$(dir $$(if $$(TEST_OUTPUT),$$(TEST_OUTPUT),$$@))
+	$$(if $$(TEST_OUTPUT),@true,@if [ -L "$$@" ]; then rm -f "$$@"; fi)
 	$(CC) $$(TEST_LINK_FLAGS) -o $$(if $$(TEST_OUTPUT),$$(TEST_OUTPUT),$$@) \
 	    $(patsubst tests/%.c,$(TEST_BUILD_DIR)/%.o,$(1)) \
 	    $(TEST_COMMON_HELPER_OBJS) $(if $(filter tests/matrix/%,$(1)),$(TEST_EXPR_SUPPORT_OBJ)) \
@@ -826,10 +857,10 @@ mem$(1): $(2)
 endef
 
 TEST_ALIAS_EXCLUDES := test_almanac memtest_almanac
-$(foreach bin,$(filter-out $(addprefix tests/build/release/almanac/,$(TEST_ALIAS_EXCLUDES)),$(TEST_BINS)),$(eval $(call TEST_ALIAS_RULES,$(notdir $(bin)),$(bin))))
+$(foreach bin,$(filter-out $(addprefix $(TEST_BUILD_DIR)/almanac/,$(TEST_ALIAS_EXCLUDES)),$(TEST_BINS)),$(eval $(call TEST_ALIAS_RULES,$(notdir $(bin)),$(bin))))
 
 .PHONY: test_almanac memtest_almanac
-test_almanac: tests/build/release/almanac/test_almanac $(CONFIG_PROGRAM)
+test_almanac: $(TEST_BUILD_DIR)/almanac/test_almanac $(CONFIG_PROGRAM)
 	@tmp_out=$$(mktemp); \
 	tmp_status=$$(mktemp); \
 	{ stdbuf -oL -eL "$(CHECKS_BIN)" test-suite --detailed $< $(TEST_ARGS) 2>&1; echo $$? >"$$tmp_status"; } | tee "$$tmp_out"; \
@@ -847,7 +878,7 @@ test_almanac: tests/build/release/almanac/test_almanac $(CONFIG_PROGRAM)
 	rm -f "$$tmp_out"; \
 	exit 1
 
-memtest_almanac: tests/build/release/almanac/test_almanac $(CONFIG_PROGRAM)
+memtest_almanac: $(TEST_BUILD_DIR)/almanac/test_almanac $(CONFIG_PROGRAM)
 	@tmp_out=$$(mktemp); \
 	tmp_status=$$(mktemp); \
 	{ $(VALGRIND) $< --test-memory $(TEST_ARGS) 2>&1; echo $$? >"$$tmp_status"; } | tee "$$tmp_out"; \
@@ -1168,6 +1199,8 @@ help:
 	@printf '\n%s\n' "Dependencies"
 	@printf '  %-40s %s\n' "make check-deps" "Check development libraries and native TypeScript compilers"
 	@printf '  %-40s %s\n' "make check-native-deps" "Check development libraries without browser build tools"
+	@printf '  %-40s %s\n' "make check-reference-deps" "Check optional GMP, MPFR and MPC benchmark packages"
+	@printf '  %-40s %s\n' "make -j1 bench-reference-tests" "Run numerical oracle comparisons using optional reference packages"
 	@printf '  %-40s %s\n' "make check-sqlcipher-deps" "Report linked SQLCipher/SQLite versions and verify required SQL features"
 	@printf '  %-40s %s\n' "make check-curl-deps" "Verify linked libcurl TLS, HTTP/2 and WS/WSS support"
 	@printf '  %-40s %s\n' "make curl-install-help" "Print Debian/Ubuntu libcurl upgrade commands"

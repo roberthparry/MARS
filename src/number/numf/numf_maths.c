@@ -6,6 +6,8 @@
  * enclosures. Other paths grow precision until two guarded evaluations have the same requested rounding.
  * That experimental fallback does not certify every transcendental input; differential tests record its
  * accuracy and benchmarks retain every speed miss. No external numerical backend computes the result.
+ * Original finite sources are admitted before workspace allocation; guarded retries reuse that
+ * domain decision, while transformed operands retain the checked working entry point.
  */
 #include <errno.h>
 #include <limits.h>
@@ -13,7 +15,7 @@
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
-#include "number_integer_internal.h"
+#include "number_integer.h"
 #define MARS_NUMF_ARITHMETIC_INTERNAL_ACCESS
 #include "numf_arithmetic.h"
 #define MARS_NUMF_MATHS_INTERNAL_ACCESS
@@ -181,8 +183,8 @@ static int real_domain(numf_math_t operation, const numf_t *value)
     return (domain & classes[view.negative][magnitude]) != 0;
 }
 
-/* The operation identity directly selects its owning family without catalogue-sized conditionals. */
-numf_t *numf_eval_work(numf_math_t op, const numf_t *x, size_t precision)
+/* An admitted original source selects its owning family without repeating domain classification. */
+static numf_t *evaluate_family(numf_math_t op, const numf_t *x, size_t precision)
 {
     static numf_t *(*const families[NUMF_MATH_COUNT])(numf_math_t, const numf_t *, size_t) = {
         [NUMF_EXP]          = numf_explog_work,
@@ -220,6 +222,12 @@ numf_t *numf_eval_work(numf_math_t op, const numf_t *x, size_t precision)
         [NUMF_ACOSECH]      = numf_hyperbolic_work,
         [NUMF_ACOTH]        = numf_hyperbolic_work,
     };
+    return families[op](op, x, precision);
+}
+
+/* Transformed and cross-family operands retain complete argument, domain and pole validation. */
+numf_t *numf_eval_work(numf_math_t op, const numf_t *x, size_t precision)
+{
     if ((unsigned)op >= NUMF_MATH_COUNT || !x || !num_precision_valid(precision)) {
         errno = EINVAL;
         return NULL;
@@ -244,7 +252,7 @@ numf_t *numf_eval_work(numf_math_t op, const numf_t *x, size_t precision)
             errno = EDOM;
         return NULL;
     }
-    return families[op](op, x, precision);
+    return evaluate_family(op, x, precision);
 }
 
 /* Scalar and coupled refinement share the same signed-zero-aware canonical comparison. */
@@ -332,7 +340,7 @@ static int stable_enclosed(numf_math_t operation, const numf_t *x, size_t precis
     unsigned radius = 64u - (unsigned)__builtin_clzll(working) + policies[operation].radius;
     if ((operation == NUMF_EXP || operation == NUMF_EXPM1) && numf_top(x) > 0)
         radius += (unsigned)numf_top(x) + 6;
-    numf_t *approximation = numf_eval_work(operation, x, working);
+    numf_t *approximation = evaluate_family(operation, x, working);
     if (!approximation)
         return -1;
     int status = 0;
@@ -363,7 +371,7 @@ static numf_t *refined_math(numf_math_t op, const numf_t *value, size_t precisio
             errno = EOVERFLOW;
             return NULL;
         }
-        numf_t *working = numf_eval_work(op, value, precision + extra);
+        numf_t *working = evaluate_family(op, value, precision + extra);
         numf_t *rounded = working ? numf_with_precision(working, precision) : NULL;
         numf_free(working);
         if (!rounded) {
@@ -625,6 +633,17 @@ numf_t *numf_elementary(numf_math_t op, const numf_t *value, size_t precision)
         return certified;
     if (op == NUMF_LOG2 && numf_binary_logarithm_exact(value, precision, &certified))
         return certified;
+    /* Reject non-real domains before trying scalar enclosures or reserving temporary storage.
+     * Zeros retain the ordinary family's existing pole classification. */
+    int domain = real_domain(op, value);
+    if (domain < 0)
+        return NULL;
+    if (!domain) {
+        if (numf_is_zero(value))
+            return numf_eval_work(op, value, precision);
+        errno = EDOM;
+        return NULL;
+    }
     if (op == NUMF_ATAN && numf_atan_grid_enclosed(value, precision, &certified))
         return certified;
     if (op == NUMF_ATANH && numf_atanh_enclosed(value, precision, &certified))

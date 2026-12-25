@@ -12,7 +12,7 @@
 #include "expression-t.h"
 #include "number-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
-#include "internal/number_internal.h"
+#include "number_internal.h"
 #define MARS_EXPR_INTERNAL_ACCESS
 #include "expr_maths.h"
 

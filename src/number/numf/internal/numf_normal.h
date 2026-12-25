@@ -3,7 +3,7 @@
  * @brief Module-private native Gaussian kernels with independent finite work owners.
  *
  * Only the Numf implementation consumes these declarations. Number coordinators and independent
- * tests use the declaration-only number_math_internal.h facade. Concrete finite storage remains
+ * tests use the declaration-only number_math.h facade. Concrete finite storage remains
  * opaque; kernels return independent work owners and leave final publication to the calling module.
  */
 #pragma once

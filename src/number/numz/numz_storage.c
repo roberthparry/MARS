@@ -25,6 +25,10 @@
 #include "numz_arena.h"
 #define MARS_NUMZ_STORAGE_INTERNAL_ACCESS
 #include "numz_storage_internal.h"
+#if defined(MARS_NUMZ_TEST_FIXTURES)
+#define MARS_NUMZ_TEST_INTERNAL_ACCESS
+#include "numz_test.h"
+#endif
 
 _Thread_local void *numz_control_idle = (void *)(uintptr_t)1;
 _Thread_local void *numz_adjacent_idle = (void *)(uintptr_t)1;
@@ -53,6 +57,20 @@ static void control_cache_exit(void)
 {
     control_cache_clear(&control_cache_ready);
 }
+
+#if defined(MARS_NUMZ_TEST_FIXTURES)
+/* Allocation-failure fixtures start with empty idle slots while retaining ordinary cache behaviour. */
+void numz_test_release_idle_storage(void)
+{
+    int ready = control_cache_ready;
+    control_cache_clear(&control_cache_ready);
+    control_cache_ready = ready;
+    if (ready > 0) {
+        numz_control_idle = NULL;
+        numz_adjacent_idle = NULL;
+    }
+}
+#endif
 
 static void control_cache_initialise(void)
 {
