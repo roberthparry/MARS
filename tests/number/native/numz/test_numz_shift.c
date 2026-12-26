@@ -8,6 +8,8 @@
  * Direction-preserving partial overlaps compare the complete surrounding buffer
  * with an independent image, including shifted source words and boundary sentinels.
  * Controlled full-width left shifts check normalisation, whole-word distances and capacity boundaries.
+ * Every left-shift oracle also checks the loader-selected entry without replacing the baseline cases.
+ * Owning public left shifts separately verify final lengths, carry/no-carry boundaries and both signs.
  */
 #include <errno.h>
 #include <gmp.h>
@@ -65,6 +67,13 @@ static void check_span(uint64_t *output, uint64_t *input, size_t count, bool ali
                 require(destination[i] == expected[i]);
             if (!alias)
                 require(!memcmp(input, saved, count * sizeof(*input)));
+            if (direction) {
+                memcpy(input, saved, count * sizeof(*input));
+                carry = num_integer_shift_left_carry(destination, input, count, shift);
+                require(carry == reference);
+                for (size_t i = 0; i < count; ++i) require(destination[i] == expected[i]);
+                if (!alias) require(!memcmp(input, saved, count * sizeof(*input)));
+            }
             if (!direction) {
                 memcpy(input, saved, count * sizeof(*input));
                 numz_shift_right_words_discard(destination, input, count, shift);
@@ -104,6 +113,11 @@ static void check_overlap(uint64_t *buffer, size_t count, size_t gap, bool left,
         uint64_t carry = left ? numz_shift_left_words(buffer + destination, buffer + source, count, bits) :
                                 numz_shift_right_words(buffer + destination, buffer + source, count, bits);
         require(carry == reference && !memcmp(buffer, expected, footprint * sizeof(*buffer)));
+        if (left) {
+            memcpy(buffer, saved, footprint * sizeof(*buffer));
+            carry = num_integer_shift_left_carry(buffer + destination, buffer + source, count, bits);
+            require(carry == reference && !memcmp(buffer, expected, footprint * sizeof(*buffer)));
+        }
         if (!left) {
             memcpy(buffer, saved, footprint * sizeof(*buffer));
             numz_shift_right_words_discard(buffer + destination, buffer + source, count, bits);
@@ -191,11 +205,54 @@ static void check_boundaries(void)
     require(!munmap(source, bytes) && !munmap(destination, bytes));
 }
 
+/* Public owners must retain the exact significant length independently of their reserved carry slot. */
+static void check_owning_left(void)
+{
+    uint64_t saved_state = state;
+    const size_t lengths[] = {3, 4, 7, 8, 15, 16, 17, 31, 32};
+    const unsigned whole[] = {0, 1, 4};
+    uint64_t words[32], expected[37];
+    mpz_t source, shifted;
+    mpz_inits(source, shifted, (mpz_ptr)0);
+    for (size_t length = 0; length < sizeof lengths / sizeof *lengths; ++length) {
+        size_t count = lengths[length];
+        for (unsigned pattern = 0; pattern < 2; ++pattern) {
+            for (size_t i = 0; i < count; ++i) words[i] = random_word();
+            words[count - 1] = pattern ? UINT64_MAX : 1;
+            for (unsigned negative = 0; negative < 2; ++negative) {
+                number_t value = num_integer_from_words(words, count, negative);
+                require(num_is_valid(value));
+                mpz_import(source, count, -1, sizeof(uint64_t), 0, 0, words);
+                for (size_t w = 0; w < sizeof whole / sizeof *whole; ++w) {
+                    for (unsigned bits = 0; bits < 64; ++bits) {
+                        unsigned distance = whole[w] * 64 + bits;
+                        mpz_mul_2exp(shifted, source, distance);
+                        size_t used = 0;
+                        mpz_export(expected, &used, -1, sizeof(uint64_t), 0, 0, shifted);
+                        number_t answer = num_shl(value, distance);
+                        number_integer_view_t view, original;
+                        require(num_integer_borrow(&answer, &view) && view.count == used &&
+                                view.negative == (bool)negative && !memcmp(view.words, expected, used * sizeof(*expected)));
+                        require(num_integer_borrow(&value, &original) && original.count == count &&
+                                original.negative == (bool)negative && !memcmp(original.words, words, count * sizeof(*words)));
+                        num_destroy(&answer);
+                    }
+                }
+                num_destroy(&value);
+            }
+        }
+    }
+    mpz_clears(source, shifted, (mpz_ptr)0);
+    state = saved_state;
+}
+
 /* Preserve ordinary sentinel fixtures separately from the protected source/output edges. */
 int main(void)
 {
+    check_owning_left();
     check_controlled_left_spans();
     require(numz_shift_left_words(NULL, NULL, 0, 1) == 0);
+    require(num_integer_shift_left_carry(NULL, NULL, 0, 1) == 0);
     require(numz_shift_right_words(NULL, NULL, 0, 63) == 0);
     numz_shift_right_words_discard(NULL, NULL, 0, 63);
     num_integer_shift_right_span(NULL, NULL, 0, 63);

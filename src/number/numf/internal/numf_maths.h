@@ -114,6 +114,20 @@ int numf_log_wide_value_work(const numf_t *source, numf_t **result, __int128 *ra
 int numf_log_short_value_work(const numf_t *source, numf_t **result, __int128 *radius);
 
 /**
+ * @brief Attempt a rounded natural logarithm using the shared short-grid error enclosure.
+ * @param source Required borrowed ordinary positive finite source, unchanged and never retained.
+ * @param precision Valid required significant bits; work above96 bits declines.
+ * @param[out] result Required fresh destination assigned a numf_free() owner only on acceptance.
+ * @return One when both error endpoints round identically, zero for unsupported input or ambiguous
+ * rounding, or minus one with EINVAL/ENOMEM/EOVERFLOW on failure. Named values and the exact unit
+ * retain their existing identity paths. Decline and failure preserve the destination. The input's
+ * leading exponent must be within2048; every input digit is included in the capture bound. Enclosing
+ * mathematical families retain their separate original-source uncertainty. Escape workspace owners
+ * before retaining them beyond their frame. Defaults and host mode are unchanged; calls are reentrant.
+ */
+int numf_log_short_enclosed(const numf_t *source, size_t precision, numf_t **result);
+
+/**
  * @brief Enclose a bounded ordinary exponential on the native126-bit fractional grid.
  * @param source Borrowed finite stored capture, unchanged and never retained; zero is admitted.
  * @param negate True for exp(-source), false for exp(source), without modifying the source.
@@ -390,6 +404,21 @@ int numf_moderate_pair_work(const numf_t *x, bool hyperbolic, size_t precision, 
 int numf_series_binary_pair(const numf_t *x, size_t precision, bool hyperbolic, numf_t **sine, numf_t **cosine);
 
 /**
+ * @brief Attempt one circular or hyperbolic work factor with the binary pair's accuracy allowance.
+ * @param x Borrowed finite source, unchanged and never retained; the pair entry's interval rules apply.
+ * @param precision Valid significant working bits; unsupported precisions retain the existing pair fallback.
+ * @param hyperbolic True for sinh/cosh, false for sin/cos.
+ * @param cosine True to select cosine/cosh, false to select sine/sinh.
+ * @param[out] value Required fresh destination, assigned an independent numf_free() owner on acceptance.
+ * @return One on acceptance, zero on unsupported input, or minus one with EINVAL/ENOMEM/EOVERFLOW on failure.
+ * Decline and failure leave the destination unchanged. Only the unused final combination is omitted;
+ * all source windows and guard bits are retained. The numf_series_binary_pair() work-error contract applies,
+ * and final rounding certification belongs to the caller. Escape workspace owners before retaining them
+ * beyond their frame. The function changes neither defaults nor source ownership and is reentrant.
+ */
+int numf_series_binary_factor(const numf_t *x, size_t precision, bool hyperbolic, bool cosine, numf_t **value);
+
+/**
  * @brief Compose a guarded scalar exponential from the shared exact dyadic seed plans.
  * @param source Borrowed finite ordinary source, unchanged and never retained.
  * @param precision Supported significant-bit budget; budgets below1152 decline.
@@ -494,19 +523,22 @@ numf_t *numf_log_series(const numf_t *z, size_t precision);
 
 /**
  * @brief Borrow a precision-growing logarithm anchor for one normalised dyadic mantissa.
- * @param index Numerator from 24 through 48, selecting ln(index/32) by direct indexing.
+ * @param index Numerator from 24 through 48 for ln(index/32), 192 through 384 for ln(index/256),
+ * or 768 through 1536 for ln(index/1024).
  * @param precision Required significant working precision; the cache retains at least 64 guard bits.
  * @return Immutable process-lifetime operand, or NULL with EINVAL/ENOMEM/EOVERFLOW. Never release or
  * modify it. The shared constant-generation mechanism publishes independent owners; older generations
- * remain valid across concurrent precision growth. The seed uses the ordinary atanh series without
+ * remain valid across concurrent precision growth. Coincident dyadics share their generations.
+ * The seed uses the ordinary atanh series without
  * recursively entering the logarithm grid. No fixed-precision decimal coefficients are stored.
  */
 const numf_t *numf_log_anchor_borrow(unsigned index, size_t precision);
 
 /**
  * @brief Borrow a paired circular or hyperbolic seed for a directly indexed small dyadic.
- * @param numerator Leading four source bits, from eight through fifteen.
- * @param exponent Binary exponent from minus twenty-two through minus four; the argument is numerator*2^exponent.
+ * @param numerator Leading four or eight source bits: eight through fifteen, or 128 through 255.
+ * @param exponent Binary scale from minus twenty-two through minus four for four-bit seeds, or minus
+ * twenty-six through minus eight for eight-bit seeds; the argument is numerator*2^exponent.
  * @param hyperbolic Select sinh/cosh rather than sin/cos.
  * @param precision Required working precision; each cached component retains at least 64 further bits.
  * @param[out] sine Required distinct destination for the immutable sine or hyperbolic sine owner.
@@ -568,6 +600,19 @@ numf_t *numf_atan_seed_work(const numf_t *x, size_t precision);
 const numf_t *numf_atan_anchor_borrow(unsigned index, size_t precision);
 
 /**
+ * @brief Borrow a guarded arctangent anchor including its fixed Cartesian quadrant offset.
+ * @param index Grid index zero through sixteen for atan(index/16).
+ * @param inverse Whether the reduced coordinate ratio exchanges the ordinate and abscissa.
+ * @param negative_abscissa Whether the original non-zero abscissa is negative.
+ * @param precision Valid required significant bits; the returned value has at least precision+64 bits.
+ * @return Immutable angle anchor, or NULL with EINVAL/ENOMEM/EOVERFLOW on failure. Never release or modify
+ * it. The four cases are atan(t), pi-atan(t), pi/2-atan(t), and pi/2+atan(t), respectively. The caller
+ * adds or subtracts its independently evaluated residual and certifies final rounding. Generations grow
+ * under the shared constant-cache publication policy and remain valid for process lifetime across threads.
+ */
+const numf_t *numf_atan_quadrant_borrow(unsigned index, bool inverse, bool negative_abscissa, size_t precision);
+
+/**
  * @brief Attempt an exact arctangent-grid argument using its shared guarded constant enclosure.
  * @param x Borrowed finite argument; only non-zero signed multiples of 1/16 up to one are attempted.
  * @param precision Valid requested binary precision, currently bounded to 8100 bits for this fast path.
@@ -577,6 +622,21 @@ const numf_t *numf_atan_anchor_borrow(unsigned index, size_t precision);
  * the anchor generation is immutable, shared and valid for process lifetime.
  */
 int numf_atan_grid_enclosed(const numf_t *x, size_t precision, numf_t **result);
+
+/**
+ * @brief Reduce short real Cartesian arguments directly from their original dyadic coordinates.
+ * @param y Required borrowed view of an ordinary finite ordinate, unchanged and never retained.
+ * @param x Required borrowed view of an ordinary finite abscissa, unchanged; may equal y.
+ * @param working Guarded significant working bits, from64 through128 on acceptance.
+ * @param[out] result Required fresh destination, changed only on success with a numf_free() owner.
+ * @return One on bounded acceptance, zero outside the normal binary64 range or checked dyadic span,
+ * or minus one on allocation/exponent failure. Zero coordinates decline; the caller excludes named values.
+ * The result follows
+ * the active workspace and must be published or escaped before its frame expires. The caller adds
+ * its original-source capture error and certifies final rounding; the existing 2^14*working-ulp
+ * argument allowance contains this work. Defaults and host mode remain unchanged; calls are reentrant.
+ */
+int numf_atan2_short_views(const numf_view_t *y, const numf_view_t *x, size_t working, numf_t **result);
 
 /** @brief Apply the hyperbolic and inverse-hyperbolic family at guarded precision.
  * @param op Index NUMF_SINH through NUMF_COTH. @param x Borrowed input, unchanged.

@@ -45,7 +45,11 @@ number_t num_bit_not(number_t number)
 }
 
 /* Right division discards magnitude bits before restoring the input sign. */
+#if defined(MARS_NUMBER_PUBLIC_SHIFT_NATIVE)
+number_t num_shr_fallback(number_t number, long bits)
+#else
 number_t num_shr(number_t number, long bits)
+#endif
 {
     if (!num_integer_storage(number)) {
         number_t integer = num_integer_capture(number);
@@ -61,7 +65,11 @@ number_t num_shr(number_t number, long bits)
 }
 
 /* Negative distances reverse direction without negating LONG_MIN. */
+#if defined(MARS_NUMBER_PUBLIC_SHIFT_NATIVE)
+number_t num_shl_fallback(number_t number, long bits)
+#else
 number_t num_shl(number_t number, long bits)
+#endif
 {
     if (!num_integer_storage(number)) {
         number_t integer = num_integer_capture(number);

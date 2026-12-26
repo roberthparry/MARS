@@ -324,13 +324,20 @@ static int stable_enclosed(numf_math_t operation, const numf_t *x, size_t precis
         [NUMF_ACOSECH] = {14, 32,     8100, false},
         [NUMF_ACOTH]   = {14, 32, SIZE_MAX, false},
     };
-    if (!policies[operation].radius || precision > policies[operation].precision_limit || numf_top(x) > 16)
+    /* Logarithmic reduction multiplies ln(2) by the signed source exponent. A larger
+     * coefficient scales both the result and its error, retaining the same relative bound.
+     * The existing separated-result test still rejects cancellation near logarithmic zero. */
+    bool logarithmic = operation >= NUMF_LOG && operation <= NUMF_LOG10;
+    if (!policies[operation].radius || precision > policies[operation].precision_limit ||
+        (!logarithmic && numf_top(x) > 16))
         return 0;
     if ((operation == NUMF_EXP || operation == NUMF_EXPM1) &&
         (precision < 512 || numf_top(x) < -15 || numf_top(x) > 3))
         return 0;
     if (operation == NUMF_LOG1P && numf_top(x) < -7)
         return 0;
+    /* Guard entries choose only the initial work budget. Every family still proves endpoint
+     * agreement with its complete radius, declining to ordinary refinement when necessary. */
     unsigned extra = 64u - (unsigned)__builtin_clzll(precision);
     size_t working = precision + extra + policies[operation].guard;
     if (!num_precision_valid(working)) {
@@ -348,6 +355,89 @@ static int stable_enclosed(numf_math_t operation, const numf_t *x, size_t precis
         status = numf_round_relative(approximation, radius, precision, result);
     numf_free(approximation);
     return status;
+}
+
+typedef struct {
+    const numf_t *base;
+    const numf_t *exponent;
+    __int128 exponent_top;
+    size_t precision;
+    int status;
+} real_power_request_t;
+
+static int power_factor_enclosed(numf_math_t operation, const numf_t *source, size_t precision, numf_t **result)
+{
+    int status = numf_series_certified(operation, source, precision, result);
+    return status ? status : stable_enclosed(operation, source, precision, result);
+}
+
+/* Correctly rounded logarithm and product errors total below 2^(Y+L-w+1). Their exponent perturbation
+ * is below1/4 on these bounded source magnitudes. Since exp(t+d)/exp(t) differs from one by less
+ * than2*abs(d), allowing a further factor two for the rounded exponential and its last ulp gives
+ * the conservative absolute radius 2^(E-w+max(4,Y+L+5)). Both endpoints must round identically. */
+static void *real_power_workspace(void *context)
+{
+    real_power_request_t *request = context;
+    for (size_t extra = 64; extra <= 192; extra += 64) {
+        size_t working = request->precision + extra;
+        numf_t *logarithm = NULL, *product = NULL, *exponential = NULL, *rounded = NULL;
+        int status = power_factor_enclosed(NUMF_LOG, request->base, working, &logarithm);
+        if (status <= 0) { request->status = status; return NULL; }
+        __int128 logarithm_top = numf_top(logarithm);
+        if (logarithm_top < -16 || logarithm_top > 16) {
+            numf_free(logarithm);
+            return NULL;
+        }
+        product = numf_binary(logarithm, request->exponent, NUMF_MULTIPLY, working);
+        numf_free(logarithm);
+        status = product ? power_factor_enclosed(NUMF_EXP, product, working, &exponential) : -1;
+        numf_free(product);
+        if (status <= 0) { request->status = status; return NULL; }
+        __int128 allowance = request->exponent_top + logarithm_top + 5;
+        if (allowance < 4) allowance = 4;
+        __int128 error = numf_top(exponential) - working + allowance;
+        status = numf_round_absolute_persistent(exponential, error, request->precision, &rounded);
+        numf_free(exponential);
+        if (status) {
+            request->status = status;
+            return rounded;
+        }
+    }
+    return NULL;
+}
+
+/* General real powers keep one certified composition instead of repeating complete logarithms and exponentials. */
+int numf_power_bounded(const numf_t *base, const numf_t *exponent, size_t precision, numf_t **result)
+{
+    if (!base || !exponent || !result || !num_precision_valid(precision)) { errno = EINVAL; return -1; }
+    numf_view_t x, y;
+    if (precision > 65504 - 192 || !numf_borrow_ordinary(base, &x) || !numf_borrow_ordinary(exponent, &y) ||
+        x.negative || !x.count || !y.count) return 0;
+    if (y.scale >= 0) return 0;
+    if (y.scale == -1) {
+        if (y.negative || y.count != 1 || y.words[0] > 15) return 0;
+        unsigned long order = (unsigned long)y.words[0];
+        unsigned __int128 bits = ((unsigned __int128)(x.count - 1) * 64 + 64 -
+                                  (unsigned)__builtin_clzll(x.words[x.count - 1])) * order;
+        if (bits > 65504 - 128) return 0;
+        __int128 scale = (__int128)x.scale * order;
+        if (scale < INT64_MIN || scale > INT64_MAX || scale + (__int128)bits - 1 > INT64_MAX) return 0;
+        size_t exact_precision = bits < 2 ? 2 : (size_t)bits;
+        numf_t *power = NULL;
+        int status = numf_integer_power_bounded(base, order, exact_precision, &power);
+        if (status <= 0) return status;
+        numf_t *root = numf_sqrt(power, precision);
+        numf_free(power);
+        if (!root) return -1;
+        *result = root;
+        return 1;
+    }
+    __int128 top = numf_top(exponent);
+    if (top < -16 || top > 16) return 0;
+    real_power_request_t request = {.base = base, .exponent = exponent, .exponent_top = top, .precision = precision};
+    numf_t *value = numf_workspace_run(real_power_workspace, &request);
+    if (request.status > 0) *result = value;
+    return request.status;
 }
 
 static numf_t *refined_math(numf_math_t op, const numf_t *value, size_t precision)
@@ -461,6 +551,12 @@ static int scaled_exponential_enclosed(numf_math_t op, const numf_t *value, size
             return -1;
         numf_t *exponential = NULL;
         int status = numf_series_certified(NUMF_EXP, argument, working, &exponential);
+        /* Wide bit-burst exponentials have their own certified entry. A declined compact
+         * series must not send the entire scaled function through two uncoupled evaluations. */
+        if (!status) {
+            exponential = numf_elementary(NUMF_EXP, argument, working);
+            status = exponential ? 1 : -1;
+        }
         numf_free(argument);
         if (status < 0)
             return -1;
@@ -647,6 +743,8 @@ numf_t *numf_elementary(numf_math_t op, const numf_t *value, size_t precision)
     if (op == NUMF_ATAN && numf_atan_grid_enclosed(value, precision, &certified))
         return certified;
     if (op == NUMF_ATANH && numf_atanh_enclosed(value, precision, &certified))
+        return certified;
+    if (op == NUMF_LOG && precision <= 64 && numf_log_short_enclosed(value, precision, &certified))
         return certified;
     if (numf_series_certified(op, value, precision, &certified))
         return certified;

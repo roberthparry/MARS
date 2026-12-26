@@ -6,7 +6,8 @@
  * are odd, with their removed binary factors retained in a checked signed exponent. Small eligible values
  * cache an exact binary64 operand alongside its canonical word for native and certified qfloat operations.
  * Longer significands stay in words, avoiding repeated encoding and decoding for word arithmetic.
- * Ordinary finite binary64 values through53 bits may instead occupy the public handle itself. Borrowed
+ * Ordinary finite binary64 values through53 bits and discrete zero/unit results through65536 bits
+ * may instead occupy the public handle itself. Borrowed
  * views point to those complete value bits; general owner kernels expand them only into local storage.
  * Collective real components copy inline values rather than retaining the facade's temporary address.
  * Owning storage also retains named-constant identities. Binary64 conversion encodes normal/subnormal rounding
@@ -141,6 +142,12 @@ static const numf_t *expand_inline(const numf_t *value, inline_scratch_t *scratc
 
 static const number_backend_t *inline_backend;
 
+/* Ordinary owners share their existing scope-escape and inline-publication boundary. */
+static number_t publish_ordinary_float(numf_t *value);
+
+/* Public ordinary copies require persistent storage regardless of any enclosing temporary region. */
+static number_t copy_public_float(const numf_t *source, bool negative);
+
 static number_t inline_handle(uint64_t word, int64_t scale, bool negative, size_t precision)
 {
     const number_backend_t *backend = __atomic_load_n(&inline_backend, __ATOMIC_ACQUIRE);
@@ -170,13 +177,23 @@ number_t num_float_inline_copy(const numf_t *value)
 }
 
 /* Sign changes on independent inline copies need no numerical owner or conversion. */
-number_t num_float_with_sign(number_t number, bool negative)
+#if defined(MARS_NUMF_COPY_NATIVE)
+number_t num_float_with_sign_fallback(number_t number, number_sign_mode_t mode)
+#else
+number_t num_float_with_sign(number_t number, number_sign_mode_t mode)
+#endif
 {
     const numf_t *source = num_payload(&number);
     uint64_t metadata = inline_metadata(source);
+    bool original_negative = metadata ? (metadata >> 62) & 1 : source->negative;
+    bool negative = mode == NUMBER_SIGN_REVERSE ? !original_negative : mode == NUMBER_SIGN_NEGATIVE;
     if (metadata) {
         number.storage[1] = (metadata & ~(UINT64_C(1) << 62)) | (uint64_t)negative << 62;
         return number;
+    }
+    if (source && !source->constant_id && source->storage < NUMF_NAMED) {
+        return source->precision > 53 ? copy_public_float(source, negative) :
+            publish_ordinary_float(numf_scaled(source, 0, original_negative != negative, source->precision));
     }
     if (source && source->constant_id && source->constant_id <= NUMF_PI_RECIPE &&
         numf_signbit(source) == negative)
@@ -328,7 +345,13 @@ typedef struct {
     finite_block_t *available[NUMF_WORKSPACE_BUCKETS];
 } finite_workspace_t;
 
-static _Thread_local finite_workspace_t *active_workspace;
+/* The native library already reserves static TLS for numerical scope access. Keep its
+ * same-sized workspace pointer in that model too, avoiding a resolver call per temporary. */
+static _Thread_local finite_workspace_t *active_workspace
+#if defined(__x86_64__) && defined(__linux__)
+    __attribute__((tls_model("initial-exec")))
+#endif
+    ;
 
 /* Reuse released size-class blocks within the current thread's bounded temporary frame. */
 static void *numf_workspace_allocate(size_t bytes, bool *temporary)
@@ -352,7 +375,7 @@ static void *numf_workspace_allocate(size_t bytes, bool *temporary)
             return block + 1;
         }
     }
-    return malloc(bytes);
+    return num_owned_allocate(bytes);
 }
 
 /* Automatic raw storage is maximally aligned; its bounded capacity never limits numerical work. */
@@ -373,10 +396,10 @@ void *numf_workspace_run_sized(numf_workspace_callback_t evaluate, void *context
     return result;
 }
 
-/* General callers retain their established capacity; bounded families can select a smaller frame. */
+/* Reusable recurrence blocks normally fit a small frame; wider explicit work retains its own budget. */
 void *numf_workspace_run(numf_workspace_callback_t evaluate, void *context)
 {
-    return numf_workspace_run_sized(evaluate, context, 512u * 1024u);
+    return numf_workspace_run_sized(evaluate, context, 64u * 1024u);
 }
 
 /* A final numerical result can acquire its persistent allocation directly, avoiding a temporary copy. */
@@ -569,7 +592,7 @@ _Static_assert(NUMF_CONST_COUNT <= UINT8_MAX, "Named snapshot identity fits the 
 _Static_assert(offsetof(numf_t, count) == 8 && offsetof(numf_t, scale) == 16 &&
                offsetof(numf_t, negative) == 24 && sizeof(bool) == 1 && offsetof(numf_t, storage) == 25 &&
                offsetof(numf_t, short_bits) == 26 && offsetof(numf_t, constant_id) == 27 &&
-               offsetof(numf_t, lifetime) == 28 && NUMF_PERSISTENT == 0 &&
+               offsetof(numf_t, lifetime) == 28 && NUMF_PERSISTENT == 0 && NUMF_POOLED_PERSISTENT == 4 &&
                offsetof(numf_t, digits) == 32 && NUMF_WORDS == 0 && NUMF_QFLOAT == 1 && NUMF_EXACT_DOUBLE == 2,
                "The native bounded root follows the finite owner's private layout");
 _Static_assert(offsetof(number_backend_t, inline_payload) == 39 && sizeof(number_t) == 24 &&
@@ -577,10 +600,16 @@ _Static_assert(offsetof(number_backend_t, inline_payload) == 39 && sizeof(number
                "The native root owner follows the validated floating row and public handle");
 #endif
 #if defined(MARS_NUMF_INTEGRAL_NATIVE)
-_Static_assert(offsetof(numf_t, lifetime) == 28 && NUMF_PERSISTENT == 0,
+_Static_assert(offsetof(numf_t, lifetime) == 28 && NUMF_PERSISTENT == 0 && NUMF_POOLED_PERSISTENT == 4,
                "The native integer publisher reads only the established lifetime byte");
 _Static_assert(offsetof(number_backend_t, inline_payload) == 39,
                "The native floating integer-rounding entry reads the inline-storage selector at byte39");
+#endif
+#if defined(MARS_NUMF_COPY_NATIVE)
+_Static_assert(offsetof(numf_t, lifetime) == 28 && NUMF_POOLED_PERSISTENT == 4,
+               "Native floating copies mark the allocation's managed persistent lifetime");
+_Static_assert(NUMBER_SIGN_NEGATIVE == -1 && NUMBER_SIGN_REVERSE == 0 && NUMBER_SIGN_POSITIVE == 1,
+               "Native floating sign copies follow the concrete sign-action values");
 #endif
 
 /* Encode an already representable dyadic component; no floating rounding or range inference is required. */
@@ -627,7 +656,7 @@ static numf_t *allocate_owner(size_t count, int64_t scale, bool negative, size_t
     value->storage = NUMF_WORDS;
     value->constant_id = 0;
     value->short_bits = 0;
-    value->lifetime = temporary ? NUMF_TEMPORARY : NUMF_PERSISTENT;
+    value->lifetime = temporary ? NUMF_TEMPORARY : NUMF_POOLED_PERSISTENT;
     return value;
 }
 
@@ -1451,6 +1480,28 @@ bool numf_borrow(const numf_t *value, numf_view_t *view)
     return borrow_current(value, view);
 }
 
+/* Only ordinary captured digits enter the non-generating concrete arithmetic boundary. */
+static bool borrow_ordinary_view(const numf_t *value, numf_view_t *view)
+{
+    if (inline_metadata(value)) return numf_borrow(value, view);
+    if (!value || !view || value->constant_id || value->storage >= NUMF_NAMED) return false;
+    stored_view(value, view);
+    return true;
+}
+
+/* Single and Cartesian borrowing use the same non-generating representation admission. */
+bool numf_borrow_ordinary(const numf_t *value, numf_view_t *view)
+{
+    return borrow_ordinary_view(value, view);
+}
+
+/* Four captures share one concrete entry without retaining any intermediate real envelope. */
+bool numf_borrow_ordinary_four(const numf_t *const values[4], numf_view_t views[4])
+{
+    return borrow_ordinary_view(values[0], views) && borrow_ordinary_view(values[1], views + 1) &&
+           borrow_ordinary_view(values[2], views + 2) && borrow_ordinary_view(values[3], views + 3);
+}
+
 /* Only a shared identity or a named snapshot widened beyond its capture requires constant generation. */
 bool numf_borrow_prec(const numf_t *value, size_t precision, numf_view_t *view)
 {
@@ -1843,7 +1894,9 @@ void numf_free(numf_t *value)
         finite_block_t *block = (finite_block_t *)value - 1;
         block->next = active_workspace->available[block->bucket];
         active_workspace->available[block->bucket] = block;
-    } else if (value && value->lifetime == NUMF_PERSISTENT && !numf_is_immortal(value))
+    } else if (value && value->lifetime == NUMF_POOLED_PERSISTENT)
+        num_owned_release(value);
+    else if (value && value->lifetime == NUMF_PERSISTENT && !numf_is_immortal(value))
         free(value);
 }
 
@@ -1941,7 +1994,7 @@ static unsigned char *allocate_pair_storage(size_t *prefix, size_t real_bytes, s
         errno = EOVERFLOW;
         return NULL;
     }
-    return malloc(*prefix + real_bytes + imaginary_bytes);
+    return num_owned_allocate(*prefix + real_bytes + imaginary_bytes);
 }
 
 static void *capture_pair(size_t prefix, const numf_t *real, const numf_t *imaginary,
@@ -1997,8 +2050,96 @@ void *numf_allocate_embedded_pair(size_t prefix, const numf_t *real, const numf_
     return result;
 }
 
+/* Zero coordinates finish before any non-zero rounding plans or embedding frame are created. */
+static int sum_pair_zero(const numf_view_t sums[2], size_t precision, numf_literal_t zeros[2])
+{
+    if (sizeof(uintptr_t) == sizeof(uint64_t) && precision <= 65536 && !sums[0].count && !sums[1].count) {
+        zeros[0] = (numf_literal_t){.classification = NUMF_CLASS_FINITE, .negative = sums[0].negative};
+        zeros[1] = (numf_literal_t){.classification = NUMF_CLASS_FINITE, .negative = sums[1].negative};
+        return 2;
+    }
+    return 0;
+}
+
+/* Already exact coordinate sums round directly into their one persistent Cartesian parent. */
+static int capture_sum_pair(size_t prefix, const numf_view_t sources[4], const numf_view_t sums[2], size_t precision,
+                            void **parent, numf_t **real, numf_t **imaginary)
+{
+    word_rounding_plan_t plans[2] = {0};
+    bool copies[2] = {false, false};
+    size_t bytes[2];
+    for (unsigned part = 0; part < 2; ++part) {
+        const numf_view_t *sum = sums + part;
+        if (sum->count) {
+            size_t bits = (sum->count - 1) * 64 + 64 - (unsigned)__builtin_clzll(sum->words[sum->count - 1]);
+            copies[part] = (sum->words == sources[part].words || sum->words == sources[part + 2].words) &&
+                (sum->words[0] & 1) && bits <= precision;
+            if (copies[part]) plans[part] = (word_rounding_plan_t){.bits = bits, .scale = sum->scale};
+            else if (!word_rounding_plan(sum->words, sum->count, sum->scale, precision, 0, plans + part)) return -1;
+        }
+        if (sum->count && plans[part].scale > INT64_MAX - (int64_t)(plans[part].bits - 1)) {
+            errno = EOVERFLOW;
+            return -1;
+        }
+        bytes[part] = embedded_word_size((plans[part].bits + 63) / 64);
+        if (!bytes[part]) return -1;
+    }
+    unsigned char *owner = allocate_pair_storage(&prefix, bytes[0], bytes[1]);
+    if (!owner) return -1;
+    numf_t *parts[2] = {(numf_t *)(owner + prefix), (numf_t *)(owner + prefix + bytes[0])};
+    for (unsigned part = 0; part < 2; ++part) {
+        numf_t *value = parts[part];
+        const word_rounding_plan_t *plan = plans + part;
+        *value = (numf_t){.precision = precision, .count = (plan->bits + 63) / 64, .scale = plan->scale,
+            .negative = sums[part].negative, .storage = NUMF_WORDS,
+            .short_bits = plan->bits <= 128 ? (unsigned char)plan->bits : 0, .lifetime = NUMF_EMBEDDED};
+        value->digits[0] = value->digits[1] = 0;
+        if (value->count) {
+            if (copies[part]) memcpy(value->digits, sums[part].words, value->count * sizeof(uint64_t));
+            else apply_word_plan(value->digits, sums[part].words, sums[part].count, plan);
+            if (plan->bits <= 53 && plan->scale >= -1074 && plan->scale + (int64_t)plan->bits - 1 <= 1022)
+                cache_native_word(value, value->digits[0], (unsigned)plan->bits,
+                                    exact_component(value->digits[0], plan->scale, (unsigned)plan->bits));
+        }
+    }
+    *parent = owner; *real = parts[0]; *imaginary = parts[1];
+    return 1;
+}
+
+/* Non-trivial alignment alone reserves scratch. Source-preserving sums retain their original views. */
+static __attribute__((noinline)) int sum_pair_scratch(size_t prefix, const numf_view_t sources[4], bool subtract,
+                                                      size_t precision, numf_view_t sums[2], const int statuses[2],
+                                                      void **parent, numf_t **real, numf_t **imaginary,
+                                                      numf_literal_t zeros[2])
+{
+    uint64_t scratch[2][260];
+    for (unsigned part = 0; part < 2; ++part) {
+        if (statuses[part]) continue;
+        int status = numf_sum_exact_views(sources + part, sources + part + 2, subtract, scratch[part], 260, sums + part);
+        if (status < 1) return status;
+    }
+    int literal = sum_pair_zero(sums, precision, zeros);
+    return literal ? literal : capture_sum_pair(prefix, sources, sums, precision, parent, real, imaginary);
+}
+
+/* Coordinate alignment and rounding finish before a single persistent allocation is requested. */
+int numf_allocate_sum_pair(size_t prefix, const numf_view_t sources[4], bool subtract, size_t precision,
+                            void **parent, numf_t **real, numf_t **imaginary, numf_literal_t zeros[2])
+{
+    numf_view_t sums[2];
+    int statuses[2];
+    for (unsigned part = 0; part < 2; ++part) {
+        statuses[part] = numf_sum_exact_views(sources + part, sources + part + 2, subtract, NULL, 0, sums + part);
+        if (statuses[part] < 0) return -1;
+    }
+    if (!statuses[0] || !statuses[1])
+        return sum_pair_scratch(prefix, sources, subtract, precision, sums, statuses, parent, real, imaginary, zeros);
+    int literal = sum_pair_zero(sums, precision, zeros);
+    return literal ? literal : capture_sum_pair(prefix, sources, sums, precision, parent, real, imaginary);
+}
+
 /* A clone may retain only genuinely permanent descriptors; all other source bytes enter the parent. */
-void *numf_allocate_cloned_pair(size_t prefix, const numf_t *real, const numf_t *imaginary,
+void *numf_allocate_cloned_pair(size_t prefix, const numf_t *real, const numf_t *imaginary, unsigned signs,
                                 numf_t **real_copy, numf_t **imaginary_copy, bool *release_components)
 {
     inline_scratch_t inline_real;
@@ -2009,11 +2150,15 @@ void *numf_allocate_cloned_pair(size_t prefix, const numf_t *real, const numf_t 
         errno = EINVAL;
         return NULL;
     }
-    bool r_shared = numf_is_immortal(real), i_shared = numf_is_immortal(imaginary);
+    bool r_shared = !signs && numf_is_immortal(real), i_shared = !signs && numf_is_immortal(imaginary);
     size_t r_bytes = r_shared ? 0 : embedded_word_size(real->count);
     size_t i_bytes = i_shared ? 0 : embedded_word_size(imaginary->count);
     if ((!r_shared && !r_bytes) || (!i_shared && !i_bytes)) return NULL;
     void *result = capture_pair(prefix, real, imaginary, NULL, 0, r_bytes, i_bytes, real_copy, imaginary_copy);
+    if (result && signs) {
+        (*real_copy)->negative ^= (signs & 1) != 0;
+        (*imaginary_copy)->negative ^= (signs & 2) != 0;
+    }
     if (result && release_components)
         *release_components = real->constant_id == NUMF_PI_RECIPE || imaginary->constant_id == NUMF_PI_RECIPE;
     return result;
@@ -2193,11 +2338,11 @@ bool numf_escape(numf_t **value)
         return true;
     size_t extra = owner_words((*value)->count);
     size_t bytes = sizeof(numf_t) + extra * sizeof(uint64_t);
-    numf_t *persistent = malloc(bytes);
+    numf_t *persistent = num_owned_allocate(bytes);
     if (!persistent)
         return false;
     memcpy(persistent, *value, bytes);
-    persistent->lifetime = NUMF_PERSISTENT;
+    persistent->lifetime = NUMF_POOLED_PERSISTENT;
     *value = persistent;
     return true;
 }
@@ -2208,15 +2353,33 @@ static __attribute__((noinline, cold)) void release_unregistered_float(numf_t *v
     numf_free(value);
 }
 
-/* A fresh persistent owner needs only its public handle and optional calling-scope registration. */
-static number_t publish_persistent_float(numf_t *value)
+/* Only an active scope needs an addressable handle and the registration failure frame. */
+static __attribute__((noinline)) number_t register_persistent_float(numf_t *value)
 {
     number_t result = num_wrap(value, &number_numf_backend);
-    if (num_scope_current && !num_scope_register(result)) {
+    if (!num_scope_register(result)) {
         release_unregistered_float(value);
         return (number_t){0};
     }
     return result;
+}
+
+/* Detached owners publish their three value words without creating a registration scratch handle. */
+static number_t publish_persistent_float(numf_t *value)
+{
+    return num_scope_current ? register_persistent_float(value) : num_wrap(value, &number_numf_backend);
+}
+
+/* Copy directly into final lifetime storage instead of allocating temporary storage and escaping it. */
+static number_t copy_public_float(const numf_t *source, bool negative)
+{
+    size_t bytes = sizeof(*source) + owner_words(source->count) * sizeof(uint64_t);
+    numf_t *copy = num_owned_allocate(bytes);
+    if (!copy) return (number_t){0};
+    memcpy(copy, source, bytes);
+    copy->negative = negative;
+    copy->lifetime = NUMF_POOLED_PERSISTENT;
+    return publish_persistent_float(copy);
 }
 
 /* Scope registration and workspace escape need a frame; detached persistent owners do not. */
@@ -2226,7 +2389,7 @@ static __attribute__((noinline)) number_t publish_float_fallback(numf_t *value)
         return (number_t){0};
     if (numf_is_immortal(value))
         return numf_immortal_handle(value);
-    if (value->lifetime != NUMF_PERSISTENT && !numf_escape(&value)) {
+    if (value->lifetime != NUMF_PERSISTENT && value->lifetime != NUMF_POOLED_PERSISTENT && !numf_escape(&value)) {
         numf_free(value);
         return (number_t){0};
     }
@@ -2254,15 +2417,30 @@ static number_t publish_ordinary_float(numf_t *value)
         if (!word || (bits <= 53 && value->scale >= -1074 && value->scale <= 1024 - (int64_t)bits))
             return publish_inline_owner(value, word, word ? value->scale : 0);
     }
-    if (value && value->lifetime == NUMF_PERSISTENT && !num_scope_current)
+    if (value && (value->lifetime == NUMF_PERSISTENT || value->lifetime == NUMF_POOLED_PERSISTENT) && !num_scope_current)
         return num_wrap(value, &number_numf_backend);
     return publish_float_fallback(value);
+}
+
+/* Ordinary clones preserve captured digits without re-querying their precision or named policy. */
+#if defined(MARS_NUMF_COPY_NATIVE)
+number_t num_float_clone_fallback(number_t number)
+#else
+number_t num_float_clone(number_t number)
+#endif
+{
+    const numf_t *source = num_payload(&number);
+    if (inline_metadata(source)) return number;
+    if (source && !source->constant_id && source->storage < NUMF_NAMED && source->precision > 53)
+        return copy_public_float(source, source->negative);
+    return source && !source->constant_id ? publish_ordinary_float(numf_clone(source)) :
+        num_float_publish(numf_with_precision(source, numf_precision(source)));
 }
 
 /* A validated discrete recipe has no finite rounding, named identity or workspace escape to repeat. */
 number_t num_float_literal(const numf_literal_t *literal, size_t precision)
 {
-    if (sizeof(uintptr_t) == sizeof(uint64_t) && precision <= 53 &&
+    if (sizeof(uintptr_t) == sizeof(uint64_t) && precision <= 65536 &&
         literal->classification == NUMF_CLASS_FINITE)
         return inline_handle(literal->magnitude != 0, literal->magnitude == 2, literal->negative, precision);
     numf_t *value = malloc(sizeof(*value) + 2 * sizeof(uint64_t));
@@ -2337,7 +2515,7 @@ numf_t *numf_clone(const numf_t *value)
     numf_t *copy = numf_workspace_allocate(bytes, &temporary);
     if (copy) {
         memcpy(copy, value, bytes);
-        copy->lifetime = temporary ? NUMF_TEMPORARY : NUMF_PERSISTENT;
+        copy->lifetime = temporary ? NUMF_TEMPORARY : NUMF_POOLED_PERSISTENT;
     }
     return copy;
 }
@@ -2725,13 +2903,20 @@ static __attribute__((noinline)) numf_t *binary_word_views(const numf_t *left, c
     return numf_binary_views(&a, &b, operation, precision);
 }
 
-/* The dispatcher bounds both inputs below sixteen words; retain their exact product until one final rounding. */
+/* The complete fixed-column square family extends through nineteen source words. */
+enum { BOUNDED_PRODUCT_WORDS = 19 };
+
+/* Retain the complete bounded product until one final rounding, without a second borrowed-view dispatch. */
 static __attribute__((noinline)) numf_t *multiply_bounded_owners(const numf_t *left, const numf_t *right,
                                                                size_t precision)
 {
-    uint64_t product[30];
+    uint64_t product[2 * BOUNDED_PRODUCT_WORDS];
     const uint64_t *a = left->digits + (left->storage != NUMF_WORDS);
     const uint64_t *b = right->digits + (right->storage != NUMF_WORDS);
+    /* Equal stored magnitudes share the square kernel even when the public operands
+     * own separate snapshots. The bounded comparison also applies to opposite signs. */
+    if (a != b && left->count == right->count && a[0] == b[0] && a[left->count - 1] == b[right->count - 1] &&
+        !memcmp(a, b, left->count * sizeof *a)) b = a;
     size_t count = num_integer_product_span(product, a, left->count, b, right->count);
     return count == SIZE_MAX ? NULL :
         numf_round_scaled_words(product, count, (__int128)left->scale + right->scale,
@@ -2742,7 +2927,7 @@ static __attribute__((noinline)) numf_t *multiply_bounded_owners(const numf_t *l
 static numf_t *binary_words(const numf_t *left, const numf_t *right,
                             numf_operation_t operation, size_t precision)
 {
-    if (operation == NUMF_MULTIPLY && left->count < 16 && right->count < 16)
+    if (operation == NUMF_MULTIPLY && left->count <= BOUNDED_PRODUCT_WORDS && right->count <= BOUNDED_PRODUCT_WORDS)
         return multiply_bounded_owners(left, right, precision);
     if (operation <= NUMF_SUBTRACT && left->count > 2 && left->count == right->count &&
         left->count <= 128 && precision > 128 && left->negative == (right->negative != (operation == NUMF_SUBTRACT))) {
@@ -3090,9 +3275,47 @@ static __attribute__((noinline)) number_t named_binary(const numf_t *x, const nu
 /* Owning floating columns already established the representation; ordinary precision is stored directly. */
 number_t num_float_binary(const number_t *left, const number_t *right, numf_operation_t operation)
 {
+    const numf_t *first = num_payload(left), *second = num_payload(right);
+    uint64_t first_inline = inline_metadata(first), second_inline = inline_metadata(second);
+    /* Exact cancellation of non-zero inline dyadics needs neither native conversion nor rounding.
+     * Zero operands retain the ordinary signed-zero rules, including under a changed host mode. */
+    if (operation <= NUMF_SUBTRACT && first_inline && second_inline &&
+        (((first_inline ^ second_inline) >> 62) & 1) != (operation == NUMF_SUBTRACT) &&
+        inline_magnitude(first) && inline_magnitude(first) == inline_magnitude(second) &&
+        inline_scale(first_inline) == inline_scale(second_inline)) {
+        size_t p = inline_precision(first_inline), q = inline_precision(second_inline);
+        return inline_handle(0, 0, false, p > q ? p : q);
+    }
+    /* Equal canonical magnitudes cover x+x, x-x and their signed variants. Resolve the
+     * algebra before allocating alignment scratch; separate equal owners are admitted too. */
+    if (operation <= NUMF_SUBTRACT && !first_inline && !second_inline &&
+        !first->constant_id && !second->constant_id && first->storage == NUMF_WORDS &&
+        second->storage == NUMF_WORDS && first->count > 2 && first->count == second->count &&
+        first->scale == second->scale && !memcmp(first->digits, second->digits, first->count * sizeof(uint64_t))) {
+        size_t precision = first->precision > second->precision ? first->precision : second->precision;
+        if (first->negative != (second->negative != (operation == NUMF_SUBTRACT)))
+            return num_float_literal(&(numf_literal_t){0}, precision);
+        size_t bits = first->count * 64 - (unsigned)__builtin_clzll(first->digits[first->count - 1]);
+        if ((__int128)first->scale + bits > INT64_MAX) {
+            errno = EOVERFLOW;
+            return (number_t){0};
+        }
+        const numf_t *source = first->precision == precision ? first : second;
+        number_t result = copy_public_float(source, first->negative);
+        if (num_is_valid(result)) ((numf_t *)result.storage[0])->scale += 1;
+        return result;
+    }
+    if (first_inline && second_inline && inline_precision(first_inline) == 53 &&
+        inline_precision(second_inline) == 53 && fegetround() == FE_TONEAREST) {
+        double a = inline_double(first, first_inline), b = inline_double(second, second_inline);
+        double point = short_operations[operation].native(a, b);
+        bool exact_zero = operation == NUMF_ADD || operation == NUMF_SUBTRACT || a == 0 || b == 0;
+        if (isfinite(point) && (fabs(point) >= DBL_MIN || (point == 0 && exact_zero)))
+            return inline_native(point, 53);
+    }
     inline_scratch_t inline_x, inline_y;
-    const numf_t *x = expand_inline(num_payload(left), &inline_x);
-    const numf_t *y = expand_inline(num_payload(right), &inline_y);
+    const numf_t *x = expand_inline(first, &inline_x);
+    const numf_t *y = expand_inline(second, &inline_y);
     if (x->constant_id || y->constant_id)
         return named_binary(x, y, operation);
     size_t precision = x->precision > y->precision ? x->precision : y->precision;
@@ -3114,13 +3337,171 @@ number_t num_float_subtract(const number_t *left, const number_t *right)
 /* The concrete product column can specialise its operation without a cross-module wrapper. */
 number_t num_float_multiply(const number_t *left, const number_t *right)
 {
+    const numf_t *a = num_payload(left), *b = num_payload(right);
+    if (a->count > 2 && a->count <= BOUNDED_PRODUCT_WORDS &&
+        b->count > 2 && b->count <= BOUNDED_PRODUCT_WORDS &&
+        a->storage == NUMF_WORDS && b->storage == NUMF_WORDS && !a->constant_id && !b->constant_id) {
+        size_t precision = a->precision > b->precision ? a->precision : b->precision;
+        return publish_ordinary_float(multiply_bounded_owners(a, b, precision));
+    }
     return num_float_binary(left, right, NUMF_MULTIPLY);
+}
+
+/* Inline expansion, named identities and non-finite cases keep their larger frame outside word-only squares. */
+static __attribute__((noinline)) number_t square_other_storage(const numf_t *source, uint64_t metadata)
+{
+    if (metadata && inline_precision(metadata) == 53 && fegetround() == FE_TONEAREST) {
+        double point = inline_double(source, metadata), square = point * point;
+        if (isfinite(square) && (fabs(square) >= DBL_MIN || point == 0)) return inline_native(square, 53);
+    }
+    inline_scratch_t storage;
+    source = expand_inline(source, &storage);
+    if (source->constant_id) return named_binary(source, source, NUMF_MULTIPLY);
+    return publish_ordinary_float(binary_materialised(source, source, NUMF_MULTIPLY, source->precision));
+}
+
+/* A square inspects its sole source once while retaining the ordinary named and non-finite policies. */
+number_t num_float_square(const number_t *number)
+{
+    const numf_t *source = num_payload(number);
+    uint64_t metadata = inline_metadata(source);
+    if (!metadata && source->storage == NUMF_WORDS && !source->constant_id && source->count > 2)
+        return publish_ordinary_float(binary_words(source, source, NUMF_MULTIPLY, source->precision));
+    return square_other_storage(source, metadata);
 }
 
 /* Owning division shares its finite generation and publication policy with the other concrete columns. */
 number_t num_float_divide(const number_t *left, const number_t *right)
 {
     return num_float_binary(left, right, NUMF_DIVIDE);
+}
+
+/* The unit remains a borrowed word, with no expanded inline or named owner in ordinary division. */
+static number_t reciprocal_ordinary(const numf_t *source, size_t precision)
+{
+    uint64_t word = 1;
+    numf_view_t unit = {.words = &word, .count = 1, .precision = precision}, denominator;
+    stored_view(source, &denominator);
+    return publish_ordinary_float(numf_binary_views(&unit, &denominator, NUMF_DIVIDE, precision));
+}
+
+/* Inline expansion and named or non-finite policies retain their separate, larger scratch frame. */
+static __attribute__((noinline)) number_t reciprocal_other_storage(const numf_t *original, uint64_t metadata)
+{
+    size_t precision = metadata ? inline_precision(metadata) : numf_is_immortal(original) ?
+        num_get_default_prec_bits() : original->precision;
+    if (metadata && inline_precision(metadata) == 53 && fegetround() == FE_TONEAREST) {
+        double result = 1.0 / inline_double(original, metadata);
+        if (isfinite(result) && fabs(result) >= DBL_MIN) return inline_native(result, 53);
+    }
+    inline_scratch_t storage;
+    const numf_t *source = expand_inline(original, &storage);
+    if (source && !source->constant_id && source->storage < NUMF_SPECIAL_INFINITY) {
+        if (!source->count) return num_float_publish(numf_special(NUMF_CLASS_INFINITY, source->negative, precision));
+        return reciprocal_ordinary(source, precision);
+    }
+    inline_scratch_t one_storage;
+    numf_t *one = (numf_t *)one_storage.bytes;
+    initialise_literal(one, (numf_literal_t){.magnitude = 1}, precision, NUMF_EMBEDDED);
+    return num_float_publish(numf_binary(one, source, NUMF_DIVIDE, precision));
+}
+
+/* A reciprocal borrows the existing denominator and needs no separately owned real unit. */
+number_t num_float_inverse(const number_t *number)
+{
+    const numf_t *source = num_payload(number);
+    uint64_t metadata = inline_metadata(source);
+    if (!metadata && source->storage == NUMF_WORDS && !source->constant_id &&
+        source->lifetime != NUMF_IMMORTAL && source->count > 2)
+        return reciprocal_ordinary(source, source->precision);
+    return reciprocal_other_storage(source, metadata);
+}
+
+typedef struct {
+    const numf_t *sources[3];
+    size_t product_precision;
+    size_t precision;
+    bool subtract;
+    number_t result;
+} accumulate_request_t;
+
+/* Short products keep their first rounding boundary in local digits, without a temporary numerical owner. */
+static int accumulate_short(const accumulate_request_t *request, number_t *result)
+{
+    numf_view_t sources[3];
+    if (request->product_precision > 1024) return 0;
+    for (unsigned part = 0; part < 3; ++part) stored_view(request->sources[part], sources + part);
+    const numf_view_t *left = sources + 1, *right = sources + 2;
+    if (left->count > 16 || right->count > 16) return 0;
+    __int128 scale = (__int128)left->scale + right->scale;
+    if (scale < INT64_MIN || scale > INT64_MAX) return 0;
+    uint64_t product[32], rounded[16];
+    size_t count = left->count && right->count ?
+        num_integer_product_span(product, left->words, left->count, right->words, right->count) : 0;
+    if (count == SIZE_MAX) return -1;
+    word_rounding_plan_t plan = {0};
+    if (count) {
+        if (!word_rounding_plan(product, count, (int64_t)scale, request->product_precision, 0, &plan)) return -1;
+        if (plan.scale > INT64_MAX - (int64_t)(plan.bits - 1)) { errno = EOVERFLOW; return -1; }
+        apply_word_plan(rounded, product, count, &plan);
+    }
+    numf_view_t view = {.words = rounded, .count = (plan.bits + 63) / 64, .scale = plan.scale,
+        .precision = request->product_precision, .negative = left->negative != right->negative};
+    numf_t *sum = numf_binary_views(sources, &view, request->subtract ? NUMF_SUBTRACT : NUMF_ADD, request->precision);
+    *result = publish_ordinary_float(sum);
+    return num_is_valid(*result) ? 1 : -1;
+}
+
+/* Product and sum remain separately rounded, while their disposable owners share one bounded frame. */
+static void *accumulate_workspace(void *context)
+{
+    accumulate_request_t *request = context;
+    numf_t *product = numf_binary(request->sources[1], request->sources[2], NUMF_MULTIPLY, request->product_precision);
+    finite_workspace_t *previous = active_workspace;
+    active_workspace = NULL;
+    numf_t *sum = product ? numf_binary(request->sources[0], product,
+        request->subtract ? NUMF_SUBTRACT : NUMF_ADD, request->precision) : NULL;
+    active_workspace = previous;
+    numf_free(product);
+    request->result = publish_ordinary_float(sum);
+    return num_is_valid(request->result) ? request : NULL;
+}
+
+/* Preserve both public rounding boundaries while avoiding intermediate collective handles and heap owners. */
+int num_float_accumulate(const number_t *accumulator, const number_t *left, const number_t *right,
+                           bool subtract, number_t *result)
+{
+    const number_t *handles[] = {accumulator, left, right};
+    inline_scratch_t storage[3];
+    accumulate_request_t request = {.subtract = subtract};
+    for (unsigned part = 0; part < 3; ++part) {
+        const numf_t *value = expand_inline(num_payload(handles[part]), storage + part);
+        if (!value || value->constant_id || value->storage >= NUMF_SPECIAL_INFINITY) return 0;
+        request.sources[part] = value;
+    }
+    const numf_t *a = request.sources[0], *b = request.sources[1], *c = request.sources[2];
+    request.product_precision = b->precision > c->precision ? b->precision : c->precision;
+    request.precision = a->precision > request.product_precision ? a->precision : request.product_precision;
+    if (a->precision == 53 && b->precision == 53 && c->precision == 53 &&
+        a->storage == NUMF_EXACT_DOUBLE && b->storage == NUMF_EXACT_DOUBLE &&
+        c->storage == NUMF_EXACT_DOUBLE && fegetround() == FE_TONEAREST) {
+        double x = a->negative ? -stored_native(a) : stored_native(a);
+        double y = b->negative ? -stored_native(b) : stored_native(b);
+        double z = c->negative ? -stored_native(c) : stored_native(c);
+        volatile double product = y * z;
+        double sum = subtract ? x - product : x + product;
+        if (isfinite(product) && fabs(product) >= DBL_MIN && isfinite(sum) && (sum == 0 || fabs(sum) >= DBL_MIN)) {
+            *result = inline_native(sum, 53);
+            return 1;
+        }
+    }
+    int status = accumulate_short(&request, result);
+    if (status) return status;
+    size_t capacity = request.precision <= (512u * 1024u - 4096u) * 2 ?
+        4096 + (request.precision + 7) / 8 * 4 : 512u * 1024u;
+    numf_workspace_run_sized(accumulate_workspace, &request, capacity);
+    *result = request.result;
+    return num_is_valid(*result) ? 1 : -1;
 }
 
 /* Reject ordinary inputs before entering a named root's borrowing and rounding scratch. */
@@ -3400,7 +3781,7 @@ number_t numf_integral_publish(numf_t *value)
 {
     if (value && !value->constant_id && value->storage < NUMF_NAMED && value->precision <= 53 && value->count <= 1)
         return number_with_display(publish_ordinary_float(value), NUM_DISPLAY_EXACT);
-    if (value && value->lifetime == NUMF_PERSISTENT && !num_scope_current)
+    if (value && (value->lifetime == NUMF_PERSISTENT || value->lifetime == NUMF_POOLED_PERSISTENT) && !num_scope_current)
         return num_wrap(value, num_integral_backend(false));
     return publish_integral_fallback(value);
 }
@@ -3474,11 +3855,15 @@ number_t num_float_square_root(number_t value)
     if (FLT_EVAL_METHOD == 0 && metadata && inline_precision(metadata) == 53 &&
         (!(metadata & (UINT64_C(1) << 62)) || !inline_magnitude(payload)) && fegetround() == FE_TONEAREST)
         return inline_native(sqrt(inline_double(payload, metadata)), 53);
-    /* Ordinary positive two-word storage already supplies the bounded root's complete policy.
-     * Named generations, exceptional values and single-word identities retain materialisation below. */
+    /* Ordinary positive word storage already supplies the complete root policy. Wide words need
+     * neither named-value generation nor another precision query. Single-word identities retain materialisation. */
     if (!metadata && payload && payload->storage == NUMF_WORDS && !payload->negative &&
-        !payload->constant_id && payload->count == 2 && payload->precision > 64 && payload->precision <= 118)
-        return publish_ordinary_float(sqrt_short(payload, payload->precision));
+        !payload->constant_id) {
+        if (payload->count > 2)
+            return publish_ordinary_float(sqrt_words(payload, payload->precision));
+        if (payload->count == 2 && payload->precision > 64 && payload->precision <= 118)
+            return publish_ordinary_float(sqrt_short(payload, payload->precision));
+    }
     inline_scratch_t inline_source;
     const numf_t *source = expand_inline(payload, &inline_source);
     size_t precision = numf_precision(source);
@@ -3491,6 +3876,16 @@ number_t num_float_square_root(number_t value)
         !source->negative && fegetround() == FE_TONEAREST)
         return inline_native(sqrt(stored_native(source)), 53);
     return num_float_publish(sqrt_materialised(source, precision));
+}
+
+/* Ordinary positive word sources already contain the cube root's complete captured operand. */
+number_t num_float_cube_root(number_t value)
+{
+    const numf_t *payload = num_payload(&value);
+    if (!inline_metadata(payload) && payload && payload->storage == NUMF_WORDS && payload->count > 2 &&
+        !payload->negative && !payload->constant_id && payload->lifetime != NUMF_IMMORTAL)
+        return publish_ordinary_float(numf_cube_root_work(payload, payload->precision));
+    return num_numeric_unary(value, NUMF_CUBRT);
 }
 
 /* Principal complex promotion preserves the complete magnitude before its sole root rounding. */

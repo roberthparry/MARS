@@ -81,6 +81,63 @@ void numz_montgomery_reduce(uint64_t *output, uint64_t *product, const uint64_t 
                              size_t count, uint64_t inverse);
 
 /**
+ * @brief Cancel an ordinary modular-power product while permitting a non-canonical intermediate residue.
+ * @param[out] output Required count-word destination, disjoint from product and modulus.
+ * @param[in,out] product Writable 2*count+1 words below 2^(128*count), with its final word zero; destroyed.
+ * @param[in] modulus Borrowed normalised positive odd count-word modulus, unchanged and not retained.
+ * @param count Positive significant modulus length; every output fits this complete word span.
+ * @param inverse Negative inverse of the modulus's low word modulo 2^64.
+ * @return Nothing; writes a value below 2^(64*count), congruent to product*2^(-64*count) modulo modulus.
+ * The result need not be below modulus. Ordinary power loops may reuse it; final publication must use
+ * numz_montgomery_reduce() on the unscaled intermediate. This operation may branch on intermediate values;
+ * it is not used by fixed-schedule secure powers. No allocation, failure or retained state occurs for valid
+ * spans, and independent calls are thread-safe.
+ */
+void numz_montgomery_reduce_relaxed(uint64_t *output, uint64_t *product, const uint64_t *modulus,
+                                     size_t count, uint64_t inverse);
+
+/**
+ * @brief Apply the baseline x86-64 Montgomery cancellation schedule.
+ * @param[out] output Required count-word destination, disjoint from product and modulus.
+ * @param[in,out] product Required writable 2*count+1-word product below modulus*2^(64*count), destroyed.
+ * @param[in] modulus Borrowed normalised positive odd count-word modulus, unchanged and not retained.
+ * @param count Positive public width; every word participates in the fixed cancellation schedule.
+ * @param inverse Negative inverse of the modulus's low word modulo 2^64.
+ * @return Nothing; writes the reduced residue, without allocation or a failure path for valid spans.
+ * The final selection is masked. Available only in the native backend; independent calls are reentrant.
+ */
+void numz_montgomery_reduce_baseline(uint64_t *output, uint64_t *product, const uint64_t *modulus,
+                                      size_t count, uint64_t inverse);
+
+/**
+ * @brief Apply dual-carry x86-64 Montgomery cancellation where the public width admits it.
+ * @param[out] output Required count-word destination, disjoint from product and modulus.
+ * @param[in,out] product Required writable 2*count+1-word product below modulus*2^(64*count), destroyed.
+ * @param[in] modulus Borrowed normalised positive odd count-word modulus, unchanged and not retained.
+ * @param count Positive public width; other widths share the complete baseline implementation.
+ * @param inverse Negative inverse of the modulus's low word modulo 2^64.
+ * @return Nothing; writes the reduced residue, without allocation, retained state or a failure path.
+ * Requires both BMI2 and ADX. Schedules and final masked selection do not depend on residue values.
+ * This is not independent side-channel certification. Disjoint immutable inputs permit reentrant calls.
+ */
+void numz_montgomery_reduce_adx(uint64_t *output, uint64_t *product, const uint64_t *modulus,
+                                 size_t count, uint64_t inverse);
+
+/**
+ * @brief Apply the native ordinary-power cancellation entry with delayed canonical normalisation.
+ * @param[out] output Required count-word destination, disjoint from product and modulus.
+ * @param[in,out] product Writable 2*count+1-word value below 2^(128*count), destroyed; its final word is zero.
+ * @param[in] modulus Borrowed normalised positive odd count-word modulus, unchanged and not retained.
+ * @param count Positive public width; eight-word spans use the specialised publication schedule.
+ * @param inverse Negative inverse of the modulus's low word modulo 2^64.
+ * @return Nothing; writes a congruent Montgomery residue below 2^(64*count), possibly at least modulus.
+ * Requires BMI2 and ADX. Intermediate-dependent branches are permitted; secure powers use the masked entry.
+ * Allocates nothing, has no failure path for valid inputs and retains no state; independent calls are reentrant.
+ */
+void numz_montgomery_reduce_relaxed_adx(uint64_t *output, uint64_t *product, const uint64_t *modulus,
+                                         size_t count, uint64_t inverse);
+
+/**
  * @brief Select one fixed-width power by scanning every entry with a full-width mask.
  * @param[out] output Disjoint storage for count words, with no normalisation or leading-zero removal.
  * @param powers Borrowed entries-by-count row-major table, unchanged and not retained.
@@ -102,7 +159,7 @@ void numz_montgomery_select(uint64_t *output, const uint64_t *powers, size_t cou
 size_t numz_powmod_storage_words(size_t base_count, size_t modulus_count);
 
 /**
- * @brief Compute an exact modular power with reusable Montgomery residues.
+ * @brief Compute an exact modular power with reusable bounded residue buffers.
  * @param output Disjoint destination for modulus_count words, borrowed for this call.
  * @param base Borrowed normalised magnitude, or NULL when base_count is zero; never modified.
  * @param base_count Significant base length.
@@ -114,6 +171,7 @@ size_t numz_powmod_storage_words(size_t base_count, size_t modulus_count);
  * @param workspace Disjoint borrowed scratch of numz_powmod_storage_words() words; contents are unspecified afterwards.
  * @return Normalised output length, including zero. Valid spans have no allocation or failure path; no storage is retained.
  * Inputs and scratch may not overlap the output or each other. Independent calls are thread-safe.
+ * This ordinary exponentiation is variable-time; its public-width reduction policy does not alter secure-power entries.
  */
 size_t numz_powmod_odd_words(uint64_t *output, const uint64_t *base, size_t base_count, bool negative,
                              const uint64_t *exponent, size_t exponent_count,

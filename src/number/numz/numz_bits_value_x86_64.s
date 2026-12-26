@@ -42,6 +42,8 @@
  * No layout escapes this backend, and numz.c asserts the native owner offsets.
  */
 .text
+.hidden num_owned_allocate
+.hidden num_owned_release
 .p2align 4
 .globl numz_complement_value
 .hidden numz_complement_value
@@ -91,7 +93,7 @@ numz_complement_value:
     jbe .Lcomplement_allocate_split
 .Lcomplement_allocate_adjacent:
     leaq 32(,%rdi,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lcomplement_failed
     leaq 32(%rax), %rdi
@@ -296,7 +298,7 @@ numz_change_bit_owned:
     leaq (,%r10,8), %rax
     movq %rax, 16(%rbx)
     leaq 32(,%r9,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lchange_bit_failed
     movq 16(%rsp), %rsi
@@ -636,7 +638,7 @@ numz_xor_owned:
     xorq 16(%rdx), %r14
 .Lowned_four_allocate:
     movl $64, %edi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lowned_four_failed
     movq $0, (%rax)
@@ -840,7 +842,7 @@ numz_xor_owned:
     cmpq %rax, %rdi
     ja .Lsigned_bits_overflow
     leaq 32(,%rdi,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lsigned_bits_failed
     movq (%rbx), %r8
@@ -889,7 +891,7 @@ numz_xor_owned:
     movq %rbx, %rdi
     call num_integer_from_u128
     movq %r12, %rdi
-    call free@PLT
+    call num_owned_release
     jmp .Lsigned_bits_return
 .Lsigned_bits_return:
     .cfi_remember_state
@@ -1153,7 +1155,7 @@ numz_bitwise_mixed_handles:
     cmpq %rax, %rdi
     ja .Lmixed_or_overflow
     leaq 32(,%rdi,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lmixed_or_failed
     movq 16(%rbx), %r10

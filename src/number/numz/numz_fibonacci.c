@@ -539,10 +539,10 @@ static int adjacent_values(unsigned long n, number_t *current, number_t *previou
         num_destroy(&before);
         return -1;
     }
-    num_destroy(current);
+    if (num_is_valid(*current)) num_destroy(current);
     *current = now;
     if (previous) {
-        num_destroy(previous);
+        if (num_is_valid(*previous)) num_destroy(previous);
         *previous = before;
     }
     return 0;

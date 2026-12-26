@@ -72,11 +72,12 @@ size_t numz_divide_bounded_bmi2(uint64_t *quotient, uint64_t *dividend, size_t c
                                const uint64_t *divisor, size_t divisor_count);
 
 /**
- * @brief Bound the upper-quotient surplus for the selected triangular or recursive division path.
- * @param count Prepared length from divisor_count through NUM_INTEGER_BOUNDED_DIVIDEND_WORDS.
- * @param divisor_count Normalised divisor length from three through NUM_INTEGER_BOUNDED_DIVISOR_WORDS.
+ * @brief Bound the tighter quotient surplus retained by prepared root division.
+ * @param count Prepared length at least divisor_count; 2*(count-divisor_count+2)+4 must fit size_t.
+ * @param divisor_count Normalised divisor length at least three, established by the prepared caller.
  * @return Maximum non-negative difference between the upper quotient and the exact floor quotient.
- * The bound follows the same algorithm selection and recursive leaf size as the division implementation.
+ * The bound follows numz_divide_bounded_prepared()'s algorithm and recursive leaf size. It must not
+ * replace the larger documented per-digit bound of numz_divide_bounded_recursive().
  * It needs no operands, allocation, ownership, retained state or errno change; calls are reentrant.
  * Consumers must retain the full returned bound when certifying a later rounded operation.
  */
@@ -181,6 +182,20 @@ uint64_t numz_remainder_folded_words(const uint64_t *words, size_t count, uint64
                                     const uint64_t powers[5]);
 
 /**
+ * @brief Reduce at most eight borrowed words using prepared half-word residues.
+ * @param words Borrowed least-significant-first words, unchanged; NULL only when count is zero.
+ * @param count Number of readable words, from zero through eight; leading zeroes are permitted.
+ * @param divisor Unsigned divisor from two through 2^27, inclusive.
+ * @param powers Borrowed 2*count canonical residues (2^32)^i modulo divisor, starting with one;
+ * NULL is permitted only when count is zero. The array is neither retained nor modified.
+ * @param reciprocal Exact integer floor((2^64-1)/divisor), prepared by the caller.
+ * @return Exact non-negative remainder below divisor. Valid inputs cannot fail; no allocation
+ * or retained state exists. Immutable inputs and parameters may be shared concurrently.
+ */
+uint64_t numz_remainder_small_prepared(const uint64_t *words, size_t count, uint32_t divisor,
+                                      const uint32_t *powers, uint64_t reciprocal);
+
+/**
  * @brief Reduce a borrowed word span by a two-word divisor without constructing a quotient.
  * @param words Borrowed least-significant-first words; leading zeroes are permitted, NULL only for zero count.
  * @param count Number of readable words, including zero.
@@ -232,6 +247,20 @@ void numz_divide_normalised_x86_64(uint64_t *quotient, uint64_t *dividend, size_
  */
 void numz_divide_normalised_bmi2(uint64_t *quotient, uint64_t *dividend, size_t dividend_count,
                                const uint64_t *divisor, size_t divisor_count);
+
+/**
+ * @brief Apply dual-carry native quotient subtraction to validated normalised division spans.
+ * @param[out] quotient Writable dividend_count-divisor_count+1 words, completely initialised on return.
+ * @param[in,out] dividend Writable dividend_count+1 words, reduced to the low divisor_count-word remainder.
+ * @param dividend_count Original significant dividend length, at least divisor_count.
+ * @param divisor Borrowed normalised divisor with its top bit set, unchanged and never retained.
+ * @param divisor_count Significant divisor length, at least two; larger update spans share the BMI2 loop.
+ * @return Nothing; all span, extra-word and quotient bounds follow numz_divide_normalised().
+ * The caller must establish BMI2 and ADX support. Allocates nothing, retains no state and has no failure
+ * path for valid disjoint spans. Independent spans may be processed concurrently.
+ */
+void numz_divide_normalised_adx(uint64_t *quotient, uint64_t *dividend, size_t dividend_count,
+                              const uint64_t *divisor, size_t divisor_count);
 
 /**
  * @brief Stream a magnitude through a two-word divisor, without normalisation scratch.

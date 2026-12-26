@@ -16,8 +16,8 @@
  * using byte-lane shifts to supply the missing neighbour without a scalar tail.
  * A second right-shift entry shares the same complete body and omits computing
  * the displaced bits for consumers that explicitly discard them.
- * A separately admitted AVX2 entry processes four lanes at a time for wide controlled floating spans,
- * retaining the same bounded reads, directional aliasing and baseline short-span tail.
+ * Separately admitted AVX2 entries process eight words per loop for wide controlled and owning spans,
+ * retaining bounded reads, displaced left bits, directional aliases and baseline short-span tails.
  */
 .text
 .p2align 4
@@ -33,6 +33,7 @@ numz_shift_left_words:
     movq -8(%rsi,%rdx,8), %rax
     shrq %cl, %rax
     negl %ecx
+.Lshift_left_prepared:
     subq $2, %rdx
     js .Lshift_left_low
     jz .Lshift_left_two
@@ -96,6 +97,55 @@ numz_shift_left_words:
     ret
     .cfi_endproc
 .size numz_shift_left_words, .-numz_shift_left_words
+
+.p2align 4
+.globl numz_shift_left_words_avx2
+.hidden numz_shift_left_words_avx2
+.type numz_shift_left_words_avx2, @function
+numz_shift_left_words_avx2:
+    .cfi_startproc
+    endbr64
+    cmpq $12, %rdx
+    jb numz_shift_left_words
+    negl %ecx
+    movq -8(%rsi,%rdx,8), %rax
+    shrq %cl, %rax
+    negl %ecx
+    vmovd %ecx, %xmm4
+    movl $64, %r8d
+    subl %ecx, %r8d
+    vmovd %r8d, %xmm5
+.p2align 4
+.Lshift_left_avx2_eight:
+    vmovdqu -32(%rsi,%rdx,8), %ymm0
+    vmovdqu -40(%rsi,%rdx,8), %ymm1
+    vmovdqu -64(%rsi,%rdx,8), %ymm2
+    vmovdqu -72(%rsi,%rdx,8), %ymm3
+    vpsllq %xmm4, %ymm0, %ymm0
+    vpsrlq %xmm5, %ymm1, %ymm1
+    vpsllq %xmm4, %ymm2, %ymm2
+    vpsrlq %xmm5, %ymm3, %ymm3
+    vpor %ymm1, %ymm0, %ymm0
+    vpor %ymm3, %ymm2, %ymm2
+    vmovdqu %ymm0, -32(%rdi,%rdx,8)
+    vmovdqu %ymm2, -64(%rdi,%rdx,8)
+    subq $8, %rdx
+    cmpq $9, %rdx
+    jae .Lshift_left_avx2_eight
+    cmpq $5, %rdx
+    jb .Lshift_left_avx2_tail
+    vmovdqu -32(%rsi,%rdx,8), %ymm0
+    vmovdqu -40(%rsi,%rdx,8), %ymm1
+    vpsllq %xmm4, %ymm0, %ymm0
+    vpsrlq %xmm5, %ymm1, %ymm1
+    vpor %ymm1, %ymm0, %ymm0
+    vmovdqu %ymm0, -32(%rdi,%rdx,8)
+    subq $4, %rdx
+.Lshift_left_avx2_tail:
+    vzeroupper
+    jmp .Lshift_left_prepared
+    .cfi_endproc
+.size numz_shift_left_words_avx2, .-numz_shift_left_words_avx2
 
 .p2align 4
 .globl numz_shift_right_words

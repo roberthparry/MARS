@@ -715,6 +715,27 @@ numf_t *numf_with_precision(const numf_t *value, size_t precision);
 bool numf_borrow(const numf_t *value, numf_view_t *view);
 
 /**
+ * @brief Borrow an ordinary finite view with one storage inspection and no constant generation.
+ * @param value Borrowed floating representation or NULL, unchanged and never retained.
+ * @param[out] view Required fresh destination, written only when ordinary finite digits are available.
+ * @return True on acceptance; false for invalid, named or non-finite storage with view unchanged.
+ * Borrowed words expire with value. No allocation, ownership, errno, default or host-mode change occurs;
+ * independent immutable calls are reentrant.
+ */
+bool numf_borrow_ordinary(const numf_t *value, numf_view_t *view);
+
+/**
+ * @brief Capture four ordinary finite representations without repeated owning entry calls.
+ * @param values Borrowed four-element array of live representations or NULL entries; never retained.
+ * @param[out] views Required four-element destination; unspecified on decline, complete on success.
+ * @return True when all four finite non-named views are available, otherwise false without allocation,
+ * constant generation, errno, default or host-mode changes. Words borrow their respective sources,
+ * including inline source envelopes, which must remain live and unchanged while views are used.
+ * No ownership transfers; immutable sources and disjoint destinations permit reentrant calls.
+ */
+bool numf_borrow_ordinary_four(const numf_t *const values[4], numf_view_t views[4]);
+
+/**
  * @brief Release one manually owned finite floating-point value.
  * @param value Owned or shared named numf value, or NULL; ordinary views expire when their owner is released.
  * @return Nothing. Named objects remain alive; ordinary double release is invalid.
@@ -785,7 +806,7 @@ numf_t *numf_copy_embedded(const numf_t *value, void *storage, size_t capacity);
  * @param[out] imaginary_copy Required distinct output for the imaginary embedded copy; written only on success.
  * @param[out] release_components Optional output, true when component destruction must release auxiliary caches.
  * @return Allocated parent base, with its prefix uninitialised, or NULL with EINVAL/ENOMEM/EOVERFLOW and
- * both outputs unchanged. Release component handles first, then release this base with free(); numf_free()
+ * both outputs unchanged. Release component handles first, then this base with num_owned_release(); numf_free()
  * does not release embedded spans. Sources must outlive the call only. Private layouts remain confined
  * to this module, no numerical precision is changed, and independent calls are reentrant.
  */
@@ -793,26 +814,48 @@ void *numf_allocate_embedded_pair(size_t prefix, const numf_t *real, const numf_
                                   numf_t **real_copy, numf_t **imaginary_copy, bool *release_components);
 
 /**
+ * @brief Round two exact Cartesian sums directly into one parent allocation.
+ * @param prefix Leading parent-owned bytes, rounded up to max_align_t alignment.
+ * @param sources Four validated finite views ordered left real/imaginary, then right real/imaginary.
+ * Their original digits remain live during this call only and are never retained.
+ * @param subtract Subtract the right Cartesian pair when true; otherwise add it.
+ * @param precision Valid significant-bit budget for each nearest-even result coordinate.
+ * @param[out] parent Required fresh destination receiving the allocation with its prefix uninitialised.
+ * @param[out] real Required fresh destination receiving an embedded real component on acceptance.
+ * @param[out] imaginary Required distinct destination receiving the embedded imaginary component.
+ * @param[out] zeros Required two-element recipe destination, written only on return two.
+ * @return One on embedded acceptance, two for two inline-eligible exact zeros whose signs are written
+ * to zeros without allocating or changing other outputs, zero when either exact alignment exceeds 260
+ * scratch words, or minus one with ENOMEM/EOVERFLOW. Release an accepted parent with
+ * num_owned_release() after its component views expire; neither embedded coordinate is freed separately. No scratch
+ * escapes, host/default precision is unchanged, and immutable independent calls are reentrant.
+ */
+int numf_allocate_sum_pair(size_t prefix, const numf_view_t sources[4], bool subtract, size_t precision,
+                            void **parent, numf_t **real, numf_t **imaginary, numf_literal_t zeros[2]);
+
+/**
  * @brief Clone two floating representations into one parent, retaining permanent descriptors by identity.
  * @param prefix Required leading parent bytes, rounded up to max_align_t alignment.
  * @param real Borrowed live floating representation, unchanged; may equal imaginary.
  * @param imaginary Borrowed live floating representation, unchanged.
+ * @param signs Bit zero reverses the real sign and bit one reverses the imaginary sign. Non-zero
+ * masks require ordinary, non-named components; zero preserves named clone semantics.
  * @param[out] real_copy Required fresh destination, assigned only on success.
  * @param[out] imaginary_copy Required distinct fresh destination, assigned only on success.
  * @param[out] release_components Optional output, true when component destruction must release auxiliary caches.
- * @return Parent base released with free(), or NULL with EINVAL/ENOMEM/EOVERFLOW, leaving outputs unchanged.
+ * @return Parent base released with num_owned_release(), or NULL with EINVAL/ENOMEM/EOVERFLOW, leaving outputs unchanged.
  * Ordinary and named-snapshot digits are copied into parent-owned trailing storage; permanent descriptors
  * remain shared immutable identities and retain their growing precision policy. No temporary or ordinary
  * source address escapes. Embedded pi recipes require numf_free() to release their auxiliary generations;
  * other embedded or permanent components require no release. Free the parent after its handles expire. Numerical budgets, source/defaults and
  * host mode stay unchanged. No reference counting is used and immutable calls are reentrant.
  */
-void *numf_allocate_cloned_pair(size_t prefix, const numf_t *real, const numf_t *imaginary,
+void *numf_allocate_cloned_pair(size_t prefix, const numf_t *real, const numf_t *imaginary, unsigned signs,
                                 numf_t **real_copy, numf_t **imaginary_copy, bool *release_components);
 
 /** @brief Completed decimal pair with a single owning parent and independent embedded coordinates. */
 typedef struct _numf_decimal_pair_t {
-    void *parent; /**< Parent allocation; initialise its prefix, then release it with free() after all views expire. */
+    void *parent; /**< Parent allocation; initialise its prefix, then num_owned_release() after all views expire. */
     numf_t *real; /**< Embedded real coordinate; valid until parent is released and never freed separately. */
     numf_t *imaginary; /**< Embedded imaginary coordinate, with the same parent lifetime. */
     bool real_zero; /**< The original real coordinate was finite zero and retains its presentation policy. */
@@ -832,7 +875,7 @@ typedef struct _numf_decimal_pair_t {
  * zeros keep their original budgets and signs. Other admitted values use the shared correctly rounded
  * binary64 decimal operation at53 bits. Named finite values decline. Scratch never escapes, every
  * ordinary coordinate is embedded in the single parent, no source/default/host-mode changes occur,
- * and immutable calls are reentrant. Release the completed parent after its borrowed handles expire.
+ * and immutable calls are reentrant. Use num_owned_release() after the parent's borrowed handles expire.
  */
 int numf_allocate_decimal_pair(size_t prefix, const numf_t *real, const numf_t *imaginary,
                                int exponent, size_t precision, numf_decimal_pair_t *result);
@@ -848,7 +891,7 @@ int numf_allocate_decimal_pair(size_t prefix, const numf_t *real, const numf_t *
  * @return Parent base with uninitialised prefix, or NULL with ENOMEM/EOVERFLOW or constant-generation failure.
  * Callers validate sources, operation and destinations. Each coordinate retains its own precision,
  * zero sign and non-finite class. Components borrow this parent and require cloning before export;
- * release the parent with free(). No temporary owner, precision-default or host-mode change occurs.
+ * release the parent with num_owned_release(). No temporary owner, precision-default or host-mode change occurs.
  * Separate immutable calls with disjoint destinations are reentrant.
  */
 void *numf_allocate_integral_pair(size_t prefix, const numf_t *real, const numf_t *imaginary,
@@ -865,7 +908,7 @@ void *numf_allocate_integral_pair(size_t prefix, const numf_t *real, const numf_
  * @param[out] imaginary_copy Required distinct destination for the embedded imaginary value.
  * @return Parent base with uninitialised prefix, or NULL with EINVAL/ENOMEM/EOVERFLOW and unchanged outputs.
  * Finite recipes admit only zero, one or two; immortal sources are invalid. Sources and recipes need outlive
- * only this call. Destroy component handles before free() of the parent; numf_free() does not release
+ * only this call. Destroy component handles before num_owned_release() of the parent; numf_free() does not release
  * embedded spans. No source, precision default or host mode is changed; immutable calls are reentrant.
  */
 void *numf_allocate_result_pair(size_t prefix, const numf_t *real, const numf_t *imaginary,
@@ -880,7 +923,7 @@ void *numf_allocate_result_pair(size_t prefix, const numf_t *real, const numf_t 
  * @param[out] real_copy Required real-component destination, distinct from imaginary_copy.
  * @param[out] imaginary_copy Required imaginary-component destination; both outputs change only on success.
  * @return Parent base with uninitialised prefix, or NULL with ENOMEM/EOVERFLOW. Callers establish the
- * recipe, precision and destination preconditions. Destroy component handles before free() of the parent;
+ * recipe, precision and destination preconditions. Destroy component handles before num_owned_release() of the parent;
  * embedded spans are not released by numf_free(). No source, default, errno-on-success or host-mode
  * changes occur; independently owned constructions are reentrant.
  */

@@ -951,8 +951,9 @@ bool num_is_power(number_t number);
 /**
  * @brief Test an integer for primality, using deterministic evidence through 64 bits.
  * @param number Borrowed integer, never modified or retained.
- * @return True for a proven 64-bit prime or a larger probable prime passing 32 fixed strong witnesses;
- * false for invalid inputs, composites or allocation failure. Larger true results are not proofs.
+ * @return True for a proven 64-bit prime, a Mersenne prime proved by Lucas--Lehmer, or a larger
+ * probable prime passing Baillie--PSW and one additional reproducibly selected Miller--Rabin witness;
+ * false for invalid inputs, composites or allocation failure. Other larger true results are not proofs.
  * No input storage is retained; work grows with the bit length.
  */
 bool num_is_prime(const number_t number);

@@ -92,7 +92,7 @@ num_float_square_root:
     call numf_sqrt_short_value
     testq %rax, %rax
     jz .Lroot_owner_invalid
-    cmpb $0, 28(%rax)
+    testb $0xfb, 28(%rax)
     jne .Lroot_owner_publish
     movq num_scope_current@gottpoff(%rip), %rdx
     cmpq $0, %fs:(%rdx)

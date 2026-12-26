@@ -86,6 +86,23 @@ numf_t *numf_sum_shifted_views(const numf_view_t *high, const numf_view_t *low, 
                                bool subtract, bool negative, size_t precision);
 
 /**
+ * @brief Accumulate two validated finite dyadics exactly in caller-owned word scratch.
+ * @param left Borrowed canonical left view, unchanged; words must outlive the returned view.
+ * @param right Borrowed canonical right view with the same lifetime requirement.
+ * @param subtract Subtract the right operand when true; otherwise add it.
+ * @param scratch Independent writable word storage, never retained beyond the returned view; NULL if capacity is zero.
+ * @param capacity Number of writable words; insufficient alignment space declines without an allocation.
+ * @param[out] result Required view, changed only on acceptance and borrowing scratch or a source's words.
+ * @return One on exact accumulation, zero if capacity cannot span both exponents, or minus one on
+ * integer-kernel failure. No rounding, ownership transfer, default or host-mode change occurs. Exact
+ * cancellation produces positive zero; adding two signed zeros follows nearest-even scalar rules.
+ * A zero-capacity call can accept source-preserving or cancelling sums without scratch; other sums decline unchanged.
+ * The accepted view expires with its source/scratch storage; independent calls are reentrant.
+ */
+int numf_sum_exact_views(const numf_view_t *left, const numf_view_t *right, bool subtract,
+                          uint64_t *scratch, size_t capacity, numf_view_t *result);
+
+/**
  * @brief Round exact words with a wide intermediate scale, checking range after final normalisation.
  * @param words Borrowed least-significant-first magnitude, unchanged; NULL allowed only for zero count.
  * @param count Readable word count, with leading zero words permitted.

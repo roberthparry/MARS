@@ -5,6 +5,8 @@
  * GMP supplies independent truncating-division expectations. Structured quotient/remainder
  * constructions exercise normalisation, exact division and maximum quotient words; random
  * multiword pairs cover unequal sizes and every valid destination/input alias combination.
+ * Owning truncation, floor and ceiling division repeat the same signed alias matrix against
+ * independent reference results, including owners that compact to primitive storage.
  * Raw quotient spans and by-value remainders are checked at both word alignments,
  * with independent expectations, unchanged inputs and span sentinels.
  * Constructed large quotients straddle recursive word boundaries and all-ones carry chains,
@@ -93,6 +95,38 @@ static void check_pair(const mpz_t a, const mpz_t b)
                 equal(left, a);
             if (quotients[qi] != right && remainders[ri] != right)
                 equal(right, b);
+        }
+    }
+    static void (*const references[])(mpz_ptr, mpz_ptr, mpz_srcptr, mpz_srcptr) = {
+        mpz_tdiv_qr, mpz_fdiv_qr, mpz_cdiv_qr
+    };
+    for (unsigned mode = NUMBER_TRUNCATE; mode <= NUMBER_CEILING; ++mode) {
+        references[mode](q, r, a, b);
+        set_reference(left, a);
+        set_reference(right, b);
+        number_t fresh_q = {0}, fresh_r = {0};
+        require(!num_divmod_round(*left, *right, (number_round_t)mode, &fresh_q, &fresh_r),
+                "owning rounded division constructs fresh independent destinations");
+        equal(&fresh_q, q);
+        equal(&fresh_r, r);
+        equal(left, a);
+        equal(right, b);
+        num_destroy(&fresh_q);
+        num_destroy(&fresh_r);
+        for (size_t qi = 0; qi < 3; ++qi) {
+            for (size_t ri = 0; ri < 3; ++ri) {
+                if (quotients[qi] == remainders[ri]) continue;
+                set_reference(left, a);
+                set_reference(right, b);
+                int status = mode == NUMBER_TRUNCATE ?
+                    num_divmod(*left, *right, quotients[qi], remainders[ri]) :
+                    num_divmod_round(*left, *right, (number_round_t)mode, quotients[qi], remainders[ri]);
+                require(status == 0, "owning rounded division succeeds with input aliases");
+                equal(quotients[qi], q);
+                equal(remainders[ri], r);
+                if (quotients[qi] != left && remainders[ri] != left) equal(left, a);
+                if (quotients[qi] != right && remainders[ri] != right) equal(right, b);
+            }
         }
     }
     set_reference(left, a);
@@ -369,6 +403,41 @@ static void check_pair_span_kernel(void)
             }
         }
     }
+    /* Append near-radix pair shapes without changing the historical random sequence above. */
+    static const size_t counts[] = {2, 3, 8, 17, 32};
+    static const uint64_t offsets[] = {1, 2, 3, 17, UINT64_C(1) << 32, UINT64_MAX};
+    for (size_t length = 0; length < sizeof counts / sizeof *counts; ++length) {
+        size_t count = counts[length];
+        for (unsigned shift = 0; shift < 64; ++shift) {
+            for (size_t offset = 0; offset < sizeof offsets / sizeof *offsets; ++offset) {
+                unsigned __int128 denominator = (~(unsigned __int128)0 - offsets[offset] + 1) >> shift;
+                uint64_t divisor[] = {(uint64_t)denominator, (uint64_t)(denominator >> 64)};
+                uint64_t input[34], original[32], quotient[34], remainder[4];
+                for (size_t i = 0; i < count; ++i)
+                    original[i] = offset & 1 ? UINT64_MAX : digit_random(&seed);
+                original[count - 1] |= 1;
+                mpz_import(a, count, -1, sizeof *original, 0, 0, original);
+                mpz_import(b, 2, -1, sizeof *divisor, 0, 0, divisor);
+                mpz_tdiv_qr(expected_q, expected_r, a, b);
+                for (unsigned alias = 0; alias < 3; ++alias) {
+                    memcpy(input + 1, original, count * sizeof *input);
+                    input[0] = input[count + 1] = quotient[0] = quotient[count] =
+                        remainder[0] = remainder[3] = sentinel;
+                    uint64_t *q = alias == 1 ? input + 1 : quotient + 1;
+                    uint64_t *r = alias == 2 ? input + 1 : remainder + 1;
+                    size_t used = numz_divide_pair_words(q, r, input + 1, count, denominator);
+                    mpz_import(actual, used, -1, sizeof *q, 0, 0, q);
+                    require(mpz_cmp(actual, expected_q) == 0, "near-radix pair quotient agrees with reference");
+                    mpz_import(actual, 2, -1, sizeof *r, 0, 0, r);
+                    require(mpz_cmp(actual, expected_r) == 0, "near-radix pair remainder agrees with reference");
+                    require(input[0] == sentinel && input[count + 1] == sentinel &&
+                            quotient[0] == sentinel && quotient[count] == sentinel &&
+                            remainder[0] == sentinel && remainder[3] == sentinel, "near-radix pair boundaries");
+                    if (!alias) require(!memcmp(input + 1, original, count * sizeof *input), "near-radix source unchanged");
+                }
+            }
+        }
+    }
     mpz_clears(a, b, expected_q, expected_r, actual, NULL);
 }
 
@@ -433,13 +502,13 @@ static void check_normalised_case(const uint64_t *input, size_t count, const uin
     static const normalised_kernel_t exact_kernels[] = {
         numz_divide_normalised,
 #if defined(MARS_NUMZ_SHORT_DIVIDE_NATIVE)
-        numz_divide_normalised_x86_64, numz_divide_normalised_bmi2,
+        numz_divide_normalised_x86_64, numz_divide_normalised_bmi2, numz_divide_normalised_adx,
 #endif
     };
     size_t exact_count = sizeof(exact_kernels) / sizeof(*exact_kernels);
 #if defined(MARS_NUMZ_SHORT_DIVIDE_NATIVE)
-    if (!__builtin_cpu_supports("bmi2"))
-        --exact_count;
+    if (!__builtin_cpu_supports("bmi2")) exact_count -= 2;
+    else if (!__builtin_cpu_supports("adx")) --exact_count;
 #endif
     for (size_t k = 0; k < exact_count; ++k) {
         memcpy(dividend + 1, input, (count + 1) * sizeof(*input));
@@ -793,9 +862,49 @@ static void check_low_odd_kernel(void)
     mpz_clears(a, b, modulus, inverse, expected, actual, NULL);
 }
 
+/* Keep this fixture's random stream separate from all established signed division cases. */
+static void check_small_prepared_remainders(void)
+{
+    const uint32_t divisors[] = {2, 3, 5, 65521, 65536, 131071, 131072, (1U << 27) - 1, 1U << 27};
+    uint64_t seed = UINT64_C(0x8e0cfb5c5e4d3147);
+    const uint64_t sentinel = UINT64_C(0xdcf5ab8354e63271);
+    for (size_t trial = 0; trial < 4096; ++trial) {
+        seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
+        uint32_t divisor = trial < sizeof divisors / sizeof *divisors ? divisors[trial] :
+                          2 + (uint32_t)(seed % ((1U << 27) - 1));
+        uint32_t powers[18] = {0}, saved_powers[18];
+        uint64_t residue = 1;
+        powers[0] = powers[17] = (uint32_t)sentinel;
+        for (size_t i = 0; i < 16; ++i) {
+            powers[i + 1] = (uint32_t)residue;
+            residue = (residue << 32) % divisor;
+        }
+        memcpy(saved_powers, powers, sizeof powers);
+        for (size_t count = 0; count <= 8; ++count) {
+            for (unsigned pattern = 0; pattern < 3; ++pattern) {
+                uint64_t words[10], saved[10];
+                for (size_t i = 0; i < 10; ++i) words[i] = sentinel;
+                for (size_t i = 0; i < count; ++i) {
+                    seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
+                    words[i + 1] = !pattern ? 0 : pattern == 1 ? UINT64_MAX : seed;
+                }
+                memcpy(saved, words, sizeof words);
+                uint64_t expected = count ? mpn_mod_1(words + 1, (mp_size_t)count, divisor) : 0;
+                uint64_t actual = numz_remainder_small_prepared(count ? words + 1 : NULL, count,
+                                                               divisor, count ? powers + 1 : NULL,
+                                                               UINT64_MAX / divisor);
+                require(actual == expected, "prepared half-word remainder agrees exactly with independent division");
+                require(!memcmp(saved, words, sizeof words), "prepared reduction preserves source and boundaries");
+                require(!memcmp(saved_powers, powers, sizeof powers), "prepared reduction preserves coefficients");
+            }
+        }
+    }
+}
+
 /* Check raw kernels and then retain every signed, transactional and aliasing fixture. */
 int main(void)
 {
+    check_small_prepared_remainders();
     check_small_span_kernel();
     check_low_odd_kernel();
     check_digit_kernel();

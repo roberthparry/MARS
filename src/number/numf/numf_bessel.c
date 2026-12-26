@@ -213,23 +213,28 @@ static bool signed_magnitude(uint64_t *output, const uint64_t *input, size_t cou
  * 0<=e<=W, the next lower bound is floor(L*q/d), and ceil(W*q/d)+1 bounds its width.
  * For |x|<=64 the absolute series grows by less than exp(64). The extra128 bits cover this
  * growth, the bounded term count and directed-rounding units without signed span overflow.
+ * A dense exact squared factor can retain only count*64 leading bits. Its discarded part is
+ * below one unit of the adjusted factor scale. Since each non-negative term interval fits count
+ * words, multiplying its upper endpoint by that missing factor contributes less than
+ * 2^(count*64+factor_scale) grid units before division. Adding that outward bound at every step
+ * encloses the original exact factor without a twice-as-wide product in each recurrence.
  * Once future ratios are below1/2, the current upper term also bounds the entire omitted tail.
  * No per-term numerical owner or empirical floating-error estimate is required. */
 static int grid_attempt(const bessel_request_t *request, size_t working, size_t *suggested, numf_t **answer)
 {
-    if (request->struve || request->order > 2 || request->precision > 2048 || working > 2304 ||
+    if (request->struve || request->order > 2 || request->precision > 4096 || working > 4352 ||
         numr_is_named(request->source) || numr_kind(request->source) == NUMR_RATIONAL)
         return 2;
     numf_t *owned = NULL;
     const numf_t *source = numr_float_operand(request->source, working + 64, &owned);
     numf_view_t view;
     if (!source || !numf_borrow(source, &view)) { numf_free(owned); return -1; }
-    if (view.count > 2 || numf_top(source) > 7 ||
+    if (!view.count || view.count > 132 || numf_top(source) > 7 ||
         (numf_top(source) == 7 && !(view.count == 1 && view.words[0] == 1 && view.scale == 6))) {
         numf_free(owned);
         return 2;
     }
-    uint64_t factor[4];
+    uint64_t factor[2 * view.count];
     size_t factor_count = num_integer_product_span(factor, view.words, view.count, view.words, view.count);
     if (factor_count == SIZE_MAX) { numf_free(owned); return -1; }
     __int128 factor_scale = 2 * ((__int128)view.scale - 1);
@@ -245,8 +250,7 @@ static int grid_attempt(const bessel_request_t *request, size_t working, size_t 
     size_t count = (working + 128 + 63) / 64;
     uint64_t low[count], high[count], width[count], sum_low[count], sum_width[count];
     uint64_t left[count], right[count], magnitude_low[count], magnitude_high[count];
-    uint64_t product[count + 6], shifted[count + 6];
-    grid_factor_t recurrence = {factor, factor_count, count, factor_scale, product, shifted};
+    uint64_t product[count + factor_count + 2], shifted[count + factor_count + 2];
     memset(low, 0, sizeof(low));
     number_integer_view_t start = {.words = initial_words, .count = initial_count};
     __int128 shift = initial_scale - scale;
@@ -257,12 +261,29 @@ static int grid_attempt(const bessel_request_t *request, size_t working, size_t 
     if (guard || sticky) width[0] = 1;
     memcpy(sum_low, low, sizeof(low)); memcpy(sum_width, width, sizeof(width));
     bool negative = view.negative && (request->order & 1);
+    uint64_t factor_radius = 0;
+    size_t factor_bits = 64 * (factor_count - 1) + bits(factor[factor_count - 1]);
+    if (factor_bits > count * 64) {
+        size_t dropped = factor_bits - count * 64;
+        number_integer_view_t exact_factor = {.words = factor, .count = factor_count};
+        factor_count = num_integer_shift_right_words(factor, &exact_factor, dropped, NULL, NULL);
+        if (factor_count == SIZE_MAX) { numf_free(owned); return -1; }
+        factor_scale += dropped;
+        __int128 radius_exponent = (__int128)count * 64 + factor_scale;
+        /* |x|<=64 gives factor_top<=11; retain an explicit bound if admission changes later. */
+        if (radius_exponent > 63) { numf_free(owned); return 2; }
+        factor_radius = radius_exponent <= 0 ? 1 : UINT64_C(1) << (unsigned)radius_exponent;
+    }
+    grid_factor_t recurrence = {factor, factor_count, count, factor_scale, product, shifted};
     numf_free(owned);
     for (uint64_t k = 1; k <= 200000; ++k) {
         uint64_t denominator = k * (k + request->order);
         if (!grid_step(low, &recurrence, denominator, false) ||
             !grid_step(width, &recurrence, denominator, true)) return -1;
         increment(width, count);
+        uint64_t old = width[0];
+        width[0] += factor_radius;
+        if (width[0] < old) increment(width + 1, count - 1);
         bool subtract = !request->modified && (k & 1);
         num_integer_accumulate_words(sum_low, low, count, subtract);
         if (subtract) num_integer_accumulate_words(sum_low, width, count, true);
@@ -785,13 +806,21 @@ static int second_kind_tiny(const bessel_request_t *request, const numf_t *sourc
 
 /* The shared combination is2*(log(x/2)+gamma)*sum(t_k)-sum((H_k+H_(n+k))*t_k)+back.
  * For Y use alternating t_k, a negative finite backward polynomial and division by pi.
- * For K use positive t_k and multiply the combination by(-1)^(n+1)/2. The harmonic
- * With d=k*(n+k), propagate the weighted term as w'=q*w/d+(n+2k)*t'/d.
+ * For K use positive t_k and multiply the combination by(-1)^(n+1)/2.
+ * With d=k*(n+k), propagate the weighted term as w'=(q*w+(n+2k)*t')/d.
+ * Its two numerator contributions share a sign. One final quotient avoids dividing both
+ * contributions separately, while its four rounded operations retain the following allowance.
  * This avoids repeatedly materialising a dense harmonic number and multiplying it by t'. After
  * removing the common alternating term sign, every coefficient path is non-negative and contains
  * fewer than8*(n+k+4) rounded factors. The sum of path magnitudes is the true weighted term,
  * so per-term relative error remains linear, even though its recurrence has two contributions.
  * Summing and reconstructing costs fewer than4096*(n+k+4)^2 peak rounding units at work>=65.
+ * Once |q/d|<=1/8 and k>=4, both terms contract: the weighted coupling is
+ * (n+2k)/d=1/k+1/(n+k)<=1/2. Later work retains work-loss+32 bits, where loss
+ * is the smaller gap from the recorded peak to either preceding term. After division,
+ * each new rounding error is below one peak unit; the two contracting error recurrences
+ * and their accumulated sums contribute fewer than16*(n+k+4)^2 such units. This stays
+ * inside the existing4096 allowance; neither the tail nor endpoint test is relaxed.
  * The tail uses a later term ratio below1/4 and harmonic growth below two.
  * The logarithm's magnitude explicitly scales the propagated sum error before endpoint rounding. */
 static int second_kind_attempt(const bessel_request_t *request, size_t working,
@@ -830,12 +859,23 @@ static int second_kind_attempt(const bessel_request_t *request, size_t working,
     uint64_t k;
     for (k = 1; k <= 200000; ++k) {
         uint64_t denominator = k * (k + request->order);
-        if (!numf_replace(&term, product_quotient(term, square, denominator, 1, working)) ||
+        size_t term_precision = working;
+        if (k >= 4 && (__int128)bits(denominator) - 1 >= square_top + 3) {
+            __int128 top = numf_top(term), weighted_top = numf_top(contribution);
+            if (weighted_top > top) top = weighted_top;
+            __int128 loss = peak - top;
+            if (loss > 32) {
+                __int128 retained = (__int128)working - loss + 32;
+                term_precision = retained < 65 ? 65 : (size_t)retained;
+            }
+        }
+        if (!numf_replace(&term, product_quotient(term, square, denominator, 1, term_precision)) ||
             !numf_replace(&sum, numf_binary(sum, term, NUMF_ADD, working))) goto finish;
-        increment_value = product_quotient(term, one, denominator, (long)(request->order + 2 * k), working);
+        increment_value = numf_with_long(term, (long)(request->order + 2 * k), NUMF_MULTIPLY, term_precision);
         if (!increment_value || !numf_replace(&contribution,
-                product_quotient(contribution, square, denominator, 1, working)) ||
-            !numf_replace(&contribution, numf_binary(contribution, increment_value, NUMF_ADD, working)) ||
+                numf_binary(contribution, square, NUMF_MULTIPLY, term_precision)) ||
+            !numf_replace(&contribution, numf_binary(contribution, increment_value, NUMF_ADD, term_precision)) ||
+            !numf_replace(&contribution, product_quotient(contribution, one, denominator, 1, term_precision)) ||
             !numf_replace(&weighted,
                 numf_binary(weighted, contribution, NUMF_ADD, working))) goto finish;
         numf_free(increment_value); increment_value = NULL;

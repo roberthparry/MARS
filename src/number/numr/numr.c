@@ -100,9 +100,9 @@ numr_kind_t numr_kind(const numr_t *value)
 {
     if (!value || !value->storage[2])
         return NUMR_INVALID;
+    if (value->storage[2] == (uintptr_t)&float_marker)
+        return value->storage[0] ? NUMR_FLOAT : NUMR_INVALID;
     real_storage_t storage = load(value);
-    if (storage.floating.marker == &float_marker)
-        return storage.floating.value ? NUMR_FLOAT : NUMR_INVALID;
     const number_backend_t *backend = num_backend_of(&storage.exact);
     if (!backend)
         return NUMR_INVALID;
@@ -299,6 +299,14 @@ void numr_embed_float_pair(numf_t *real, numf_t *imaginary, numr_t *real_handle,
                               real_handle, imaginary_handle);
 }
 
+/* The finite inline recipes are already validated; their exact handles require no numerical reclassification. */
+void numr_embed_literal_pair(const numf_literal_t *real, const numf_literal_t *imaginary, size_t precision,
+                              numr_t *real_handle, numr_t *imaginary_handle)
+{
+    *real_handle = store((real_storage_t){.exact = num_float_literal(real, precision)});
+    *imaginary_handle = store((real_storage_t){.exact = num_float_literal(imaginary, precision)});
+}
+
 /* Install component metadata during initialisation instead of copying two completed value envelopes. */
 void numr_embed_presented_pair(numf_t *real, numf_t *imaginary, num_display_t real_display,
                                num_display_t imaginary_display, numr_t *real_handle, numr_t *imaginary_handle)
@@ -310,14 +318,18 @@ void numr_embed_presented_pair(numf_t *real, numf_t *imaginary, num_display_t re
 }
 
 /* Clone numerical storage and its two real envelopes together, without separately re-querying metadata. */
-int numr_allocate_cloned_float_pair(size_t prefix, const numr_t *real, const numr_t *imaginary, void **parent)
+int numr_allocate_cloned_float_pair(size_t prefix, const numr_t *real, const numr_t *imaginary,
+                                     unsigned signs, void **parent)
 {
     if (!real || !imaginary || !parent || prefix < 2 * sizeof(numr_t)) { errno = EINVAL; return -1; }
     if (real->storage[2] != (uintptr_t)&float_marker || imaginary->storage[2] != (uintptr_t)&float_marker) return 0;
+    if (signs && (numf_is_named((const numf_t *)real->storage[0]) ||
+                  numf_is_named((const numf_t *)imaginary->storage[0]))) return 0;
     numf_t *real_copy, *imaginary_copy;
     bool release = false;
     void *result = numf_allocate_cloned_pair(prefix, (const numf_t *)real->storage[0],
-                                            (const numf_t *)imaginary->storage[0], &real_copy, &imaginary_copy, &release);
+                                            (const numf_t *)imaginary->storage[0], signs,
+                                            &real_copy, &imaginary_copy, &release);
     if (!result) return -1;
     numr_t *handles = result;
     handles[0] = *real;
@@ -522,29 +534,49 @@ const numf_t *numr_float_operand(const numr_t *value, size_t precision, numf_t *
     return *owned;
 }
 
+/* Keep the envelope decode local so compound admissions do not re-enter an externally visible wrapper. */
+static const numf_t *borrow_float(const numr_t *value)
+{
+    if (!value) return NULL;
+    if (value->storage[2] == (uintptr_t)&float_marker) return (const numf_t *)value->storage[0];
+    real_storage_t storage = load(value);
+    const number_backend_t *backend = num_backend_of(&storage.exact);
+    return backend && backend->kind == NUMBER_FLOAT && backend->inline_payload ? (const numf_t *)value : NULL;
+}
+
 /* Borrowing a representation does not grant permission to copy a permanent descriptor's trailing bytes. */
 const numf_t *numr_float_borrow(const numr_t *value)
 {
-    if (!value) return NULL;
-    real_storage_t storage = load(value);
-    if (storage.floating.marker == &float_marker) return storage.floating.value;
-    const number_backend_t *backend = num_backend_of(&storage.exact);
-    return backend && backend->kind == NUMBER_FLOAT && backend->inline_payload ? (const numf_t *)value : NULL;
+    return borrow_float(value);
 }
 
 /* Fast mathematical predicates inspect one real envelope and retain named-value regeneration boundaries. */
 const numf_t *numr_ordinary_float_borrow(const numr_t *value)
 {
-    const numf_t *source = numr_float_borrow(value);
+    const numf_t *source = borrow_float(value);
     return numf_is_ordinary(source) ? source : NULL;
+}
+
+/* One envelope decode feeds the finite owner's non-generating view admission directly. */
+bool numr_borrow_ordinary_view(const numr_t *value, numf_view_t *view)
+{
+    return numf_borrow_ordinary(borrow_float(value), view);
+}
+
+/* Cartesian callers decode their four envelopes once before entering floating view admission. */
+bool numr_borrow_binary_float_views(const numr_t *ar, const numr_t *ai, const numr_t *br, const numr_t *bi,
+                                     numf_view_t *views)
+{
+    const numf_t *sources[4] = {borrow_float(ar), borrow_float(ai), borrow_float(br), borrow_float(bi)};
+    return numf_borrow_ordinary_four(sources, views);
 }
 
 /* Classification can inspect permanent descriptors safely without lending them to copying kernels. */
 unsigned numr_classification(const numr_t *value)
 {
     if (!value) return NUMF_CLASS_INVALID;
-    real_storage_t storage = load(value);
-    return storage.floating.marker == &float_marker ? numf_classification(storage.floating.value) : NUMF_CLASS_FINITE;
+    return value->storage[2] == (uintptr_t)&float_marker ?
+        numf_classification((const numf_t *)value->storage[0]) : NUMF_CLASS_FINITE;
 }
 
 /* Inspect original storage before certifying an exact dyadic numerical boundary. */

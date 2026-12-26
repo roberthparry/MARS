@@ -93,6 +93,17 @@ number_t num_complex_publish_integral(numc_t *value)
     return value ? publish_complex(value, num_integral_backend(true)) : (number_t){0};
 }
 
+/* Cartesian products round before their sum, with no persistent intermediate root. */
+int num_complex_accumulate(const number_t *accumulator, const number_t *left, const number_t *right,
+                              bool subtract, number_t *result)
+{
+    numc_t *owner = NULL;
+    int status = numc_accumulate_floats(num_payload(accumulator), num_payload(left), num_payload(right), subtract, &owner);
+    if (!status) return 0;
+    *result = num_complex_publish(owner);
+    return num_is_valid(*result) ? 1 : -1;
+}
+
 numc_t *num_complex_copy(number_t value)
 {
     const number_backend_t *backend = num_backend_of(&value);
@@ -109,33 +120,36 @@ static size_t pair_precision(number_t a, number_t b)
     return number_pair_precision(a, b);
 }
 
-static number_t inverse_float(number_t source, size_t precision)
+static number_t inverse_complex(const number_t *source)
 {
-    numr_t one = num_real_borrow(NUM_ONE), value = num_real_borrow(source);
-    numr_t result = numr_binary(&one, &value, NUMR_DIVIDE, precision);
-    return num_real_export(&result);
-}
-
-static number_t inverse_complex(number_t source, size_t precision)
-{
-    numr_t one = num_real_borrow(NUM_ONE);
-    return num_complex_publish(numc_real_binary(num_payload(&source), &one, NUMR_DIVIDE, true, precision));
+    const numc_t *value = num_payload(source);
+    size_t precision = numc_precision(value);
+    return num_complex_publish(numc_inverse(value, precision ? precision : num_get_default_prec_bits()));
 }
 
 /* A unary reciprocal inherits its source budget; an exact literal one must not inject a new default. */
-number_t num_numeric_inverse(number_t source)
+number_t num_numeric_inverse(const number_t *source)
 {
-    typedef number_t (*inverse_t)(number_t, size_t);
+    typedef number_t (*inverse_t)(const number_t *);
     static const inverse_t operations[NUMBER_KIND_COUNT] = {
-        [NUMBER_FLOAT]   = inverse_float,
+        [NUMBER_FLOAT]   = num_float_inverse,
         [NUMBER_COMPLEX] = inverse_complex,
     };
-    const number_backend_t *backend = num_backend_of(&source);
+    const number_backend_t *backend = num_backend_of(source);
     if (!backend || (unsigned)backend->kind >= NUMBER_KIND_COUNT || !operations[backend->kind]) {
         errno = EINVAL;
         return (number_t){0};
     }
-    return operations[backend->kind](source, num_get_effective_prec_bits(source));
+    return operations[backend->kind](source);
+}
+
+/* The owned complex row has already established both representations before entering its callback. */
+static number_t complex_binary_owned(const number_t *left, const number_t *right, numr_operation_t operation)
+{
+    const numc_t *x = num_payload(left), *y = num_payload(right);
+    size_t xp = numc_precision(x), yp = numc_precision(y), precision = xp > yp ? xp : yp;
+    if (!precision) precision = num_get_default_prec_bits();
+    return num_complex_publish(numc_binary(x, y, operation, precision));
 }
 
 /* Keep collective and complex conversion owners outside the homogeneous floating call frame. */
@@ -144,16 +158,14 @@ static __attribute__((noinline)) number_t mixed_numeric_binary(const number_t *l
                                                                const number_backend_t *a,
                                                                const number_backend_t *b)
 {
+    if (a->kind == NUMBER_COMPLEX && b->kind == NUMBER_COMPLEX)
+        return complex_binary_owned(left, right, operation);
     size_t p = pair_precision(*left, *right);
     if (a->kind == NUMBER_COMPLEX || b->kind == NUMBER_COMPLEX) {
-        if ((a->kind == NUMBER_COMPLEX) != (b->kind == NUMBER_COMPLEX)) {
-            bool scalar_left = b->kind == NUMBER_COMPLEX;
-            numr_t scalar = num_real_borrow(scalar_left ? *left : *right);
-            const numc_t *value = num_payload(scalar_left ? right : left);
-            return num_complex_publish(numc_real_binary(value, &scalar, operation, scalar_left, p));
-        }
-        const numc_t *x = num_payload(left), *y = num_payload(right);
-        return num_complex_publish(x && y ? numc_binary(x, y, operation, p) : NULL);
+        bool scalar_left = b->kind == NUMBER_COMPLEX;
+        numr_t scalar = num_real_borrow(scalar_left ? *left : *right);
+        const numc_t *value = num_payload(scalar_left ? right : left);
+        return num_complex_publish(numc_real_binary(value, &scalar, operation, scalar_left, p));
     }
     numr_t x = num_real_borrow(*left), y = num_real_borrow(*right);
     numr_t result = numr_binary(&x, &y, operation, p);
@@ -273,25 +285,17 @@ bool num_numeric_compare(number_t left, number_t right, int *order)
 
 static number_t add(const number_t *a, const number_t *b)
 {
-    return num_numeric_binary(a, b, NUMR_ADD);
+    return complex_binary_owned(a, b, NUMR_ADD);
 }
 
 static number_t subtract(const number_t *a, const number_t *b)
 {
-    return num_numeric_binary(a, b, NUMR_SUBTRACT);
+    return complex_binary_owned(a, b, NUMR_SUBTRACT);
 }
 
 static number_t multiply(const number_t *a, const number_t *b)
 {
-    return num_numeric_binary(a, b, NUMR_MULTIPLY);
-}
-
-static number_t float_clone(number_t value)
-{
-    if (num_backend_of(&value)->inline_payload)
-        return value;
-    const numf_t *source = num_payload(&value);
-    return num_float_publish(numf_with_precision(source, numf_precision(source)));
+    return complex_binary_owned(a, b, NUMR_MULTIPLY);
 }
 
 static number_t complex_clone(number_t value)
@@ -306,13 +310,6 @@ static void complex_destroy(number_t *value)
         num_scope_forget(payload);
     numc_free(payload);
     *value = (number_t){0};
-}
-
-static number_t float_sign_copy(number_t value, number_sign_mode_t mode)
-{
-    bool negative = mode == NUMBER_SIGN_REVERSE ? !numf_signbit(num_payload(&value)) :
-                                                   mode == NUMBER_SIGN_NEGATIVE;
-    return num_float_with_sign(value, negative);
 }
 
 static number_t complex_sign_copy(number_t value, number_sign_mode_t mode)
@@ -466,11 +463,11 @@ const number_backend_t number_numf_backend = {
     .shift_left = reject_shift,
     .shift_right = reject_shift,
     .compare = float_compare,
-    .with_sign = float_sign_copy,
+    .with_sign = num_float_with_sign,
     .create = num_new,
     .from_long = num_create_from_long,
     .from_string = num_create_from_string,
-    .clone = float_clone,
+    .clone = num_float_clone,
     .destroy = num_float_destroy,
     .set_long = set_long,
     .sign = float_sign,

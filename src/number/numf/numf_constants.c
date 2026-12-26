@@ -53,8 +53,9 @@ typedef struct _constant_generation_t {
 
 static constant_generation_t *cache[NUMF_CONST_COUNT];
 static constant_generation_t *atan_cache[17];
-static constant_generation_t *log_cache[25];
-static constant_generation_t *pair_cache[2 * 19 * 8];
+static constant_generation_t *atan_quadrant_cache[3 * 17];
+static constant_generation_t *log_cache[769];
+static constant_generation_t *pair_cache[2 * 19 * (8 + 128)];
 static constant_generation_t *exponential_cache[19 * 8];
 
 static numf_t *pi_constant(size_t p)
@@ -542,6 +543,7 @@ static const constant_recipe_t recipes[NUMF_CONST_COUNT] = {
     [NUMF_CONST_INV_E]                = {NUMF_CONST_E,         0,  0, 1, 1, RECIPROCAL, false},
     [NUMF_CONST_NEG_INV_E]            = {NUMF_CONST_E,         0,  0, 1, 1, RECIPROCAL, true },
     [NUMF_CONST_INVLN2]               = {NUMF_CONST_LN2,       0,  0, 1, 1, RECIPROCAL, false},
+    [NUMF_CONST_INVLN10]              = {NUMF_CONST_LN10,      0,  0, 1, 1, RECIPROCAL, false},
     [NUMF_CONST_SQRT_HALF]            = {0,                    1, -1, 1, 1, ROOT,       false},
     [NUMF_CONST_SQRT2]                = {0,                    2,  0, 1, 1, ROOT,       false},
     [NUMF_CONST_SQRT3]                = {0,                    3,  0, 1, 1, ROOT,       false},
@@ -799,11 +801,38 @@ const numf_t *numf_atan_anchor_borrow(unsigned index, size_t precision)
     return generation ? generation->values[0] : NULL;
 }
 
-/* The seed is ln(n/32)=2*atanh((n-32)/(n+32)); it never consults the logarithm grid itself. */
+/* Fold the fixed quadrant offset into the guarded anchor once, retaining the ordinary generation policy. */
+static bool atan_quadrant(unsigned encoded, size_t precision, numf_t **values)
+{
+    unsigned quadrant = encoded / 17 + 1, index = encoded % 17;
+    const numf_t *anchor = numf_atan_anchor_borrow(index, precision);
+    const numf_t *offset = anchor ? numf_constant_borrow(quadrant == 1 ? NUMF_CONST_PI : NUMF_CONST_PI_2,
+                                                        precision) : NULL;
+    values[0] = offset ? numf_binary(offset, anchor, quadrant == 3 ? NUMF_ADD : NUMF_SUBTRACT, precision) : NULL;
+    return values[0] != NULL;
+}
+
+/* Cartesian arguments reuse their fixed angle offset without materialising a second work sum on each call. */
+const numf_t *numf_atan_quadrant_borrow(unsigned index, bool inverse, bool negative_abscissa, size_t precision)
+{
+    if (index >= 17) {
+        errno = EINVAL;
+        return NULL;
+    }
+    unsigned quadrant = 2u * inverse + negative_abscissa;
+    if (!quadrant) return numf_atan_anchor_borrow(index, precision);
+    unsigned encoded = 17 * (quadrant - 1) + index;
+    const constant_generation_t *generation = cached_generation(atan_quadrant_cache + encoded, encoded,
+                                                                precision, atan_quadrant);
+    return generation ? generation->values[0] : NULL;
+}
+
+/* Nested dyadic grids use ln(n/b)=2*atanh((n-b)/(n+b)), without recursively consulting the grid. */
 static bool log_anchor(unsigned index, size_t precision, numf_t **values)
 {
-    numf_t *numerator = numf_small((long)index - 32, precision);
-    numf_t *denominator = numf_small((long)index + 32, precision);
+    long base = index >= 768 ? 1024 : index >= 192 ? 256 : 32;
+    numf_t *numerator = numf_small((long)index - base, precision);
+    numf_t *denominator = numf_small((long)index + base, precision);
     numf_t *ratio = numerator && denominator ? numf_binary(numerator, denominator, NUMF_DIVIDE, precision) : NULL;
     values[0] = ratio ? numf_log_series(ratio, precision) : NULL;
     numf_free(numerator);
@@ -815,21 +844,32 @@ static bool log_anchor(unsigned index, size_t precision, numf_t **values)
 /* Reuse the same immutable generation and concurrent growth policy as the named constants. */
 const numf_t *numf_log_anchor_borrow(unsigned index, size_t precision)
 {
-    if (index < 24 || index > 48) {
+    bool coarse = index >= 24 && index <= 48, fine = index >= 192 && index <= 384;
+    bool finest = index >= 768 && index <= 1536;
+    if (!coarse && !fine && !finest) {
         errno = EINVAL;
         return NULL;
     }
-    const constant_generation_t *generation = cached_generation(log_cache + index - 24, index, precision, log_anchor);
+    /* Coincident points share their original generation. The other three points in a quartet
+     * and seven points in an octet occupy consecutive slots, with no duplicate constants. */
+    if (finest && !(index & 3)) { index /= 4; finest = false; fine = true; }
+    if (fine && !(index & 7)) { index /= 8; coarse = true; }
+    unsigned offset = index - (coarse ? 24 : finest ? 768 : 192);
+    unsigned slot = coarse ? offset : finest ? 193 + offset - offset / 4 - 1 : 25 + offset - offset / 8 - 1;
+    const constant_generation_t *generation = cached_generation(log_cache + slot, index, precision, log_anchor);
     return generation ? generation->values[0] : NULL;
 }
 
-/* Four leading source bits select one of eight dyadics at each supported binary scale. Seed
+/* Four or eight leading source bits select exact dyadics at each supported binary scale. Seed
  * construction has a one-word significand, so it cannot recursively enter the dense-window cache. */
 static bool pair_anchor(unsigned index, size_t precision, numf_t **values)
 {
-    uint64_t numerator = 8 + index % 8;
-    int64_t exponent = (int64_t)(index / 8 % 19) - 22;
-    bool hyperbolic = index / (19 * 8) != 0;
+    bool octet = index >= 2 * 19 * 8;
+    unsigned offset = octet ? index - 2 * 19 * 8 : index;
+    unsigned width = octet ? 128 : 8;
+    uint64_t numerator = width + offset % width;
+    int64_t exponent = (int64_t)(offset / width % 19) - (octet ? 26 : 22);
+    bool hyperbolic = offset / (19 * width) != 0;
     numf_t *input = numf_from_words(&numerator, 1, exponent, false, precision);
     bool ok = input && numf_series_pair(input, precision, hyperbolic, values, values + 1);
     numf_free(input);
@@ -844,9 +884,12 @@ int numf_pair_anchor_borrow(unsigned numerator, int64_t exponent, bool hyperboli
         errno = EINVAL;
         return -1;
     }
-    if (numerator < 8 || numerator > 15 || exponent < -22 || exponent > -4)
+    bool octet = numerator >= 128 && numerator <= 255 && exponent >= -26 && exponent <= -8;
+    if (!octet && (numerator < 8 || numerator > 15 || exponent < -22 || exponent > -4))
         return 0;
-    unsigned index = ((unsigned)hyperbolic * 19 + (unsigned)(exponent + 22)) * 8 + numerator - 8;
+    unsigned width = octet ? 128 : 8;
+    unsigned index = (octet ? 2 * 19 * 8 : 0) +
+        ((unsigned)hyperbolic * 19 + (unsigned)(exponent + (octet ? 26 : 22))) * width + numerator - width;
     const constant_generation_t *generation = cached_generation(pair_cache + index, index, precision, pair_anchor);
     if (!generation)
         return -1;

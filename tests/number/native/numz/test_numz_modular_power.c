@@ -8,6 +8,8 @@
  * exercise final ownership and scope registration without weakening normal tests.
  * Fixed-width table selection and masked cancellation also receive direct
  * sentinel checks, including every table digit and maximal admissible products.
+ * Binary-boundary moduli cover every final-word bit position, signed and oversized
+ * bases, long exponent windows and result scopes independently of the historical seed.
  */
 #include <errno.h>
 #include <gmp.h>
@@ -149,9 +151,9 @@ static void check_powers(void)
     mpz_inits(a, e, m, expected, NULL);
     for (size_t width = 0; width < sizeof(widths) / sizeof(*widths); ++width) {
         size_t n = widths[width];
-        for (size_t pattern = 0; pattern < 10; ++pattern) {
+        for (size_t pattern = 0; pattern < 18; ++pattern) {
             size_t na = pattern % 3 ? n : 2 * n + 1;
-            uint64_t base[260], modulus[129], exponent[3] = {0};
+            uint64_t base[260], modulus[129], exponent[17] = {0};
             for (size_t i = 0; i < na; ++i)
                 base[i] = random_word();
             base[na - 1] |= 1;
@@ -172,6 +174,19 @@ static void check_powers(void)
                 mpz_setbit(e, 65 + pattern);
             if (pattern == 9)
                 mpz_setbit(e, 129);
+            if (pattern >= 10) {
+                static const unsigned exponent_bits[] = {63, 64, 127, 128, 511, 512, 513, 1024};
+                unsigned bits = exponent_bits[pattern - 10];
+                mpz_set_ui(e, 1);
+                mpz_mul_2exp(e, e, bits);
+                mpz_sub_ui(e, e, 1);
+                /* Adjacent odd windows, word-boundary zero runs and isolated final bits. */
+                if (pattern & 1) {
+                    mpz_clrbit(e, bits / 2);
+                    mpz_clrbit(e, bits / 2 + 1);
+                    mpz_clrbit(e, bits - 2);
+                }
+            }
             size_t ne = mpz_size(e);
             for (size_t i = 0; i < ne; ++i)
                 exponent[i] = mpz_getlimbn(e, (mp_size_t)i);
@@ -278,24 +293,26 @@ static void check_power_selection(void)
     }
 }
 
-static void check_masked_reduction(void)
+static void check_reduction(void (*reduce)(uint64_t *, uint64_t *, const uint64_t *, size_t, uint64_t), bool relaxed)
 {
-    mpz_t modulus, radix, bound, product, inverse, expected;
-    mpz_inits(modulus, radix, bound, product, inverse, expected, NULL);
+    mpz_t modulus, radix, bound, product, inverse, expected, actual;
+    mpz_inits(modulus, radix, bound, product, inverse, expected, actual, NULL);
     gmp_randstate_t random;
     gmp_randinit_default(random);
     gmp_randseed_ui(random, 0x10451);
     const uint64_t sentinel = UINT64_C(0xa217674bb9531151);
     for (size_t count = 1; count <= 19; ++count) {
-        for (unsigned width = 0; width < 2; ++width) {
-            mpz_urandomb(modulus, random, count * 64 - width);
-            mpz_setbit(modulus, count * 64 - width - 1);
+        for (unsigned width = 0; width < (relaxed ? 4u : 2u); ++width) {
+            unsigned shortfall = width < 2 ? width : width == 2 ? 31 : 63;
+            mpz_urandomb(modulus, random, count * 64 - shortfall);
+            mpz_setbit(modulus, count * 64 - shortfall - 1);
             mpz_setbit(modulus, 0);
+            if (mpz_cmp_ui(modulus, 1) == 0) mpz_setbit(modulus, 1);
             mpz_set_ui(radix, 1);
             mpz_mul_2exp(radix, radix, count * 64);
-            mpz_mul(bound, radix, modulus);
+            mpz_mul(bound, radix, relaxed ? radix : modulus);
             require(mpz_invert(inverse, radix, modulus) != 0);
-            for (unsigned pattern = 0; pattern < 9; ++pattern) {
+            for (unsigned pattern = 0; pattern < (relaxed ? 40u : 9u); ++pattern) {
                 if (pattern < 2)
                     mpz_set_ui(product, pattern);
                 else if (pattern == 2)
@@ -323,9 +340,16 @@ static void check_masked_reduction(void)
                 m[0] = m[count + 1] = sentinel;
                 output[0] = output[count + 1] = sentinel;
                 memcpy(before, m, (count + 2) * sizeof(*m));
-                numz_montgomery_reduce(output + 1, input + 1, m + 1, count, 0 - low_inverse);
-                for (size_t i = 0; i < count; ++i)
-                    require(output[i + 1] == mpz_getlimbn(expected, (mp_size_t)i));
+                reduce(output + 1, input + 1, m + 1, count, 0 - low_inverse);
+                if (relaxed) {
+                    mpz_import(actual, count, -1, sizeof *output, 0, 0, output + 1);
+                    require(mpz_cmp(actual, radix) < 0);
+                    mpz_mod(actual, actual, modulus);
+                    require(mpz_cmp(actual, expected) == 0);
+                } else {
+                    for (size_t i = 0; i < count; ++i)
+                        require(output[i + 1] == mpz_getlimbn(expected, (mp_size_t)i));
+                }
                 require(input[0] == sentinel && input[2 * count + 2] == sentinel);
                 require(output[0] == sentinel && output[count + 1] == sentinel);
                 require(!memcmp(before, m, (count + 2) * sizeof(*m)));
@@ -333,7 +357,100 @@ static void check_masked_reduction(void)
         }
     }
     gmp_randclear(random);
-    mpz_clears(modulus, radix, bound, product, inverse, expected, NULL);
+    mpz_clears(modulus, radix, bound, product, inverse, expected, actual, NULL);
+}
+
+/* Sparse public moduli retain both endpoint coefficients and every intervening carry. */
+static void check_sparse_powers(void)
+{
+    static const size_t widths[] = {3, 4, 8, 9, 17, 33, 64};
+    mpz_t base, modulus, exponent, expected;
+    mpz_inits(base, modulus, exponent, expected, NULL);
+    for (size_t width = 0; width < sizeof widths / sizeof *widths; ++width) {
+        size_t count = widths[width];
+        for (unsigned pattern = 0; pattern < 8; ++pattern) {
+            uint64_t words[count];
+            for (size_t i = 0; i < count; ++i) words[i] = random_word();
+            mpz_import(base, count, -1, sizeof *words, 0, 0, words);
+            if (pattern & 1) mpz_neg(base, base);
+            memset(words, 0, sizeof words);
+            words[0] = pattern & 2 ? UINT64_MAX : 131;
+            words[count - 1] = pattern & 4 ? UINT64_MAX : UINT64_C(1) << (pattern * 9 % 64);
+            mpz_import(modulus, count, -1, sizeof *words, 0, 0, words);
+            mpz_set_ui(exponent, 1);
+            mpz_mul_2exp(exponent, exponent, pattern < 4 ? 129 : 513);
+            mpz_sub_ui(exponent, exponent, 1);
+            mpz_powm(expected, base, exponent, modulus);
+            number_t a = from_reference(base), e = from_reference(exponent), m = from_reference(modulus);
+            number_t result = num_powmod(a, e, m);
+            equal(result, expected);
+            equal(a, base); equal(e, exponent); equal(m, modulus);
+            num_destroy(&result); num_destroy(&a); num_destroy(&e); num_destroy(&m);
+        }
+    }
+    static const uint64_t small[] = {1, 2, 3, 5, 131, 65537, UINT32_MAX, UINT64_MAX};
+    for (size_t width = 0; width < sizeof widths / sizeof *widths; ++width) {
+        size_t count = widths[width];
+        for (size_t pattern = 0; pattern < sizeof small / sizeof *small; ++pattern) {
+            uint64_t words[count];
+            for (size_t i = 0; i < count; ++i) words[i] = random_word();
+            words[0] |= 1; words[count - 1] |= 1;
+            mpz_import(modulus, count, -1, sizeof *words, 0, 0, words);
+            mpz_import(base, 1, -1, sizeof *small, 0, 0, small + pattern);
+            mpz_set_ui(exponent, 1);
+            mpz_mul_2exp(exponent, exponent, 513);
+            mpz_sub_ui(exponent, exponent, 1);
+            mpz_powm(expected, base, exponent, modulus);
+            number_t a = from_reference(base), e = from_reference(exponent), m = from_reference(modulus);
+            number_t result = num_powmod(a, e, m);
+            equal(result, expected);
+            equal(a, base); equal(e, exponent); equal(m, modulus);
+            num_destroy(&result); num_destroy(&a); num_destroy(&e); num_destroy(&m);
+        }
+    }
+    mpz_clears(base, modulus, exponent, expected, NULL);
+}
+
+/* Complete binary-boundary moduli exercise both folds and ordinary base conversion at every word boundary. */
+static void check_binary_boundaries(void)
+{
+    static const size_t counts[] = {3, 4, 8, 9, 17, 33};
+    mpz_t modulus, base, exponent, expected;
+    mpz_inits(modulus, base, exponent, expected, NULL);
+    for (size_t length = 0; length < sizeof counts / sizeof *counts; ++length) {
+        for (unsigned last = 1; last <= 64; ++last) {
+            size_t bits = 64 * (counts[length] - 1) + last;
+            mpz_set_ui(modulus, 1);
+            mpz_mul_2exp(modulus, modulus, bits);
+            mpz_sub_ui(modulus, modulus, 1);
+            for (unsigned pattern = 0; pattern < 9; ++pattern) {
+                if (pattern < 4) mpz_set_ui(base, pattern == 3 ? 131 : pattern);
+                else if (pattern < 7) {
+                    mpz_set(base, modulus);
+                    if (pattern == 4) mpz_sub_ui(base, base, 1);
+                    if (pattern == 6) mpz_add_ui(base, base, 1);
+                } else {
+                    mpz_mul_2exp(base, modulus, bits + 65);
+                    mpz_add_ui(base, base, pattern == 7 ? 2 : 131);
+                }
+                if (pattern & 1) mpz_neg(base, base);
+                for (unsigned power = 0; power < 5; ++power) {
+                    mpz_set_ui(exponent, power == 2 ? 37 : power == 0 ? 0 : 1);
+                    if (power >= 3) {
+                        mpz_mul_2exp(exponent, exponent, power == 3 ? 129 : 513);
+                        mpz_sub_ui(exponent, exponent, 1);
+                    }
+                    mpz_powm(expected, base, exponent, modulus);
+                    NUM_SCOPE(scope);
+                    number_t a = from_reference(base), e = from_reference(exponent), m = from_reference(modulus);
+                    number_t result = num_powmod(a, e, m);
+                    equal(result, expected);
+                    equal(a, base); equal(e, exponent); equal(m, modulus);
+                }
+            }
+        }
+    }
+    mpz_clears(modulus, base, exponent, expected, NULL);
 }
 
 /* Run dedicated carry, span and ownership fixtures before the existing sequence and README checks. */
@@ -341,9 +458,20 @@ int main(void)
 {
     check_pair_products();
     check_power_selection();
-    check_masked_reduction();
+    check_reduction(numz_montgomery_reduce, false);
+    check_reduction(numz_montgomery_reduce_relaxed, true);
+#if defined(MARS_NUMZ_TEST_NATIVE)
+    check_reduction(numz_montgomery_reduce_baseline, false);
+    __builtin_cpu_init();
+    if (__builtin_cpu_supports("bmi2") && __builtin_cpu_supports("adx")) {
+        check_reduction(numz_montgomery_reduce_adx, false);
+        check_reduction(numz_montgomery_reduce_relaxed_adx, true);
+    }
+#endif
     check_powers();
     check_failures();
+    check_sparse_powers();
+    check_binary_boundaries();
     printf("PASS buffered modular powers: %zu assertions\n", assertions);
     return 0;
 }

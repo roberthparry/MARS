@@ -15,6 +15,12 @@
 #include "number_integer.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
 #include "number_dispatch.h"
+#define MARS_NUMBER_PRIMITIVE_INTERNAL_ACCESS
+#include "number_primitive.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric.h"
+#define MARS_NUMBER_DISPLAY_INTERNAL_ACCESS
+#include "number_display.h"
 #define MARS_NUMZ_DIVIDE_INTERNAL_ACCESS
 #include "numz_divide.h"
 #define MARS_NUMZ_WORDS_INTERNAL_ACCESS
@@ -22,8 +28,14 @@
 #define MARS_NUMZ_SHIFT_INTERNAL_ACCESS
 #include "numz_shift.h"
 
+#if defined(MARS_NUMBER_OWNED_ENTRY_NATIVE)
+_Static_assert(sizeof(number_t) == 24 && NUMBER_TRUNCATE == 0 && NUMBER_FLOOR == 1 && NUMBER_CEILING == 2,
+               "native owning division retains the declared handle and quotient-rounding ABI");
+#endif
+
 #if defined(MARS_NUMBER_SHIFT_NATIVE)
 typedef void (*right_span_kernel_t)(uint64_t *, const uint64_t *, size_t, unsigned);
+typedef uint64_t (*left_span_kernel_t)(uint64_t *, const uint64_t *, size_t, unsigned);
 
 /* Loader admission avoids feature queries inside numerical loops and preserves the baseline on older CPUs. */
 static right_span_kernel_t right_span_resolve(void)
@@ -32,10 +44,26 @@ static right_span_kernel_t right_span_resolve(void)
     return __builtin_cpu_supports("avx2") ? numz_shift_right_words_discard_avx2 : numz_shift_right_words_discard;
 }
 
+static left_span_kernel_t left_span_resolve(void)
+{
+    __builtin_cpu_init();
+    return __builtin_cpu_supports("avx2") ? numz_shift_left_words_avx2 : numz_shift_left_words;
+}
+
+/* Large owning and controlled spans share loader admission without changing the raw short-span entry. */
+uint64_t num_integer_shift_left_carry(uint64_t *, const uint64_t *, size_t, unsigned)
+    __attribute__((ifunc("left_span_resolve")));
+
 /* Proved floating spans enter the selected complete native kernel directly. */
 void num_integer_shift_right_span(uint64_t *, const uint64_t *, size_t, unsigned)
     __attribute__((ifunc("right_span_resolve")));
 #else
+/* Portable controlled spans share the existing complete-word carry contract. */
+uint64_t num_integer_shift_left_carry(uint64_t *output, const uint64_t *input, size_t count, unsigned bits)
+{
+    return numz_shift_left_words(output, input, count, bits);
+}
+
 /* Proved finite rounding plans borrow the same selected word movement without repeated validation. */
 void num_integer_shift_right_span(uint64_t *output, const uint64_t *input, size_t count, unsigned bits)
 {
@@ -97,7 +125,7 @@ size_t num_integer_shift_left_span(uint64_t *output, const uint64_t *input, size
     if (whole)
         memset(output, 0, whole * sizeof(uint64_t));
     if (bits) {
-        uint64_t carry = numz_shift_left_words(output + whole, input, count, bits);
+        uint64_t carry = num_integer_shift_left_carry(output + whole, input, count, bits);
         output[used] = carry;
         used += carry != 0;
     } else
@@ -204,11 +232,19 @@ static int compare_magnitudes(const number_integer_view_t *a, const number_integ
     return !i ? 0 : a->words[i - 1] < b->words[i - 1] ? -1 : 1;
 }
 
+/* Exact division kernels already prove normalisation; wide publication need not repeat the general import checks. */
+static number_t capture_division_magnitude(const uint64_t *words, size_t count, bool negative)
+{
+    return count > 2 ? numz_owned_words(words, count, negative) : num_integer_from_words(words, count, negative);
+}
+
 /* Adjust borrowed scratch magnitudes before constructing either persistent result. */
 static bool wide_divmod_round(const number_integer_view_t *a, const number_integer_view_t *b,
                               number_round_t rounding, number_t *quotient, number_t *remainder)
 {
     size_t na = a->count, nb = b->count, limit = SIZE_MAX / sizeof(uint64_t);
+    if (na <= 32 && nb >= 3 && na >= nb + 3 && b->words[nb - 1] >= (UINT64_C(1) << 63))
+        return numz_divmod_normalised_owned(a, b, rounding, quotient, remainder);
     if (nb > (limit - 4) / 2 || na > (limit - 4 - 2 * nb) / 2) {
         errno = EOVERFLOW;
         return false;
@@ -233,6 +269,17 @@ static bool wide_divmod_round(const number_integer_view_t *a, const number_integ
         nq = divided.quotient_count;
         r[0] = divided.remainder;
         nr = r[0] != 0;
+    } else if (b->words[nb - 1] >= (UINT64_C(1) << 63)) {
+        /* Both public inputs remain borrowed until commit. A normalised divisor needs no
+         * scratch copy, and its remainder can stay in the reduced dividend until publication. */
+        r = scratch;
+        memcpy(r, a->words, na * sizeof(*r));
+        r[na] = 0;
+        numz_divide_normalised(q, r, na, b->words, nb);
+        nq = na - nb + 1;
+        while (nq && !q[nq - 1]) --nq;
+        nr = nb;
+        while (nr && !r[nr - 1]) --nr;
     } else {
         nq = numz_divide_magnitudes(q, r, a->words, na, b->words, nb, scratch, &nr);
     }
@@ -247,15 +294,25 @@ static bool wide_divmod_round(const number_integer_view_t *a, const number_integ
         nr = numz_words_sub_magnitude(r, b->words, r, nb, nr);
         remainder_negative = b->negative != (rounding == NUMBER_CEILING);
     }
-    *quotient = num_integer_from_words(q, nq, negative);
-    *remainder = num_is_valid(*quotient) ? num_integer_from_words(r, nr, remainder_negative) : (number_t){0};
+    *quotient = capture_division_magnitude(q, nq, negative);
+    *remainder = num_is_valid(*quotient) ? capture_division_magnitude(r, nr, remainder_negative) : (number_t){0};
     if (storage != local)
         free(storage);
     return num_is_valid(*quotient) && num_is_valid(*remainder);
 }
 
+/* The owning truncation entry shares the exact signed workspace and transactional publication below. */
+int num_divmod(const number_t dividend, const number_t divisor, number_t *quotient, number_t *remainder)
+{
+    return num_divmod_round(dividend, divisor, NUMBER_TRUNCATE, quotient, remainder);
+}
+
 /* Apply the selected rounding rule before publishing the two independent results. */
+#if defined(MARS_NUMBER_OWNED_ENTRY_NATIVE)
+int num_divmod_round_fallback(number_t a, number_t b, number_round_t rounding, number_t *quotient, number_t *remainder)
+#else
 int num_divmod_round(number_t a, number_t b, number_round_t rounding, number_t *quotient, number_t *remainder)
+#endif
 {
     if (!num_integer_distinct_outputs(quotient, remainder) || rounding < NUMBER_TRUNCATE ||
         rounding > NUMBER_CEILING) {
@@ -305,8 +362,8 @@ commit:
         num_destroy(&r);
         return -1;
     }
-    num_destroy(quotient);
-    num_destroy(remainder);
+    if (num_is_valid(*quotient)) num_destroy(quotient);
+    if (num_is_valid(*remainder)) num_destroy(remainder);
     *quotient = q;
     *remainder = r;
     return 0;
@@ -391,9 +448,37 @@ bool num_is_congruent(number_t left, number_t right, number_t modulus)
     return result;
 }
 
+/* The three homogeneous operands can share concrete work while preserving both rounding boundaries. */
+static int homogeneous_accumulate(const number_t *accumulator, const number_t *left, const number_t *right,
+                                   bool subtract, number_t *result)
+{
+    typedef int (*accumulate_t)(const number_t *, const number_t *, const number_t *, bool, number_t *);
+    static const accumulate_t operations[NUMBER_KIND_COUNT] = {
+        [NUMBER_INTEGER] = numz_accumulate_owned,
+        [NUMBER_U16]     = numz_accumulate_owned,
+        [NUMBER_I16]     = numz_accumulate_owned,
+        [NUMBER_U32]     = numz_accumulate_owned,
+        [NUMBER_I32]     = numz_accumulate_owned,
+        [NUMBER_U64]     = numz_accumulate_owned,
+        [NUMBER_I64]     = numz_accumulate_owned,
+        [NUMBER_U128]    = numz_accumulate_owned,
+        [NUMBER_I128]    = numz_accumulate_owned,
+        [NUMBER_FLOAT]   = num_float_accumulate,
+        [NUMBER_COMPLEX] = num_complex_accumulate,
+    };
+    const number_backend_t *a = num_backend_of(accumulator), *b = num_backend_of(left), *c = num_backend_of(right);
+    if (a && b && c && operations[a->kind] && operations[a->kind] == operations[b->kind] &&
+        operations[a->kind] == operations[c->kind] &&
+        a->clone != num_display_clone && b->clone != num_display_clone && c->clone != num_display_clone)
+        return operations[a->kind](accumulator, left, right, subtract, result);
+    return 0;
+}
+
 /* Keep the product exact before accumulating it through the ordinary arithmetic dispatch. */
 number_t num_addmul(number_t accumulator, number_t left, number_t right)
 {
+    number_t direct;
+    if (homogeneous_accumulate(&accumulator, &left, &right, false, &direct)) return direct;
     number_t product = num_mul(left, right), result = num_add(accumulator, product);
     num_destroy(&product);
     return result;
@@ -402,6 +487,8 @@ number_t num_addmul(number_t accumulator, number_t left, number_t right)
 /* Keep the product exact before subtracting it through the ordinary arithmetic dispatch. */
 number_t num_submul(number_t accumulator, number_t left, number_t right)
 {
+    number_t direct;
+    if (homogeneous_accumulate(&accumulator, &left, &right, true, &direct)) return direct;
     number_t product = num_mul(left, right), result = num_sub(accumulator, product);
     num_destroy(&product);
     return result;

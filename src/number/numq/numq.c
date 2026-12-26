@@ -7,6 +7,8 @@
  * exact division. Zero has the unique representation 0/1. Cloning and inversion preserve
  * canonical form without repeating reduction. Public rational dispatch consumes these
  * private owners while keeping integer payload layouts and their ABI unchanged.
+ * Persistent owners share Number's bounded raw-storage recycler; temporary products and returned
+ * C strings retain their separate ordinary allocation contracts.
  */
 #include <errno.h>
 #include <stdlib.h>
@@ -21,6 +23,8 @@
 #include "number_integer.h"
 #define MARS_NUMBER_RATIONAL_INTERNAL_ACCESS
 #include "number_rational.h"
+#define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
+#include "number_scope.h"
 #define MARS_NUMQ_ARITHMETIC_INTERNAL_ACCESS
 #include "numq_arithmetic.h"
 
@@ -239,7 +243,7 @@ static numq_t *allocate_parts(size_t numerator_count, size_t denominator_count)
         errno = EOVERFLOW;
         return NULL;
     }
-    return malloc(sizeof(numq_t) + (numerator_count + denominator_count) * sizeof(uint64_t));
+    return num_owned_allocate(sizeof(numq_t) + (numerator_count + denominator_count) * sizeof(uint64_t));
 }
 
 static numq_t *capture(const uint64_t *numerator, size_t numerator_count,
@@ -291,7 +295,7 @@ static numq_t *capture_product_views(const number_integer_view_t views[4])
     d = n != SIZE_MAX ? num_integer_product_span(result->digits + n, views[1].words, views[1].count,
                                                 views[3].words, views[3].count) : SIZE_MAX;
     if (n == SIZE_MAX || d == SIZE_MAX) {
-        free(result);
+        num_owned_release(result);
         return NULL;
     }
     *result = (numq_t){.numerator_count = n, .denominator_count = d,
@@ -383,7 +387,7 @@ numq_t *numq_capture_coprime_sum(const number_integer_view_t *views, bool subtra
         return NULL;
     uint64_t local[64], *work = x + y > 64 ? malloc((x + y) * sizeof(uint64_t)) : local;
     if (!work) {
-        free(result);
+        num_owned_release(result);
         return NULL;
     }
     size_t xc = num_integer_product_words(work, views, views + 3);
@@ -400,7 +404,7 @@ numq_t *numq_capture_coprime_sum(const number_integer_view_t *views, bool subtra
     if (work != local)
         free(work);
     if (n == SIZE_MAX || d == SIZE_MAX || !n) {
-        free(result);
+        num_owned_release(result);
         return n == 0 ? numq_capture_pair(0, 1, false) : NULL;
     }
     *result = (numq_t){.numerator_count = n, .denominator_count = d, .negative = negative};
@@ -477,7 +481,7 @@ numq_t *numq_capture_word_sum(const number_integer_view_t *views, uint64_t commo
     memcpy(result->digits, numerator.words, numerator.count * sizeof(uint64_t));
     size_t dc = num_integer_product_words(result->digits + numerator.count, &dleft, &denominator);
     if (dc == SIZE_MAX) {
-        free(result);
+        num_owned_release(result);
         result = NULL;
         goto finish;
     }
@@ -485,6 +489,57 @@ numq_t *numq_capture_word_sum(const number_integer_view_t *views, uint64_t commo
 finish:
     if (work != local)
         free(work);
+    return result;
+}
+
+/* Reuse the first remainder for reduction; exact quotients never acquire a disposable fraction owner. */
+number_t numq_divide_integer_short(const number_t *numerator, const number_t *denominator)
+{
+    number_integer_view_t n, d;
+    if (!num_integer_borrow_pair(numerator, denominator, &n, &d)) {
+        errno = EINVAL;
+        return (number_t){0};
+    }
+    if (n.count <= 2 || !d.count || d.count > 2)
+        return num_rational_publish(numq_create(*numerator, *denominator));
+    if (n.count > SIZE_MAX / sizeof(uint64_t)) { errno = EOVERFLOW; return (number_t){0}; }
+    uint64_t local[192], *work = n.count <= 192 ? local : malloc(n.count * sizeof *work);
+    if (!work) return (number_t){0};
+    uint64_t remainder[2] = {0};
+    unsigned __int128 divisor = d.words[0];
+    size_t count;
+    if (d.count == 1) {
+        remainder[0] = num_integer_divide_word_span(work, n.words, n.count, d.words[0]);
+        count = n.count;
+        while (count && !work[count - 1]) --count;
+    } else {
+        divisor |= (unsigned __int128)d.words[1] << 64;
+        count = num_integer_divide_pair_words(work, remainder, n.words, n.count, divisor);
+    }
+    bool negative = n.negative != d.negative;
+    number_t result;
+    if (!(remainder[0] | remainder[1])) {
+        result = num_integer_from_words(work, count, negative);
+    } else {
+        unsigned __int128 rest = remainder[0] | (unsigned __int128)remainder[1] << 64;
+        unsigned __int128 common = d.count == 1 ? num_integer_gcd_word((uint64_t)rest, (uint64_t)divisor) :
+            num_integer_gcd_pair(rest, divisor);
+        if (common == 1) {
+            result = num_rational_publish(capture(n.words, n.count, d.words, d.count, negative));
+        } else {
+            if (!(common >> 64)) {
+                (void)num_integer_divide_word_span(work, n.words, n.count, (uint64_t)common);
+                count = n.count;
+                while (count && !work[count - 1]) --count;
+            } else {
+                count = num_integer_divide_pair_words(work, remainder, n.words, n.count, common);
+            }
+            divisor /= common;
+            uint64_t reduced[] = {(uint64_t)divisor, (uint64_t)(divisor >> 64)};
+            result = num_rational_publish(capture(work, count, reduced, reduced[1] ? 2 : 1, negative));
+        }
+    }
+    if (work != local) free(work);
     return result;
 }
 
@@ -550,7 +605,7 @@ numq_t *numq_clone(const numq_t *value)
         return NULL;
     }
     size_t bytes = sizeof(*value) + (value->numerator_count + value->denominator_count) * sizeof(uint64_t);
-    numq_t *copy = malloc(bytes);
+    numq_t *copy = num_owned_allocate(bytes);
     if (copy)
         memcpy(copy, value, bytes);
     return copy;
@@ -587,7 +642,7 @@ numq_t *numq_capture_canonical(number_t numerator, number_t denominator)
 /* All persistent digits belong to this one allocation. */
 void numq_free(numq_t *value)
 {
-    free(value);
+    num_owned_release(value);
 }
 
 /* Query compaction without materialising a full borrowed component view. */

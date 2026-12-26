@@ -11,7 +11,9 @@
  * remain independently owned; thread and process exit reclaim idle controls.
  * One separately tracked released adjacent span, bounded to roughly one KiB,
  * may also be reused. Its bytes carry no live numerical value and every new
- * owner initialises its descriptor before interpreting any digits.
+ * owner initialises its descriptor before interpreting any digits. Other adjacent owners use
+ * Number's shared bounded raw allocation pool; immutable capacity prefixes remain independent
+ * of integer metadata. Separately grown digits and standalone descriptors retain ordinary allocation.
  */
 #include <errno.h>
 #include <pthread.h>
@@ -21,6 +23,8 @@
 #include <string.h>
 
 #include "number-t.h"
+#define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
+#include "number_scope.h"
 #define MARS_NUMZ_ARENA_INTERNAL_ACCESS
 #include "numz_arena.h"
 #define MARS_NUMZ_STORAGE_INTERNAL_ACCESS
@@ -50,7 +54,7 @@ static void control_cache_clear(void *context)
     numz_adjacent_idle = (void *)(uintptr_t)1;
     numz_adjacent_bytes = 0;
     if ((uintptr_t)idle > 1)
-        free(idle);
+        num_owned_release(idle);
 }
 
 static void control_cache_exit(void)
@@ -69,6 +73,7 @@ void numz_test_release_idle_storage(void)
         numz_control_idle = NULL;
         numz_adjacent_idle = NULL;
     }
+    num_owned_release_idle_storage();
 }
 #endif
 
@@ -98,11 +103,11 @@ static void control_cache_prepare(void)
 void *numz_control_allocate(size_t bytes)
 {
     if (sizeof(uintptr_t) != 8 || _Alignof(max_align_t) < 16 || bytes != 32)
-        return malloc(bytes);
+        return num_owned_allocate(bytes);
     if (!control_cache_ready)
         control_cache_prepare();
     if (control_cache_ready < 0)
-        return malloc(bytes);
+        return num_owned_allocate(bytes);
     if (numz_control_idle) {
         void *control = numz_control_idle;
         numz_control_idle = NULL;
@@ -122,14 +127,14 @@ void numz_control_release(void *control)
         }
         free((unsigned char *)control - 8);
     } else
-        free(control);
+        num_owned_release(control);
 }
 
 /* Reuse raw released storage only after its previous numerical lifetime has ended. */
 void *numz_adjacent_allocate(size_t bytes)
 {
     if (bytes > NUMZ_ADJACENT_CACHE_LIMIT)
-        return malloc(bytes);
+        return num_owned_allocate(bytes);
     if (!control_cache_ready)
         control_cache_prepare();
     if ((uintptr_t)numz_adjacent_idle > 1) {
@@ -137,10 +142,10 @@ void *numz_adjacent_allocate(size_t bytes)
         numz_adjacent_idle = NULL;
         if (numz_adjacent_bytes >= bytes)
             return storage;
-        free(storage);
+        num_owned_release(storage);
         numz_adjacent_bytes = 0;
     }
-    return malloc(bytes);
+    return num_owned_allocate(bytes);
 }
 
 /* A bounded idle span has no live value; allocation failure cannot be introduced by release. */
@@ -150,7 +155,7 @@ void numz_adjacent_release(void *allocation, size_t bytes)
         numz_adjacent_bytes = bytes;
         numz_adjacent_idle = allocation;
     } else
-        free(allocation);
+        num_owned_release(allocation);
 }
 
 /*

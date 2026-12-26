@@ -7,6 +7,7 @@
  * same concrete storage. No complex component can recursively contain another complex value.
  */
 #include <errno.h>
+#include <limits.h>
 
 #include "number-t.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
@@ -15,6 +16,8 @@
 #include "number_real.h"
 #define MARS_NUMBER_COMPLEX_INTERNAL_ACCESS
 #include "number_complex.h"
+#define MARS_NUMBER_MATH_INTERNAL_ACCESS
+#include "number_math.h"
 
 static void clear(numr_t *values, size_t count)
 {
@@ -22,11 +25,152 @@ static void clear(numr_t *values, size_t count)
         numr_destroy(values + i);
 }
 
+typedef struct {
+    numf_view_t parts[4];
+    numf_operation_t operation;
+    size_t precision;
+    bool inverse;
+} finite_binary_request_t;
+
+/* The complete sum fits between the least product bit and one carry above the largest product. */
+static __int128 product_sum_width(const numf_view_t *a, const numf_view_t *b,
+                                    const numf_view_t *c, const numf_view_t *d)
+{
+    const numf_view_t *sources[] = {a, b, c, d};
+    __int128 lower = 0, upper = 0;
+    bool present = false;
+    for (unsigned term = 0; term < 2; ++term) {
+        const numf_view_t *x = sources[2 * term], *y = sources[2 * term + 1];
+        if (!x->count || !y->count) continue;
+        __int128 scale = (__int128)x->scale + y->scale;
+        __int128 top = scale + (__int128)(x->count + y->count) * 64 -
+            __builtin_clzll(x->words[x->count - 1]) - __builtin_clzll(y->words[y->count - 1]);
+        if (!present || scale < lower) lower = scale;
+        if (!present || top > upper) upper = top;
+        present = true;
+    }
+    return present ? upper - lower + 1 : 1;
+}
+
+/* A numerator is an exactly combined pair of dyadic products before its first rounding.
+ * Its relative rounding error, two separately rounded positive squares, their sum and
+ * quotient rounding contribute fewer than sixteen working relative units for working>=4.
+ * Inexact wide norms share one rounded inverse. With u=2^-working, the norm error is
+ * below3u and numerator capture, inversion and multiplication each add at most u.
+ * Thus (1+u)^3/(1-3u)-1<8u for working>=18, within the same16u enclosure.
+ * Exact norms retain direct division so halfway cases do not depend on an approximate inverse.
+ * Exact-zero numerators retain their algebraic signs without an artificial interval. */
+static void *finite_quotient_workspace(void *context)
+{
+    const finite_binary_request_t *request = context;
+    const numf_view_t *v = request->parts;
+    bool reciprocal = request->inverse && v[2].count && v[3].count;
+    numf_view_t numerators[2] = {v[2], v[3]};
+    numerators[1].negative = !numerators[1].negative;
+    __int128 exact_bits = product_sum_width(v, v + 2, v + 1, v + 3);
+    __int128 width = product_sum_width(v + 1, v + 2, v, v + 3);
+    if (width > exact_bits) exact_bits = width;
+    width = product_sum_width(v + 2, v + 2, v + 3, v + 3);
+    if (width > exact_bits) exact_bits = width;
+    for (size_t extra = 16; extra <= 65536; extra *= 2) {
+        if (request->precision > SIZE_MAX - extra || !num_precision_valid(request->precision + extra)) {
+            errno = EOVERFLOW;
+            return NULL;
+        }
+        size_t working = request->precision + extra;
+        bool exact = working >= exact_bits;
+        numf_t *values[3] = {0};
+        if (!reciprocal) {
+            values[0] = numf_product_sum_views(v, v + 2, v + 1, v + 3, false, working);
+            values[1] = numf_product_sum_views(v + 1, v + 2, v, v + 3, true, working);
+        }
+        if (working >= 2048 && !exact) {
+            numf_t *squares[2] = {numf_binary_views(v + 2, v + 2, NUMF_MULTIPLY, working),
+                                 numf_binary_views(v + 3, v + 3, NUMF_MULTIPLY, working)};
+            if (squares[0] && squares[1]) values[2] = numf_binary(squares[0], squares[1], NUMF_ADD, working);
+            numf_clear(squares, 2);
+        } else {
+            values[2] = numf_product_sum_views(v + 2, v + 2, v + 3, v + 3, false, working);
+        }
+        numf_t *rounded[2] = {0};
+        numf_t *inverse = NULL;
+        numf_view_t norm;
+        int status = values[2] && (reciprocal || (values[0] && values[1])) && numf_borrow(values[2], &norm) ? 1 : -1;
+        bool shared = status > 0 && !exact && working >= 2048;
+        if (shared) {
+            __int128 top = numf_top(values[2]), margin = (__int128)working + 8;
+            shared = top > (__int128)INT64_MIN + margin && top < (__int128)INT64_MAX - margin;
+        }
+        if (status > 0 && shared) {
+            uint64_t word = 1;
+            numf_view_t one = {.words = &word, .count = 1, .precision = working};
+            inverse = numf_binary_views(&one, &norm, NUMF_DIVIDE, working);
+            if (!inverse || !numf_borrow(inverse, &norm)) status = -1;
+        }
+        for (unsigned part = 0; part < 2 && status > 0; ++part) {
+            size_t precision = exact ? request->precision : working;
+            numf_t *quotient = reciprocal ? numf_binary_views(numerators + part, &norm,
+                shared ? NUMF_MULTIPLY : NUMF_DIVIDE, precision) :
+                numf_binary(values[part], shared ? inverse : values[2],
+                            shared ? NUMF_MULTIPLY : NUMF_DIVIDE, precision);
+            if (!quotient) status = -1;
+            else if (exact) {
+                rounded[part] = quotient;
+                quotient = NULL;
+            } else if (!reciprocal && numf_is_zero(values[part])) {
+                rounded[part] = numf_with_precision(quotient, request->precision);
+                status = rounded[part] ? 1 : -1;
+            } else {
+                status = numf_round_relative(quotient, 4, request->precision, rounded + part);
+            }
+            numf_free(quotient);
+        }
+        numf_free(inverse);
+        numf_clear(values, 3);
+        numc_t *result = status > 0 ? numc_capture_floats(rounded[0], rounded[1]) : NULL;
+        numf_clear(rounded, 2);
+        if (status || result) return result;
+    }
+    errno = ERANGE;
+    return NULL;
+}
+
+/* Temporary rounded coordinates are copied into their one persistent parent before the region expires. */
+static void *finite_binary_workspace(void *context)
+{
+    const finite_binary_request_t *request = context;
+    const numf_view_t *v = request->parts;
+    numf_t *real, *imaginary = NULL;
+    if (request->operation == NUMF_MULTIPLY) {
+        real = numf_product_sum_views(v, v + 2, v + 1, v + 3, true, request->precision);
+        if (real) imaginary = numf_product_sum_views(v, v + 3, v + 1, v + 2, false, request->precision);
+    } else {
+        real = numf_binary_views(v, v + 2, request->operation, request->precision);
+        if (real) imaginary = numf_binary_views(v + 1, v + 3, request->operation, request->precision);
+    }
+    numc_t *result = imaginary ? numc_capture_floats(real, imaginary) : NULL;
+    numf_free(real); numf_free(imaginary);
+    return result;
+}
+
 static numc_t *sum(const numc_t *a, const numc_t *b, numr_operation_t op, size_t p)
 {
+    /* Borrowing assigns all four views; clearing their words and metadata first serves no numerical purpose. */
+    finite_binary_request_t request;
+    request.operation = op == NUMR_ADD ? NUMF_ADD : NUMF_SUBTRACT;
+    request.precision = p;
+    request.inverse = false;
+    if (numc_borrow_binary_views(a, b, request.parts)) {
+        numc_t *direct = NULL;
+        int status = numc_sum_float_views(request.parts, op == NUMR_SUBTRACT, p, &direct);
+        if (status) return direct;
+        size_t capacity = 2048 + (p + 7) / 8 * 2;
+        if (capacity > 512u * 1024u) capacity = 512u * 1024u;
+        return numf_workspace_run_sized(finite_binary_workspace, &request, capacity);
+    }
     numr_t r = numr_binary(numc_component(a, NUMC_REAL), numc_component(b, NUMC_REAL), op, p);
     numr_t i = numr_binary(numc_component(a, NUMC_IMAGINARY), numc_component(b, NUMC_IMAGINARY), op, p);
-    numc_t *result = numr_kind(&r) && numr_kind(&i) ? numc_take(&r, &i) : NULL;
+    numc_t *result = numr_kind(&r) && numr_kind(&i) ? numc_take_work(&r, &i, p) : NULL;
     numr_destroy(&r);
     numr_destroy(&i);
     return result;
@@ -54,6 +198,18 @@ numc_t *numc_real_binary(const numc_t *value, const numr_t *scalar, numr_operati
     if (operation == NUMR_MULTIPLY || (operation == NUMR_DIVIDE && !scalar_left))
         return scaled(value, scalar, operation == NUMR_DIVIDE, precision);
     if (operation == NUMR_DIVIDE) {
+        finite_binary_request_t request = {.precision = precision};
+        if (numr_borrow_ordinary_view(numc_component(value, NUMC_REAL), request.parts + 2) &&
+            numr_borrow_ordinary_view(numc_component(value, NUMC_IMAGINARY), request.parts + 3) &&
+            (request.parts[2].count || request.parts[3].count) && !numr_is_named(scalar) &&
+            !numr_classification(scalar)) {
+            numf_t *owned = NULL;
+            const numf_t *operand = numr_float_operand(scalar, precision, &owned);
+            numc_t *result = operand && numf_borrow(operand, request.parts) ?
+                numf_workspace_run(finite_quotient_workspace, &request) : NULL;
+            numf_free(owned);
+            return result;
+        }
         numr_t zero = numr_from_exact(NUM_ZERO);
         numc_t *numerator = numr_kind(&zero) ? numc_create(scalar, &zero) : NULL;
         numc_t *result = numerator ? numc_binary(numerator, value, NUMR_DIVIDE, precision) : NULL;
@@ -71,7 +227,7 @@ numc_t *numc_real_binary(const numc_t *value, const numr_t *scalar, numr_operati
         return NULL;
     }
     numc_t *result = numr_kind(&result_real) && numr_kind(&result_imaginary)
-                         ? numc_take(&result_real, &result_imaginary) : NULL;
+                         ? numc_take_work(&result_real, &result_imaginary, precision) : NULL;
     numr_destroy(&result_real);
     numr_destroy(&result_imaginary);
     return result;
@@ -88,7 +244,7 @@ static numc_t *scaled(const numc_t *value, const numr_t *factor, bool divide, si
         numr_clone(real_source) : numr_binary(real_source, factor, operation, precision);
     numr_t imaginary = finite_factor && numr_kind(imaginary_source) != NUMR_FLOAT && numr_is_zero(imaginary_source) ?
         numr_clone(imaginary_source) : numr_binary(imaginary_source, factor, operation, precision);
-    numc_t *result = numr_kind(&real) && numr_kind(&imaginary) ? numc_take(&real, &imaginary) : NULL;
+    numc_t *result = numr_kind(&real) && numr_kind(&imaginary) ? numc_take_work(&real, &imaginary, precision) : NULL;
     numr_destroy(&real);
     numr_destroy(&imaginary);
     return result;
@@ -132,14 +288,53 @@ static numc_t *product(const numc_t *a, const numc_t *b, bool divide, size_t p)
         v[5] = i;
     }
     if (numr_kind(v + 4) && numr_kind(v + 5))
-        result = numc_take(v + 4, v + 5);
+        result = numc_take_work(v + 4, v + 5, p);
 finish:
     clear(v, 9);
     return result;
 }
 
-static numc_t *multiply(const numc_t *a, const numc_t *b, size_t p) { return product(a, b, false, p); }
-static numc_t *divide(const numc_t *a, const numc_t *b, size_t p) { return product(a, b, true, p); }
+static numc_t *multiply(const numc_t *a, const numc_t *b, size_t p)
+{
+    finite_binary_request_t request;
+    request.operation = NUMF_MULTIPLY;
+    request.precision = p;
+    request.inverse = false;
+    if (numc_borrow_binary_views(a, b, request.parts)) {
+        size_t capacity = p <= (512u * 1024u - 4096u) * 2 ? 4096 + (p + 7) / 8 * 4 : 512u * 1024u;
+        return numf_workspace_run_sized(finite_binary_workspace, &request, capacity);
+    }
+    return product(a, b, false, p);
+}
+static numc_t *divide(const numc_t *a, const numc_t *b, size_t p)
+{
+    finite_binary_request_t request;
+    request.operation = NUMF_DIVIDE;
+    request.precision = p;
+    request.inverse = false;
+    if (numc_borrow_binary_views(a, b, request.parts))
+        return numf_workspace_run(finite_quotient_workspace, &request);
+    return product(a, b, true, p);
+}
+
+/* Ordinary finite reciprocals share the same component-rounding certificate as Cartesian division. */
+numc_t *numc_inverse(const numc_t *source, size_t precision)
+{
+    if (!source || !num_precision_valid(precision)) { errno = EINVAL; return NULL; }
+    uint64_t one = 1;
+    finite_binary_request_t request = {.precision = precision, .inverse = true};
+    const numr_t *real = numc_component(source, NUMC_REAL), *imaginary = numc_component(source, NUMC_IMAGINARY);
+    if (numr_borrow_ordinary_view(real, request.parts + 2) &&
+        numr_borrow_ordinary_view(imaginary, request.parts + 3) &&
+        (request.parts[2].count || request.parts[3].count)) {
+        request.parts[0] = (numf_view_t){.words = &one, .count = 1, .precision = precision};
+        return numf_workspace_run(finite_quotient_workspace, &request);
+    }
+    numr_t unit = numr_from_exact(NUM_ONE);
+    numc_t *result = numc_real_binary(source, &unit, NUMR_DIVIDE, true, precision);
+    numr_destroy(&unit);
+    return result;
+}
 
 static unsigned part_classification(const numr_t *value)
 {
@@ -249,7 +444,7 @@ static numc_t *divide_by_zero(const numc_t *value, bool negative, size_t precisi
         numr_binary(&infinity, numc_component(value, NUMC_REAL), NUMR_MULTIPLY, precision) : (numr_t){0};
     numr_t imaginary = numr_kind(&real) ?
         numr_binary(&infinity, numc_component(value, NUMC_IMAGINARY), NUMR_MULTIPLY, precision) : (numr_t){0};
-    numc_t *result = numr_kind(&real) && numr_kind(&imaginary) ? numc_take(&real, &imaginary) : NULL;
+    numc_t *result = numr_kind(&real) && numr_kind(&imaginary) ? numc_take_work(&real, &imaginary, precision) : NULL;
     numr_destroy(&infinity); numr_destroy(&real); numr_destroy(&imaginary);
     return result;
 }

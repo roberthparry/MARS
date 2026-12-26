@@ -9,9 +9,11 @@
  * run suites sequentially; this source is not part of the installed library.
  */
 
+#include <errno.h>
 #include <fenv.h>
 #include <limits.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +24,8 @@
 #include "test_harness.h"
 #include "test_database.h"
 #include "test_number.h"
+#define MARS_TEST_NUMBER_ARITHMETIC_ORACLES_INTERNAL_ACCESS
+#include "test_number_arithmetic_oracles.h"
 
 static void test_scoped_payload_index(void)
 {
@@ -299,68 +303,199 @@ static void test_reciprocal_real_axis_case(const void *data)
     num_set_default_prec_bits(saved_precision);
 }
 
-/* Independent SQL answers cover canonical fraction squares and every exact bit of rounded finite powers. */
-static void test_power_arithmetic_case(const void *data)
+/* Discrete finite outputs may occupy value storage without losing wide source precision or scope independence. */
+static void test_wide_literal_precision(void)
 {
-    const test_database_case_t *row = data;
+    const size_t precisions[] = {2, 53, 54, 106, 256, 65536, 65537};
     size_t saved = num_get_default_prec_bits();
-    NUM_SCOPE(scope);
-    if (!strcmp(string_c_str(row->operation), "rational_square")) {
-        number_t source = num_create_from_string(string_c_str(row->input)), before = num_clone(source);
-        number_t expected = num_create_from_string(string_c_str(row->expected));
-        number_t squared = num_sqr(source), repeated = num_mul(source, source), copied = num_mul(source, before);
-        number_t opposite = num_neg(before), signed_product = num_mul(source, opposite);
-        TEST_ASSERT_TRUE(num_is_exact(squared) && num_eq(squared, expected) && num_eq(repeated, expected) &&
-                         num_eq(copied, expected) && num_eq(signed_product, num_neg(expected)),
-                         "canonical short and wide fraction products agree with independently reduced squares");
-        TEST_ASSERT_TRUE(num_eq(source, before), "fraction squaring leaves borrowed operands unchanged");
-        return;
+    bool equal = true, precision = true;
+    for (size_t i = 0; i < sizeof precisions / sizeof *precisions; ++i) {
+        num_set_default_prec_bits(precisions[i]);
+        num_scope_t *scope = num_scope_enter();
+        number_t source = num_create_from_string("0.7"), other = num_clone(source);
+        number_t zero = num_sub(source, other);
+        number_t values[] = {zero, num_neg(zero), num_div(source, other)};
+        for (unsigned part = 0; part < 3; ++part) values[part] = num_scope_detach(values[part]);
+        num_scope_leave(&scope);
+        for (unsigned part = 0; part < 3; ++part) {
+            number_t copy = num_clone(values[part]);
+            equal = num_eq(copy, part == 2 ? NUM_ONE : NUM_ZERO) && !num_is_exact(copy) && equal;
+            precision = num_get_prec_bits(copy) == precisions[i] &&
+                        num_get_prec_bits(values[part]) == precisions[i] && precision;
+            num_destroy(&copy); num_destroy(values + part);
+        }
     }
-    char *end = NULL;
-    unsigned long bits = strtoul(string_c_str(row->input), &end, 10);
-    long exponent = *end == ' ' ? strtol(end + 1, &end, 10) : LONG_MAX;
-    bool parsed = *end == ' ' && exponent >= INT_MIN && exponent <= INT_MAX &&
-                  num_set_default_prec_bits(bits) == 0;
-    TEST_ASSERT_TRUE(parsed, "select the independent finite-power precision and exponent");
-    if (!parsed)
-        return;
-    number_t source = num_create_from_string(end + 1), before = num_clone(source);
-    number_t expected = num_create_from_string(string_c_str(row->expected));
-    number_t integer = num_create_from_long(exponent);
-    char exponent_text[48];
-    snprintf(exponent_text, sizeof exponent_text, "%ld.0", exponent);
-    number_t floating_integer = num_create_from_string(exponent_text);
-    const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
-    int saved_rounding = fegetround();
-    bool results_agree = true, unchanged = true, modes_selected = true;
-    for (size_t i = 0; i < sizeof modes / sizeof *modes; ++i) {
-        modes_selected = fesetround(modes[i]) == 0 && modes_selected;
-        number_t result = num_pow_int(source, (int)exponent), generic = num_pow(source, integer);
-        number_t captured = num_to_double(floating_integer) == (double)exponent ?
-            num_pow(source, floating_integer) : num_clone(generic);
-        bool signs = !num_is_zero(expected) ||
-                     ((bool)signbit(num_to_double(result)) == (bool)signbit(num_to_double(expected)) &&
-                      (bool)signbit(num_to_double(generic)) == (bool)signbit(num_to_double(expected)) &&
-                      (bool)signbit(num_to_double(captured)) == (bool)signbit(num_to_double(expected)));
-        results_agree = num_eq(result, expected) && num_eq(generic, expected) &&
-                        num_eq(captured, expected) && signs && results_agree;
-        unchanged = num_eq(source, before) && num_get_default_prec_bits() == bits &&
-                    fegetround() == modes[i] && unchanged;
-        num_destroy(&result); num_destroy(&generic); num_destroy(&captured);
-    }
-    fesetround(saved_rounding);
     num_set_default_prec_bits(saved);
-    TEST_ASSERT_TRUE(modes_selected, "select the finite-power hardware rounding directions");
-    TEST_ASSERT_TRUE(results_agree, "integer power entry points round once to every independently recorded result bit");
-    TEST_ASSERT_TRUE(unchanged, "finite powers preserve borrowed inputs, the selected precision and hardware mode");
+    TEST_ASSERT_TRUE(equal, "discrete floating results and their independent clones outlive their source scope");
+    TEST_ASSERT_TRUE(precision, "discrete outputs preserve all requested precision bits across the value-storage boundary");
+}
+
+/* Detached snapshots compare with scoped reference copies before their original owner expires. */
+static void test_detached_float_copies(void)
+{
+    static const size_t precisions[] = {54, 64, 106, 127, 128, 129, 191, 192, 193, 255, 256, 257,
+                                      448, 512, 768, 2048, 4096, 65537};
+    static const char *const inputs[] = {"0.7", "-0.7", "-0.0"};
+    size_t saved = num_get_default_prec_bits();
+    int saved_mode = fegetround();
+    bool equal = true, independent = true;
+    for (size_t p = 0; p < sizeof precisions / sizeof *precisions; ++p) {
+        num_set_default_prec_bits(precisions[p]);
+        for (size_t input = 0; input < sizeof inputs / sizeof *inputs; ++input) {
+            num_scope_t *scope = num_scope_enter();
+            independent = scope != NULL && independent;
+            number_t source = num_create_from_string(inputs[input]);
+            number_t expected[] = {num_clone(source), num_conj(source), num_abs(source), num_neg(source)};
+            source = num_scope_detach(source);
+            for (unsigned part = 0; part < 4; ++part) expected[part] = num_scope_detach(expected[part]);
+            num_scope_leave(&scope);
+            number_t copies[] = {num_clone(source), num_conj(source), num_abs(source), num_neg(source)};
+            num_destroy(&source);
+            for (unsigned part = 0; part < 4; ++part) {
+                equal = num_eq(copies[part], expected[part]) &&
+                        signbit(num_to_double(copies[part])) == signbit(num_to_double(expected[part])) && equal;
+                independent = num_get_prec_bits(copies[part]) == precisions[p] &&
+                              num_get_default_prec_bits() == precisions[p] && fegetround() == saved_mode && independent;
+                num_destroy(copies + part); num_destroy(expected + part);
+            }
+        }
+    }
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(equal, "detached copies retain every reference value and zero sign after source destruction");
+    TEST_ASSERT_TRUE(independent, "odd-word and vector-boundary copies retain precision, defaults and host mode");
+}
+
+typedef struct {
+    number_t source;
+    number_t result;
+    bool valid;
+    bool exact_division;
+} float_copy_request_t;
+
+/* A fresh thread has no inherited scope: exercise both native final-owner success and rejection. */
+static void *exact_division_worker(void *context)
+{
+    float_copy_request_t *request = context;
+    number_t shifted = num_shl(NUM_ONE, 127), divisor = num_add_long(shifted, 17);
+    number_t product = num_mul(request->source, divisor), nearby = num_add_long(product, 1);
+    num_destroy(&shifted);
+    request->result = num_divexact(product, divisor);
+    request->valid = num_eq(request->result, request->source);
+    for (unsigned repeat = 0; repeat < 64; ++repeat) {
+        number_t quotient = num_divexact(product, divisor);
+        errno = 0;
+        number_t rejected = num_divexact(nearby, divisor);
+        request->valid = num_eq(quotient, request->source) && !num_is_valid(rejected) && errno == EDOM && request->valid;
+        num_destroy(&quotient); num_destroy(&rejected);
+    }
+    num_destroy(&product); num_destroy(&nearby); num_destroy(&divisor);
+    return NULL;
+}
+
+static void *float_copy_worker(void *context)
+{
+    float_copy_request_t *request = context;
+    if (request->exact_division) return exact_division_worker(context);
+    request->result = num_clone(request->source);
+    request->valid = num_eq(request->result, request->source);
+    for (unsigned repeat = 0; repeat < 16; ++repeat) {
+        number_t temporary = num_neg(request->source);
+        request->valid = num_is_valid(temporary) && request->valid;
+        num_destroy(&temporary);
+    }
+    return NULL;
+}
+
+static bool join_copy_worker(float_copy_request_t *request)
+{
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, float_copy_worker, request)) return false;
+    int status = pthread_join(thread, NULL);
+    if (status) {
+        fprintf(stderr, "Cannot join numerical ownership fixture: %s\n", strerror(status));
+        abort();
+    }
+    return true;
+}
+
+/* A result may leave its creating thread; only already-released storage belongs to thread cleanup. */
+static void test_float_copy_thread_lifetimes(void)
+{
+    static const size_t precisions[] = {54, 256, 2048, 4096};
+    size_t saved = num_get_default_prec_bits();
+    bool valid = true;
+    for (size_t p = 0; p < sizeof precisions / sizeof *precisions; ++p) {
+        num_set_default_prec_bits(precisions[p]);
+        number_t source = num_create_from_string("-0.7"), expected = num_clone(source);
+        float_copy_request_t request = {.source = source};
+        bool joined = join_copy_worker(&request);
+        valid = joined && request.valid && valid;
+        num_destroy(&source);
+        valid = num_eq(request.result, expected) && num_get_prec_bits(request.result) == precisions[p] && valid;
+        num_destroy(&request.result); num_destroy(&expected);
+    }
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(valid, "independent floating results survive source destruction and their creating thread's exit");
+}
+
+/* Exact owners and mixed Cartesian components share no live storage with thread-exit cleanup. */
+static void test_integer_complex_thread_lifetimes(void)
+{
+    static const char *const inputs[] = {
+        "13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031",
+        "7/13",
+        "13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031/97",
+        "0.7+0.125i", "7/13+0.125i", "0.7+0.2i"
+    };
+    static const size_t precisions[] = {54, 256, 2048, 4096, 5120, 6656, 7680, 8192};
+    size_t saved = num_get_default_prec_bits();
+    bool valid = true;
+    for (unsigned p = 0; p < sizeof precisions / sizeof *precisions; ++p) {
+        num_set_default_prec_bits(precisions[p]);
+        for (unsigned i = 0; i < sizeof inputs / sizeof *inputs; ++i) {
+            number_t source = num_create_from_string(inputs[i]), expected = num_clone(source);
+            size_t precision = num_get_prec_bits(source);
+            float_copy_request_t request = {.source = source};
+            bool joined = join_copy_worker(&request);
+            valid = joined && request.valid && valid;
+            num_destroy(&source);
+            valid = num_eq(request.result, expected) && num_get_prec_bits(request.result) == precision && valid;
+            num_destroy(&request.result); num_destroy(&expected);
+        }
+    }
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(valid, "exact and independently typed Cartesian owners survive their creating thread's exit");
+}
+
+/* Exact quotient owners must use matching storage and remain live after their thread's idle cleanup. */
+static void test_exact_division_thread_lifetimes(void)
+{
+    static const unsigned widths[] = {128, 192, 256, 512, 1024, 1855, 1856, 1857};
+    bool valid = true;
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        number_t shifted = num_shl(NUM_ONE, widths[i]), magnitude = num_add_long(shifted, 37);
+        num_destroy(&shifted);
+        for (unsigned negative = 0; negative < 2; ++negative) {
+            number_t source = negative ? num_neg(magnitude) : num_clone(magnitude);
+            number_t expected = num_clone(source);
+            float_copy_request_t request = {.source = source, .exact_division = true};
+            bool joined = join_copy_worker(&request);
+            valid = joined && request.valid && num_eq(request.result, source) && valid;
+            num_destroy(&source);
+            valid = num_eq(request.result, expected) && valid;
+            num_destroy(&request.result); num_destroy(&expected);
+        }
+        num_destroy(&magnitude);
+    }
+    TEST_ASSERT_TRUE(valid, "exact and rejected quotients retain independent storage through thread exit and reuse");
 }
 
 /* Exercise source/result lifetimes, embedded signs and the exact/named fallbacks together. */
 static void test_complex_borrowed_owners(void)
 {
-    const size_t precisions[] = {53, 106, 256, 4096};
+    const size_t precisions[] = {53, 106, 256, 4096, 4608, 5120, 5632, 6144, 6656, 7168, 7680, 8192};
     const char *parts[][2] = {{"1.25", "-0.75"}, {"-0.0", "0.0"}, {"1e300", "-1e-300"},
-                              {"7/13", "-0.375"}, {"pi", "ln2"}};
+                              {"7/13", "-0.375"}, {"pi", "ln2"}, {"0.7", "-0.2"}};
     size_t saved = num_get_default_prec_bits();
     bool independent = true, signs = true;
     for (size_t p = 0; p < sizeof precisions / sizeof *precisions; ++p) {
@@ -393,6 +528,39 @@ static void test_complex_borrowed_owners(void)
     TEST_ASSERT_TRUE(signs, "embedded complex signed copies reverse imaginary zero signs independently");
 }
 
+/* Preserve the public zero sides verified against the frozen original Cartesian power implementation. */
+static void test_complex_power_zero_sides(void)
+{
+    const unsigned bits[] = {2, 53, 256, 4096};
+    const int exponents[] = {4, 16, 64};
+    const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+    size_t saved = num_get_default_prec_bits();
+    int saved_rounding = fegetround();
+    bool correct = true;
+    for (unsigned p = 0; p < sizeof bits / sizeof *bits; ++p) {
+        correct = num_set_default_prec_bits(bits[p]) == 0 && correct;
+        for (unsigned lower = 0; lower < 2; ++lower) {
+            NUM_SCOPE(scope);
+            number_t one = num_create_from_string("1.0"), imaginary = num_create_from_string(lower ? "-1.0" : "1.0");
+            number_t source = num_create_from_parts(one, imaginary), before = num_clone(source);
+            for (unsigned n = 0; n < sizeof exponents / sizeof *exponents; ++n) {
+                for (unsigned m = 0; m < sizeof modes / sizeof *modes; ++m) {
+                    correct = fesetround(modes[m]) == 0 && correct;
+                    number_t result = num_pow_int(source, exponents[n]);
+                    number_t real = num_real_part(result), part = num_imag_part(result);
+                    bool negative = n ? !lower : lower;
+                    correct = num_is_zero(part) && (bool)signbit(num_to_double(part)) == negative &&
+                              num_is_finite(real) && num_eq(source, before) && correct;
+                    num_destroy(&result); num_destroy(&real); num_destroy(&part);
+                }
+            }
+        }
+    }
+    fesetround(saved_rounding);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(correct, "exact Cartesian cancellation retains the established independent zero sides");
+}
+
 /* Register public contracts and their persistent axis fixtures before README examples. */
 void run_number_public_api_tests(void)
 {
@@ -407,10 +575,17 @@ void run_number_public_api_tests(void)
     TEST_RUN_SUBTEST(test_dyadic_angle_provenance, NULL);
     TEST_RUN_SUBTEST(test_exact_radical_identity, NULL);
     TEST_RUN_SUBTEST(test_complex_borrowed_owners, NULL);
+    TEST_RUN_SUBTEST(test_complex_power_zero_sides, NULL);
+    TEST_RUN_SUBTEST(test_floating_accumulation_boundaries, NULL);
+    TEST_RUN_SUBTEST(test_wide_literal_precision, NULL);
+    TEST_RUN_SUBTEST(test_detached_float_copies, NULL);
+    TEST_RUN_SUBTEST(test_float_copy_thread_lifetimes, NULL);
+    TEST_RUN_SUBTEST(test_integer_complex_thread_lifetimes, NULL);
+    TEST_RUN_SUBTEST(test_exact_division_thread_lifetimes, NULL);
     test_run_database_cases(__FILE__, __LINE__, "number.reciprocal_axis", "tests.run_number_public_api_tests",
                             test_reciprocal_real_axis_case);
     test_run_database_cases(__FILE__, __LINE__, "number.power_arithmetic", "tests.run_number_public_api_tests",
-                            test_power_arithmetic_case);
+                            test_number_arithmetic_oracle_case);
 
     /* Internal arithmetic scopes must return their results to the caller's temporary scope. */
     {

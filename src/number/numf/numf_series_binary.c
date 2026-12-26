@@ -8,12 +8,13 @@
  * Oversized cached powers and sums retain leading words with an explicit error budget, using their
  * factorial decay and separate binary weights. One arena holds
  * the balanced tree and one bounded quotient supplies its sine seed; a positive root supplies cosine.
- * Wider paired work uses two preliminary binary reductions. Scalar exponentials use eight at8192
+ * Paired work from4096 working bits uses two preliminary binary reductions. Scalar exponentials use eight at8192
  * or more working bits; guarded squaring reconstructs the result after the exact dyadic windows.
  * This avoids one full-width word division per term. Dense significands split into exact dyadic windows;
  * moderate short arguments use binary scaling instead of introducing a dense pi remainder.
  * Scalar exponential requests add immutable anchors directly and use a single positive exponential
- * recurrence for their smallest windows, without constructing unused hyperbolic components. Only
+ * recurrence for their smallest windows, without constructing unused hyperbolic components. A selected
+ * circular or hyperbolic factor omits its unused last composition; cosine doubles independently. Only
  * independent native arithmetic is used; input values are never truncated.
  */
 #include <errno.h>
@@ -447,13 +448,15 @@ typedef struct {
  * rather than relative seed accuracy. With |x|<2^-loss, sine uses q-loss+32 significant bits
  * and cos(x)-1 uses q-2*loss+32. At most six paired terms and their roundings contribute below
  * 2^(-q-20); the first omitted cos term is below2^(-q-64). The final unit sum adds half a work ulp.
+ * A selected final factor keeps this cosine correction separate and adds its preceding base afterwards;
+ * removing that unit rounding and adding one base rounding leaves the existing work allowance intact.
  * No input bits are dropped without this explicit absolute error allowance. */
-static bool correction_seed(const numf_view_t *input, size_t loss, size_t precision, bool hyperbolic,
+static bool correction_seed(const numf_view_t *input, size_t loss, size_t precision, bool hyperbolic, bool difference,
                              numf_t **sine, numf_t **cosine)
 {
     if (2 * loss >= precision + 64) {
         numf_t *s = numf_from_words(input->words, input->count, input->scale, false, precision);
-        numf_t *c = s ? numf_small(1, precision) : NULL;
+        numf_t *c = s ? numf_small(difference ? 0 : 1, precision) : NULL;
         if (!s || !c) {
             numf_free(s);
             numf_free(c);
@@ -485,8 +488,10 @@ static bool correction_seed(const numf_view_t *input, size_t loss, size_t precis
              numf_replace(v + 3, numf_with_long(v[3], 2 * n + 2, NUMF_DIVIDE, cosine_bits)) &&
              numf_replace(v + 4, numf_binary(v[4], v[3], NUMF_ADD, cosine_bits));
     }
-    if (ok)
-        v[5] = numf_with_long(v[4], 1, NUMF_ADD, precision);
+    if (ok) {
+        if (difference) { v[5] = v[4]; v[4] = NULL; }
+        else v[5] = numf_with_long(v[4], 1, NUMF_ADD, precision);
+    }
     if (ok && v[5]) {
         *sine = v[0];
         *cosine = v[5];
@@ -535,8 +540,9 @@ static bool plan_seed(seed_plan_t *plan, size_t precision, size_t index, size_t 
     plan->loss = denominator_bits - bits;
     plan->anchors[0] = plan->anchors[1] = NULL;
     plan->terms = plan->unit_bits = plan->bound = 0;
-    if (anchors && (count > 1 || exponential) && view->count == 1 && bits <= 4) {
-        unsigned trailing = 4 - (unsigned)bits;
+    unsigned anchor_bits = exponential ? 4 : 8;
+    if (anchors && (count > 1 || exponential) && view->count == 1 && bits <= anchor_bits) {
+        unsigned trailing = anchor_bits - (unsigned)bits;
         unsigned numerator = (unsigned)view->words[0] << trailing;
         int anchored = exponential ?
             numf_exponential_anchor_borrow(numerator, view->scale - trailing, precision, plan->anchors) :
@@ -608,13 +614,32 @@ static bool reconstruct_pair(numf_t **sine, numf_t **cosine, size_t working, siz
     return *sine && *cosine;
 }
 
+/* The cosine double-angle identity needs only its preceding cosine. Its absolute circular error
+ * grows by at most four per step; hyperbolic relative error grows by at most four. The pair's
+ * existing three guard bits per step and final cancellation allowance therefore still suffice. */
+static bool reconstruct_cosine(numf_t **value, size_t working, size_t precision, unsigned halves)
+{
+    for (unsigned h = 0; h < halves; ++h) {
+        numf_t *square = numf_binary(*value, *value, NUMF_MULTIPLY, working);
+        square = numf_scaled_take(square, 1, false);
+        numf_t *next = square ? numf_with_long(square, -1, NUMF_ADD, working) : NULL;
+        numf_free(square);
+        if (!numf_replace(value, next)) return false;
+    }
+    return working == precision || numf_replace(value, numf_with_precision(*value, precision));
+}
+
 /* Scalar exponential requests compose the positive seed values a+b with one product per piece.
  * Paired requests use three products giving ac, bd and (a+b)(c+d); their difference recovers ad+bc. This trades
  * one full-width product for additions. Extra guards include the original argument's absolute
  * sine scale, so cancellation in that difference retains the original relative work budget.
- * The circular cosine stays above cos(1); hyperbolic matrix norms grow by less than e. */
+ * The circular cosine stays above cos(1); hyperbolic matrix norms grow by less than e.
+ * A final selected factor needs only two products and their sum, with no larger rounding error.
+ * When its correction has |x|<2^-loss, its products retain q-loss+32 and q-2*loss+32
+ * significant bits. Since the preceding pair has magnitude below e, their combined absolute
+ * rounding error is below 2^(-q-28), inside the existing work enclosure. */
 static bool capture_plans(seed_plan_t *plans, size_t count, size_t working, size_t precision,
-                           unsigned halves, bool hyperbolic, bool negative, bool anchors,
+                           unsigned halves, bool hyperbolic, bool negative, bool anchors, unsigned factor,
                            numf_t **sine, numf_t **cosine)
 {
     size_t bound = 0;
@@ -633,6 +658,8 @@ static bool capture_plans(seed_plan_t *plans, size_t count, size_t working, size
     for (size_t i = 0; i < count && ok; ++i) {
         numf_t *a = NULL, *b = NULL, *part = NULL, *v[6] = {0};
         const numf_view_t *piece = &plans[i].value;
+        bool selected_final = i + 1 == count && factor && (!halves || factor == 2);
+        bool short_final = selected_final && i && plans[i].loss >= working / 8 && !plans[i].anchors[0];
         if (plans[i].anchors[0]) {
             if (!cosine) {
                 /* Scalar anchors already hold the positive exponential, independently of
@@ -646,7 +673,7 @@ static bool capture_plans(seed_plan_t *plans, size_t count, size_t working, size
             }
         } else if (i && plans[i].loss >= working / 8) {
             if (cosine)
-                ok = correction_seed(piece, plans[i].loss, working, hyperbolic, &a, &b);
+                ok = correction_seed(piece, plans[i].loss, working, hyperbolic, short_final, &a, &b);
             else {
                 part = exponential_correction_seed(piece, plans[i].loss, working);
                 ok = part != NULL;
@@ -675,7 +702,27 @@ static bool capture_plans(seed_plan_t *plans, size_t count, size_t working, size
             c = b;
             continue;
         }
-        if (ok) {
+        if (ok && selected_final) {
+            bool selected_cosine = factor == 2;
+            size_t sine_bits = working, cosine_bits = working;
+            if (short_final) {
+                size_t loss = plans[i].loss;
+                sine_bits = (working > loss ? working - loss : 0) + 32;
+                cosine_bits = (loss < working / 2 ? working - 2 * loss : 0) + 32;
+            }
+            v[0] = numf_binary(selected_cosine ? c : s, b, NUMF_MULTIPLY, cosine_bits);
+            v[1] = numf_binary(selected_cosine ? s : c, a, NUMF_MULTIPLY, sine_bits);
+            numf_t *selected = v[0] && v[1] ? numf_binary(v[0], v[1],
+                selected_cosine && !hyperbolic ? NUMF_SUBTRACT : NUMF_ADD, working) : NULL;
+            if (selected && short_final)
+                (void)numf_replace(&selected, numf_binary(selected_cosine ? c : s, selected, NUMF_ADD, working));
+            ok = selected != NULL;
+            if (ok) {
+                numf_free(s); numf_free(c);
+                s = selected_cosine ? NULL : selected;
+                c = selected_cosine ? selected : NULL;
+            }
+        } else if (ok) {
             v[0] = numf_binary(s, c, NUMF_ADD, working);
             v[1] = numf_binary(a, b, NUMF_ADD, working);
             v[2] = numf_binary(s, a, NUMF_MULTIPLY, working);
@@ -700,9 +747,18 @@ static bool capture_plans(seed_plan_t *plans, size_t count, size_t working, size
         numf_clear(v, 6);
     }
     free(arena.words);
-    if (ok) ok = cosine ? reconstruct_pair(&s, &c, working, precision, halves, hyperbolic, negative) :
-                         reconstruct_exponential(&s, working, precision, halves, negative);
-    if (!ok || !s || (cosine && !c)) {
+    if (ok && factor == 2) {
+        numf_free(s); s = NULL;
+        ok = reconstruct_cosine(&c, working, precision, halves);
+    } else if (ok && factor == 1 && !halves) {
+        numf_free(c); c = NULL;
+        if (working != precision) ok = numf_replace(&s, numf_with_precision(s, precision));
+        if (ok && negative) s = numf_scaled_take(s, 0, true);
+    } else if (ok) {
+        ok = cosine ? reconstruct_pair(&s, &c, working, precision, halves, hyperbolic, negative) :
+                      reconstruct_exponential(&s, working, precision, halves, negative);
+    }
+    if (!ok || (!s && factor != 2) || (cosine && !c && factor != 1)) {
         numf_free(s);
         numf_free(c);
         return false;
@@ -714,7 +770,7 @@ static bool capture_plans(seed_plan_t *plans, size_t count, size_t working, size
 
 /* Disjoint dyadic windows cover every source bit. Their copied words are private scratch,
  * retained until all independent seed owners have been captured; no numerical value is truncated. */
-static bool dense_pair(const numf_view_t *view, size_t precision, unsigned halves, bool hyperbolic,
+static bool dense_pair(const numf_view_t *view, size_t precision, unsigned halves, bool hyperbolic, unsigned factor,
                         numf_t **sine, numf_t **cosine)
 {
     if (view->count > SIZE_MAX / sizeof(uint64_t) - 64) {
@@ -730,10 +786,12 @@ static bool dense_pair(const numf_view_t *view, size_t precision, unsigned halve
     size_t bits = (view->count - 1) * 64 + 64 - __builtin_clzll(view->words[view->count - 1]);
     __int128 source_top = (__int128)view->scale + bits;
     bool nibble_seeds = source_top - halves >= -6;
+    size_t seed_bits = cosine && nibble_seeds ? 8 : 4;
+    size_t growth = precision >= 2048 && precision < 4096 ? 6 : 4;
     size_t previous = 0, count = 0, used = 0;
     while (previous < bits) {
-        size_t next = previous ? nibble_seeds && previous < 16 ? previous + 4 :
-                                     previous > bits / 4 ? bits : previous * 4 : 4;
+        size_t next = previous ? nibble_seeds && previous < 16 ? previous + seed_bits :
+                                     previous > bits / growth ? bits : previous * growth : seed_bits;
         if (next > bits)
             next = bits;
         size_t length = next - previous, low = bits - next, width = (length + 63) / 64;
@@ -776,7 +834,8 @@ static bool dense_pair(const numf_view_t *view, size_t precision, unsigned halve
     if (!ok)
         errno = EOVERFLOW;
     else
-        ok = capture_plans(plans, count, working, precision, halves, hyperbolic, view->negative, true, sine, cosine);
+        ok = capture_plans(plans, count, working, precision, halves, hyperbolic, view->negative, true, factor,
+                           sine, cosine);
     if (words != local)
         free(words);
     return ok;
@@ -784,7 +843,7 @@ static bool dense_pair(const numf_view_t *view, size_t precision, unsigned halve
 
 /* Direct indexing is unnecessary here: one size test separates short exact dyadics from
  * dense significands. Both paths share the same seed, reconstruction and publication code. */
-static int binary_value_work(const numf_t *x, size_t precision, bool hyperbolic, bool anchors,
+static int binary_value_work(const numf_t *x, size_t precision, bool hyperbolic, bool anchors, unsigned factor,
                               numf_t **sine, numf_t **cosine)
 {
     numf_view_t view;
@@ -800,7 +859,7 @@ static int binary_value_work(const numf_t *x, size_t precision, bool hyperbolic,
     size_t logarithm = 64 - (unsigned)__builtin_clzll(precision);
     if (cosine && top <= 0 && precision + 32 + logarithm < NUMF_SERIES_COEFFICIENT_BITS)
         return 0;
-    unsigned reduction = precision >= 8192 && !cosine ? 8 : precision >= 2048 ? 2 : 0;
+    unsigned reduction = precision >= 8192 && !cosine ? 8 : precision >= 4096 ? 2 : 0;
     unsigned halves = reduction + (top > 0 ? (unsigned)top : 0);
     size_t working = precision + (halves ? 3 * halves + 4 : 0);
     if (!num_precision_valid(working)) {
@@ -824,11 +883,11 @@ static int binary_value_work(const numf_t *x, size_t precision, bool hyperbolic,
         return 1;
     }
     if (view.count > 2)
-        return dense_pair(&view, precision, halves, hyperbolic, sine, cosine) ? 1 : -1;
+        return dense_pair(&view, precision, halves, hyperbolic, factor, sine, cosine) ? 1 : -1;
     view.scale -= halves;
     seed_plan_t plan = {.value = view};
     return capture_plans(&plan, 1, working, precision, halves, hyperbolic, view.negative,
-                          anchors, sine, cosine) ? 1 : -1;
+                          anchors, factor, sine, cosine) ? 1 : -1;
 }
 
 /* The alternating identity ln(2)=3/4*sum((-1)^n*n!^2/(2^n*(2n+1)!)) has successive
@@ -878,7 +937,18 @@ numf_t *numf_series_binary_log_two(size_t precision)
 int numf_series_binary_pair(const numf_t *x, size_t precision, bool hyperbolic, numf_t **sine, numf_t **cosine)
 {
     if (!cosine) { errno = EINVAL; return -1; }
-    return binary_value_work(x, precision, hyperbolic, true, sine, cosine);
+    return binary_value_work(x, precision, hyperbolic, true, 0, sine, cosine);
+}
+
+/* A scalar consumer retains the pair's complete source capture and error allowance. */
+int numf_series_binary_factor(const numf_t *x, size_t precision, bool hyperbolic, bool cosine, numf_t **value)
+{
+    if (!value) { errno = EINVAL; return -1; }
+    numf_t *s = NULL, *c = NULL;
+    int status = binary_value_work(x, precision, hyperbolic, true, cosine ? 2 : 1, &s, &c);
+    if (status > 0) *value = cosine ? c : s;
+    numf_free(cosine ? s : c);
+    return status;
 }
 
 /* Ordinary exponentials reuse seed generation while omitting paired combination work. */
@@ -886,7 +956,7 @@ int numf_series_binary_exponential(const numf_t *source, size_t precision, numf_
 {
     if (!source || !value || !num_precision_valid(precision)) { errno = EINVAL; return -1; }
     if (precision < 1152) return 0;
-    return binary_value_work(source, precision, true, true, value, NULL);
+    return binary_value_work(source, precision, true, true, 0, value, NULL);
 }
 
 /* Cache construction selects the same scalar seed arithmetic without consulting immutable anchors. */
@@ -894,5 +964,5 @@ int numf_series_binary_exponential_uncached(const numf_t *source, size_t precisi
 {
     if (!source || !value || !num_precision_valid(precision)) { errno = EINVAL; return -1; }
     if (precision < 512) return 0;
-    return binary_value_work(source, precision, true, false, value, NULL);
+    return binary_value_work(source, precision, true, false, 0, value, NULL);
 }

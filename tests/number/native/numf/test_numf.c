@@ -38,8 +38,12 @@
 #include "number_float.h"
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
 #include "number_math.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric.h"
 #define MARS_NUMF_ARITHMETIC_INTERNAL_ACCESS
 #include "numf_arithmetic.h"
+#define MARS_NUMF_MATHS_INTERNAL_ACCESS
+#include "numf_maths.h"
 
 static size_t assertions;
 static const char *context;
@@ -50,6 +54,65 @@ static void require(bool condition)
     if (!condition) {
         fprintf(stderr, "Finite floating failure: %s, assertion %zu, errno %d\n", context, assertions, errno);
         exit(1);
+    }
+}
+
+static void owner_allocation_lifetimes(void)
+{
+    context = "independent aligned numerical allocations survive cache turnover and payload changes";
+    static const size_t sizes[] = {1, 8, 9, 31, 48, 65, 127, 256, 513, 1024, 1025, 4096};
+    enum { LIVE_COUNT = 4096 };
+    unsigned char *owners[LIVE_COUNT];
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        for (unsigned i = 0; i < LIVE_COUNT; ++i) {
+            size_t bytes = sizes[(i + pass) % (sizeof sizes / sizeof *sizes)];
+            owners[i] = num_owned_allocate(bytes);
+            require(owners[i] && (uintptr_t)owners[i] % _Alignof(max_align_t) == 0);
+            memset(owners[i], (unsigned char)(i + pass), bytes);
+        }
+        num_owned_release_idle_storage();
+        for (unsigned i = 0; i < LIVE_COUNT; ++i) {
+            size_t bytes = sizes[(i + pass) % (sizeof sizes / sizeof *sizes)];
+            for (size_t j = 0; j < bytes; ++j) require(owners[i][j] == (unsigned char)(i + pass));
+            /* Numerical metadata may shrink without changing the allocation's actual capacity. */
+            memset(owners[i], 0, bytes < sizeof(size_t) ? bytes : sizeof(size_t));
+            errno = E2BIG;
+            num_owned_release(owners[i]);
+            require(errno == E2BIG);
+        }
+    }
+    errno = 0;
+    require(!num_owned_allocate(SIZE_MAX) && errno == EOVERFLOW);
+    errno = E2BIG;
+    num_owned_release(NULL);
+    require(errno == E2BIG);
+}
+
+static void half_power_extents(void)
+{
+    context = "half-integer powers retain valid final exponents when their exact intermediate would overflow";
+    static const int64_t scales[] = {INT64_MAX / 5, -(INT64_MAX / 5), INT64_MAX / 8, -(INT64_MAX / 8)};
+    uint64_t one = 1, seven = 7;
+    for (unsigned i = 0; i < sizeof scales / sizeof *scales; ++i) {
+        numf_t *source = numf_from_words(&one, 1, scales[i], false, 128);
+        numf_t *exponent = numf_from_words(&seven, 1, -1, false, 128), *direct = source;
+        require(source && exponent);
+        int status = numf_power_bounded(source, exponent, 128, &direct);
+        require(i < 2 ? status == 0 && direct == source : status == 1 && direct != source);
+        __int128 scale = (__int128)scales[i] * 7;
+        bool odd = scale % 2 != 0;
+        __int128 half = scale / 2 - (scale < 0 && odd);
+        numf_t *factor = odd ? numf_constant_work(NUMF_CONST_SQRT2, 128) : numf_small(1, 128);
+        numf_t *expected_value = numf_scaled_take(factor, (int64_t)half, false);
+        require(expected_value != NULL);
+        if (status == 1) {
+            require(!numf_order(direct, expected_value));
+            numf_free(direct);
+        }
+        number_t base = num_float_publish(source), index = num_float_publish(exponent);
+        number_t expected = num_float_publish(expected_value), actual = num_pow(base, index);
+        require(num_is_valid(actual) && num_eq(actual, expected) && num_get_prec_bits(actual) == 128);
+        num_destroy(&actual); num_destroy(&expected); num_destroy(&base); num_destroy(&index);
     }
 }
 
@@ -276,7 +339,7 @@ static void metadata_boundaries(void)
     numf_t *detached = numf_clone(i_copy);
     numf_free(r_copy);
     numf_free(i_copy);
-    free(parent);
+    num_owned_release(parent);
     require(detached && numf_borrow(detached, &i_view) && i_view.precision == 106 &&
             i_view.negative && i_view.count == 1 && i_view.words[0] == 1 && i_view.scale == INT64_MIN);
     numf_free(detached);
@@ -2024,6 +2087,151 @@ static void bounded_norms(void)
     gmp_randclear(random);
 }
 
+static void bounded_norm_spans(void)
+{
+    context = "exact norm scratch limits, full significands and exponent-gap admission";
+    const size_t counts[] = {1, 8, 16, 17, 31, 32, 33};
+    const unsigned gaps[] = {0, 1, 63, 64, 255, 256, 257, 511, 512, 513, 1023, 1024, 1025, 2047, 2048, 2049};
+    const size_t budgets[] = {2, 53, 106, 256, 512, 1024, 2048, 4096};
+    const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+    int saved = fegetround();
+    mpz_t source;
+    mpz_init(source);
+    mpfr_t x, y, expected;
+    mpfr_inits2(2112, x, y, expected, (mpfr_ptr)0);
+    for (size_t m = 0; m < sizeof(modes) / sizeof(*modes); ++m) {
+        require(fesetround(modes[m]) == 0);
+        for (size_t n = 0; n < sizeof(counts) / sizeof(*counts); ++n) {
+            uint64_t words[33];
+            for (size_t i = 0; i < counts[n]; ++i)
+                words[i] = UINT64_MAX;
+            mpz_import(source, counts[n], -1, sizeof(*words), 0, 0, words);
+            for (size_t g = 0; g < sizeof(gaps) / sizeof(*gaps); ++g) {
+                for (unsigned shape = 0; shape < 4; ++shape) {
+                    unsigned reverse = shape & 1;
+                    bool unit = shape & 2;
+                    uint64_t one = 1;
+                    int64_t left_scale = reverse ? -(int64_t)gaps[g] : gaps[g];
+                    mpfr_set_z_2exp(x, source, left_scale, MPFR_RNDN);
+                    if (unit) mpfr_set_ui(y, 1, MPFR_RNDN);
+                    else mpfr_set_z(y, source, MPFR_RNDN);
+                    numf_t *left = numf_from_words(words, counts[n], left_scale, reverse, 2112);
+                    numf_t *right = numf_from_words(unit ? &one : words, unit ? 1 : counts[n], 0, !reverse, 2112);
+                    require(left && right);
+                    for (size_t p = 0; p < sizeof(budgets) / sizeof(*budgets); ++p) {
+                        numf_t *answer = NULL;
+                        int status = numf_hypot_bounded(left, right, budgets[p], &answer);
+                        require(status == (counts[n] <= 32 && gaps[g] <= 2048));
+                        if (status) {
+                            mpfr_set_prec(expected, budgets[p]);
+                            mpfr_hypot(expected, x, y, MPFR_RNDN);
+                            equal(answer, expected, budgets[p]);
+                        } else
+                            require(!answer);
+                        numf_free(answer);
+                    }
+                    for (size_t i = 0; i < counts[n]; ++i)
+                        require(words[i] == UINT64_MAX);
+                    numf_free(left);
+                    numf_free(right);
+                }
+            }
+        }
+    }
+    require(fesetround(saved) == 0);
+    mpfr_clears(x, y, expected, (mpfr_ptr)0);
+    mpz_clear(source);
+}
+
+static void paired_anchor_grid(void)
+{
+    context = "paired dyadic anchors, directly indexed octets and growing immutable generations";
+    const int64_t scales[] = {-26, -16, -8};
+    const size_t budgets[] = {53, 512, 2048, 53};
+    const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+    int saved = fegetround();
+    mpfr_t x, expected[2];
+    mpfr_init2(x, 64);
+    mpfr_init2(expected[0], 53);
+    mpfr_init2(expected[1], 53);
+    for (size_t m = 0; m < sizeof(modes) / sizeof(*modes); ++m) {
+        require(fesetround(modes[m]) == 0);
+        for (unsigned hyperbolic = 0; hyperbolic < 2; ++hyperbolic) {
+            for (unsigned numerator = 128; numerator <= 255; ++numerator) {
+                for (size_t s = 0; s < sizeof(scales) / sizeof(*scales); ++s) {
+                    mpfr_set_ui_2exp(x, numerator, scales[s], MPFR_RNDN);
+                    const numf_t *first[2] = {NULL, NULL};
+                    for (size_t p = 0; p < sizeof(budgets) / sizeof(*budgets); ++p) {
+                        const numf_t *anchors[2] = {NULL, NULL};
+                        require(numf_pair_anchor_borrow(numerator, scales[s], hyperbolic, budgets[p],
+                                                       anchors, anchors + 1) == 1);
+                        if (!p) {
+                            first[0] = anchors[0];
+                            first[1] = anchors[1];
+                        }
+                        mpfr_set_prec(expected[0], budgets[p]);
+                        mpfr_set_prec(expected[1], budgets[p]);
+                        if (hyperbolic)
+                            mpfr_sinh_cosh(expected[0], expected[1], x, MPFR_RNDN);
+                        else
+                            mpfr_sin_cos(expected[0], expected[1], x, MPFR_RNDN);
+                        for (unsigned coordinate = 0; coordinate < 2; ++coordinate) {
+                            const numf_t *source = p + 1 == sizeof(budgets) / sizeof(*budgets) ?
+                                first[coordinate] : anchors[coordinate];
+                            numf_t *rounded = numf_with_precision(source, budgets[p]);
+                            equal(rounded, expected[coordinate], budgets[p]);
+                            numf_free(rounded);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    require(fesetround(saved) == 0);
+    mpfr_clear(x);
+    mpfr_clear(expected[0]);
+    mpfr_clear(expected[1]);
+}
+
+/* Precision growth must preserve every older logarithm operand and share coincident grid points. */
+static void logarithm_anchor_grid(void)
+{
+    context = "nested logarithm grids share immutable precision-growing dyadic anchors";
+    const size_t budgets[] = {53, 512, 1536, 2048, 53};
+    const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+    int saved = fegetround();
+    mpfr_t source, expected;
+    mpfr_init2(source, 16);
+    mpfr_init2(expected, 53);
+    for (size_t mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
+        require(!fesetround(modes[mode]));
+        for (unsigned grid = 0; grid < 2; ++grid) {
+            unsigned first_index = grid ? 768 : 192, last_index = grid ? 1536 : 384;
+            unsigned common_step = grid ? 4 : 8;
+            for (unsigned index = first_index; index <= last_index; ++index) {
+                mpfr_set_ui_2exp(source, index, grid ? -10 : -8, MPFR_RNDN);
+                const numf_t *first = NULL;
+                for (size_t p = 0; p < sizeof(budgets) / sizeof(*budgets); ++p) {
+                    const numf_t *anchor = numf_log_anchor_borrow(index, budgets[p]);
+                    require(anchor != NULL);
+                    if (!(index % common_step))
+                        require(anchor == numf_log_anchor_borrow(index / common_step, budgets[p]));
+                    if (!p) first = anchor;
+                    mpfr_set_prec(expected, budgets[p]);
+                    mpfr_log(expected, source, MPFR_RNDN);
+                    numf_t *rounded = numf_with_precision(p + 1 == sizeof(budgets) / sizeof(*budgets) ? first : anchor,
+                                                           budgets[p]);
+                    equal(rounded, expected, budgets[p]);
+                    numf_free(rounded);
+                }
+            }
+        }
+    }
+    require(!fesetround(saved));
+    mpfr_clear(source);
+    mpfr_clear(expected);
+}
+
 static void square_root_constants(void)
 {
     context = "shared square-root constants, binary scaling and precision growth";
@@ -2896,6 +3104,17 @@ static void general_root_extents(void)
 
 int main(int argc, char **argv)
 {
+    if (argc > 1 && !strcmp(argv[1], "half_power_extents")) {
+        half_power_extents();
+        printf("PASS half-integer power exponent extents: %zu assertions\n", assertions);
+        return 0;
+    }
+    if (argc > 1 && !strcmp(argv[1], "ownership")) {
+        owner_allocation_lifetimes();
+        metadata_boundaries();
+        printf("PASS numerical ownership boundaries: %zu assertions\n", assertions);
+        return 0;
+    }
     if (argc > 1 && !strcmp(argv[1], "owned_scaling")) {
         owned_scaling();
         printf("PASS isolated owned scaling: %zu assertions\n", assertions);
@@ -2924,6 +3143,30 @@ int main(int argc, char **argv)
     if (argc > 1 && !strcmp(argv[1], "bounded_quotients")) {
         bounded_denominator_quotients();
         printf("PASS isolated bounded denominator quotients: %zu assertions\n", assertions);
+        return 0;
+    }
+    if (argc > 1 && !strcmp(argv[1], "wide_quotients")) {
+        quotient_exponents();
+        prepared_quotients();
+        equal_significand_quotients();
+        wide_quotients();
+        printf("PASS isolated wide quotient rounding: %zu assertions\n", assertions);
+        return 0;
+    }
+    if (argc > 1 && !strcmp(argv[1], "bounded_norms")) {
+        bounded_norms();
+        bounded_norm_spans();
+        printf("PASS isolated exact bounded norms: %zu assertions\n", assertions);
+        return 0;
+    }
+    if (argc > 1 && !strcmp(argv[1], "pair_anchors")) {
+        paired_anchor_grid();
+        printf("PASS isolated paired dyadic anchors: %zu assertions\n", assertions);
+        return 0;
+    }
+    if (argc > 1 && !strcmp(argv[1], "log_anchors")) {
+        logarithm_anchor_grid();
+        printf("PASS isolated logarithm dyadic anchors: %zu assertions\n", assertions);
         return 0;
     }
     if (argc > 1 && !strcmp(argv[1], "word_ratios")) {
@@ -2961,6 +3204,8 @@ int main(int argc, char **argv)
         printf("PASS isolated owning two-word quotients: %zu assertions\n", assertions);
         return 0;
     }
+    owner_allocation_lifetimes();
+    half_power_extents();
     accumulated_words();
     integrality_queries();
     general_root_extents();
@@ -2997,6 +3242,9 @@ int main(int argc, char **argv)
     root_midpoints();
     short_roots();
     bounded_norms();
+    bounded_norm_spans();
+    paired_anchor_grid();
+    logarithm_anchor_grid();
     square_root_constants();
     owned_scaling();
     inline_scaling();

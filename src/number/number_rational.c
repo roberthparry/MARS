@@ -8,6 +8,7 @@
  * remain borrowed. Integer-only operations reject fractions through explicit slots.
  */
 #include <errno.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,6 +25,12 @@
 #include "number_scope.h"
 #define MARS_NUMBER_DISPLAY_INTERNAL_ACCESS
 #include "number_display.h"
+
+#if defined(MARS_NUMBER_OWNED_ENTRY_NATIVE)
+_Static_assert(NUMBER_FLOAT == 11 && offsetof(number_backend_t, kind) == 32 &&
+               offsetof(number_backend_t, clone) == 160,
+               "Native ordinary floating entries use the registered kind and display callback");
+#endif
 
 static __attribute__((noinline)) number_t compact_integer(numq_t *value)
 {
@@ -79,8 +86,8 @@ bool num_get_fraction_parts(number_t value, number_t *numerator, number_t *denom
         num_destroy(&d);
         return false;
     }
-    num_destroy(numerator);
-    num_destroy(denominator);
+    if (num_is_valid(*numerator)) num_destroy(numerator);
+    if (num_is_valid(*denominator)) num_destroy(denominator);
     *numerator = n;
     *denominator = d;
     return true;
@@ -213,8 +220,36 @@ finish:
     return result;
 }
 
+/* Complete equal magnitudes cancel regardless of their signs; signs stay on the unit factors. */
+static bool equal_cross_magnitudes(const number_integer_view_t *left, const number_integer_view_t *right)
+{
+    return left->count && left->count == right->count && left->words[0] == right->words[0] &&
+        left->words[left->count - 1] == right->words[right->count - 1] &&
+        !memcmp(left->words, right->words, left->count * sizeof *left->words);
+}
+
 static number_t product_components(const number_t p[4], const number_integer_view_t views[4])
 {
+    bool cancelled[] = {equal_cross_magnitudes(views, views + 3), equal_cross_magnitudes(views + 2, views + 1)};
+    number_integer_view_t reduced[4];
+    number_t adjusted[4];
+    uint64_t unit = 1;
+    if (cancelled[0] || cancelled[1]) {
+        memcpy(reduced, views, sizeof reduced);
+        memcpy(adjusted, p, sizeof adjusted);
+        const unsigned pairs[2][2] = {{0, 3}, {2, 1}};
+        for (unsigned pair = 0; pair < 2; ++pair) {
+            if (!cancelled[pair]) continue;
+            for (unsigned part = 0; part < 2; ++part) {
+                unsigned index = pairs[pair][part];
+                bool negative = views[index].negative;
+                reduced[index] = (number_integer_view_t){.words = &unit, .count = 1, .negative = negative};
+                adjusted[index] = num_create_from_long(negative ? -1 : 1);
+            }
+        }
+        views = reduced;
+        p = adjusted;
+    }
     number_t first = num_integer_gcd_views(views, views + 3);
     number_t second = num_integer_gcd_views(views + 2, views + 1), result = {0};
     number_integer_view_t a, b;
@@ -307,10 +342,13 @@ number_t num_div(const number_t left, const number_t right)
     }
     if (a->clone == num_display_clone || b->clone == num_display_clone)
         return num_display_binary(&left, &right, 3);
-    if (a == &number_numf_backend && b == a)
+    if (a->kind == NUMBER_FLOAT && b->kind == NUMBER_FLOAT)
         return num_float_divide(&left, &right);
-    if (a->kind <= NUMBER_I128 && b->kind <= NUMBER_I128)
+    if (a->kind <= NUMBER_I128 && b->kind <= NUMBER_I128) {
+        if (a->kind == NUMBER_INTEGER && b->primitive)
+            return numq_divide_integer_short(&left, &right);
         return num_rational_publish(numq_create(left, right));
+    }
     if (a->kind >= NUMBER_FLOAT || b->kind >= NUMBER_FLOAT)
         return num_numeric_binary(&left, &right, NUMR_DIVIDE);
     return product(left, right, true);
@@ -324,22 +362,33 @@ static __attribute__((noinline)) number_t inverse_integer(number_t number)
 }
 
 /* Invert the canonical payload directly when the argument is already a fraction. */
+#if defined(MARS_NUMBER_OWNED_ENTRY_NATIVE)
+number_t num_inv_fallback(const number_t number)
+#else
 number_t num_inv(const number_t number)
+#endif
 {
     const number_backend_t *backend = num_backend_of(&number);
     if (!backend) {
         errno = EINVAL;
         return (number_t){0};
     }
-    number_t result = backend->kind >= NUMBER_FLOAT ? num_numeric_inverse(number) :
+    number_t result = backend->kind >= NUMBER_FLOAT ? num_numeric_inverse(&number) :
         backend->kind == NUMBER_RATIONAL ? num_rational_publish(numq_reciprocal(num_payload(&number))) :
                                            inverse_integer(number);
-    return number_with_display(result, num_display_override(number));
+    return backend->clone == num_display_clone ? number_with_display(result, num_display_override(number)) : result;
 }
 
 /* Squaring retains exact components and normal integer compaction. */
+#if defined(MARS_NUMBER_OWNED_ENTRY_NATIVE)
+number_t num_sqr_fallback(const number_t number)
+#else
 number_t num_sqr(const number_t number)
+#endif
 {
+    const number_backend_t *backend = num_backend_of(&number);
+    if (backend && backend->kind == NUMBER_FLOAT && backend->clone != num_display_clone)
+        return num_float_square(&number);
     return num_mul(number, number);
 }
 

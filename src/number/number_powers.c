@@ -65,6 +65,10 @@ static number_t power_value(number_t base, number_t exponent)
 number_t num_pow(const number_t base, const number_t exponent)
 {
     number_t result = power_value(base, exponent);
+    const number_backend_t *backend = num_backend_of(&result);
+    /* Ordinary floating results already have exactly the presentation propagated below. */
+    if (backend && backend->kind == NUMBER_FLOAT && backend->clone != num_display_clone)
+        return result;
     if (num_is_real(base) && num_is_real(exponent) &&
         (num_component_display(base, false) == NUM_DISPLAY_FLOATING ||
          num_component_display(exponent, false) == NUM_DISPLAY_FLOATING))
@@ -100,7 +104,10 @@ static number_t power_integer_value(number_t base, int exponent)
 /* A native exponent preserves the base's explicit display policy without changing its value. */
 number_t num_pow_int(const number_t base, int exponent)
 {
-    return number_with_display(power_integer_value(base, exponent), num_display_override(base));
+    number_t result = power_integer_value(base, exponent);
+    const number_backend_t *backend = num_backend_of(&base);
+    return backend && backend->clone == num_display_clone ?
+        number_with_display(result, num_display_override(base)) : result;
 }
 
 /* Decimal scaling construction stays exact for either exponent sign. */

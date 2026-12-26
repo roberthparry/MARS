@@ -49,18 +49,20 @@ extern _Thread_local size_t numz_adjacent_bytes;
 /**
  * @brief Allocate independent adjacent storage, optionally reusing one released bounded allocation on this thread.
  * @param bytes Required positive writable byte count; contents must never be interpreted before initialisation.
- * @return Independently live malloc-aligned storage, or NULL with ENOMEM. Release with numz_adjacent_release().
- * Requests above NUMZ_ADJACENT_CACHE_LIMIT use malloc. Reuse never aliases a live allocation. Exclusive transfer
+ * @return Independently live maximally aligned storage, or NULL with ENOMEM/EOVERFLOW. Release with numz_adjacent_release().
+ * Requests above NUMZ_ADJACENT_CACHE_LIMIT bypass the dedicated slot. Number's bounded raw pool supplies
+ * remaining requests and records their actual capacities. Reuse never aliases a live allocation. Exclusive transfer
  * between threads is permitted; idle spans are reclaimed at normal thread/process exit without public API changes.
  */
 void *numz_adjacent_allocate(size_t bytes);
 
 /**
  * @brief Release adjacent storage with a known safe writable size, retaining at most one bounded idle span on this thread.
- * @param allocation Owned malloc-aligned storage, or NULL; all resources referenced by its contents must already be released.
+ * @param allocation Owned numz_adjacent_allocate() storage, or NULL; referenced resources must already be released.
  * @param bytes Writable byte count, no greater than the original allocation; contents cease to represent a live number.
- * @return Nothing; allocates nothing and does not initialise cache tracking. Unavailable or occupied slots and oversized
- * allocations use free(). Independently live allocations may be transferred exclusively before release.
+ * @return Nothing; unavailable or occupied slots and oversized allocations return to the bounded raw
+ * allocator. Independently live allocations may be transferred exclusively before release. The dedicated
+ * slot retains at most NUMZ_ADJACENT_CACHE_LIMIT safe writable bytes; no numerical lifetime survives release.
  */
 void numz_adjacent_release(void *allocation, size_t bytes);
 
@@ -70,16 +72,17 @@ void numz_adjacent_release(void *allocation, size_t bytes);
  * @return Independently live storage, or NULL with ENOMEM. Release only with numz_control_release().
  * Numeric digits are never retained in the cache. A live control survives its creating thread and may
  * be transferred exclusively; one idle control per thread is reclaimed at normal thread/process exit.
- * Other object sizes and unsupported alignment profiles use ordinary malloc storage.
+ * Other object sizes and unsupported alignment profiles use the shared numerical allocator.
  */
 void *numz_control_allocate(size_t bytes);
 
 /**
- * @brief Release private owning-control storage from its allocator, or an ordinary malloc-owned control.
- * @param control Owned live storage, or NULL; all owned digits and associated resources must already be released.
- * @return Nothing. At most one eligible empty control remains cached on this thread. The operation allocates
- * nothing, never retains numeric digits and permits exclusive transfer from another thread. Release ends
- * the caller's ownership immediately; direct free() must not be used for offset control storage.
+ * @brief Release private owning-control storage or a managed adjacent owner whose digits grew separately.
+ * @param control Owned numz_control_allocate() or num_owned_allocate() storage, or NULL; release owned digits first.
+ * @return Nothing. At most one eligible empty control remains in the dedicated slot; other managed
+ * storage follows Number's bounded raw-pool policy. No live numerical value is retained. Exclusive
+ * transfer from another thread is permitted. Release ends the caller's ownership immediately;
+ * direct free() must not be used for either managed allocation form.
  */
 void numz_control_release(void *control);
 

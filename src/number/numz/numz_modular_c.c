@@ -168,3 +168,10 @@ void numz_montgomery_reduce(uint64_t *output, uint64_t *product, const uint64_t 
     for (size_t i = 0; i < count; ++i)
         output[i] ^= (output[i] ^ product[i]) & mask;
 }
+
+/* One subtraction also bounds a general product below the radix squared, without requiring a canonical residue. */
+void numz_montgomery_reduce_relaxed(uint64_t *output, uint64_t *product, const uint64_t *modulus,
+                                     size_t count, uint64_t inverse)
+{
+    numz_montgomery_reduce(output, product, modulus, count, inverse);
+}

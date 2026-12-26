@@ -301,6 +301,18 @@ static numz_value_t *value_new(void)
     return value_new_with_arena(NULL);
 }
 
+/* Checked callers share adjacent construction without repeating capacity admission. */
+static numz_value_t *value_new_adjacent_sized(size_t capacity, size_t count, int sign)
+{
+    numz_value_t *value = numz_adjacent_allocate(sizeof(*value) + capacity * sizeof(uint64_t));
+    if (!value)
+        return NULL;
+    value->arena = NULL;
+    value->integer = (numz_t){.words = owned_words(value), .used = sign ? count : 0,
+                             .capacity = capacity, .sign = count ? sign : 0};
+    return num_scope_current ? register_scoped_value(value) : value;
+}
+
 /* Digit storage follows a compact owner prefix; no fixed-size array is extended beyond its C bounds. */
 static numz_value_t *value_new_sized_signed(size_t count, int sign)
 {
@@ -321,13 +333,7 @@ static numz_value_t *value_new_sized_signed(size_t count, int sign)
         value->integer.sign = count ? sign : 0;
         return num_scope_current ? register_scoped_value(value) : value;
     }
-    numz_value_t *value = numz_adjacent_allocate(sizeof(*value) + capacity * sizeof(uint64_t));
-    if (!value)
-        return NULL;
-    value->arena = NULL;
-    value->integer = (numz_t){.words = owned_words(value), .used = sign ? count : 0,
-                             .capacity = capacity, .sign = count ? sign : 0};
-    return num_scope_current ? register_scoped_value(value) : value;
+    return value_new_adjacent_sized(capacity, count, sign);
 }
 
 /* Digits retain independent ownership; only one empty control may be reused after its previous digits are released. */
@@ -369,9 +375,10 @@ static numz_value_t *value_new_sized(size_t count)
 /* Retain an optional shared scratch arena while allocating independent value storage. */
 static numz_value_t *value_new_with_arena(number_arena_t *arena)
 {
-    numz_value_t *value = calloc(1, sizeof(*value) + 4 * sizeof(uint64_t));
+    numz_value_t *value = num_owned_allocate(sizeof(*value) + 4 * sizeof(uint64_t));
     if (!value)
         return NULL;
+    memset(value, 0, sizeof(*value) + 4 * sizeof(uint64_t));
     if (!numz_arena_retain(arena)) {
         numz_control_release(value);
         return NULL;
@@ -2024,6 +2031,14 @@ static const numz_value_t *borrow_integer(const number_t *number, numz_borrow_t 
     return &view->value;
 }
 
+static void capture_heap_integer_view(const number_t *number, number_integer_view_t *view)
+{
+    const numz_value_t *value = num_payload(number);
+    view->count = value->integer.used;
+    view->negative = value->integer.sign < 0;
+    view->words = value->integer.words;
+}
+
 static void capture_integer_view(const number_t *number, const number_backend_t *backend,
                                   number_integer_view_t *view)
 {
@@ -2039,12 +2054,8 @@ static void capture_integer_view(const number_t *number, const number_backend_t 
         view->native[1] = (uint64_t)(magnitude >> 64);
         view->count = view->native[1] ? 2 : magnitude != 0;
         view->words = view->native;
-    } else {
-        const numz_value_t *value = num_payload(number);
-        view->count = value->integer.used;
-        view->negative = value->integer.sign < 0;
-        view->words = value->integer.words;
-    }
+    } else
+        capture_heap_integer_view(number, view);
 }
 
 /* Keep recursive product scratch local and release any oversized workspace before returning. */
@@ -2210,6 +2221,13 @@ bool num_integer_borrow_pair(const number_t *left, const number_t *right,
     const number_backend_t *a = num_backend_of(left), *b = num_backend_of(right);
     if (!a || !b || a->kind > NUMBER_I128 || b->kind > NUMBER_I128)
         return false;
+    /* Two wide owners need no primitive conversion frame. The same captures remain available
+     * to mixed pairs through the general representation dispatch below. */
+    if (!a->primitive && !b->primitive) {
+        capture_heap_integer_view(left, first);
+        capture_heap_integer_view(right, second);
+        return true;
+    }
     capture_integer_view(left, a, first);
     capture_integer_view(right, b, second);
     return true;
@@ -2298,6 +2316,69 @@ static __attribute__((noinline)) number_t compact_small_integer(numz_value_t *ow
 static number_t compact_integer(numz_value_t *owner)
 {
     return owner->integer.used > 2 ? num_wrap(owner, &number_numz_backend) : compact_small_integer(owner);
+}
+
+/* Normalised bounded division fills its final owners directly. The mutable dividend is also the
+ * remainder's allocation: no separate remainder copy or quotient capture survives the kernel. */
+bool numz_divmod_normalised_owned(const number_integer_view_t *left, const number_integer_view_t *right,
+                                    number_round_t rounding, number_t *quotient, number_t *remainder)
+{
+    size_t na = left->count, nb = right->count, nq = na - nb + 1;
+    numz_value_t *q = value_new_adjacent_sized(nq, 0, 0);
+    numz_value_t *r = q ? value_new_adjacent_sized(na + 1, 0, 0) : NULL;
+    if (!r) {
+        value_free(q);
+        return false;
+    }
+    memcpy(r->integer.words, left->words, na * sizeof(uint64_t));
+    r->integer.words[na] = 0;
+    numz_divide_normalised(q->integer.words, r->integer.words, na, right->words, nb);
+    /* A normalised divisor leaves at most one unused high quotient word. The admitted
+     * length difference also proves that its remaining magnitude has at least three words. */
+    nq -= q->integer.words[nq - 1] == 0;
+    size_t nr = nb;
+    while (nr && !r->integer.words[nr - 1]) --nr;
+    bool negative = left->negative != right->negative, remainder_negative = left->negative;
+    if (nr && ((rounding == NUMBER_FLOOR && negative) || (rounding == NUMBER_CEILING && !negative))) {
+        /* A normalised divisor bounds the quotient below 2*B^(na-nb). Incrementing it
+         * therefore still fits the na-nb+1 reserved words, including an all-ones carry. */
+        nq = numz_words_increment(q->integer.words, q->integer.words, nq);
+        nr = numz_words_sub_magnitude(r->integer.words, right->words, r->integer.words, nb, nr);
+        remainder_negative = right->negative != (rounding == NUMBER_CEILING);
+    }
+    q->integer.used = nq;
+    q->integer.sign = negative ? -1 : 1;
+    r->integer.used = nr;
+    r->integer.sign = nr ? remainder_negative ? -1 : 1 : 0;
+    *quotient = num_wrap(q, &number_numz_backend);
+    *remainder = compact_integer(r);
+    return true;
+}
+
+/* One final allocation retains the exact product while the signed sum overwrites only its own span. */
+int numz_accumulate_owned(const number_t *accumulator, const number_t *left, const number_t *right,
+                           bool subtract, number_t *result)
+{
+    numz_borrow_t views[3];
+    const numz_value_t *a = borrow_integer(accumulator, views);
+    const numz_value_t *b = borrow_integer(left, views + 1), *c = borrow_integer(right, views + 2);
+    size_t product;
+    if (__builtin_add_overflow(b->integer.used, c->integer.used, &product)) {
+        errno = EOVERFLOW;
+        *result = (number_t){0};
+        return -1;
+    }
+    size_t count = a->integer.used > product ? a->integer.used : product;
+    if (count <= 2) return 0;
+    numz_value_t *output = count == SIZE_MAX ? NULL : value_new_sized(count + 1);
+    if (count == SIZE_MAX) errno = EOVERFLOW;
+    if (output && (!value_mul(b, c, output) ||
+                  !(subtract ? value_sub(a, output, output) : value_add(a, output, output)))) {
+        value_free(output);
+        output = NULL;
+    }
+    *result = output ? compact_integer(output) : (number_t){0};
+    return num_is_valid(*result) ? 1 : -1;
 }
 
 /* Complete ownership transfer after native arithmetic, including narrow-result owner release. */
@@ -2394,8 +2475,17 @@ static __attribute__((noinline)) number_t modulus_long(const numz_t *dividend, c
     numz_value_t *output = value_new_sized(nb);
     if (output) {
         size_t count;
-        (void)numz_divide_magnitudes(scratch, output->integer.words, dividend->words, na,
-                                       modulus->words, nb, scratch + quotient_count, &count);
+        if (modulus->words[nb - 1] >= (UINT64_C(1) << 63)) {
+            uint64_t *remainder = scratch + quotient_count;
+            memcpy(remainder, dividend->words, na * sizeof(*remainder));
+            remainder[na] = 0;
+            numz_divide_normalised(scratch, remainder, na, modulus->words, nb);
+            count = nb;
+            while (count && !remainder[count - 1]) --count;
+            copy_words(output->integer.words, remainder, count);
+        } else
+            (void)numz_divide_magnitudes(scratch, output->integer.words, dividend->words, na,
+                                           modulus->words, nb, scratch + quotient_count, &count);
         if (count && dividend->sign < 0)
             count = numz_words_sub_magnitude(output->integer.words, modulus->words,
                                               output->integer.words, nb, count);
@@ -2408,11 +2498,8 @@ static __attribute__((noinline)) number_t modulus_long(const numz_t *dividend, c
 }
 
 /* Short residues stay in registers; a same-width normalised divisor needs at most one subtraction. */
-number_t numz_mod_owned(number_t number, number_t modulus)
+static number_t modulus_borrowed(const numz_t *a, const numz_t *b)
 {
-    numz_borrow_t number_view, modulus_view;
-    const numz_t *a = &borrow_integer(&number, &number_view)->integer;
-    const numz_t *b = &borrow_integer(&modulus, &modulus_view)->integer;
     if (!b->used) {
         errno = EDOM;
         return (number_t){0};
@@ -2451,6 +2538,23 @@ number_t numz_mod_owned(number_t number, number_t modulus)
     output->integer.used = count;
     output->integer.sign = count != 0;
     return compact_integer(output);
+}
+
+/* Primitive coercion scratch stays outside the homogeneous heap entry's frame. */
+static __attribute__((noinline)) number_t modulus_mixed_owned(number_t number, number_t modulus)
+{
+    numz_borrow_t number_view, modulus_view;
+    const numz_t *a = &borrow_integer(&number, &number_view)->integer;
+    const numz_t *b = &borrow_integer(&modulus, &modulus_view)->integer;
+    return modulus_borrowed(a, b);
+}
+
+/* Existing heap magnitudes need no coercion, temporary descriptors or repeated representation dispatch. */
+number_t numz_mod_owned(number_t number, number_t modulus)
+{
+    if (number.storage[2] == (uintptr_t)&number_numz_backend && modulus.storage[2] == number.storage[2])
+        return modulus_borrowed(&integer_payload(&number)->integer, &integer_payload(&modulus)->integer);
+    return modulus_mixed_owned(number, modulus);
 }
 
 /* Wider pairs retain the established exact operations, outside the bounded magnitude path's call frame. */
@@ -2681,11 +2785,15 @@ number_t numz_change_bit_owned(number_t number, size_t bit_index, bool set)
 #endif
 
 /* Shift one borrowed magnitude into the final owner, without an intermediate view or word-array allocation. */
-/* Short shifts create at most two low zero words; keep their initialisation local to the owning operation. */
+/* Up to four low zero words need only bounded stores, without a general string-fill setup. */
 static void clear_shift_prefix(uint64_t *words, size_t count)
 {
-    if (count > 2)
+    if (count > 4)
         memset(words, 0, count * sizeof(*words));
+    else if (count > 2) {
+        memset(words, 0, 2 * sizeof(*words));
+        memset(words + count - 2, 0, 2 * sizeof(*words));
+    }
     else {
         if (count)
             words[0] = 0;
@@ -2950,6 +3058,14 @@ static __attribute__((noinline)) number_t factorial_large_owned(unsigned long n,
         return (number_t){0};
     }
     output->integer.used = numz_factorial_words(output->integer.words, n, extra_twos, scratch);
+    if (output->integer.used == SIZE_MAX) {
+        int failure = errno ? errno : EOVERFLOW;
+        output->integer.used = 0;
+        value_free(output);
+        if (scratch != small) free(scratch);
+        errno = failure;
+        return (number_t){0};
+    }
     output->integer.sign = 1;
     if (scratch != small)
         free(scratch);
@@ -3420,7 +3536,9 @@ bool numz_binary_handles(const number_t *left, const number_t *right, number_t *
 static __attribute__((noinline)) bool divide_temporary_views(const numz_value_t *dividend, const numz_value_t *divisor,
                                                             number_t *quotient, number_t *remainder)
 {
-    uint64_t quotient_words[64], remainder_words[8];
+    /* Up to32-word operands use normalised division: na output words plus na+nb+2 scratch words.
+     * Keep two spare digits for the short-divisor paths and capture only the finished significant spans. */
+    uint64_t quotient_words[100], remainder_words[32];
     numz_value_t q = {0}, r = {0};
     numz_init_buffer(&q.integer, quotient_words, sizeof(quotient_words) / sizeof(*quotient_words));
     numz_init_buffer(&r.integer, remainder_words, sizeof(remainder_words) / sizeof(*remainder_words));
@@ -3451,7 +3569,7 @@ bool numz_divmod_handles(const number_t *dividend, const number_t *divisor,
     numz_borrow_t left_view, right_view;
     const numz_value_t *a = borrow_integer(dividend, &left_view), *b = borrow_integer(divisor, &right_view);
     bool native_q = num_backend_of(quotient)->primitive, native_r = num_backend_of(remainder)->primitive;
-    if (native_q && native_r && a->integer.used <= 8 && b->integer.used <= 8)
+    if (native_q && native_r && a->integer.used <= 32 && b->integer.used <= 32)
         return divide_temporary_views(a, b, quotient, remainder);
     number_t q = native_q ? integer_new() : (number_t){0};
     number_t r = native_r ? integer_new() : (number_t){0};

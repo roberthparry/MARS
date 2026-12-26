@@ -305,8 +305,8 @@ int num_irootrem(number_t number, unsigned long degree, number_t *root, number_t
         num_destroy(&residual);
         return -1;
     }
-    num_destroy(root);
-    num_destroy(remainder);
+    if (num_is_valid(*root)) num_destroy(root);
+    if (num_is_valid(*remainder)) num_destroy(remainder);
     *root = r;
     *remainder = residual;
     return 0;

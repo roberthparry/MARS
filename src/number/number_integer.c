@@ -34,10 +34,10 @@
 #define MARS_NUMBER_DISPLAY_INTERNAL_ACCESS
 #include "number_display.h"
 
-bool num_integer_distinct_outputs(const number_t *left, const number_t *right)
+/* Cleared destinations are admitted by the shared header; live outputs retain full ownership checks. */
+bool num_integer_live_distinct(const number_t *left, const number_t *right)
 {
-    return left && right && left != right &&
-        (!num_payload(left) || num_payload(left) != num_payload(right) || num_is_immortal(*left));
+    return !num_payload(left) || num_payload(left) != num_payload(right) || num_immortal_handle(left);
 }
 
 /* Capture a borrowed exact magnitude in its canonical native or owning representation. */
@@ -449,7 +449,11 @@ static const native_binary64_t native_binary64[] = {
 };
 
 /* Dispatch original storage without borrowing the integer implementation's large scratch frame. */
+#if defined(MARS_NUMBER_PRIMITIVE_CONVERSION_NATIVE)
+double num_to_double_fallback(const number_t number)
+#else
 double num_to_double(const number_t number)
+#endif
 {
     const number_backend_t *backend = num_backend_of(&number);
     if (backend && backend->kind == NUMBER_FLOAT) {

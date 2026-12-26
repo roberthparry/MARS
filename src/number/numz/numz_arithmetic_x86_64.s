@@ -299,7 +299,7 @@ numz_owned_words:
     cmpq $3, %rax
     jbe .Lowned_words_split
     leaq 32(,%rdx,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lowned_words_failed
     movq $0, (%rax)
@@ -394,7 +394,7 @@ numz_owned_negative_pair:
     movq %rsi, (%rdi)
     movq %rdx, 8(%rdi)
     movl $48, %edi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lowned_pair_failed
     movdqu (%rbx), %xmm0
@@ -538,6 +538,8 @@ numz_add_pair_values:
     .size numz_add_pair_values, .-numz_add_pair_values
 
 .text
+.hidden num_owned_allocate
+.hidden num_owned_release
     .p2align 4
     .globl numz_combine_short_values
     .hidden numz_combine_short_values
@@ -1037,7 +1039,7 @@ numz_sub_owned:
     jae .Lowned_combine_large_allocation
 .Lowned_combine_malloc:
     leaq 32(,%rax,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lowned_combine_failed
     movq %rax, %rbx
@@ -1363,12 +1365,20 @@ numz_mul_owned:
     movq (%rdx), %r9
     movq 16(%r8), %rax
     leaq -2(%rax), %r10
-    cmpq $6, %r10
+    cmpq $17, %r10
     ja .Lowned_product_heap_short
     movq 16(%r9), %rcx
     leaq -2(%rcx), %r10
-    cmpq $6, %r10
+    cmpq $17, %r10
     ja numz_mul_general_owned
+    /* Base products need no recursive workspace. Equal-owner squares retain fixed columns through nineteen words. */
+    cmpq $16, %rax
+    jb .Lowned_heap_product_scope
+    cmpq $16, %rcx
+    jb .Lowned_heap_product_scope
+    cmpq %r9, %r8
+    jne numz_mul_general_owned
+.Lowned_heap_product_scope:
     movq num_scope_current@gottpoff(%rip), %r10
     cmpq $0, %fs:(%r10)
     jne numz_mul_owned_fallback
@@ -1402,7 +1412,7 @@ numz_mul_owned:
     movq %r9, %r13
     addq %rcx, %rax
     leaq 32(,%rax,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lowned_heap_product_failed
     movq 16(%r12), %r10
@@ -1574,7 +1584,7 @@ numz_product_u128_owned:
     /* The fresh return slot retains the sign across allocation; publication clears this word. */
     movq %rax, 8(%rbx)
     movl $64, %edi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lowned_product_pair_failed
     movq %rax, %r11
@@ -1789,7 +1799,7 @@ numz_destroy_owned:
 .Ldestroy_owned_control:
     testb $8, %dil
     jnz .Ldestroy_owned_reusable
-    jmp free@PLT
+    jmp num_owned_release
 .Ldestroy_owned_reusable:
     movq numz_control_idle@gottpoff(%rip), %rax
     cmpq $0, %fs:(%rax)

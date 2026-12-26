@@ -294,28 +294,6 @@ int num_set_long(number_t *number, long value)
     return 0;
 }
 
-/* Compute both owned division results before replacing either caller-owned output. */
-int num_divmod(const number_t dividend, const number_t divisor,
-                  number_t *quotient, number_t *remainder)
-{
-    if (!num_integer_distinct_outputs(quotient, remainder))
-        return -1;
-    const number_backend_t *backend = num_backend_of(&dividend);
-    if (!backend || !num_is_valid(divisor))
-        return -1;
-    number_t q = num_new(), r = num_new();
-    if (!num_is_valid(q) || !num_is_valid(r) || !num_divmod_into(&dividend, &divisor, &q, &r)) {
-        num_destroy(&q);
-        num_destroy(&r);
-        return -1;
-    }
-    num_destroy(quotient);
-    num_destroy(remainder);
-    *quotient = q;
-    *remainder = r;
-    return 0;
-}
-
 /* Import private magnitudes through the existing concrete owner, promoting native storage only when needed. */
 bool num_set_words(number_t *value, const uint64_t *words, size_t count, bool negative)
 {

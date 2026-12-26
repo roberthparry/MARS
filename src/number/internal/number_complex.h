@@ -40,6 +40,46 @@ typedef enum _numc_component_t {
 } numc_component_t;
 
 /**
+ * @brief Return a reciprocal with independently rounded real and imaginary components.
+ * @param source Borrowed live owner, unchanged and never retained; exact components retain their existing policy.
+ * @param precision Valid significant binary budget for floating results.
+ * @return Independent owner released with numc_free(), or NULL with EINVAL/ENOMEM/EOVERFLOW/ERANGE
+ * on invalid arguments, exhausted rounding refinement or allocation failure. Finite floating quotients
+ * require an explicit rounding certificate; special values use the existing Cartesian limits.
+ * No source storage escapes; immutable independent calls are reentrant and defaults remain unchanged.
+ */
+numc_t *numc_inverse(const numc_t *source, size_t precision);
+
+/**
+ * @brief Attempt certified nearest-even rounding of a Cartesian elementary operation.
+ * @param value Borrowed live Cartesian input, unchanged and never retained.
+ * @param operation Valid elementary operation selector; unsupported enclosure families decline.
+ * @param precision Valid significant budget for both final coordinates.
+ * @param[out] result Required two-slot fresh destination, changed only on successful rounding.
+ * @return One for certified components, zero outside the enclosed domain, or minus one with
+ * EINVAL/ENOMEM/EOVERFLOW/ERANGE. Release successful components with numf_free(). They follow
+ * the caller's active temporary workspace, if any: escape them or capture a persistent parent
+ * before that workspace ends. No source/default mutation, retained scratch or host-mode change
+ * occurs. Independent immutable calls are reentrant; this entry never accepts agreement alone.
+ */
+int numc_elementary_enclosed_parts(const numc_t *value, unsigned operation, size_t precision, numf_t **result);
+
+/**
+ * @brief Attempt an enclosed principal Cartesian power, retaining exact unit-axis directions.
+ * @param base Borrowed live Cartesian base, unchanged and never retained.
+ * @param exponent Borrowed live Cartesian exponent, unchanged and never retained.
+ * @param precision Valid significant budget for each result coordinate.
+ * @param[out] result Required fresh destination, changed only on success; release with numc_free().
+ * @return One on success, zero outside the bounded enclosed domain or on ambiguous rounding,
+ * or minus one with EINVAL/ENOMEM/EOVERFLOW/ERANGE. Other exact, named, axial and large
+ * inputs retain the caller's general power path. Ordinary inputs use certified logarithm/exponential
+ * stages and a propagated component error bound. Exact quarter-turn powers of unit-axis bases
+ * retain signed zero structurally and refine only their non-zero radial factor. Independent immutable calls
+ * are reentrant; no source storage, temporary scratch or numerical default is retained or changed.
+ */
+int numc_power_bounded(const numc_t *base, const numc_t *exponent, size_t precision, numc_t **result);
+
+/**
  * @brief Inspect the independent component presentation of a complex owner.
  * @param value Borrowed valid owner, unchanged and never retained.
  * @param imaginary True selects the imaginary component; false selects the real component.
@@ -75,6 +115,19 @@ numc_t *numc_create(const numr_t *real, const numr_t *imaginary);
  * independently owned transfers are reentrant.
  */
 numc_t *numc_take(numr_t *real, numr_t *imaginary);
+
+/**
+ * @brief Transfer completed real components with an already established finite working precision.
+ * @param[in,out] real Required live owned component, cleared only after a complete successful transfer.
+ * @param[in,out] imaginary Required distinct owned component with the same transfer policy.
+ * @param precision Valid working budget already applied to every floating component by the caller.
+ * @return Independent numc_free() owner, or NULL with EINVAL/ENOMEM and both components unchanged.
+ * A floating component makes the known budget stable metadata; two exact components retain zero
+ * stored precision and their usual default policy. No numerical rounding, component copying, named
+ * regeneration or default/host-mode change occurs. Do not use this transfer for unrounded input
+ * components with different budgets. Independent calls are reentrant.
+ */
+numc_t *numc_take_work(numr_t *real, numr_t *imaginary, size_t precision);
 
 /**
  * @brief Round an ordinary floating Cartesian pair without manufacturing component owners.
@@ -281,6 +334,58 @@ numc_t *numc_sqrt_real(const numr_t *value, size_t precision);
  * components remain exact; no partial result escapes and independent calls are reentrant.
  */
 numc_t *numc_binary(const numc_t *left, const numc_t *right, numr_operation_t operation, size_t precision);
+
+/**
+ * @brief Attempt a directly embedded sum of two ordinary finite Cartesian pairs.
+ * @param sources Validated borrowed views ordered left real/imaginary, then right real/imaginary.
+ * @param subtract Subtract the right pair when true; otherwise add it.
+ * @param precision Valid independent nearest-even significant-bit budget for both coordinates.
+ * @param[out] result Required fresh destination, unchanged unless the complete result is accepted.
+ * @return One with an independent numc_free() owner, zero for an exact alignment exceeding the bounded
+ * scratch span, or minus one with ENOMEM/EOVERFLOW. No source or scratch address escapes; signed zeros,
+ * caller precision and host mode are preserved. Immutable independent calls are reentrant.
+ */
+int numc_sum_float_views(const numf_view_t *sources, bool subtract, size_t precision, numc_t **result);
+
+/**
+ * @brief Borrow four ordinary finite coordinates from a complex operand pair.
+ * @param left Borrowed live complex owner, unchanged and never retained.
+ * @param right Borrowed live complex owner, unchanged; may equal left.
+ * @param[out] views Required four-view span, ordered left real/imaginary then right real/imaginary.
+ * @return True when all coordinates are ordinary finite floats; false otherwise, with the destination
+ * span unspecified. Accepted words expire with their original owners. No allocation, ownership transfer,
+ * errno, default or host-mode change occurs. Independent immutable calls are reentrant.
+ */
+bool numc_borrow_binary_views(const numc_t *left, const numc_t *right, numf_view_t *views);
+
+/**
+ * @brief Attempt ordinary floating Cartesian multiplication followed by separately rounded accumulation.
+ * @param accumulator Borrowed live complex owner, unchanged and never retained.
+ * @param left Borrowed live complex multiplier, unchanged; may equal either other input.
+ * @param right Borrowed live complex multiplier, unchanged.
+ * @param subtract Subtract the rounded product when true; otherwise add it.
+ * @param[out] result Required fresh slot, changed only when handled; release its independent owner with numc_free().
+ * @return One on success, zero for exact/named/non-finite coordinates with result unchanged, or minus one with
+ * NULL output on allocation/range failure. The product uses the wider multiplier precision, and the final
+ * sum uses the wider product/accumulator precision. No single-rounding replacement is made. Scratch never
+ * escapes, inputs and defaults are preserved, and immutable independent calls are reentrant.
+ */
+int numc_accumulate_floats(const numc_t *accumulator, const numc_t *left, const numc_t *right,
+                             bool subtract, numc_t **result);
+
+/**
+ * @brief Attempt a positive integer power of ordinary finite Cartesian coordinates with certified rounding.
+ * @param value Borrowed live complex owner, unchanged and never retained.
+ * @param exponent Positive integer order; this bounded path admits orders two through sixty-four.
+ * @param precision Valid final significant binary bits, applied independently to both components.
+ * @param[out] result Required fresh destination changed only on acceptance; release its owner with numc_free().
+ * @return One when both absolute-error enclosures round identically, zero for exact/named/special
+ * components, axes, ambiguous zeros or work exceeding 65504 bits, or minus one with
+ * EINVAL/ENOMEM/EOVERFLOW on failure. Decline preserves result. Original source digits determine
+ * every retry; no approximate component is snapped to zero. Scratch never escapes and the returned
+ * parent owns its components independently. Defaults and host mode are unchanged; immutable calls are reentrant.
+ */
+int numc_integer_power_bounded(const numc_t *value, unsigned long exponent, size_t precision, numc_t **result);
 
 /**
  * @brief Combine a real scalar with a complex value using scalar-aware arithmetic.

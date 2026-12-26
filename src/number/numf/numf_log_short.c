@@ -11,6 +11,7 @@
  * fit another64 units. Each borrowed224-bit anchor contributes below two grid units. Scaling
  * ln(2) by an exponent E leaves fewer than |E|+128 grid units. For |E|<=2048 the wider
  * grid stays below2^-146 absolutely; the shorter grid reports its corresponding absolute exponent.
+ * Scalar and enclosing elementary families share a final endpoint decision for work up to96 bits.
  */
 #include <errno.h>
 #include <limits.h>
@@ -297,6 +298,19 @@ int numf_log_short_work(const numr_t *original, numf_t **result, __int128 *radiu
         *result = value;
         *radius = grid.radius;
     }
+    return status;
+}
+
+/* Endpoint agreement turns the shared work radius into a rounded result without a second logarithm. */
+int numf_log_short_enclosed(const numf_t *source, size_t precision, numf_t **result)
+{
+    if (!source || !result || !num_precision_valid(precision)) { errno = EINVAL; return -1; }
+    if (precision > 96 || numf_is_named(source) || numf_endpoint_kind(source) == NUMF_ENDPOINT_ONE) return 0;
+    numf_t *value = NULL;
+    __int128 radius;
+    int status = numf_log_short_value_work(source, &value, &radius);
+    if (status > 0) status = numf_round_absolute(value, radius, precision, result);
+    numf_free(value);
     return status;
 }
 

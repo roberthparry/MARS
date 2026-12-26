@@ -1842,7 +1842,6 @@ L_0(1) = 0.7102431859378909
 | `num_is_prime(n)` | Returns `true` when `n` passes the library's primality test. |
 | `num_prove_prime(n)` | Returns `PRIME`, `COMPOSITE`, or `UNKNOWN` according to the proof result. |
 | `num_next_prime(n)` | Returns the least prime strictly greater than `n`. |
-
 | `num_prev_prime(n)` | Returns the greatest prime strictly less than `n`. |
 | `num_factors(n)` | Returns the exact prime factorisation as an owned `number_factors_t`. |
 | `num_bit_length(n)` | Returns the number of significant bits in the absolute integer value. |
@@ -2345,9 +2344,9 @@ elementary, and special-function workload used to track numeric performance.
 The dated tables below retain the implementation and protocol measured in each
 pass. Archived GNU-backed results remain historical evidence; newer native
 measurements identify their independent reference libraries separately. The
-[optimised arithmetic comparisons](#optimised-native-arithmetic-26-december-2026)
-give the latest focused timings and show which measured cases still exceed the
-native implementation's 1.01× elapsed-time target.
+[latest native comparisons](#further-native-arithmetic-comparisons-26-december-2026)
+distinguish the broad sweep from its confirmations and give the current qualification
+against the native implementation's 1.01× elapsed-time target.
 
 The dedicated `number_t` maths benchmark includes matching timing cases at:
 
@@ -2638,12 +2637,928 @@ Stirling-polynomial references, complex branches, high weights and orders,
 mid-block near-pole inputs, repeated calls and computation cancellation cover
 these paths at the requested precision.
 
-### Optimised native arithmetic, 26 December 2026
+### Further native arithmetic comparisons, 26 December 2026
+
+Further measurements cover bounded owner recycling, separately rounded accumulation,
+short Cartesian arguments, bounded logarithms, dense Bessel recurrences and exact
+factorials. These are additional observations, rather than a replacement for the
+older generated full-catalogue tables. The **latest comparison for each of 647 matched
+native cases meets the 1.01× limit**, without timing-outlier flags; the highest ratio is **1.0008×**.
+This qualification combines the broad sweep and subsequent confirmations, rather than claiming
+that one uninterrupted sweep recorded no losses. Functions without a direct reference are outside this count.
+
+The latest broad direct-reference sweep, local run **136**, matched **640 native results**
+exactly: **629 timings** met the target and **11** exceeded it. Eleven matched pairs carried
+timing warnings; two of those were losses. Their recorded samples and flags remain
+available; flagged observations do not establish an accepted performance baseline.
+This sweep used 31 samples and excluded zeta: that many evaluations of its 4096-bit MPFR reference take longer
+than the unchanged 15-second deadline. Background indexing was also active during this sweep.
+Run **137** rechecked every profile of the affected operations with 63 samples, followed by
+101-sample confirmations in runs **138–148** for the remaining misses and flagged pairs.
+Run **149** separately confirmed all seven native zeta profiles with seven samples, within the
+unchanged deadline. Taking the latest observation for each case across runs **136–149** gives
+the 647-case qualification above. Separate fixed `qfloat` and `qcomplex` accuracy discrepancies
+remain recorded outside these native counts.
+
+<!-- MARS-OPTIMISED-NUMBER:BEGIN -->
+#### Complete optimised comparison tables
+
+These **647 rows** contain the actual paired median times from the latest observation for each matched native case
+in local runs **136–149**, on the Intel N95. They include every matched native profile in the broad sweep and the
+separate zeta comparison. They combine confirmations from several runs, rather than describing one uninterrupted
+zero-loss sweep.
+
+Ratios are **MARS time / reference time**. A ratio below **1.0000×** favours MARS; every row is within **1.01×**,
+with no timing-outlier flag. Within each row, operands, output precision, sample count and timing protocol match.
+Fresh result creation is timed; parsing, validation and final disposal are outside the timer. Original unsuccessful
+and flagged observations remain recorded.
+
+References are **GMP 6.3.0**, **MPFR 4.2.2** and **MPC 1.3.1**. The reference-method column identifies compositions
+explicitly. Inputs retain their captured real or complex spelling; long exact inputs wrap without dropping digits.
+Run identifiers belong to the isolated local comparison database, independently of full-catalogue run 389 below.
+Functions without a matched direct-reference observation and standalone `qfloat`/`qcomplex` results are outside
+these tables.
+
+#### Native Number, 53 bits compared with MPFR
+
+| Operation | Inputs | Precision | MARS | MPFR | MARS/MPFR | Samples | Local run | Reference method |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| Ei | 2.345678 | 53 bits | 4.5 µs | 13.3 µs | 0.3363× | 31 | 136 | direct |
+| abs | 0.7 | 53 bits | 12.9 ns | 37.0 ns | 0.3483× | 31 | 136 | direct |
+| acos | 0.7 | 53 bits | 4.2 µs | 4.4 µs | 0.9484× | 31 | 136 | direct |
+| acosh | 2.345 | 53 bits | 982.8 ns | 1.4 µs | 0.6842× | 31 | 136 | direct |
+| add | 0.7, 0.7 | 53 bits | 27.9 ns | 44.8 ns | 0.6226× | 63 | 137 | direct |
+| addmul | 0.7, 0.7, 0.7 | 53 bits | 43.7 ns | 85.6 ns | 0.5107× | 31 | 136 | composition |
+| asin | 0.7 | 53 bits | 1.7 µs | 3.2 µs | 0.5260× | 31 | 136 | direct |
+| asinh | 0.7 | 53 bits | 801.6 ns | 1.4 µs | 0.5575× | 31 | 136 | direct |
+| atan | 0.7 | 53 bits | 1.1 µs | 2.8 µs | 0.4163× | 31 | 136 | direct |
+| atan2 | 0.5, -0.75 | 53 bits | 1.1 µs | 1.1 µs | 0.9479× | 31 | 136 | direct |
+| atanh | 0.7 | 53 bits | 791.6 ns | 1.5 µs | 0.5450× | 31 | 136 | direct |
+| bessel_J | 2, 0.7 | 53 bits | 1.5 µs | 2.3 µs | 0.6665× | 63 | 137 | direct |
+| bessel_Y | 2, 0.7 | 53 bits | 8.9 µs | 9.1 µs | 0.9788× | 31 | 136 | direct |
+| beta | 2.3, 4.5 | 53 bits | 26.6 µs | 79.6 µs | 0.3341× | 31 | 136 | direct |
+| ceil | 0.7 | 53 bits | 26.7 ns | 42.4 ns | 0.6309× | 31 | 136 | direct |
+| conj | 0.7 | 53 bits | 6.4 ns | 34.2 ns | 0.1866× | 63 | 137 | direct |
+| cos | 0.7 | 53 bits | 550.7 ns | 793.8 ns | 0.6938× | 31 | 136 | direct |
+| cosec | 0.7 | 53 bits | 578.6 ns | 1.2 µs | 0.4722× | 31 | 136 | direct |
+| cosech | 0.7 | 53 bits | 591.1 ns | 1.3 µs | 0.4587× | 31 | 136 | direct |
+| cosh | 0.7 | 53 bits | 477.8 ns | 1.2 µs | 0.3964× | 31 | 136 | direct |
+| cot | 0.7 | 53 bits | 854.8 ns | 1.5 µs | 0.5689× | 31 | 136 | direct |
+| coth | 0.7 | 53 bits | 858.9 ns | 1.7 µs | 0.5065× | 31 | 136 | direct |
+| cubrt | 0.7 | 53 bits | 265.5 ns | 519.1 ns | 0.5115× | 101 | 140 | direct |
+| digamma | 2.345 | 53 bits | 2.7 µs | 23.0 µs | 0.1164× | 31 | 136 | direct |
+| dilog | 0.7 | 53 bits | 3.1 µs | 14.1 µs | 0.2203× | 31 | 136 | direct |
+| div | 0.7, 0.7 | 53 bits | 29.9 ns | 44.2 ns | 0.6754× | 31 | 136 | direct |
+| erf | 0.7 | 53 bits | 230.0 ns | 4.0 µs | 0.0577× | 31 | 136 | direct |
+| erfc | 0.7 | 53 bits | 222.0 ns | 4.8 µs | 0.0462× | 31 | 136 | direct |
+| exp | 1.23456789 | 53 bits | 793.5 ns | 1.3 µs | 0.5965× | 31 | 136 | direct |
+| exp10 | 0.7 | 53 bits | 1.1 µs | 3.4 µs | 0.3109× | 31 | 136 | direct |
+| exp2 | 0.7 | 53 bits | 917.3 ns | 1.7 µs | 0.5450× | 63 | 137 | direct |
+| expm1 | 0.7 | 53 bits | 1.1 µs | 1.3 µs | 0.8933× | 63 | 137 | direct |
+| floor | 0.7 | 53 bits | 26.6 ns | 37.4 ns | 0.7121× | 31 | 136 | direct |
+| gamma | 2.345 | 53 bits | 3.5 µs | 8.9 µs | 0.3867× | 31 | 136 | direct |
+| hypot | 0.7, 1.2 | 53 bits | 186.6 ns | 275.7 ns | 0.6768× | 31 | 136 | direct |
+| inv | 0.7 | 53 bits | 21.9 ns | 108.6 ns | 0.2014× | 63 | 137 | direct |
+| lg | 2.345678 | 53 bits | 989.8 ns | 2.6 µs | 0.3736× | 31 | 136 | direct |
+| lgamma | 2.345 | 53 bits | 1.8 µs | 7.6 µs | 0.2398× | 31 | 136 | direct |
+| ln | 2.345678 | 53 bits | 484.1 ns | 1.2 µs | 0.4027× | 31 | 136 | direct |
+| log | 2.345678 | 53 bits | 576.9 ns | 1.5 µs | 0.3904× | 101 | 145 | direct |
+| log10 | 2.345678 | 53 bits | 1.3 µs | 4.1 µs | 0.3110× | 31 | 136 | direct |
+| log1p | 0.7 | 53 bits | 1.3 µs | 1.7 µs | 0.7724× | 31 | 136 | direct |
+| log2 | 2.345678 | 53 bits | 1.2 µs | 1.8 µs | 0.6506× | 63 | 137 | direct |
+| mul | 0.7, 0.7 | 53 bits | 33.8 ns | 57.9 ns | 0.5837× | 31 | 136 | direct |
+| neg | 0.7 | 53 bits | 13.5 ns | 33.6 ns | 0.4002× | 31 | 136 | direct |
+| pow | 1.23456789, 3.5 | 53 bits | 442.0 ns | 3.3 µs | 0.1336× | 31 | 136 | direct |
+| pow_int | 1.23456789, 3 | 53 bits | 139.4 ns | 257.9 ns | 0.5407× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789, 3 | 53 bits | 120.7 ns | 257.2 ns | 0.4692× | 31 | 136 | direct |
+| round | 0.7 | 53 bits | 33.2 ns | 93.1 ns | 0.3562× | 31 | 136 | direct |
+| sec | 0.7 | 53 bits | 697.4 ns | 1.0 µs | 0.6864× | 31 | 136 | direct |
+| sech | 0.7 | 53 bits | 693.3 ns | 1.4 µs | 0.4957× | 31 | 136 | direct |
+| sin | 0.567 | 53 bits | 398.6 ns | 1.0 µs | 0.3801× | 31 | 136 | direct |
+| sinh | 0.7 | 53 bits | 444.4 ns | 1.1 µs | 0.3906× | 31 | 136 | direct |
+| sqr | 0.7 | 53 bits | 21.9 ns | 45.4 ns | 0.4823× | 63 | 137 | direct |
+| sqrt | 1.23456789 | 53 bits | 20.1 ns | 52.1 ns | 0.3859× | 63 | 137 | direct |
+| sub | 0.7, 0.7 | 53 bits | 14.0 ns | 33.0 ns | 0.4252× | 31 | 136 | direct |
+| submul | 0.7, 0.7, 0.7 | 53 bits | 58.3 ns | 96.3 ns | 0.6053× | 31 | 136 | composition |
+| tan | 0.7 | 53 bits | 696.2 ns | 1.2 µs | 0.5857× | 31 | 136 | direct |
+| tanh | 0.7 | 53 bits | 692.4 ns | 1.4 µs | 0.5091× | 31 | 136 | direct |
+| zeta | 2.345 | 53 bits | 51.0 µs | 88.5 µs | 0.5757× | 7 | 149 | direct |
+
+#### Native Number real compared with MPFR
+
+| Operation | Inputs | Precision | MARS | MPFR | MARS/MPFR | Samples | Local run | Reference method |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| Ei | 2.345678 | 256 bits | 13.4 µs | 42.7 µs | 0.3143× | 31 | 136 | direct |
+| Ei | 2.345678 | 512 bits | 39.4 µs | 90.5 µs | 0.4353× | 31 | 136 | direct |
+| Ei | 2.345678 | 768 bits | 60.5 µs | 120.3 µs | 0.5024× | 31 | 136 | direct |
+| Ei | 2.345678 | 1024 bits | 105.4 µs | 179.4 µs | 0.5874× | 31 | 136 | direct |
+| Ei | 2.345678 | 2048 bits | 516.3 µs | 622.8 µs | 0.8290× | 31 | 136 | direct |
+| Ei | 2.345678 | 4096 bits | 2.556 ms | 2.897 ms | 0.8823× | 31 | 136 | direct |
+| abs | 0.7 | 256 bits | 13.5 ns | 33.9 ns | 0.3984× | 31 | 136 | direct |
+| abs | 0.7 | 512 bits | 14.4 ns | 33.2 ns | 0.4324× | 31 | 136 | direct |
+| abs | 0.7 | 768 bits | 14.9 ns | 35.2 ns | 0.4231× | 31 | 136 | direct |
+| abs | 0.7 | 1024 bits | 16.9 ns | 39.4 ns | 0.4304× | 31 | 136 | direct |
+| abs | 0.7 | 2048 bits | 19.9 ns | 44.5 ns | 0.4461× | 31 | 136 | direct |
+| abs | 0.7 | 4096 bits | 33.2 ns | 140.2 ns | 0.2369× | 31 | 136 | direct |
+| acos | 0.7 | 256 bits | 7.8 µs | 17.0 µs | 0.4596× | 31 | 136 | direct |
+| acos | 0.7 | 512 bits | 11.3 µs | 27.4 µs | 0.4116× | 31 | 136 | direct |
+| acos | 0.7 | 768 bits | 14.3 µs | 35.8 µs | 0.3987× | 31 | 136 | direct |
+| acos | 0.7 | 1024 bits | 23.3 µs | 62.0 µs | 0.3764× | 31 | 136 | direct |
+| acos | 0.7 | 2048 bits | 67.4 µs | 116.2 µs | 0.5797× | 31 | 136 | direct |
+| acos | 0.7 | 4096 bits | 227.8 µs | 435.9 µs | 0.5225× | 31 | 136 | direct |
+| acosh | 2.345 | 256 bits | 3.2 µs | 5.7 µs | 0.5568× | 31 | 136 | direct |
+| acosh | 2.345 | 512 bits | 5.6 µs | 9.5 µs | 0.5869× | 31 | 136 | direct |
+| acosh | 2.345 | 768 bits | 9.1 µs | 17.6 µs | 0.5195× | 31 | 136 | direct |
+| acosh | 2.345 | 1024 bits | 16.1 µs | 20.5 µs | 0.7837× | 31 | 136 | direct |
+| acosh | 2.345 | 2048 bits | 36.7 µs | 43.1 µs | 0.8501× | 31 | 136 | direct |
+| acosh | 2.345 | 4096 bits | 146.0 µs | 150.5 µs | 0.9706× | 31 | 136 | direct |
+| add | 0.7, 0.7 | 256 bits | 33.0 ns | 76.6 ns | 0.4313× | 63 | 137 | direct |
+| add | 0.7, 0.7 | 512 bits | 30.9 ns | 64.5 ns | 0.4788× | 63 | 137 | direct |
+| add | 0.7, 0.7 | 768 bits | 31.6 ns | 70.0 ns | 0.4509× | 63 | 137 | direct |
+| add | 0.7, 0.7 | 1024 bits | 33.2 ns | 72.4 ns | 0.4582× | 63 | 137 | direct |
+| add | 0.7, 0.7 | 2048 bits | 40.1 ns | 101.8 ns | 0.3942× | 63 | 137 | direct |
+| add | 0.7, 0.7 | 4096 bits | 49.6 ns | 308.5 ns | 0.1608× | 63 | 137 | direct |
+| addmul | 0.7, 0.7, 0.7 | 256 bits | 112.3 ns | 140.0 ns | 0.8021× | 31 | 136 | composition |
+| addmul | 0.7, 0.7, 0.7 | 512 bits | 202.8 ns | 220.0 ns | 0.9219× | 31 | 136 | composition |
+| addmul | 0.7, 0.7, 0.7 | 768 bits | 295.7 ns | 332.8 ns | 0.8885× | 31 | 136 | composition |
+| addmul | 0.7, 0.7, 0.7 | 1024 bits | 367.0 ns | 401.7 ns | 0.9136× | 31 | 136 | composition |
+| addmul | 0.7, 0.7, 0.7 | 2048 bits | 714.3 ns | 1.0 µs | 0.6840× | 31 | 136 | composition |
+| addmul | 0.7, 0.7, 0.7 | 4096 bits | 1.7 µs | 3.4 µs | 0.4972× | 31 | 136 | composition |
+| asin | 0.7 | 256 bits | 5.4 µs | 16.4 µs | 0.3281× | 31 | 136 | direct |
+| asin | 0.7 | 512 bits | 10.1 µs | 29.6 µs | 0.3423× | 31 | 136 | direct |
+| asin | 0.7 | 768 bits | 12.6 µs | 38.0 µs | 0.3321× | 31 | 136 | direct |
+| asin | 0.7 | 1024 bits | 18.3 µs | 54.4 µs | 0.3353× | 31 | 136 | direct |
+| asin | 0.7 | 2048 bits | 64.7 µs | 123.5 µs | 0.5241× | 31 | 136 | direct |
+| asin | 0.7 | 4096 bits | 253.6 µs | 379.1 µs | 0.6689× | 31 | 136 | direct |
+| asinh | 0.7 | 256 bits | 2.9 µs | 5.7 µs | 0.5197× | 31 | 136 | direct |
+| asinh | 0.7 | 512 bits | 6.0 µs | 10.2 µs | 0.5892× | 31 | 136 | direct |
+| asinh | 0.7 | 768 bits | 9.5 µs | 14.0 µs | 0.6811× | 31 | 136 | direct |
+| asinh | 0.7 | 1024 bits | 15.0 µs | 18.7 µs | 0.8010× | 31 | 136 | direct |
+| asinh | 0.7 | 2048 bits | 47.2 µs | 59.0 µs | 0.7998× | 31 | 136 | direct |
+| asinh | 0.7 | 4096 bits | 131.0 µs | 139.8 µs | 0.9373× | 31 | 136 | direct |
+| atan | 0.7 | 256 bits | 3.5 µs | 13.8 µs | 0.2567× | 31 | 136 | direct |
+| atan | 0.7 | 512 bits | 8.3 µs | 25.1 µs | 0.3314× | 31 | 136 | direct |
+| atan | 0.7 | 768 bits | 11.1 µs | 32.0 µs | 0.3471× | 31 | 136 | direct |
+| atan | 0.7 | 1024 bits | 20.5 µs | 48.2 µs | 0.4260× | 31 | 136 | direct |
+| atan | 0.7 | 2048 bits | 59.0 µs | 117.6 µs | 0.5019× | 31 | 136 | direct |
+| atan | 0.7 | 4096 bits | 224.3 µs | 358.3 µs | 0.6260× | 31 | 136 | direct |
+| atan2 | 0.5, -0.75 | 256 bits | 6.5 µs | 15.9 µs | 0.4089× | 31 | 136 | direct |
+| atan2 | 0.5, -0.75 | 512 bits | 9.2 µs | 26.9 µs | 0.3431× | 31 | 136 | direct |
+| atan2 | 0.5, -0.75 | 768 bits | 11.8 µs | 34.1 µs | 0.3468× | 31 | 136 | direct |
+| atan2 | 0.5, -0.75 | 1024 bits | 18.9 µs | 63.2 µs | 0.2984× | 31 | 136 | direct |
+| atan2 | 0.5, -0.75 | 2048 bits | 63.3 µs | 121.8 µs | 0.5194× | 31 | 136 | direct |
+| atan2 | 0.5, -0.75 | 4096 bits | 224.5 µs | 363.7 µs | 0.6171× | 31 | 136 | direct |
+| atanh | 0.7 | 256 bits | 2.8 µs | 5.5 µs | 0.5034× | 31 | 136 | direct |
+| atanh | 0.7 | 512 bits | 5.5 µs | 10.4 µs | 0.5262× | 31 | 136 | direct |
+| atanh | 0.7 | 768 bits | 8.4 µs | 14.3 µs | 0.5874× | 31 | 136 | direct |
+| atanh | 0.7 | 1024 bits | 16.8 µs | 24.2 µs | 0.6952× | 31 | 136 | direct |
+| atanh | 0.7 | 2048 bits | 39.0 µs | 49.5 µs | 0.7886× | 31 | 136 | direct |
+| atanh | 0.7 | 4096 bits | 131.6 µs | 139.2 µs | 0.9455× | 31 | 136 | direct |
+| bessel_J | 2, 0.7 | 256 bits | 4.7 µs | 6.7 µs | 0.7001× | 63 | 137 | direct |
+| bessel_J | 2, 0.7 | 512 bits | 12.6 µs | 16.3 µs | 0.7731× | 63 | 137 | direct |
+| bessel_J | 2, 0.7 | 768 bits | 22.5 µs | 28.5 µs | 0.7886× | 63 | 137 | direct |
+| bessel_J | 2, 0.7 | 1024 bits | 41.2 µs | 49.1 µs | 0.8382× | 63 | 137 | direct |
+| bessel_J | 2, 0.7 | 2048 bits | 172.2 µs | 202.9 µs | 0.8487× | 63 | 137 | direct |
+| bessel_J | 2, 0.7 | 4096 bits | 838.8 µs | 877.9 µs | 0.9555× | 63 | 137 | direct |
+| bessel_Y | 2, 0.7 | 256 bits | 26.5 µs | 29.6 µs | 0.8956× | 31 | 136 | direct |
+| bessel_Y | 2, 0.7 | 512 bits | 52.0 µs | 68.7 µs | 0.7560× | 31 | 136 | direct |
+| bessel_Y | 2, 0.7 | 768 bits | 86.2 µs | 121.3 µs | 0.7113× | 31 | 136 | direct |
+| bessel_Y | 2, 0.7 | 1024 bits | 149.7 µs | 236.0 µs | 0.6343× | 31 | 136 | direct |
+| bessel_Y | 2, 0.7 | 2048 bits | 488.8 µs | 859.4 µs | 0.5688× | 31 | 136 | direct |
+| bessel_Y | 2, 0.7 | 4096 bits | 1.658 ms | 4.120 ms | 0.4025× | 31 | 136 | direct |
+| beta | 2.3, 4.5 | 256 bits | 95.1 µs | 114.3 µs | 0.8318× | 31 | 136 | direct |
+| beta | 2.3, 4.5 | 512 bits | 214.6 µs | 276.7 µs | 0.7755× | 31 | 136 | direct |
+| beta | 2.3, 4.5 | 768 bits | 319.5 µs | 505.0 µs | 0.6326× | 31 | 136 | direct |
+| beta | 2.3, 4.5 | 1024 bits | 635.8 µs | 926.8 µs | 0.6860× | 31 | 136 | direct |
+| beta | 2.3, 4.5 | 2048 bits | 2.148 ms | 3.491 ms | 0.6151× | 31 | 136 | direct |
+| beta | 2.3, 4.5 | 4096 bits | 10.884 ms | 17.530 ms | 0.6209× | 31 | 136 | direct |
+| ceil | 0.7 | 256 bits | 35.6 ns | 44.4 ns | 0.8004× | 31 | 136 | direct |
+| ceil | 0.7 | 512 bits | 35.0 ns | 45.6 ns | 0.7675× | 31 | 136 | direct |
+| ceil | 0.7 | 768 bits | 28.5 ns | 46.8 ns | 0.6099× | 31 | 136 | direct |
+| ceil | 0.7 | 1024 bits | 25.5 ns | 54.2 ns | 0.4711× | 31 | 136 | direct |
+| ceil | 0.7 | 2048 bits | 25.8 ns | 58.1 ns | 0.4436× | 31 | 136 | direct |
+| ceil | 0.7 | 4096 bits | 26.3 ns | 156.4 ns | 0.1682× | 31 | 136 | direct |
+| conj | 0.7 | 256 bits | 15.3 ns | 37.5 ns | 0.4097× | 63 | 137 | direct |
+| conj | 0.7 | 512 bits | 18.9 ns | 38.6 ns | 0.4888× | 63 | 137 | direct |
+| conj | 0.7 | 768 bits | 18.2 ns | 40.8 ns | 0.4445× | 63 | 137 | direct |
+| conj | 0.7 | 1024 bits | 20.7 ns | 38.9 ns | 0.5309× | 63 | 137 | direct |
+| conj | 0.7 | 2048 bits | 25.2 ns | 52.0 ns | 0.4845× | 63 | 137 | direct |
+| conj | 0.7 | 4096 bits | 35.7 ns | 162.3 ns | 0.2198× | 63 | 137 | direct |
+| cos | 0.7 | 256 bits | 2.5 µs | 2.7 µs | 0.9269× | 31 | 136 | direct |
+| cos | 0.7 | 512 bits | 4.2 µs | 5.4 µs | 0.7832× | 31 | 136 | direct |
+| cos | 0.7 | 768 bits | 7.0 µs | 8.5 µs | 0.8247× | 31 | 136 | direct |
+| cos | 0.7 | 1024 bits | 12.4 µs | 13.3 µs | 0.9341× | 31 | 136 | direct |
+| cos | 0.7 | 2048 bits | 37.3 µs | 42.3 µs | 0.8818× | 31 | 136 | direct |
+| cos | 0.7 | 4096 bits | 126.8 µs | 180.4 µs | 0.7030× | 31 | 136 | direct |
+| cosec | 0.7 | 256 bits | 2.6 µs | 3.7 µs | 0.6872× | 31 | 136 | direct |
+| cosec | 0.7 | 512 bits | 5.9 µs | 6.7 µs | 0.8835× | 31 | 136 | direct |
+| cosec | 0.7 | 768 bits | 8.6 µs | 12.3 µs | 0.6972× | 31 | 136 | direct |
+| cosec | 0.7 | 1024 bits | 14.4 µs | 16.3 µs | 0.8867× | 31 | 136 | direct |
+| cosec | 0.7 | 2048 bits | 39.5 µs | 49.6 µs | 0.7963× | 31 | 136 | direct |
+| cosec | 0.7 | 4096 bits | 161.9 µs | 215.2 µs | 0.7525× | 31 | 136 | direct |
+| cosech | 0.7 | 256 bits | 2.6 µs | 3.6 µs | 0.7205× | 31 | 136 | direct |
+| cosech | 0.7 | 512 bits | 5.2 µs | 6.6 µs | 0.7837× | 31 | 136 | direct |
+| cosech | 0.7 | 768 bits | 7.9 µs | 10.6 µs | 0.7468× | 31 | 136 | direct |
+| cosech | 0.7 | 1024 bits | 13.7 µs | 17.9 µs | 0.7657× | 31 | 136 | direct |
+| cosech | 0.7 | 2048 bits | 39.7 µs | 51.8 µs | 0.7670× | 31 | 136 | direct |
+| cosech | 0.7 | 4096 bits | 124.1 µs | 185.6 µs | 0.6687× | 31 | 136 | direct |
+| cosh | 0.7 | 256 bits | 2.1 µs | 3.1 µs | 0.6872× | 31 | 136 | direct |
+| cosh | 0.7 | 512 bits | 4.0 µs | 6.0 µs | 0.6622× | 31 | 136 | direct |
+| cosh | 0.7 | 768 bits | 6.8 µs | 10.1 µs | 0.6721× | 31 | 136 | direct |
+| cosh | 0.7 | 1024 bits | 11.3 µs | 17.5 µs | 0.6419× | 31 | 136 | direct |
+| cosh | 0.7 | 2048 bits | 37.5 µs | 51.4 µs | 0.7310× | 31 | 136 | direct |
+| cosh | 0.7 | 4096 bits | 127.4 µs | 196.4 µs | 0.6489× | 31 | 136 | direct |
+| cot | 0.7 | 256 bits | 2.9 µs | 4.2 µs | 0.6806× | 31 | 136 | direct |
+| cot | 0.7 | 512 bits | 5.1 µs | 7.2 µs | 0.7115× | 31 | 136 | direct |
+| cot | 0.7 | 768 bits | 7.9 µs | 11.1 µs | 0.7125× | 31 | 136 | direct |
+| cot | 0.7 | 1024 bits | 14.0 µs | 17.9 µs | 0.7834× | 31 | 136 | direct |
+| cot | 0.7 | 2048 bits | 41.1 µs | 49.6 µs | 0.8293× | 31 | 136 | direct |
+| cot | 0.7 | 4096 bits | 134.0 µs | 187.5 µs | 0.7145× | 31 | 136 | direct |
+| coth | 0.7 | 256 bits | 2.9 µs | 3.7 µs | 0.7808× | 31 | 136 | direct |
+| coth | 0.7 | 512 bits | 5.5 µs | 8.1 µs | 0.6772× | 31 | 136 | direct |
+| coth | 0.7 | 768 bits | 8.2 µs | 11.3 µs | 0.7288× | 31 | 136 | direct |
+| coth | 0.7 | 1024 bits | 14.2 µs | 18.7 µs | 0.7581× | 31 | 136 | direct |
+| coth | 0.7 | 2048 bits | 41.0 µs | 53.5 µs | 0.7674× | 31 | 136 | direct |
+| coth | 0.7 | 4096 bits | 165.9 µs | 197.5 µs | 0.8400× | 31 | 136 | direct |
+| cubrt | 0.7 | 256 bits | 701.3 ns | 906.9 ns | 0.7733× | 31 | 136 | direct |
+| cubrt | 0.7 | 512 bits | 888.4 ns | 1.3 µs | 0.6750× | 31 | 136 | direct |
+| cubrt | 0.7 | 768 bits | 1.2 µs | 1.5 µs | 0.7925× | 31 | 136 | direct |
+| cubrt | 0.7 | 1024 bits | 1.5 µs | 2.1 µs | 0.7128× | 31 | 136 | direct |
+| cubrt | 0.7 | 2048 bits | 3.0 µs | 3.6 µs | 0.8281× | 31 | 136 | direct |
+| cubrt | 0.7 | 4096 bits | 7.7 µs | 8.8 µs | 0.8783× | 31 | 136 | direct |
+| digamma | 2.345 | 256 bits | 31.1 µs | 133.5 µs | 0.2331× | 31 | 136 | direct |
+| digamma | 2.345 | 512 bits | 79.3 µs | 332.7 µs | 0.2383× | 31 | 136 | direct |
+| digamma | 2.345 | 768 bits | 122.3 µs | 580.7 µs | 0.2106× | 31 | 136 | direct |
+| digamma | 2.345 | 1024 bits | 267.9 µs | 1.164 ms | 0.2302× | 31 | 136 | direct |
+| digamma | 2.345 | 2048 bits | 678.9 µs | 4.893 ms | 0.1387× | 31 | 136 | direct |
+| digamma | 2.345 | 4096 bits | 2.775 ms | 21.853 ms | 0.1270× | 31 | 136 | direct |
+| dilog | 0.7 | 256 bits | 27.4 µs | 114.7 µs | 0.2390× | 31 | 136 | direct |
+| dilog | 0.7 | 512 bits | 52.8 µs | 292.7 µs | 0.1803× | 31 | 136 | direct |
+| dilog | 0.7 | 768 bits | 88.2 µs | 505.5 µs | 0.1746× | 31 | 136 | direct |
+| dilog | 0.7 | 1024 bits | 150.7 µs | 959.2 µs | 0.1571× | 31 | 136 | direct |
+| dilog | 0.7 | 2048 bits | 495.0 µs | 3.811 ms | 0.1299× | 31 | 136 | direct |
+| dilog | 0.7 | 4096 bits | 2.466 ms | 19.421 ms | 0.1270× | 31 | 136 | direct |
+| div | 0.7, 0.7 | 256 bits | 48.7 ns | 336.3 ns | 0.1448× | 31 | 136 | direct |
+| div | 0.7, 0.7 | 512 bits | 49.5 ns | 592.7 ns | 0.0834× | 31 | 136 | direct |
+| div | 0.7, 0.7 | 768 bits | 47.7 ns | 964.4 ns | 0.0494× | 31 | 136 | direct |
+| div | 0.7, 0.7 | 1024 bits | 56.0 ns | 1.3 µs | 0.0423× | 31 | 136 | direct |
+| div | 0.7, 0.7 | 2048 bits | 64.6 ns | 4.4 µs | 0.0147× | 101 | 141 | direct |
+| div | 0.7, 0.7 | 4096 bits | 55.4 ns | 11.2 µs | 0.0049× | 31 | 136 | direct |
+| erf | 0.7 | 256 bits | 11.6 µs | 19.0 µs | 0.6107× | 31 | 136 | direct |
+| erf | 0.7 | 512 bits | 23.1 µs | 43.7 µs | 0.5296× | 31 | 136 | direct |
+| erf | 0.7 | 768 bits | 42.4 µs | 72.8 µs | 0.5822× | 31 | 136 | direct |
+| erf | 0.7 | 1024 bits | 95.2 µs | 135.3 µs | 0.7037× | 31 | 136 | direct |
+| erf | 0.7 | 2048 bits | 370.1 µs | 558.7 µs | 0.6624× | 101 | 142 | direct |
+| erf | 0.7 | 4096 bits | 1.524 ms | 2.236 ms | 0.6815× | 31 | 136 | direct |
+| erfc | 0.7 | 256 bits | 11.3 µs | 19.7 µs | 0.5711× | 31 | 136 | direct |
+| erfc | 0.7 | 512 bits | 22.2 µs | 43.8 µs | 0.5071× | 31 | 136 | direct |
+| erfc | 0.7 | 768 bits | 41.7 µs | 73.7 µs | 0.5661× | 31 | 136 | direct |
+| erfc | 0.7 | 1024 bits | 75.9 µs | 128.5 µs | 0.5906× | 31 | 136 | direct |
+| erfc | 0.7 | 2048 bits | 374.8 µs | 588.6 µs | 0.6367× | 31 | 136 | direct |
+| erfc | 0.7 | 4096 bits | 1.500 ms | 2.239 ms | 0.6697× | 31 | 136 | direct |
+| exp | 1.23456789 | 256 bits | 2.5 µs | 3.2 µs | 0.7911× | 31 | 136 | direct |
+| exp | 1.23456789 | 512 bits | 5.1 µs | 5.9 µs | 0.8656× | 31 | 136 | direct |
+| exp | 1.23456789 | 768 bits | 8.3 µs | 10.2 µs | 0.8179× | 31 | 136 | direct |
+| exp | 1.23456789 | 1024 bits | 13.9 µs | 19.8 µs | 0.7021× | 31 | 136 | direct |
+| exp | 1.23456789 | 2048 bits | 37.4 µs | 60.3 µs | 0.6191× | 31 | 136 | direct |
+| exp | 1.23456789 | 4096 bits | 98.5 µs | 197.4 µs | 0.4988× | 31 | 136 | direct |
+| exp10 | 0.7 | 256 bits | 2.8 µs | 9.4 µs | 0.2946× | 31 | 136 | direct |
+| exp10 | 0.7 | 512 bits | 8.2 µs | 18.8 µs | 0.4371× | 31 | 136 | direct |
+| exp10 | 0.7 | 768 bits | 8.9 µs | 24.4 µs | 0.3674× | 31 | 136 | direct |
+| exp10 | 0.7 | 1024 bits | 14.9 µs | 35.6 µs | 0.4189× | 101 | 143 | direct |
+| exp10 | 0.7 | 2048 bits | 39.5 µs | 109.0 µs | 0.3626× | 31 | 136 | direct |
+| exp10 | 0.7 | 4096 bits | 103.2 µs | 321.7 µs | 0.3208× | 31 | 136 | direct |
+| exp2 | 0.7 | 256 bits | 2.4 µs | 3.5 µs | 0.6823× | 63 | 137 | direct |
+| exp2 | 0.7 | 512 bits | 6.0 µs | 7.4 µs | 0.8150× | 63 | 137 | direct |
+| exp2 | 0.7 | 768 bits | 10.7 µs | 15.7 µs | 0.6795× | 63 | 137 | direct |
+| exp2 | 0.7 | 1024 bits | 15.3 µs | 19.7 µs | 0.7776× | 63 | 137 | direct |
+| exp2 | 0.7 | 2048 bits | 37.9 µs | 60.3 µs | 0.6285× | 63 | 137 | direct |
+| exp2 | 0.7 | 4096 bits | 97.3 µs | 193.6 µs | 0.5023× | 63 | 137 | direct |
+| expm1 | 0.7 | 256 bits | 1.9 µs | 2.9 µs | 0.6522× | 63 | 137 | direct |
+| expm1 | 0.7 | 512 bits | 5.6 µs | 6.3 µs | 0.8896× | 63 | 137 | direct |
+| expm1 | 0.7 | 768 bits | 9.6 µs | 10.1 µs | 0.9503× | 63 | 137 | direct |
+| expm1 | 0.7 | 1024 bits | 14.8 µs | 16.6 µs | 0.8917× | 63 | 137 | direct |
+| expm1 | 0.7 | 2048 bits | 43.7 µs | 52.1 µs | 0.8392× | 63 | 137 | direct |
+| expm1 | 0.7 | 4096 bits | 129.4 µs | 176.1 µs | 0.7347× | 63 | 137 | direct |
+| floor | 0.7 | 256 bits | 25.1 ns | 35.1 ns | 0.7137× | 31 | 136 | direct |
+| floor | 0.7 | 512 bits | 34.0 ns | 35.5 ns | 0.9579× | 31 | 136 | direct |
+| floor | 0.7 | 768 bits | 23.0 ns | 39.9 ns | 0.5768× | 31 | 136 | direct |
+| floor | 0.7 | 1024 bits | 25.4 ns | 34.6 ns | 0.7326× | 31 | 136 | direct |
+| floor | 0.7 | 2048 bits | 22.5 ns | 50.3 ns | 0.4464× | 31 | 136 | direct |
+| floor | 0.7 | 4096 bits | 24.1 ns | 137.1 ns | 0.1759× | 31 | 136 | direct |
+| gamma | 2.345 | 256 bits | 35.1 µs | 39.9 µs | 0.8799× | 31 | 136 | direct |
+| gamma | 2.345 | 512 bits | 68.6 µs | 95.7 µs | 0.7168× | 31 | 136 | direct |
+| gamma | 2.345 | 768 bits | 124.8 µs | 171.0 µs | 0.7300× | 31 | 136 | direct |
+| gamma | 2.345 | 1024 bits | 198.1 µs | 274.7 µs | 0.7210× | 31 | 136 | direct |
+| gamma | 2.345 | 2048 bits | 813.6 µs | 1.180 ms | 0.6895× | 31 | 136 | direct |
+| gamma | 2.345 | 4096 bits | 5.017 ms | 5.605 ms | 0.8951× | 31 | 136 | direct |
+| hypot | 0.7, 1.2 | 256 bits | 316.4 ns | 591.0 ns | 0.5353× | 31 | 136 | direct |
+| hypot | 0.7, 1.2 | 512 bits | 533.3 ns | 823.8 ns | 0.6474× | 31 | 136 | direct |
+| hypot | 0.7, 1.2 | 768 bits | 788.6 ns | 1.0 µs | 0.7511× | 31 | 136 | direct |
+| hypot | 0.7, 1.2 | 1024 bits | 1.0 µs | 1.5 µs | 0.6995× | 31 | 136 | direct |
+| hypot | 0.7, 1.2 | 2048 bits | 2.7 µs | 3.3 µs | 0.8139× | 31 | 136 | direct |
+| hypot | 0.7, 1.2 | 4096 bits | 6.1 µs | 9.3 µs | 0.6619× | 31 | 136 | direct |
+| inv | 0.7 | 256 bits | 153.8 ns | 176.8 ns | 0.8700× | 63 | 137 | direct |
+| inv | 0.7 | 512 bits | 256.3 ns | 287.5 ns | 0.8917× | 63 | 137 | direct |
+| inv | 0.7 | 768 bits | 347.7 ns | 359.2 ns | 0.9679× | 63 | 137 | direct |
+| inv | 0.7 | 1024 bits | 489.9 ns | 552.1 ns | 0.8874× | 63 | 137 | direct |
+| inv | 0.7 | 2048 bits | 1.5 µs | 1.6 µs | 0.9677× | 63 | 137 | direct |
+| inv | 0.7 | 4096 bits | 4.1 µs | 4.3 µs | 0.9722× | 101 | 138 | direct |
+| lg | 2.345678 | 256 bits | 2.8 µs | 11.9 µs | 0.2352× | 31 | 136 | direct |
+| lg | 2.345678 | 512 bits | 4.0 µs | 19.1 µs | 0.2082× | 31 | 136 | direct |
+| lg | 2.345678 | 768 bits | 7.3 µs | 29.9 µs | 0.2441× | 31 | 136 | direct |
+| lg | 2.345678 | 1024 bits | 10.9 µs | 39.3 µs | 0.2782× | 31 | 136 | direct |
+| lg | 2.345678 | 2048 bits | 30.4 µs | 109.4 µs | 0.2782× | 31 | 136 | direct |
+| lg | 2.345678 | 4096 bits | 119.5 µs | 258.5 µs | 0.4623× | 31 | 136 | direct |
+| lgamma | 2.345 | 256 bits | 34.4 µs | 41.8 µs | 0.8235× | 31 | 136 | direct |
+| lgamma | 2.345 | 512 bits | 69.1 µs | 96.7 µs | 0.7145× | 31 | 136 | direct |
+| lgamma | 2.345 | 768 bits | 132.8 µs | 189.1 µs | 0.7024× | 31 | 136 | direct |
+| lgamma | 2.345 | 1024 bits | 214.5 µs | 342.5 µs | 0.6262× | 31 | 136 | direct |
+| lgamma | 2.345 | 2048 bits | 792.8 µs | 1.179 ms | 0.6724× | 31 | 136 | direct |
+| lgamma | 2.345 | 4096 bits | 3.633 ms | 4.992 ms | 0.7276× | 31 | 136 | direct |
+| ln | 2.345678 | 256 bits | 2.7 µs | 5.1 µs | 0.5316× | 31 | 136 | direct |
+| ln | 2.345678 | 512 bits | 3.8 µs | 8.7 µs | 0.4420× | 31 | 136 | direct |
+| ln | 2.345678 | 768 bits | 6.7 µs | 13.2 µs | 0.5065× | 31 | 136 | direct |
+| ln | 2.345678 | 1024 bits | 12.4 µs | 19.2 µs | 0.6420× | 31 | 136 | direct |
+| ln | 2.345678 | 2048 bits | 30.2 µs | 47.2 µs | 0.6395× | 31 | 136 | direct |
+| ln | 2.345678 | 4096 bits | 118.6 µs | 127.7 µs | 0.9290× | 31 | 136 | direct |
+| log | 2.345678 | 256 bits | 2.7 µs | 6.2 µs | 0.4315× | 31 | 136 | direct |
+| log | 2.345678 | 512 bits | 3.8 µs | 8.6 µs | 0.4402× | 31 | 136 | direct |
+| log | 2.345678 | 768 bits | 6.8 µs | 12.9 µs | 0.5298× | 31 | 136 | direct |
+| log | 2.345678 | 1024 bits | 11.7 µs | 18.2 µs | 0.6442× | 31 | 136 | direct |
+| log | 2.345678 | 2048 bits | 30.1 µs | 46.5 µs | 0.6463× | 31 | 136 | direct |
+| log | 2.345678 | 4096 bits | 119.6 µs | 126.9 µs | 0.9423× | 31 | 136 | direct |
+| log10 | 2.345678 | 256 bits | 3.1 µs | 13.6 µs | 0.2310× | 31 | 136 | direct |
+| log10 | 2.345678 | 512 bits | 4.1 µs | 22.3 µs | 0.1820× | 31 | 136 | direct |
+| log10 | 2.345678 | 768 bits | 7.2 µs | 33.6 µs | 0.2127× | 31 | 136 | direct |
+| log10 | 2.345678 | 1024 bits | 10.7 µs | 36.2 µs | 0.2956× | 31 | 136 | direct |
+| log10 | 2.345678 | 2048 bits | 28.4 µs | 84.3 µs | 0.3367× | 31 | 136 | direct |
+| log10 | 2.345678 | 4096 bits | 113.6 µs | 242.6 µs | 0.4680× | 101 | 146 | direct |
+| log1p | 0.7 | 256 bits | 3.3 µs | 5.2 µs | 0.6308× | 31 | 136 | direct |
+| log1p | 0.7 | 512 bits | 6.1 µs | 9.4 µs | 0.6457× | 31 | 136 | direct |
+| log1p | 0.7 | 768 bits | 8.0 µs | 13.9 µs | 0.5748× | 31 | 136 | direct |
+| log1p | 0.7 | 1024 bits | 13.2 µs | 18.6 µs | 0.7087× | 31 | 136 | direct |
+| log1p | 0.7 | 2048 bits | 34.0 µs | 41.6 µs | 0.8163× | 31 | 136 | direct |
+| log1p | 0.7 | 4096 bits | 113.4 µs | 118.6 µs | 0.9564× | 101 | 147 | direct |
+| log2 | 2.345678 | 256 bits | 2.8 µs | 5.3 µs | 0.5164× | 63 | 137 | direct |
+| log2 | 2.345678 | 512 bits | 4.3 µs | 9.8 µs | 0.4379× | 63 | 137 | direct |
+| log2 | 2.345678 | 768 bits | 6.6 µs | 13.9 µs | 0.4721× | 63 | 137 | direct |
+| log2 | 2.345678 | 1024 bits | 11.3 µs | 19.1 µs | 0.5936× | 63 | 137 | direct |
+| log2 | 2.345678 | 2048 bits | 29.9 µs | 42.8 µs | 0.6985× | 63 | 137 | direct |
+| log2 | 2.345678 | 4096 bits | 117.7 µs | 125.1 µs | 0.9408× | 63 | 137 | direct |
+| mul | 0.7, 0.7 | 256 bits | 76.1 ns | 79.9 ns | 0.9521× | 31 | 136 | direct |
+| mul | 0.7, 0.7 | 512 bits | 130.9 ns | 141.6 ns | 0.9245× | 31 | 136 | direct |
+| mul | 0.7, 0.7 | 768 bits | 166.6 ns | 287.0 ns | 0.5805× | 31 | 136 | direct |
+| mul | 0.7, 0.7 | 1024 bits | 216.9 ns | 346.8 ns | 0.6254× | 31 | 136 | direct |
+| mul | 0.7, 0.7 | 2048 bits | 564.5 ns | 928.8 ns | 0.6078× | 31 | 136 | direct |
+| mul | 0.7, 0.7 | 4096 bits | 1.6 µs | 3.5 µs | 0.4469× | 31 | 136 | direct |
+| neg | 0.7 | 256 bits | 12.7 ns | 33.3 ns | 0.3809× | 31 | 136 | direct |
+| neg | 0.7 | 512 bits | 14.4 ns | 34.4 ns | 0.4193× | 31 | 136 | direct |
+| neg | 0.7 | 768 bits | 16.6 ns | 38.9 ns | 0.4262× | 31 | 136 | direct |
+| neg | 0.7 | 1024 bits | 18.5 ns | 39.1 ns | 0.4737× | 31 | 136 | direct |
+| neg | 0.7 | 2048 bits | 18.4 ns | 48.0 ns | 0.3829× | 31 | 136 | direct |
+| neg | 0.7 | 4096 bits | 40.1 ns | 144.9 ns | 0.2765× | 31 | 136 | direct |
+| pow | 1.23456789, 3.5 | 256 bits | 812.9 ns | 8.6 µs | 0.0949× | 31 | 136 | direct |
+| pow | 1.23456789, 3.5 | 512 bits | 2.3 µs | 15.6 µs | 0.1482× | 31 | 136 | direct |
+| pow | 1.23456789, 3.5 | 768 bits | 3.8 µs | 26.7 µs | 0.1439× | 31 | 136 | direct |
+| pow | 1.23456789, 3.5 | 1024 bits | 6.8 µs | 40.1 µs | 0.1701× | 31 | 136 | direct |
+| pow | 1.23456789, 3.5 | 2048 bits | 15.9 µs | 102.1 µs | 0.1553× | 31 | 136 | direct |
+| pow | 1.23456789, 3.5 | 4096 bits | 48.9 µs | 348.7 µs | 0.1403× | 31 | 136 | direct |
+| pow_int | 1.23456789, 3 | 256 bits | 162.9 ns | 279.7 ns | 0.5825× | 31 | 136 | direct |
+| pow_int | 1.23456789, 3 | 512 bits | 309.4 ns | 420.1 ns | 0.7364× | 31 | 136 | direct |
+| pow_int | 1.23456789, 3 | 768 bits | 539.9 ns | 654.1 ns | 0.8255× | 31 | 136 | direct |
+| pow_int | 1.23456789, 3 | 1024 bits | 960.4 ns | 973.3 ns | 0.9867× | 31 | 136 | direct |
+| pow_int | 1.23456789, 3 | 2048 bits | 1.6 µs | 3.3 µs | 0.5009× | 31 | 136 | direct |
+| pow_int | 1.23456789, 3 | 4096 bits | 4.6 µs | 8.8 µs | 0.5254× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789, 3 | 256 bits | 180.1 ns | 303.2 ns | 0.5939× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789, 3 | 512 bits | 299.6 ns | 482.1 ns | 0.6215× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789, 3 | 768 bits | 534.1 ns | 653.0 ns | 0.8179× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789, 3 | 1024 bits | 902.3 ns | 935.5 ns | 0.9646× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789, 3 | 2048 bits | 1.7 µs | 2.7 µs | 0.6319× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789, 3 | 4096 bits | 4.6 µs | 8.7 µs | 0.5342× | 31 | 136 | direct |
+| round | 0.7 | 256 bits | 25.9 ns | 46.4 ns | 0.5585× | 31 | 136 | direct |
+| round | 0.7 | 512 bits | 29.4 ns | 46.3 ns | 0.6343× | 31 | 136 | direct |
+| round | 0.7 | 768 bits | 26.5 ns | 53.3 ns | 0.4971× | 31 | 136 | direct |
+| round | 0.7 | 1024 bits | 29.2 ns | 52.8 ns | 0.5517× | 31 | 136 | direct |
+| round | 0.7 | 2048 bits | 26.2 ns | 62.0 ns | 0.4219× | 31 | 136 | direct |
+| round | 0.7 | 4096 bits | 29.5 ns | 154.5 ns | 0.1911× | 31 | 136 | direct |
+| sec | 0.7 | 256 bits | 2.2 µs | 2.6 µs | 0.8279× | 31 | 136 | direct |
+| sec | 0.7 | 512 bits | 4.2 µs | 5.1 µs | 0.8239× | 31 | 136 | direct |
+| sec | 0.7 | 768 bits | 8.5 µs | 9.1 µs | 0.9350× | 31 | 136 | direct |
+| sec | 0.7 | 1024 bits | 12.3 µs | 14.8 µs | 0.8318× | 31 | 136 | direct |
+| sec | 0.7 | 2048 bits | 40.1 µs | 46.4 µs | 0.8639× | 31 | 136 | direct |
+| sec | 0.7 | 4096 bits | 125.7 µs | 173.5 µs | 0.7242× | 31 | 136 | direct |
+| sech | 0.7 | 256 bits | 2.2 µs | 3.2 µs | 0.6797× | 31 | 136 | direct |
+| sech | 0.7 | 512 bits | 4.2 µs | 6.5 µs | 0.6473× | 31 | 136 | direct |
+| sech | 0.7 | 768 bits | 7.2 µs | 10.6 µs | 0.6776× | 31 | 136 | direct |
+| sech | 0.7 | 1024 bits | 12.1 µs | 17.2 µs | 0.7033× | 31 | 136 | direct |
+| sech | 0.7 | 2048 bits | 38.7 µs | 51.7 µs | 0.7478× | 31 | 136 | direct |
+| sech | 0.7 | 4096 bits | 131.6 µs | 206.5 µs | 0.6372× | 31 | 136 | direct |
+| sin | 0.567 | 256 bits | 2.0 µs | 2.8 µs | 0.7157× | 31 | 136 | direct |
+| sin | 0.567 | 512 bits | 6.2 µs | 6.7 µs | 0.9284× | 31 | 136 | direct |
+| sin | 0.567 | 768 bits | 7.8 µs | 9.5 µs | 0.8134× | 31 | 136 | direct |
+| sin | 0.567 | 1024 bits | 12.7 µs | 15.5 µs | 0.8212× | 31 | 136 | direct |
+| sin | 0.567 | 2048 bits | 38.1 µs | 44.2 µs | 0.8619× | 31 | 136 | direct |
+| sin | 0.567 | 4096 bits | 138.4 µs | 186.8 µs | 0.7413× | 31 | 136 | direct |
+| sinh | 0.7 | 256 bits | 1.9 µs | 2.9 µs | 0.6611× | 31 | 136 | direct |
+| sinh | 0.7 | 512 bits | 5.1 µs | 6.6 µs | 0.7741× | 31 | 136 | direct |
+| sinh | 0.7 | 768 bits | 7.7 µs | 10.5 µs | 0.7378× | 31 | 136 | direct |
+| sinh | 0.7 | 1024 bits | 13.0 µs | 17.8 µs | 0.7281× | 31 | 136 | direct |
+| sinh | 0.7 | 2048 bits | 36.7 µs | 50.2 µs | 0.7317× | 31 | 136 | direct |
+| sinh | 0.7 | 4096 bits | 148.6 µs | 237.1 µs | 0.6267× | 31 | 136 | direct |
+| sqr | 0.7 | 256 bits | 66.6 ns | 82.2 ns | 0.8095× | 63 | 137 | direct |
+| sqr | 0.7 | 512 bits | 102.3 ns | 126.1 ns | 0.8110× | 63 | 137 | direct |
+| sqr | 0.7 | 768 bits | 148.5 ns | 193.1 ns | 0.7687× | 63 | 137 | direct |
+| sqr | 0.7 | 1024 bits | 221.6 ns | 294.2 ns | 0.7535× | 63 | 137 | direct |
+| sqr | 0.7 | 2048 bits | 534.0 ns | 561.6 ns | 0.9509× | 63 | 137 | direct |
+| sqr | 0.7 | 4096 bits | 1.4 µs | 1.7 µs | 0.7838× | 63 | 137 | direct |
+| sqrt | 1.23456789 | 256 bits | 199.3 ns | 308.6 ns | 0.6457× | 63 | 137 | direct |
+| sqrt | 1.23456789 | 512 bits | 350.0 ns | 421.3 ns | 0.8308× | 63 | 137 | direct |
+| sqrt | 1.23456789 | 768 bits | 525.4 ns | 552.3 ns | 0.9512× | 63 | 137 | direct |
+| sqrt | 1.23456789 | 1024 bits | 685.5 ns | 734.5 ns | 0.9333× | 63 | 137 | direct |
+| sqrt | 1.23456789 | 2048 bits | 1.2 µs | 1.3 µs | 0.8628× | 63 | 137 | direct |
+| sqrt | 1.23456789 | 4096 bits | 2.8 µs | 3.1 µs | 0.9293× | 63 | 137 | direct |
+| sub | 0.7, 0.7 | 256 bits | 24.6 ns | 42.9 ns | 0.5726× | 31 | 136 | direct |
+| sub | 0.7, 0.7 | 512 bits | 27.7 ns | 47.2 ns | 0.5872× | 31 | 136 | direct |
+| sub | 0.7, 0.7 | 768 bits | 27.9 ns | 52.3 ns | 0.5334× | 31 | 136 | direct |
+| sub | 0.7, 0.7 | 1024 bits | 26.0 ns | 54.6 ns | 0.4775× | 31 | 136 | direct |
+| sub | 0.7, 0.7 | 2048 bits | 28.8 ns | 82.4 ns | 0.3492× | 31 | 136 | direct |
+| sub | 0.7, 0.7 | 4096 bits | 33.8 ns | 206.7 ns | 0.1634× | 31 | 136 | direct |
+| submul | 0.7, 0.7, 0.7 | 256 bits | 111.4 ns | 150.4 ns | 0.7407× | 31 | 136 | composition |
+| submul | 0.7, 0.7, 0.7 | 512 bits | 215.3 ns | 221.4 ns | 0.9725× | 31 | 136 | composition |
+| submul | 0.7, 0.7, 0.7 | 768 bits | 283.4 ns | 342.2 ns | 0.8281× | 31 | 136 | composition |
+| submul | 0.7, 0.7, 0.7 | 1024 bits | 379.7 ns | 416.3 ns | 0.9121× | 31 | 136 | composition |
+| submul | 0.7, 0.7, 0.7 | 2048 bits | 700.1 ns | 1.1 µs | 0.6302× | 31 | 136 | composition |
+| submul | 0.7, 0.7, 0.7 | 4096 bits | 1.5 µs | 3.0 µs | 0.5160× | 31 | 136 | composition |
+| tan | 0.7 | 256 bits | 2.7 µs | 3.6 µs | 0.7384× | 31 | 136 | direct |
+| tan | 0.7 | 512 bits | 5.0 µs | 6.3 µs | 0.7838× | 31 | 136 | direct |
+| tan | 0.7 | 768 bits | 10.9 µs | 12.2 µs | 0.8965× | 31 | 136 | direct |
+| tan | 0.7 | 1024 bits | 12.5 µs | 16.1 µs | 0.7770× | 31 | 136 | direct |
+| tan | 0.7 | 2048 bits | 39.6 µs | 49.8 µs | 0.7946× | 31 | 136 | direct |
+| tan | 0.7 | 4096 bits | 129.6 µs | 198.7 µs | 0.6520× | 31 | 136 | direct |
+| tanh | 0.7 | 256 bits | 2.7 µs | 3.1 µs | 0.8663× | 31 | 136 | direct |
+| tanh | 0.7 | 512 bits | 4.8 µs | 6.0 µs | 0.8039× | 31 | 136 | direct |
+| tanh | 0.7 | 768 bits | 9.0 µs | 10.8 µs | 0.8334× | 31 | 136 | direct |
+| tanh | 0.7 | 1024 bits | 13.0 µs | 21.6 µs | 0.6027× | 31 | 136 | direct |
+| tanh | 0.7 | 2048 bits | 42.3 µs | 50.8 µs | 0.8330× | 31 | 136 | direct |
+| tanh | 0.7 | 4096 bits | 124.2 µs | 195.4 µs | 0.6353× | 31 | 136 | direct |
+| zeta | 2.345 | 256 bits | 216.3 µs | 1.123 ms | 0.1926× | 7 | 149 | direct |
+| zeta | 2.345 | 512 bits | 277.7 µs | 4.513 ms | 0.0615× | 7 | 149 | direct |
+| zeta | 2.345 | 768 bits | 535.5 µs | 10.893 ms | 0.0492× | 7 | 149 | direct |
+| zeta | 2.345 | 1024 bits | 851.0 µs | 22.272 ms | 0.0382× | 7 | 149 | direct |
+| zeta | 2.345 | 2048 bits | 3.478 ms | 134.777 ms | 0.0258× | 7 | 149 | direct |
+| zeta | 2.345 | 4096 bits | 16.784 ms | 832.813 ms | 0.0202× | 7 | 149 | direct |
+
+#### Native Number complex compared with MPC
+
+| Operation | Inputs | Precision | MARS | MPC | MARS/MPC | Samples | Local run | Reference method |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| acos | 0.7+0.125i | 256 bits | 12.6 µs | 58.4 µs | 0.2155× | 31 | 136 | direct |
+| acos | 0.7+0.125i | 512 bits | 21.6 µs | 89.2 µs | 0.2418× | 31 | 136 | direct |
+| acos | 0.7+0.125i | 768 bits | 30.8 µs | 128.9 µs | 0.2393× | 31 | 136 | direct |
+| acos | 0.7+0.125i | 1024 bits | 44.3 µs | 89.3 µs | 0.4963× | 31 | 136 | direct |
+| acos | 0.7+0.125i | 2048 bits | 118.6 µs | 184.8 µs | 0.6418× | 31 | 136 | direct |
+| acos | 0.7+0.125i | 4096 bits | 375.6 µs | 521.1 µs | 0.7208× | 31 | 136 | direct |
+| acosh | 2.345+0.125i | 256 bits | 10.8 µs | 44.9 µs | 0.2409× | 31 | 136 | direct |
+| acosh | 2.345+0.125i | 512 bits | 17.4 µs | 72.8 µs | 0.2394× | 31 | 136 | direct |
+| acosh | 2.345+0.125i | 768 bits | 29.9 µs | 105.8 µs | 0.2826× | 31 | 136 | direct |
+| acosh | 2.345+0.125i | 1024 bits | 48.1 µs | 68.3 µs | 0.7045× | 31 | 136 | direct |
+| acosh | 2.345+0.125i | 2048 bits | 118.4 µs | 326.2 µs | 0.3630× | 31 | 136 | direct |
+| acosh | 2.345+0.125i | 4096 bits | 409.9 µs | 477.0 µs | 0.8592× | 31 | 136 | direct |
+| add | 0.7+0.125i, 0.7+0.125i | 256 bits | 112.3 ns | 128.7 ns | 0.8723× | 63 | 137 | direct |
+| add | 0.7+0.125i, 0.7+0.125i | 512 bits | 125.1 ns | 136.1 ns | 0.9189× | 63 | 137 | direct |
+| add | 0.7+0.125i, 0.7+0.125i | 768 bits | 117.8 ns | 155.3 ns | 0.7585× | 63 | 137 | direct |
+| add | 0.7+0.125i, 0.7+0.125i | 1024 bits | 113.8 ns | 183.1 ns | 0.6214× | 63 | 137 | direct |
+| add | 0.7+0.125i, 0.7+0.125i | 2048 bits | 123.5 ns | 341.4 ns | 0.3618× | 63 | 137 | direct |
+| add | 0.7+0.125i, 0.7+0.125i | 4096 bits | 135.9 ns | 616.7 ns | 0.2203× | 63 | 137 | direct |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 256 bits | 450.3 ns | 534.5 ns | 0.8426× | 31 | 136 | composition |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 512 bits | 551.9 ns | 813.9 ns | 0.6780× | 31 | 136 | composition |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 768 bits | 747.6 ns | 1.4 µs | 0.5360× | 31 | 136 | composition |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 1024 bits | 806.6 ns | 2.1 µs | 0.3889× | 31 | 136 | composition |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 2048 bits | 1.3 µs | 3.0 µs | 0.4393× | 31 | 136 | composition |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 4096 bits | 3.0 µs | 6.4 µs | 0.4658× | 31 | 136 | composition |
+| asin | 0.7+0.125i | 256 bits | 10.4 µs | 56.7 µs | 0.1835× | 31 | 136 | direct |
+| asin | 0.7+0.125i | 512 bits | 18.9 µs | 111.1 µs | 0.1704× | 31 | 136 | direct |
+| asin | 0.7+0.125i | 768 bits | 28.0 µs | 124.8 µs | 0.2242× | 31 | 136 | direct |
+| asin | 0.7+0.125i | 1024 bits | 41.7 µs | 175.4 µs | 0.2377× | 31 | 136 | direct |
+| asin | 0.7+0.125i | 2048 bits | 114.4 µs | 364.1 µs | 0.3144× | 31 | 136 | direct |
+| asin | 0.7+0.125i | 4096 bits | 375.0 µs | 570.7 µs | 0.6570× | 31 | 136 | direct |
+| asinh | 0.7+0.125i | 256 bits | 13.2 µs | 48.4 µs | 0.2724× | 31 | 136 | direct |
+| asinh | 0.7+0.125i | 512 bits | 22.5 µs | 78.7 µs | 0.2856× | 31 | 136 | direct |
+| asinh | 0.7+0.125i | 768 bits | 30.5 µs | 104.5 µs | 0.2918× | 31 | 136 | direct |
+| asinh | 0.7+0.125i | 1024 bits | 56.2 µs | 157.6 µs | 0.3563× | 31 | 136 | direct |
+| asinh | 0.7+0.125i | 2048 bits | 123.5 µs | 358.7 µs | 0.3444× | 31 | 136 | direct |
+| asinh | 0.7+0.125i | 4096 bits | 376.4 µs | 1.116 ms | 0.3372× | 31 | 136 | direct |
+| atan | 0.7+0.125i | 256 bits | 10.2 µs | 57.3 µs | 0.1787× | 31 | 136 | direct |
+| atan | 0.7+0.125i | 512 bits | 16.2 µs | 73.4 µs | 0.2214× | 31 | 136 | direct |
+| atan | 0.7+0.125i | 768 bits | 24.7 µs | 100.4 µs | 0.2463× | 31 | 136 | direct |
+| atan | 0.7+0.125i | 1024 bits | 42.0 µs | 155.5 µs | 0.2701× | 31 | 136 | direct |
+| atan | 0.7+0.125i | 2048 bits | 110.1 µs | 336.9 µs | 0.3267× | 31 | 136 | direct |
+| atan | 0.7+0.125i | 4096 bits | 409.3 µs | 985.5 µs | 0.4153× | 31 | 136 | direct |
+| atanh | 0.7+0.125i | 256 bits | 8.3 µs | 40.8 µs | 0.2034× | 31 | 136 | direct |
+| atanh | 0.7+0.125i | 512 bits | 16.3 µs | 71.1 µs | 0.2291× | 31 | 136 | direct |
+| atanh | 0.7+0.125i | 768 bits | 22.0 µs | 94.8 µs | 0.2320× | 31 | 136 | direct |
+| atanh | 0.7+0.125i | 1024 bits | 33.7 µs | 133.7 µs | 0.2523× | 31 | 136 | direct |
+| atanh | 0.7+0.125i | 2048 bits | 105.2 µs | 330.1 µs | 0.3186× | 31 | 136 | direct |
+| atanh | 0.7+0.125i | 4096 bits | 347.2 µs | 978.9 µs | 0.3547× | 31 | 136 | direct |
+| conj | 0.7+0.125i | 256 bits | 54.6 ns | 72.3 ns | 0.7558× | 63 | 137 | direct |
+| conj | 0.7+0.125i | 512 bits | 66.2 ns | 73.7 ns | 0.8981× | 63 | 137 | direct |
+| conj | 0.7+0.125i | 768 bits | 63.7 ns | 79.3 ns | 0.8040× | 63 | 137 | direct |
+| conj | 0.7+0.125i | 1024 bits | 61.1 ns | 99.2 ns | 0.6163× | 63 | 137 | direct |
+| conj | 0.7+0.125i | 2048 bits | 61.7 ns | 192.4 ns | 0.3204× | 63 | 137 | direct |
+| conj | 0.7+0.125i | 4096 bits | 82.4 ns | 370.1 ns | 0.2227× | 63 | 137 | direct |
+| cos | 0.7+0.125i | 256 bits | 5.4 µs | 18.1 µs | 0.3000× | 31 | 136 | direct |
+| cos | 0.7+0.125i | 512 bits | 8.8 µs | 14.7 µs | 0.5978× | 31 | 136 | direct |
+| cos | 0.7+0.125i | 768 bits | 15.9 µs | 23.9 µs | 0.6673× | 31 | 136 | direct |
+| cos | 0.7+0.125i | 1024 bits | 21.2 µs | 34.8 µs | 0.6077× | 31 | 136 | direct |
+| cos | 0.7+0.125i | 2048 bits | 60.6 µs | 109.7 µs | 0.5529× | 31 | 136 | direct |
+| cos | 0.7+0.125i | 4096 bits | 195.9 µs | 421.1 µs | 0.4652× | 31 | 136 | direct |
+| cosh | 0.7+0.125i | 256 bits | 5.3 µs | 8.7 µs | 0.6072× | 31 | 136 | direct |
+| cosh | 0.7+0.125i | 512 bits | 9.1 µs | 14.0 µs | 0.6504× | 31 | 136 | direct |
+| cosh | 0.7+0.125i | 768 bits | 14.0 µs | 21.6 µs | 0.6514× | 31 | 136 | direct |
+| cosh | 0.7+0.125i | 1024 bits | 20.6 µs | 83.2 µs | 0.2471× | 31 | 136 | direct |
+| cosh | 0.7+0.125i | 2048 bits | 62.5 µs | 88.5 µs | 0.7067× | 31 | 136 | direct |
+| cosh | 0.7+0.125i | 4096 bits | 193.8 µs | 323.6 µs | 0.5991× | 31 | 136 | direct |
+| div | 0.7+0.125i, 0.7+0.125i | 256 bits | 715.5 ns | 6.6 µs | 0.1087× | 31 | 136 | direct |
+| div | 0.7+0.125i, 0.7+0.125i | 512 bits | 805.1 ns | 9.4 µs | 0.0855× | 31 | 136 | direct |
+| div | 0.7+0.125i, 0.7+0.125i | 768 bits | 950.7 ns | 14.2 µs | 0.0668× | 31 | 136 | direct |
+| div | 0.7+0.125i, 0.7+0.125i | 1024 bits | 1.2 µs | 21.4 µs | 0.0566× | 31 | 136 | direct |
+| div | 0.7+0.125i, 0.7+0.125i | 2048 bits | 4.6 µs | 43.5 µs | 0.1059× | 31 | 136 | direct |
+| div | 0.7+0.125i, 0.7+0.125i | 4096 bits | 13.0 µs | 127.0 µs | 0.1026× | 31 | 136 | direct |
+| exp | 1.23456789+0.125i | 256 bits | 6.7 µs | 10.8 µs | 0.6190× | 31 | 136 | direct |
+| exp | 1.23456789+0.125i | 512 bits | 9.6 µs | 20.6 µs | 0.4685× | 31 | 136 | direct |
+| exp | 1.23456789+0.125i | 768 bits | 14.2 µs | 36.1 µs | 0.3928× | 31 | 136 | direct |
+| exp | 1.23456789+0.125i | 1024 bits | 24.1 µs | 61.9 µs | 0.3890× | 31 | 136 | direct |
+| exp | 1.23456789+0.125i | 2048 bits | 55.0 µs | 184.6 µs | 0.2981× | 31 | 136 | direct |
+| exp | 1.23456789+0.125i | 4096 bits | 168.3 µs | 710.7 µs | 0.2368× | 31 | 136 | direct |
+| inv | 0.7+0.125i | 256 bits | 1.0 µs | 1.8 µs | 0.5900× | 63 | 137 | direct |
+| inv | 0.7+0.125i | 512 bits | 993.0 ns | 2.3 µs | 0.4373× | 63 | 137 | direct |
+| inv | 0.7+0.125i | 768 bits | 1.7 µs | 3.1 µs | 0.5396× | 63 | 137 | direct |
+| inv | 0.7+0.125i | 1024 bits | 1.9 µs | 3.3 µs | 0.5867× | 63 | 137 | direct |
+| inv | 0.7+0.125i | 2048 bits | 3.8 µs | 5.4 µs | 0.7120× | 63 | 137 | direct |
+| inv | 0.7+0.125i | 4096 bits | 10.8 µs | 11.2 µs | 0.9650× | 63 | 137 | direct |
+| lg | 2.345678+0.125i | 256 bits | 8.6 µs | 24.8 µs | 0.3484× | 31 | 136 | direct |
+| lg | 2.345678+0.125i | 512 bits | 14.5 µs | 43.0 µs | 0.3362× | 31 | 136 | direct |
+| lg | 2.345678+0.125i | 768 bits | 27.1 µs | 62.8 µs | 0.4322× | 31 | 136 | direct |
+| lg | 2.345678+0.125i | 1024 bits | 39.1 µs | 80.7 µs | 0.4845× | 31 | 136 | direct |
+| lg | 2.345678+0.125i | 2048 bits | 143.4 µs | 247.8 µs | 0.5789× | 31 | 136 | direct |
+| lg | 2.345678+0.125i | 4096 bits | 405.2 µs | 682.0 µs | 0.5941× | 31 | 136 | direct |
+| ln | 2.345678+0.125i | 256 bits | 8.2 µs | 17.4 µs | 0.4692× | 31 | 136 | direct |
+| ln | 2.345678+0.125i | 512 bits | 14.1 µs | 36.4 µs | 0.3862× | 31 | 136 | direct |
+| ln | 2.345678+0.125i | 768 bits | 25.2 µs | 44.0 µs | 0.5729× | 31 | 136 | direct |
+| ln | 2.345678+0.125i | 1024 bits | 37.9 µs | 60.8 µs | 0.6231× | 31 | 136 | direct |
+| ln | 2.345678+0.125i | 2048 bits | 104.0 µs | 152.8 µs | 0.6804× | 31 | 136 | direct |
+| ln | 2.345678+0.125i | 4096 bits | 351.5 µs | 442.8 µs | 0.7938× | 101 | 144 | direct |
+| log | 2.345678+0.125i | 256 bits | 10.4 µs | 17.6 µs | 0.5889× | 31 | 136 | direct |
+| log | 2.345678+0.125i | 512 bits | 15.7 µs | 35.1 µs | 0.4477× | 31 | 136 | direct |
+| log | 2.345678+0.125i | 768 bits | 20.2 µs | 45.3 µs | 0.4448× | 31 | 136 | direct |
+| log | 2.345678+0.125i | 1024 bits | 37.5 µs | 61.8 µs | 0.6067× | 31 | 136 | direct |
+| log | 2.345678+0.125i | 2048 bits | 110.6 µs | 154.6 µs | 0.7154× | 31 | 136 | direct |
+| log | 2.345678+0.125i | 4096 bits | 388.9 µs | 463.4 µs | 0.8392× | 31 | 136 | direct |
+| log10 | 2.345678+0.125i | 256 bits | 8.8 µs | 30.7 µs | 0.2879× | 31 | 136 | direct |
+| log10 | 2.345678+0.125i | 512 bits | 16.4 µs | 47.7 µs | 0.3439× | 31 | 136 | direct |
+| log10 | 2.345678+0.125i | 768 bits | 26.7 µs | 64.2 µs | 0.4162× | 31 | 136 | direct |
+| log10 | 2.345678+0.125i | 1024 bits | 39.5 µs | 84.8 µs | 0.4653× | 31 | 136 | direct |
+| log10 | 2.345678+0.125i | 2048 bits | 109.7 µs | 198.8 µs | 0.5516× | 31 | 136 | direct |
+| log10 | 2.345678+0.125i | 4096 bits | 390.2 µs | 688.4 µs | 0.5668× | 31 | 136 | direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 256 bits | 345.3 ns | 421.4 ns | 0.8194× | 31 | 136 | direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 512 bits | 422.0 ns | 736.6 ns | 0.5729× | 31 | 136 | direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 768 bits | 572.4 ns | 1.2 µs | 0.4751× | 31 | 136 | direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 1024 bits | 633.9 ns | 1.8 µs | 0.3616× | 31 | 136 | direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 2048 bits | 1.2 µs | 2.8 µs | 0.4433× | 31 | 136 | direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 4096 bits | 2.9 µs | 6.7 µs | 0.4281× | 31 | 136 | direct |
+| neg | 0.7+0.125i | 256 bits | 56.3 ns | 79.5 ns | 0.7073× | 31 | 136 | direct |
+| neg | 0.7+0.125i | 512 bits | 70.8 ns | 78.2 ns | 0.9055× | 31 | 136 | direct |
+| neg | 0.7+0.125i | 768 bits | 58.0 ns | 83.3 ns | 0.6954× | 31 | 136 | direct |
+| neg | 0.7+0.125i | 1024 bits | 53.3 ns | 105.0 ns | 0.5072× | 31 | 136 | direct |
+| neg | 0.7+0.125i | 2048 bits | 59.0 ns | 227.0 ns | 0.2598× | 31 | 136 | direct |
+| neg | 0.7+0.125i | 4096 bits | 73.0 ns | 401.3 ns | 0.1820× | 31 | 136 | direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 256 bits | 22.8 µs | 36.6 µs | 0.6235× | 31 | 136 | direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 512 bits | 34.3 µs | 67.7 µs | 0.5067× | 31 | 136 | direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 768 bits | 52.3 µs | 96.9 µs | 0.5394× | 31 | 136 | direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 1024 bits | 77.0 µs | 132.7 µs | 0.5799× | 31 | 136 | direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 2048 bits | 226.8 µs | 433.8 µs | 0.5229× | 31 | 136 | direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 4096 bits | 716.6 µs | 1.511 ms | 0.4744× | 31 | 136 | direct |
+| pow_int | 1.23456789+0.125i, 3 | 256 bits | 1.0 µs | 1.5 µs | 0.6693× | 31 | 136 | direct |
+| pow_int | 1.23456789+0.125i, 3 | 512 bits | 1.2 µs | 2.0 µs | 0.6322× | 31 | 136 | direct |
+| pow_int | 1.23456789+0.125i, 3 | 768 bits | 1.6 µs | 2.8 µs | 0.5676× | 31 | 136 | direct |
+| pow_int | 1.23456789+0.125i, 3 | 1024 bits | 1.8 µs | 3.0 µs | 0.6154× | 31 | 136 | direct |
+| pow_int | 1.23456789+0.125i, 3 | 2048 bits | 4.9 µs | 8.2 µs | 0.5981× | 31 | 136 | direct |
+| pow_int | 1.23456789+0.125i, 3 | 4096 bits | 10.3 µs | 19.6 µs | 0.5277× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789+0.125i, 3 | 256 bits | 1.0 µs | 1.5 µs | 0.6914× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789+0.125i, 3 | 512 bits | 1.2 µs | 2.7 µs | 0.4551× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789+0.125i, 3 | 768 bits | 1.6 µs | 2.8 µs | 0.5770× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789+0.125i, 3 | 1024 bits | 1.8 µs | 3.1 µs | 0.5897× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789+0.125i, 3 | 2048 bits | 4.5 µs | 6.1 µs | 0.7412× | 31 | 136 | direct |
+| pow (integer exponent) | 1.23456789+0.125i, 3 | 4096 bits | 10.0 µs | 19.7 µs | 0.5095× | 31 | 136 | direct |
+| sin | 0.567+0.125i | 256 bits | 4.5 µs | 15.9 µs | 0.2854× | 31 | 136 | direct |
+| sin | 0.567+0.125i | 512 bits | 11.3 µs | 24.2 µs | 0.4691× | 31 | 136 | direct |
+| sin | 0.567+0.125i | 768 bits | 13.6 µs | 25.4 µs | 0.5365× | 31 | 136 | direct |
+| sin | 0.567+0.125i | 1024 bits | 21.9 µs | 36.3 µs | 0.6046× | 31 | 136 | direct |
+| sin | 0.567+0.125i | 2048 bits | 60.3 µs | 104.7 µs | 0.5759× | 31 | 136 | direct |
+| sin | 0.567+0.125i | 4096 bits | 159.5 µs | 373.2 µs | 0.4273× | 31 | 136 | direct |
+| sinh | 0.7+0.125i | 256 bits | 4.9 µs | 8.0 µs | 0.6190× | 31 | 136 | direct |
+| sinh | 0.7+0.125i | 512 bits | 9.4 µs | 12.9 µs | 0.7262× | 101 | 148 | direct |
+| sinh | 0.7+0.125i | 768 bits | 14.4 µs | 21.0 µs | 0.6865× | 31 | 136 | direct |
+| sinh | 0.7+0.125i | 1024 bits | 21.7 µs | 88.0 µs | 0.2465× | 31 | 136 | direct |
+| sinh | 0.7+0.125i | 2048 bits | 65.5 µs | 80.3 µs | 0.8158× | 31 | 136 | direct |
+| sinh | 0.7+0.125i | 4096 bits | 177.8 µs | 283.0 µs | 0.6284× | 31 | 136 | direct |
+| sqr | 0.7+0.125i | 256 bits | 321.3 ns | 567.1 ns | 0.5666× | 63 | 137 | direct |
+| sqr | 0.7+0.125i | 512 bits | 402.6 ns | 842.7 ns | 0.4778× | 63 | 137 | direct |
+| sqr | 0.7+0.125i | 768 bits | 435.9 ns | 1.0 µs | 0.4303× | 63 | 137 | direct |
+| sqr | 0.7+0.125i | 1024 bits | 540.4 ns | 1.0 µs | 0.5294× | 63 | 137 | direct |
+| sqr | 0.7+0.125i | 2048 bits | 1.0 µs | 1.9 µs | 0.5250× | 63 | 137 | direct |
+| sqr | 0.7+0.125i | 4096 bits | 2.2 µs | 5.2 µs | 0.4148× | 63 | 137 | direct |
+| sqrt | 1.23456789+0.125i | 256 bits | 1.2 µs | 1.2 µs | 0.9896× | 63 | 137 | direct |
+| sqrt | 1.23456789+0.125i | 512 bits | 1.8 µs | 1.8 µs | 1.0008× | 101 | 139 | direct |
+| sqrt | 1.23456789+0.125i | 768 bits | 2.2 µs | 2.4 µs | 0.9188× | 63 | 137 | direct |
+| sqrt | 1.23456789+0.125i | 1024 bits | 2.9 µs | 3.4 µs | 0.8670× | 63 | 137 | direct |
+| sqrt | 1.23456789+0.125i | 2048 bits | 5.5 µs | 6.1 µs | 0.8973× | 63 | 137 | direct |
+| sqrt | 1.23456789+0.125i | 4096 bits | 13.2 µs | 13.8 µs | 0.9569× | 63 | 137 | direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 256 bits | 81.9 ns | 84.2 ns | 0.9717× | 31 | 136 | direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 512 bits | 91.1 ns | 106.2 ns | 0.8579× | 31 | 136 | direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 768 bits | 88.6 ns | 109.4 ns | 0.8102× | 31 | 136 | direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 1024 bits | 88.3 ns | 136.4 ns | 0.6477× | 31 | 136 | direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 2048 bits | 88.6 ns | 261.1 ns | 0.3393× | 31 | 136 | direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 4096 bits | 93.3 ns | 496.3 ns | 0.1881× | 31 | 136 | direct |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 256 bits | 439.1 ns | 525.9 ns | 0.8351× | 31 | 136 | composition |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 512 bits | 600.2 ns | 826.6 ns | 0.7261× | 31 | 136 | composition |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 768 bits | 624.0 ns | 1.3 µs | 0.4696× | 31 | 136 | composition |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 1024 bits | 859.9 ns | 1.8 µs | 0.4697× | 31 | 136 | composition |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 2048 bits | 1.4 µs | 2.9 µs | 0.4655× | 31 | 136 | composition |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 4096 bits | 2.8 µs | 5.9 µs | 0.4725× | 31 | 136 | composition |
+| tan | 0.7+0.125i | 256 bits | 6.2 µs | 12.6 µs | 0.4914× | 31 | 136 | direct |
+| tan | 0.7+0.125i | 512 bits | 13.5 µs | 19.3 µs | 0.6976× | 31 | 136 | direct |
+| tan | 0.7+0.125i | 768 bits | 14.9 µs | 32.9 µs | 0.4514× | 31 | 136 | direct |
+| tan | 0.7+0.125i | 1024 bits | 24.8 µs | 44.7 µs | 0.5556× | 31 | 136 | direct |
+| tan | 0.7+0.125i | 2048 bits | 68.7 µs | 121.0 µs | 0.5672× | 31 | 136 | direct |
+| tan | 0.7+0.125i | 4096 bits | 183.0 µs | 408.0 µs | 0.4485× | 31 | 136 | direct |
+| tanh | 0.7+0.125i | 256 bits | 6.4 µs | 26.7 µs | 0.2387× | 31 | 136 | direct |
+| tanh | 0.7+0.125i | 512 bits | 10.1 µs | 17.7 µs | 0.5683× | 31 | 136 | direct |
+| tanh | 0.7+0.125i | 768 bits | 17.5 µs | 78.1 µs | 0.2245× | 31 | 136 | direct |
+| tanh | 0.7+0.125i | 1024 bits | 24.5 µs | 38.6 µs | 0.6347× | 31 | 136 | direct |
+| tanh | 0.7+0.125i | 2048 bits | 71.3 µs | 123.4 µs | 0.5777× | 31 | 136 | direct |
+| tanh | 0.7+0.125i | 4096 bits | 180.8 µs | 361.0 µs | 0.5007× | 31 | 136 | direct |
+
+#### Native Number integers compared with GMP
+
+| Operation | Inputs | Precision | MARS | GMP | MARS/GMP | Samples | Local run | Reference method |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| abs | -9712853409152031141207811585727780469484705121206232579607434236969009533618825<br/>97201918971499157056640605432269691427807258223374967278846596194834524005116336<br/>17514882293623272276764857474830401626415841035971458657442133370777607803464071<br/>101158385124186229995073045427448918227959893082282919863982307657776 | Exact | 16.2 ns | 34.9 ns | 0.4639× | 31 | 136 | direct |
+| add | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662 | Exact | 26.7 ns | 57.5 ns | 0.4635× | 63 | 137 | direct |
+| addmul | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662, 5 | Exact | 58.7 ns | 80.8 ns | 0.7261× | 31 | 136 | composition |
+| bit_and | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662 | Exact | 24.3 ns | 38.6 ns | 0.6311× | 31 | 136 | direct |
+| bit_not | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776 | Exact | 44.0 ns | 65.7 ns | 0.6690× | 31 | 136 | composition |
+| bit_or | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662 | Exact | 32.0 ns | 42.3 ns | 0.7562× | 31 | 136 | direct |
+| bit_xor | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662 | Exact | 33.1 ns | 43.4 ns | 0.7628× | 31 | 136 | direct |
+| div | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 3402823669<br/>20938463463374607431768211454 | Exact | 164.5 ns | 189.0 ns | 0.8706× | 31 | 136 | direct |
+| divexact | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 3402823669<br/>20938463463374607431768211454 | Exact | 188.7 ns | 218.9 ns | 0.8622× | 31 | 136 | direct |
+| divmod | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662 | Exact | 229.7 ns | 276.0 ns | 0.8323× | 31 | 136 | direct |
+| divmod_round | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662, 0 | Exact | 243.8 ns | 269.4 ns | 0.9050× | 31 | 136 | direct |
+| factorial | 5000 | Exact | 119.9 µs | 134.3 µs | 0.8926× | 31 | 136 | direct |
+| fibonacci | 10000 | Exact | 4.3 µs | 5.8 µs | 0.7484× | 31 | 136 | direct |
+| gcd | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662 | Exact | 2.3 µs | 3.1 µs | 0.7305× | 31 | 136 | direct |
+| gcdext | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662 | Exact | 3.3 µs | 3.6 µs | 0.9128× | 31 | 136 | direct |
+| is_prime | 68647976601306097149819007990813932172694353001433054093944634591855431833976560<br/>52122559640661454554977296311391480858037121987999716643812574028291115057151 | Exact | 62.4 µs | 534.0 µs | 0.1168× | 31 | 136 | direct |
+| lcm | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662 | Exact | 2.5 µs | 3.2 µs | 0.7744× | 31 | 136 | direct |
+| mod | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662 | Exact | 231.0 ns | 236.3 ns | 0.9773× | 31 | 136 | direct |
+| mul | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662 | Exact | 148.8 ns | 187.4 ns | 0.7937× | 31 | 136 | direct |
+| neg | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776 | Exact | 16.7 ns | 51.5 ns | 0.3241× | 31 | 136 | direct |
+| next_prime | 12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662 | Exact | 3.668 ms | 4.076 ms | 0.8999× | 31 | 136 | direct |
+| pow | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 5 | Exact | 1.9 µs | 2.6 µs | 0.7137× | 31 | 136 | direct |
+| pow_int | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 5 | Exact | 1.9 µs | 2.6 µs | 0.7096× | 31 | 136 | direct |
+| powmod | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662, 6864797660130<br/>60971498190079908139321726943530014330540939446345918554318339765605212255964066<br/>1454554977296311391480858037121987999716643812574028291115057151 | Exact | 63.8 µs | 114.8 µs | 0.5563× | 31 | 136 | direct |
+| shl | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 257 | Exact | 27.3 ns | 54.1 ns | 0.5036× | 31 | 136 | direct |
+| shr | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 257 | Exact | 33.0 ns | 40.2 ns | 0.8201× | 31 | 136 | direct |
+| sqr | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776 | Exact | 190.4 ns | 245.1 ns | 0.7769× | 63 | 137 | direct |
+| sub | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662 | Exact | 26.8 ns | 56.9 ns | 0.4706× | 31 | 136 | direct |
+| submul | 97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, 1249884604<br/>83670459263707166026099828397216414292229591253764625826748694034439969726486286<br/>99047686839582654905384579341977328653591547736951147466435189662, 5 | Exact | 63.3 ns | 74.0 ns | 0.8556× | 31 | 136 | composition |
+
+#### Native Number fractions compared with GMP
+
+| Operation | Inputs | Precision | MARS | GMP | MARS/GMP | Samples | Local run | Reference method |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| abs | ⁻⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵<br/>⁹⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶<br/>¹⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹<br/>¹⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀<br/>₁₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄<br/>₀₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁ | Exact | 22.1 ns | 105.5 ns | 0.2090× | 31 | 136 | direct |
+| add | ⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵⁹<br/>⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶¹<br/>⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹¹<br/>⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀₁<br/>₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄₀<br/>₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁, ¹²⁴⁹⁸⁸⁴⁶⁰⁴⁸³<br/>⁶⁷⁰⁴⁵⁹²⁶³⁷⁰⁷¹⁶⁶⁰²⁶⁰⁹⁹⁸²⁸³⁹⁷²¹⁶⁴¹⁴²⁹²²²⁹⁵⁹¹²⁵³⁷⁶⁴⁶²⁵⁸²⁶⁷⁴⁸⁶⁹⁴⁰³⁴⁴³⁹⁹⁶⁹⁷²⁶⁴⁸⁶²⁸⁶⁹⁹<br/>⁰⁴⁷⁶⁸⁶⁸³⁹⁵⁸²⁶⁵⁴⁹⁰⁵³⁸⁴⁵⁷⁹³⁴¹⁹⁷⁷³²⁸⁶⁵³⁵⁹¹⁵⁴⁷⁷³⁶⁹⁵¹¹⁴⁷⁴⁶⁶⁴³⁵¹⁸⁹⁶⁶²⁄₉₇₁₂₈₅₃₄₀₉₁₅₂₀₃₁<br/>₁₄₁₂₀₇₈₁₁₅₈₅₇₂₇₇₈₀₄₆₉₄₈₄₇₀₅₁₂₁₂₀₆₂₃₂₅₇₉₆₀₇₄₃₄₂₃₆₉₆₉₀₀₉₅₃₃₆₁₈₈₂₅₉₇₂₀₁₉₁₈₉₇₁₄₉₉₁₅₇<br/>₀₅₆₆₄₀₆₀₅₄₃₂₂₆₉₆₉₁₄₂₇₈₀₇₂₅₈₂₂₃₃₇₄₉₆₇₂₇₈₈₄₆₅₉₆₁₉₄₈₃₄₅₂₄₀₀₅₁₁₆₃₃₆₁₇₅₁₄₈₈₂₂₉₃₆₂₃₂₇₂<br/>₂₇₆₇₆₄₈₅₇₄₇₄₈₃₀₄₀₁₆₂₆₄₁₅₈₄₁₀₃₅₉₇₁₄₅₈₆₅₇₄₄₂₁₃₃₃₇₀₇₇₇₆₀₇₈₀₃₄₆₄₀₇₁₁₀₁₁₅₈₃₈₅₁₂₄₁₈₆₂₂<br/>₉₉₉₅₀₇₃₀₄₅₄₂₇₄₄₈₉₁₈₂₂₇₉₅₉₈₉₃₀₈₂₂₈₂₉₁₉₈₆₃₉₈₂₃₀₇₆₅₇₇₇₆ | Exact | 2.8 µs | 4.8 µs | 0.5848× | 63 | 137 | direct |
+| addmul | ⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵⁹<br/>⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶¹<br/>⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹¹<br/>⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀₁<br/>₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄₀<br/>₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁, ¹²⁴⁹⁸⁸⁴⁶⁰⁴⁸³<br/>⁶⁷⁰⁴⁵⁹²⁶³⁷⁰⁷¹⁶⁶⁰²⁶⁰⁹⁹⁸²⁸³⁹⁷²¹⁶⁴¹⁴²⁹²²²⁹⁵⁹¹²⁵³⁷⁶⁴⁶²⁵⁸²⁶⁷⁴⁸⁶⁹⁴⁰³⁴⁴³⁹⁹⁶⁹⁷²⁶⁴⁸⁶²⁸⁶⁹⁹<br/>⁰⁴⁷⁶⁸⁶⁸³⁹⁵⁸²⁶⁵⁴⁹⁰⁵³⁸⁴⁵⁷⁹³⁴¹⁹⁷⁷³²⁸⁶⁵³⁵⁹¹⁵⁴⁷⁷³⁶⁹⁵¹¹⁴⁷⁴⁶⁶⁴³⁵¹⁸⁹⁶⁶²⁄₉₇₁₂₈₅₃₄₀₉₁₅₂₀₃₁<br/>₁₄₁₂₀₇₈₁₁₅₈₅₇₂₇₇₈₀₄₆₉₄₈₄₇₀₅₁₂₁₂₀₆₂₃₂₅₇₉₆₀₇₄₃₄₂₃₆₉₆₉₀₀₉₅₃₃₆₁₈₈₂₅₉₇₂₀₁₉₁₈₉₇₁₄₉₉₁₅₇<br/>₀₅₆₆₄₀₆₀₅₄₃₂₂₆₉₆₉₁₄₂₇₈₀₇₂₅₈₂₂₃₃₇₄₉₆₇₂₇₈₈₄₆₅₉₆₁₉₄₈₃₄₅₂₄₀₀₅₁₁₆₃₃₆₁₇₅₁₄₈₈₂₂₉₃₆₂₃₂₇₂<br/>₂₇₆₇₆₄₈₅₇₄₇₄₈₃₀₄₀₁₆₂₆₄₁₅₈₄₁₀₃₅₉₇₁₄₅₈₆₅₇₄₄₂₁₃₃₃₇₀₇₇₇₆₀₇₈₀₃₄₆₄₀₇₁₁₀₁₁₅₈₃₈₅₁₂₄₁₈₆₂₂<br/>₉₉₉₅₀₇₃₀₄₅₄₂₇₄₄₈₉₁₈₂₂₇₉₅₉₈₉₃₀₈₂₂₈₂₉₁₉₈₆₃₉₈₂₃₀₇₆₅₇₇₇₆, 5 | Exact | 3.4 µs | 4.9 µs | 0.7063× | 31 | 136 | composition |
+| div | ⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵⁹<br/>⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶¹<br/>⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹¹<br/>⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀₁<br/>₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄₀<br/>₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁, ¹²⁴⁹⁸⁸⁴⁶⁰⁴⁸³<br/>⁶⁷⁰⁴⁵⁹²⁶³⁷⁰⁷¹⁶⁶⁰²⁶⁰⁹⁹⁸²⁸³⁹⁷²¹⁶⁴¹⁴²⁹²²²⁹⁵⁹¹²⁵³⁷⁶⁴⁶²⁵⁸²⁶⁷⁴⁸⁶⁹⁴⁰³⁴⁴³⁹⁹⁶⁹⁷²⁶⁴⁸⁶²⁸⁶⁹⁹<br/>⁰⁴⁷⁶⁸⁶⁸³⁹⁵⁸²⁶⁵⁴⁹⁰⁵³⁸⁴⁵⁷⁹³⁴¹⁹⁷⁷³²⁸⁶⁵³⁵⁹¹⁵⁴⁷⁷³⁶⁹⁵¹¹⁴⁷⁴⁶⁶⁴³⁵¹⁸⁹⁶⁶²⁄₉₇₁₂₈₅₃₄₀₉₁₅₂₀₃₁<br/>₁₄₁₂₀₇₈₁₁₅₈₅₇₂₇₇₈₀₄₆₉₄₈₄₇₀₅₁₂₁₂₀₆₂₃₂₅₇₉₆₀₇₄₃₄₂₃₆₉₆₉₀₀₉₅₃₃₆₁₈₈₂₅₉₇₂₀₁₉₁₈₉₇₁₄₉₉₁₅₇<br/>₀₅₆₆₄₀₆₀₅₄₃₂₂₆₉₆₉₁₄₂₇₈₀₇₂₅₈₂₂₃₃₇₄₉₆₇₂₇₈₈₄₆₅₉₆₁₉₄₈₃₄₅₂₄₀₀₅₁₁₆₃₃₆₁₇₅₁₄₈₈₂₂₉₃₆₂₃₂₇₂<br/>₂₇₆₇₆₄₈₅₇₄₇₄₈₃₀₄₀₁₆₂₆₄₁₅₈₄₁₀₃₅₉₇₁₄₅₈₆₅₇₄₄₂₁₃₃₃₇₀₇₇₇₆₀₇₈₀₃₄₆₄₀₇₁₁₀₁₁₅₈₃₈₅₁₂₄₁₈₆₂₂<br/>₉₉₉₅₀₇₃₀₄₅₄₂₇₄₄₈₉₁₈₂₂₇₉₅₉₈₉₃₀₈₂₂₈₂₉₁₉₈₆₃₉₈₂₃₀₇₆₅₇₇₇₆ | Exact | 4.9 µs | 7.0 µs | 0.7043× | 31 | 136 | direct |
+| inv | ⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵⁹<br/>⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶¹<br/>⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹¹<br/>⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀₁<br/>₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄₀<br/>₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁ | Exact | 33.2 ns | 108.5 ns | 0.3056× | 63 | 137 | direct |
+| mul | ⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵⁹<br/>⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶¹<br/>⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹¹<br/>⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀₁<br/>₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄₀<br/>₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁, ¹²⁴⁹⁸⁸⁴⁶⁰⁴⁸³<br/>⁶⁷⁰⁴⁵⁹²⁶³⁷⁰⁷¹⁶⁶⁰²⁶⁰⁹⁹⁸²⁸³⁹⁷²¹⁶⁴¹⁴²⁹²²²⁹⁵⁹¹²⁵³⁷⁶⁴⁶²⁵⁸²⁶⁷⁴⁸⁶⁹⁴⁰³⁴⁴³⁹⁹⁶⁹⁷²⁶⁴⁸⁶²⁸⁶⁹⁹<br/>⁰⁴⁷⁶⁸⁶⁸³⁹⁵⁸²⁶⁵⁴⁹⁰⁵³⁸⁴⁵⁷⁹³⁴¹⁹⁷⁷³²⁸⁶⁵³⁵⁹¹⁵⁴⁷⁷³⁶⁹⁵¹¹⁴⁷⁴⁶⁶⁴³⁵¹⁸⁹⁶⁶²⁄₉₇₁₂₈₅₃₄₀₉₁₅₂₀₃₁<br/>₁₄₁₂₀₇₈₁₁₅₈₅₇₂₇₇₈₀₄₆₉₄₈₄₇₀₅₁₂₁₂₀₆₂₃₂₅₇₉₆₀₇₄₃₄₂₃₆₉₆₉₀₀₉₅₃₃₆₁₈₈₂₅₉₇₂₀₁₉₁₈₉₇₁₄₉₉₁₅₇<br/>₀₅₆₆₄₀₆₀₅₄₃₂₂₆₉₆₉₁₄₂₇₈₀₇₂₅₈₂₂₃₃₇₄₉₆₇₂₇₈₈₄₆₅₉₆₁₉₄₈₃₄₅₂₄₀₀₅₁₁₆₃₃₆₁₇₅₁₄₈₈₂₂₉₃₆₂₃₂₇₂<br/>₂₇₆₇₆₄₈₅₇₄₇₄₈₃₀₄₀₁₆₂₆₄₁₅₈₄₁₀₃₅₉₇₁₄₅₈₆₅₇₄₄₂₁₃₃₃₇₀₇₇₇₆₀₇₈₀₃₄₆₄₀₇₁₁₀₁₁₅₈₃₈₅₁₂₄₁₈₆₂₂<br/>₉₉₉₅₀₇₃₀₄₅₄₂₇₄₄₈₉₁₈₂₂₇₉₅₉₈₉₃₀₈₂₂₈₂₉₁₉₈₆₃₉₈₂₃₀₇₆₅₇₇₇₆ | Exact | 2.4 µs | 2.8 µs | 0.8577× | 31 | 136 | direct |
+| neg | ⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵⁹<br/>⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶¹<br/>⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹¹<br/>⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀₁<br/>₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄₀<br/>₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁ | Exact | 24.7 ns | 102.4 ns | 0.2409× | 31 | 136 | direct |
+| pow | ⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵⁹<br/>⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶¹<br/>⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹¹<br/>⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀₁<br/>₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄₀<br/>₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁, 5 | Exact | 2.8 µs | 3.5 µs | 0.7912× | 31 | 136 | direct |
+| pow_int | ⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵⁹<br/>⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶¹<br/>⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹¹<br/>⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀₁<br/>₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄₀<br/>₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁, 5 | Exact | 2.8 µs | 3.6 µs | 0.7736× | 31 | 136 | direct |
+| sqr | ⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵⁹<br/>⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶¹<br/>⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹¹<br/>⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀₁<br/>₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄₀<br/>₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁ | Exact | 292.7 ns | 441.7 ns | 0.6626× | 63 | 137 | direct |
+| sub | ⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵⁹<br/>⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶¹<br/>⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹¹<br/>⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀₁<br/>₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄₀<br/>₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁, ¹²⁴⁹⁸⁸⁴⁶⁰⁴⁸³<br/>⁶⁷⁰⁴⁵⁹²⁶³⁷⁰⁷¹⁶⁶⁰²⁶⁰⁹⁹⁸²⁸³⁹⁷²¹⁶⁴¹⁴²⁹²²²⁹⁵⁹¹²⁵³⁷⁶⁴⁶²⁵⁸²⁶⁷⁴⁸⁶⁹⁴⁰³⁴⁴³⁹⁹⁶⁹⁷²⁶⁴⁸⁶²⁸⁶⁹⁹<br/>⁰⁴⁷⁶⁸⁶⁸³⁹⁵⁸²⁶⁵⁴⁹⁰⁵³⁸⁴⁵⁷⁹³⁴¹⁹⁷⁷³²⁸⁶⁵³⁵⁹¹⁵⁴⁷⁷³⁶⁹⁵¹¹⁴⁷⁴⁶⁶⁴³⁵¹⁸⁹⁶⁶²⁄₉₇₁₂₈₅₃₄₀₉₁₅₂₀₃₁<br/>₁₄₁₂₀₇₈₁₁₅₈₅₇₂₇₇₈₀₄₆₉₄₈₄₇₀₅₁₂₁₂₀₆₂₃₂₅₇₉₆₀₇₄₃₄₂₃₆₉₆₉₀₀₉₅₃₃₆₁₈₈₂₅₉₇₂₀₁₉₁₈₉₇₁₄₉₉₁₅₇<br/>₀₅₆₆₄₀₆₀₅₄₃₂₂₆₉₆₉₁₄₂₇₈₀₇₂₅₈₂₂₃₃₇₄₉₆₇₂₇₈₈₄₆₅₉₆₁₉₄₈₃₄₅₂₄₀₀₅₁₁₆₃₃₆₁₇₅₁₄₈₈₂₂₉₃₆₂₃₂₇₂<br/>₂₇₆₇₆₄₈₅₇₄₇₄₈₃₀₄₀₁₆₂₆₄₁₅₈₄₁₀₃₅₉₇₁₄₅₈₆₅₇₄₄₂₁₃₃₃₇₀₇₇₇₆₀₇₈₀₃₄₆₄₀₇₁₁₀₁₁₅₈₃₈₅₁₂₄₁₈₆₂₂<br/>₉₉₉₅₀₇₃₀₄₅₄₂₇₄₄₈₉₁₈₂₂₇₉₅₉₈₉₃₀₈₂₂₈₂₉₁₉₈₆₃₉₈₂₃₀₇₆₅₇₇₇₆ | Exact | 3.2 µs | 4.5 µs | 0.7100× | 31 | 136 | direct |
+| submul | ⁹⁷¹²⁸⁵³⁴⁰⁹¹⁵²⁰³¹¹⁴¹²⁰⁷⁸¹¹⁵⁸⁵⁷²⁷⁷⁸⁰⁴⁶⁹⁴⁸⁴⁷⁰⁵¹²¹²⁰⁶²³²⁵⁷⁹⁶⁰⁷⁴³⁴²³⁶⁹⁶⁹⁰⁰⁹⁵³³⁶¹⁸⁸²⁵⁹<br/>⁷²⁰¹⁹¹⁸⁹⁷¹⁴⁹⁹¹⁵⁷⁰⁵⁶⁶⁴⁰⁶⁰⁵⁴³²²⁶⁹⁶⁹¹⁴²⁷⁸⁰⁷²⁵⁸²²³³⁷⁴⁹⁶⁷²⁷⁸⁸⁴⁶⁵⁹⁶¹⁹⁴⁸³⁴⁵²⁴⁰⁰⁵¹¹⁶³³⁶¹<br/>⁷⁵¹⁴⁸⁸²²⁹³⁶²³²⁷²²⁷⁶⁷⁶⁴⁸⁵⁷⁴⁷⁴⁸³⁰⁴⁰¹⁶²⁶⁴¹⁵⁸⁴¹⁰³⁵⁹⁷¹⁴⁵⁸⁶⁵⁷⁴⁴²¹³³³⁷⁰⁷⁷⁷⁶⁰⁷⁸⁰³⁴⁶⁴⁰⁷¹¹<br/>⁰¹¹⁵⁸³⁸⁵¹²⁴¹⁸⁶²²⁹⁹⁹⁵⁰⁷³⁰⁴⁵⁴²⁷⁴⁴⁸⁹¹⁸²²⁷⁹⁵⁹⁸⁹³⁰⁸²²⁸²⁹¹⁹⁸⁶³⁹⁸²³⁰⁷⁶⁵⁷⁷⁷⁶⁄₆₈₆₄₇₉₇₆₆₀₁<br/>₃₀₆₀₉₇₁₄₉₈₁₉₀₀₇₉₉₀₈₁₃₉₃₂₁₇₂₆₉₄₃₅₃₀₀₁₄₃₃₀₅₄₀₉₃₉₄₄₆₃₄₅₉₁₈₅₅₄₃₁₈₃₃₉₇₆₅₆₀₅₂₁₂₂₅₅₉₆₄₀<br/>₆₆₁₄₅₄₅₅₄₉₇₇₂₉₆₃₁₁₃₉₁₄₈₀₈₅₈₀₃₇₁₂₁₉₈₇₉₉₉₇₁₆₆₄₃₈₁₂₅₇₄₀₂₈₂₉₁₁₁₅₀₅₇₁₅₁, ¹²⁴⁹⁸⁸⁴⁶⁰⁴⁸³<br/>⁶⁷⁰⁴⁵⁹²⁶³⁷⁰⁷¹⁶⁶⁰²⁶⁰⁹⁹⁸²⁸³⁹⁷²¹⁶⁴¹⁴²⁹²²²⁹⁵⁹¹²⁵³⁷⁶⁴⁶²⁵⁸²⁶⁷⁴⁸⁶⁹⁴⁰³⁴⁴³⁹⁹⁶⁹⁷²⁶⁴⁸⁶²⁸⁶⁹⁹<br/>⁰⁴⁷⁶⁸⁶⁸³⁹⁵⁸²⁶⁵⁴⁹⁰⁵³⁸⁴⁵⁷⁹³⁴¹⁹⁷⁷³²⁸⁶⁵³⁵⁹¹⁵⁴⁷⁷³⁶⁹⁵¹¹⁴⁷⁴⁶⁶⁴³⁵¹⁸⁹⁶⁶²⁄₉₇₁₂₈₅₃₄₀₉₁₅₂₀₃₁<br/>₁₄₁₂₀₇₈₁₁₅₈₅₇₂₇₇₈₀₄₆₉₄₈₄₇₀₅₁₂₁₂₀₆₂₃₂₅₇₉₆₀₇₄₃₄₂₃₆₉₆₉₀₀₉₅₃₃₆₁₈₈₂₅₉₇₂₀₁₉₁₈₉₇₁₄₉₉₁₅₇<br/>₀₅₆₆₄₀₆₀₅₄₃₂₂₆₉₆₉₁₄₂₇₈₀₇₂₅₈₂₂₃₃₇₄₉₆₇₂₇₈₈₄₆₅₉₆₁₉₄₈₃₄₅₂₄₀₀₅₁₁₆₃₃₆₁₇₅₁₄₈₈₂₂₉₃₆₂₃₂₇₂<br/>₂₇₆₇₆₄₈₅₇₄₇₄₈₃₀₄₀₁₆₂₆₄₁₅₈₄₁₀₃₅₉₇₁₄₅₈₆₅₇₄₄₂₁₃₃₃₇₀₇₇₇₆₀₇₈₀₃₄₆₄₀₇₁₁₀₁₁₅₈₃₈₅₁₂₄₁₈₆₂₂<br/>₉₉₉₅₀₇₃₀₄₅₄₂₇₄₄₈₉₁₈₂₂₇₉₅₉₈₉₃₀₈₂₂₈₂₉₁₉₈₆₃₉₈₂₃₀₇₆₅₇₇₇₆, 5 | Exact | 3.4 µs | 4.8 µs | 0.7026× | 31 | 136 | composition |
+
+<!-- MARS-OPTIMISED-NUMBER:END -->
+
+<details>
+<summary>Earlier focused measurements and implementation notes</summary>
+
+The following observations use the same Intel N95 and matched captured operands
+as the tables below. Ratios are **MARS time / reference time**. Before observations
+use seven samples; these focused confirmations use **21 samples** and have no
+timing-outlier flags. Every timed batch constructs fresh results, keeps up to 512
+results live, and releases them after the timer. Parsing and reference validation
+are excluded for both implementations.
+
+| Case | Reference | Before | Focused confirmation |
+|---|---|---:|---:|
+| Exact factorial, index 5000 | GMP | 1.402× | 0.922× |
+| Natural logarithm, 53 bits | MPFR | 1.242× | 0.397× |
+| Bessel J, order 2, 1024 bits | MPFR | 1.126× | 0.884× |
+| Bessel J, order 2, 2048 bits | MPFR | 1.323× | 0.877× |
+| Bessel J, order 2, 4096 bits | MPFR | 1.409× | 0.876× |
+| Complex subtraction, 256 bits | MPC | 1.376× | 0.987× |
+| Complex subtraction, 512 bits | MPC | 1.255× | 0.894× |
+| Complex subtraction, 768 bits | MPC | 1.011× | 0.681× |
+
+Further focused measurements cover the following changes, using 21 samples unless
+stated otherwise. These are recorded
+focused results; they do not establish that the complete catalogue meets the limit.
+The run numbers refer to the isolated comparison database retained with the local
+verification evidence.
+
+| Case | Reference | Focused ratio | Run |
+|---|---|---:|---:|
+| Floating square, 256 bits | MPFR | 0.922× | 56 |
+| Floating square, 1024 bits | MPFR | 0.766× | 56 |
+| Inverse hyperbolic sine, 53 bits | MPFR | 0.528× | 59 |
+| Error function, 53 bits | MPFR | 0.053× | 64 |
+| Complementary error function, 53 bits | MPFR | 0.043× | 64 |
+| Natural logarithm, 2048 bits | MPFR | 0.980× | 65 |
+| Modular power, 521-bit modulus | GMP | 0.607× | 66 |
+| Exact fraction square | GMP | 0.688× | 69 |
+| Cartesian addmul, 256 bits | MPC | 0.798× | 71 |
+| Cartesian submul, 256 bits | MPC | 0.788× | 71 |
+| Natural logarithm, 2048 bits | MPFR | 0.901× | 72 |
+| Inverse hyperbolic cosine, 2048 bits | MPFR | 0.971× | 72 |
+| Real multiplication, 2048 bits | MPFR | 0.596× | 73 |
+| Real multiplication, 4096 bits | MPFR | 0.450× | 73 |
+| Exact modulus | GMP | 0.877× | 73 |
+| Real zeta, 4096 bits; seven samples | MPFR | 0.0173× | 74 |
+| Exact integer multiplication; 31 samples | GMP | 0.810× | 75 |
+| Exact integer square; 31 samples | GMP | 0.791× | 75 |
+| Cartesian square root, 512 bits; 31 samples | MPC | 0.966× | 76 |
+| Cartesian square root, 4096 bits; 31 samples | MPC | 0.982× | 76 |
+| Natural exponential minus one, 256 bits; 31 samples | MPFR | 0.668× | 78 |
+| Real native-index integer power, 1024 bits; 31 samples | MPFR | 0.785× | 81 |
+| Real square root, 1024 bits; 31 samples | MPFR | 0.943× | 83 |
+| Real native-index integer power, 1024 bits; 31 samples | MPFR | 0.888× | 83 |
+| Real Number-index integer power, 1024 bits; 31 samples | MPFR | 0.860× | 83 |
+| Bessel Y, order 2, 256 bits; 31 samples | MPFR | 0.880× | 85 |
+| Bessel Y, order 2, 512 bits; 31 samples | MPFR | 0.980× | 85 |
+| Exact truncating division; 31 samples | GMP | 0.977× | 93 |
+| Exact rounded division; 31 samples | GMP | 1.006× | 93 |
+| Real multiplication, 256 bits; 31 samples | MPFR | 0.965× | 94 |
+| Base-two exponential, 4096 bits; 31 samples | MPFR | 0.483× | 95 |
+| Next-prime search; 31 samples | GMP | 1.364× | 98 |
+| Inverse hyperbolic sine, 4096 bits; 31 samples | MPFR | 0.964× | 100 |
+| Inverse hyperbolic cosine, 4096 bits; 31 samples | MPFR | 0.966× | 100 |
+| Inverse hyperbolic tangent, 4096 bits; 31 samples | MPFR | 0.893× | 100 |
+| Real sine, 2048 bits; 31 samples | MPFR | 0.869× | 103 |
+| Real cosine, 2048 bits; 31 samples | MPFR | 0.874× | 103 |
+| Cartesian reciprocal, 2048 bits; 31 samples | MPC | 0.706× | 105 |
+| Cartesian reciprocal, 4096 bits; 31 samples | MPC | 0.811× | 105 |
+| Cartesian square root, 512 bits; 31 samples | MPC | 0.905× | 105 |
+| Cartesian square root, 4096 bits; 31 samples | MPC | 0.986× | 105 |
+| Next-prime search; 31 samples | GMP | 1.205× | 106 |
+| Bessel Y, order 2, 256 bits; 31 samples | MPFR | 0.887× | 107 |
+| Bessel Y, order 2, 2048 bits; 31 samples | MPFR | 0.583× | 107 |
+| Bessel Y, order 2, 4096 bits; 31 samples | MPFR | 0.464× | 107 |
+| Base-two logarithm, 2048 bits; 31 samples | MPFR | 0.963× | 109 |
+| Next-prime search, approved BPSW policy; 31 samples | GMP | 0.878× | 112 |
+| Real cube root, 256 bits; 31 samples | MPFR | 0.863× | 113 |
+| Real native-index integer power, 768 bits; 31 samples | MPFR | 0.798× | 113 |
+| Natural logarithm of one plus the argument, 768 bits; 31 samples | MPFR | 0.772× | 114 |
+| Inverse hyperbolic cosine, 512 bits; 31 samples | MPFR | 0.651× | 114 |
+| Exact division by a short integer; 63 samples | GMP | 0.869× | 115 |
+| Real reciprocal, 256 bits; 63 samples | MPFR | 0.915× | 115 |
+| Hyperbolic cotangent, 256 bits; 31 samples | MPFR | 0.763× | 118 |
+| Exact factorial, index 5000; 31 samples | GMP | 0.824× | 118 |
+| Common logarithm, 2048 bits; 31 samples | MPFR | 0.753× | 118 |
+| Cartesian square root, 2048 bits; 63 samples | MPC | 0.913× | 119 |
+| Natural logarithm, 2048 bits; 31 samples | MPFR | 0.854× | 121 |
+| Inverse hyperbolic sine, 2048 bits; 31 samples | MPFR | 0.887× | 121 |
+| Inverse hyperbolic tangent, 2048 bits; 31 samples | MPFR | 0.877× | 121 |
+| Cartesian square root, 4096 bits; 63 samples | MPC | 0.921× | 124 |
+| Exact left shift, 257 places; 101 samples | GMP | 0.877× | 126 |
+| Natural logarithm, 512 bits; 63 samples | MPFR | 0.460× | 135 |
+| Natural logarithm, 1024 bits; 63 samples | MPFR | 0.606× | 135 |
+| Natural logarithm, 2048 bits; 63 samples | MPFR | 0.620× | 135 |
+| Extended GCD; 63 samples | GMP | 0.890× | 135 |
+| Real reciprocal, 4096 bits; 101 samples | MPFR | 0.972× | 138 |
+| Cartesian square root, 512 bits; 101 samples | MPC | 1.001× | 139 |
+| Real zeta, 4096 bits; seven samples | MPFR | 0.0202× | 149 |
+
+The earlier losses remain available for comparison. Before the approved primality-policy change, run **106** recorded
+next-prime search at **1.205× GMP** and run **109** at **1.306× GMP**, retaining all 32 witnesses. The eight-word
+modular cancellation schedule prepares the following row's coefficient while
+the current carry chains finish. A width sweep on Alder Lake-N also favoured
+single-carry normalised division; loader selection keeps that choice outside
+arithmetic loops. The later confirmations above retain those older observations and their warnings.
+
+Dense circular and hyperbolic inputs use directly indexed eight-bit dyadic
+anchors for their initial windows. Every remaining source bit is evaluated;
+the immutable anchors retain older precision generations. The exact Euclidean
+norm path admits 32-word significands separated by up to 2048 binary places,
+with enough scratch for complete squares, alignment and their sum. Wide inexact
+Cartesian quotients share one denominator inverse. Exact denominator paths
+retain direct division, and every approximate component must still pass the
+same rounding enclosure.
+
+Once the integer-order Y/K recurrences enter their contracting region, later
+terms retain the significant bits needed on the original absolute work grid.
+The final sums, analytic tail and endpoint certificate keep their existing
+budgets. The shared bounded-division dispatch keeps tighter reconstruction for
+dense numerators and root work, reserving shortened remainder products for
+power-of-two numerators. Its complete upper-quotient bound still determines
+acceptance. No rounding requirement has been reduced.
+
+The Bessel and logarithm paths retain explicit error enclosures and accept a result
+only when both endpoints round identically. Unsupported spans and ambiguous rounding
+retain the general implementation. Factorials remain exact integers. Accumulation
+continues to round the product before the sum; it has not become fused multiply-add.
+Independent stored oracle cases cover precision boundaries, signed zeros, source
+immutability and all four host rounding modes. The selected native suite
+passed **11,064 ordinary checks and seven README examples**. The fresh portable C
+confirmation passed the same **11,064 checks and seven examples**. Both include
+independent inverse-hyperbolic and gamma-family answers, host rounding modes and
+unchanged-source checks. Stateful
+division verification additionally passed **100,553,298 assertions**, including fresh result destinations as
+well as existing aliases, and buffered
+modular powers passed **929,756 assertions**, including every final-word binary
+boundary and non-canonical intermediate residues. Aligned numerical ownership
+checks passed **7,393,588 assertions**. Wide floating quotient verification passed
+**308,492 assertions** through 32,769 bits on both native and portable builds;
+rounded integer roots passed **251,859 assertions**. The extended integer fixture
+passed **1,351,350 assertions**, including exhaustive 16-bit and generated wider checked
+integer conversions. Returned integer products passed **803,091 assertions**
+across bounded native admission edges, signs, independent copies and source destruction. Native exact
+quotient results also have a scope-free thread-lifetime regression: successful and
+rejected results retain matching allocation and release policies.
+
+The expanded bounded-norm verification passed **206,578 assertions** across
+significand and exponent-gap limits, including mixed component lengths. Paired dyadic anchors passed **159,749 assertions**,
+including precision growth, older borrowed generations and all four host rounding modes.
+The nested logarithm grids additionally passed **139,045 assertions**, including all dyadic anchors,
+shared coarser entries and older generations after cache growth. Independent stored logarithm
+answers extend through **16,384 bits**. A short-divisor division entry forwards borrowed handles
+directly to canonical quotient/reduction work, preserving signed and non-integral results.
+Short tangent and cotangent families share directly certified factors, including the existing
+binary range reduction for moderate arguments. The prime-swing factorial recurrence retains
+exact integers and has independent fixtures through index **32,769**. Medium logarithms use
+finer immutable dyadic grids with denominators 256 and 1024; wider work retains AGM. Coincident
+points share their existing precision generations. Base-two and base-ten logarithms share
+guarded reciprocal-constant scaling with the same final endpoint requirements.
+Short tangents compute both independently enclosed polynomial factors directly, avoiding
+complementary-root reconstruction. Additional stored answers cover the compact-grid
+crossover from 46 to 65 bits, in all four host rounding modes. Ordinary bounded products
+and word-backed squares avoid inline-conversion setup; their exact product and final
+rounding policies are unchanged. Alternating CPU-clock measurements at 256 bits recorded
+multiplication at **0.90× MPFR**, against **0.99×** for the saved implementation in that
+same comparison. These focused observations do not replace the broad sweep above.
+Alternating measurements of the finer medium grid recorded 1024-bit `log1p` at
+**0.75× MPFR**, using **0.84×** the saved implementation's time in the same comparison.
+Exact rational products and quotients cancel equal cross magnitudes before constructing
+temporary GCD and quotient owners. Independent GMP fixtures cover one or both cross factors,
+all sign combinations and 16- to 2048-bit magnitudes; the remaining factors still undergo
+ordinary exact reduction.
+The finer grid exposed a slow generic path when logarithm residuals fell just below
+the earlier fixed-grid admission. The bounded odd-power work now also handles residuals
+down to the extended dyadic boundary, retaining its original guard and error budgets.
+Extended-GCD reconstruction uses checked exact division for its second coefficient and
+bounded automatic scratch for moderate widths. Independent wide reduction checks passed
+**311,080 assertions**, including aliases, signs, allocation failures and source preservation.
+Focused run **135**, using 63 samples, matched **88 native comparisons** across logarithms,
+exponentials, hyperbolic sine, extended GCD and subtraction. All met the **1.01×** limit and
+none carried timing-outlier flags. The subsequent broad sweep and latest-per-case confirmations
+are distinguished above.
+Large positive logarithmic arguments now use the same bounded reconstruction as ordinary
+arguments: the source exponent scales both the logarithm and its error, preserving the relative
+enclosure. Cancellation near logarithmic zero still retains the general refinement path.
+Independent stored cases cover arguments as large as `1e10000` through 16,384-bit precision.
+Released Cartesian owners just over one KiB now share directly indexed 128-byte allocation classes
+through two KiB, within the unchanged **512-KiB per-thread idle-storage bound**. Stateful numerical
+checks cover independent results and thread exit through **8192-bit precision**. Three- and four-word
+shift prefixes use bounded stores; larger spans retain their ordinary clearing path. Independent word-shift,
+alias and protected-boundary verification passed **89,108,896 assertions**.
+
+Close timings remain sensitive to machine load; historical flags and unsuccessful observations are retained.
+From run **111**, the approved policy replaces the 32 fixed Miller–Rabin witnesses with
+Baillie–PSW and one additional reproducibly selected Miller–Rabin witness.
+Historical measurements retain their original policy. Timing thresholds,
+rounding requirements and recorded warning flags remain unchanged.
+
+### Earlier optimised native arithmetic, 26 December 2026
 
 These focused measurements supersede the matching arithmetic timings in full-catalogue
-run **389** below. They cover the rational-square, real integer-power and complex-copy
-optimisations; the other full-catalogue rows retain their original observations.
-The complete 1.01× performance target has **not** yet been met.
+run **389** below. They cover rational squares, real and complex integer powers,
+complex copies and direct Cartesian sums; the other full-catalogue rows retain
+their original observations.
+This earlier pass did **not** meet the complete 1.01× target. Its losses are retained here;
+the later qualification is recorded in the preceding section.
 
 Ratios are **MARS elapsed time / GMP, MPFR or MPC elapsed time**. A ratio below one
 favours MARS; **bold ratios exceed the 1.01× limit**. Both time columns are median
@@ -2653,26 +3568,34 @@ captured operands, output precision and sample count, and runs sequentially.
 
 Measured on the **Intel N95**, Linux **7.0.0-27-generic x86_64**, with GCC **15.2.0**,
 using CPU **3**. The warm protocol uses a **100 ms** warm-up, a **5 ms** target batch,
-and **7 samples** per case. The exact-fraction rows, 2048-bit real multiplication
-and complex division rows use later **21-sample** confirmation runs; sample counts
+and **7 samples** per case. The later arithmetic sweep, exact-fraction confirmations,
+2048-bit real multiplication and complex division use **21 samples**; sample counts
 are shown individually. References are GMP **6.3.0**, MPFR **4.2.2** and MPC **1.3.1**.
-These are focused observations from the local optimisation investigation, measured
-between **02:30 and 02:36 UTC**; they are not another complete catalogue run.
+These are focused observations from the local optimisation investigation. The first
+pass ran between **02:30 and 02:36 UTC**; 116 matching rows were subsequently
+remeasured between **08:07:55 and 08:09:29 UTC**. The integer-square confirmation
+finished at **08:13:15 UTC**, and all 48 complex rows were confirmed again between
+**08:20:42 and 08:21:19 UTC** after the final precision-metadata change. They are
+not another complete catalogue run. All native/reference pairs in these sweeps matched exactly and
+carry no timing-outlier flags. Its four pre-existing fixed `qfloat`/`qcomplex`
+mismatches remain separate from these native Number tables.
 
 The before ratios use the same operands from the saved pre-optimisation executables,
 measured sequentially on CPU 3 with seven samples per case. They are independent
 matched controls, rather than ratios inferred from run 389. The latest ratios and
-sample counts below use the final focused cohort and its later confirmation runs.
+sample counts below use the final focused cohorts and their confirmation runs.
 The 146 rows cover only the native `number_t` API. Separate fixed `qfloat` and
-`qcomplex` results, including their five existing accuracy mismatches in this cohort,
+`qcomplex` results, including their existing accuracy mismatches in these cohorts,
 are excluded from these tables.
 
 | Selected case | Reference | Before | Optimised |
 |---|---|---:|---:|
-| Exact fraction square | GMP | 14.346× | 0.851× |
-| Real integer-valued exponent, 512 bits | MPFR | 8.431× | 0.774× |
-| Real C-integer exponent, 4096 bits | MPFR | 1.641× | 0.562× |
-| Complex conjugation, 512 bits | MPC | 2.971× | **1.211×** |
+| Exact fraction square | GMP | 14.346× | 0.919× |
+| Real integer-valued exponent, 512 bits | MPFR | 8.431× | 0.743× |
+| Real C-integer exponent, 4096 bits | MPFR | 1.641× | 0.584× |
+| Complex integer-valued exponent, 512 bits | MPC | 5.421× | 0.486× |
+| Complex subtraction, 4096 bits | MPC | 1.087× | 0.216× |
+| Complex conjugation, 512 bits | MPC | 2.971× | **1.242×** |
 
 Workloads use the same inputs as the corresponding full-catalogue rows below.
 For the power cases, the base is `1.23456789`: `pow_int` uses C integer exponent
@@ -2684,8 +3607,11 @@ exponents remain real. The other floating arithmetic cases use `0.7`, with
 from the unrestricted integer and fraction tables below.
 
 All eight confirmed exact-fraction operations fall below 1.01× GMP, and the measured
-real integer-power cases fall below 1.01× MPFR. Complex integer powers still reach
-**6.528× MPC**; several short arithmetic and sign-copy cases also exceed the limit.
+real integer-power cases fall below 1.01× MPFR. All twelve complex integer-power
+cases now take **0.486×–0.736× MPC**. At 4096 bits, complex addition takes
+**0.580× MPC** and subtraction takes **0.216× MPC**. Their 256–1024-bit cases
+still take **1.116×–1.770× MPC**, and 2048-bit addition takes **1.274× MPC**.
+Several other arithmetic and sign-copy cases exceed the limit.
 Each row below is a strict reference match. The remaining losses are retained
 explicitly rather than omitted from the report.
 
@@ -2693,180 +3619,192 @@ Earlier outlier observations remain recorded with their flags and stay excluded
 from baseline statistics. The previously flagged 2048-bit real multiplication
 repeated at **0.922× MPFR** without a new warning; the two flagged MPC division
 reference cases also repeated without warnings. The confirmed rows below carry
-no outlier flags. The generated full-catalogue tables retain their original flags.
+no outlier flags. A temporary workspace trial increased short-sum timings and was
+replaced by direct coordinate capture; its observations remain preserved. An early
+complex-power timing flag also repeated without a flag in the final sweep. No
+warning threshold or stored baseline was reset. An unflagged integer-square spike
+repeated at **1.238× GMP**, with its unchanged integer kernel verified against the
+saved build. The generated full-catalogue
+tables retain their original flags.
 
 #### Native real arithmetic at 53 bits, compared with MPFR
 
 | Operation | Precision | Before ratio | MARS | Reference | Optimised ratio | Samples |
 |---|---:|---:|---:|---:|---:|---:|
-| add | 53 bits | 1.887× | 56.5 ns | 37.0 ns | **1.524×** | 7 |
-| conj | 53 bits | 0.155× | 6.1 ns | 37.1 ns | 0.165× | 7 |
+| add | 53 bits | 1.887× | 65.5 ns | 43.8 ns | **1.495×** | 21 |
+| conj | 53 bits | 0.155× | 7.3 ns | 43.7 ns | 0.167× | 21 |
 | div | 53 bits | 1.362× | 65.5 ns | 51.1 ns | **1.283×** | 7 |
-| mul | 53 bits | 1.161× | 55.8 ns | 50.1 ns | **1.114×** | 7 |
-| neg | 53 bits | 0.407× | 17.1 ns | 40.6 ns | 0.421× | 7 |
+| mul | 53 bits | 1.161× | 67.6 ns | 67.3 ns | 1.004× | 21 |
+| neg | 53 bits | 0.407× | 19.0 ns | 43.6 ns | 0.436× | 21 |
 | pow | 53 bits | 1.266× | 3.5 µs | 2.8 µs | **1.245×** | 7 |
-| pow_int | 53 bits | 5.457× | 131.6 ns | 241.1 ns | 0.546× | 7 |
-| pow (integer exponent) | 53 bits | 8.316× | 147.6 ns | 312.4 ns | 0.472× | 7 |
-| sqr | 53 bits | 1.313× | 64.8 ns | 46.6 ns | **1.389×** | 7 |
-| sub | 53 bits | 1.518× | 46.8 ns | 30.6 ns | **1.527×** | 7 |
+| pow_int | 53 bits | 5.457× | 178.2 ns | 391.6 ns | 0.455× | 21 |
+| pow (integer exponent) | 53 bits | 8.316× | 184.3 ns | 391.6 ns | 0.471× | 21 |
+| sqr | 53 bits | 1.313× | 78.2 ns | 62.8 ns | **1.246×** | 21 |
+| sub | 53 bits | 1.518× | 67.5 ns | 48.6 ns | **1.389×** | 21 |
 
 #### Native multiprecision real arithmetic, compared with MPFR
 
 | Operation | Precision | Before ratio | MARS | Reference | Optimised ratio | Samples |
 |---|---:|---:|---:|---:|---:|---:|
-| add | 256 bits | 1.630× | 92.2 ns | 58.0 ns | **1.588×** | 7 |
-| add | 512 bits | 1.225× | 96.7 ns | 60.9 ns | **1.589×** | 7 |
-| add | 768 bits | 1.378× | 90.5 ns | 61.2 ns | **1.479×** | 7 |
-| add | 1024 bits | 1.225× | 107.6 ns | 71.2 ns | **1.511×** | 7 |
-| add | 2048 bits | 1.396× | 134.3 ns | 89.8 ns | **1.495×** | 7 |
-| add | 4096 bits | 1.154× | 236.4 ns | 211.9 ns | **1.116×** | 7 |
-| conj | 256 bits | 1.280× | 52.4 ns | 33.7 ns | **1.555×** | 7 |
-| conj | 512 bits | 1.259× | 45.2 ns | 33.5 ns | **1.348×** | 7 |
-| conj | 768 bits | 1.400× | 43.0 ns | 31.9 ns | **1.349×** | 7 |
-| conj | 1024 bits | 1.540× | 47.3 ns | 33.4 ns | **1.415×** | 7 |
-| conj | 2048 bits | 1.479× | 68.0 ns | 44.2 ns | **1.540×** | 7 |
-| conj | 4096 bits | 1.087× | 143.6 ns | 123.4 ns | **1.163×** | 7 |
+| add | 256 bits | 1.630× | 103.8 ns | 75.0 ns | **1.384×** | 21 |
+| add | 512 bits | 1.225× | 108.1 ns | 77.6 ns | **1.394×** | 21 |
+| add | 768 bits | 1.378× | 121.9 ns | 95.3 ns | **1.279×** | 21 |
+| add | 1024 bits | 1.225× | 119.1 ns | 101.8 ns | **1.169×** | 21 |
+| add | 2048 bits | 1.396× | 153.0 ns | 137.0 ns | **1.117×** | 21 |
+| add | 4096 bits | 1.154× | 278.5 ns | 310.3 ns | 0.898× | 21 |
+| conj | 256 bits | 1.280× | 62.5 ns | 45.4 ns | **1.377×** | 21 |
+| conj | 512 bits | 1.259× | 72.5 ns | 47.5 ns | **1.526×** | 21 |
+| conj | 768 bits | 1.400× | 74.5 ns | 47.4 ns | **1.573×** | 21 |
+| conj | 1024 bits | 1.540× | 68.8 ns | 50.0 ns | **1.376×** | 21 |
+| conj | 2048 bits | 1.479× | 96.9 ns | 63.2 ns | **1.533×** | 21 |
+| conj | 4096 bits | 1.087× | 199.5 ns | 186.4 ns | **1.070×** | 21 |
 | div | 256 bits | 0.195× | 57.3 ns | 303.6 ns | 0.189× | 7 |
 | div | 512 bits | 0.113× | 55.3 ns | 530.4 ns | 0.104× | 7 |
 | div | 768 bits | 0.070× | 54.5 ns | 754.9 ns | 0.072× | 7 |
 | div | 1024 bits | 0.048× | 55.4 ns | 1.1 µs | 0.049× | 7 |
 | div | 2048 bits | 0.018× | 59.7 ns | 3.4 µs | 0.018× | 7 |
 | div | 4096 bits | 0.006× | 62.6 ns | 10.7 µs | 0.006× | 7 |
-| mul | 256 bits | 1.108× | 88.0 ns | 77.2 ns | **1.140×** | 7 |
-| mul | 512 bits | 0.986× | 136.5 ns | 138.9 ns | 0.983× | 7 |
-| mul | 768 bits | 0.770× | 221.4 ns | 239.6 ns | 0.924× | 7 |
-| mul | 1024 bits | 1.000× | 263.9 ns | 319.6 ns | 0.826× | 7 |
-| mul | 2048 bits | 0.932× | 846.8 ns | 918.4 ns | 0.922× | 21 |
-| mul | 4096 bits | 0.712× | 2.1 µs | 2.8 µs | 0.749× | 7 |
-| neg | 256 bits | 1.758× | 52.5 ns | 33.2 ns | **1.582×** | 7 |
-| neg | 512 bits | 1.839× | 58.1 ns | 35.0 ns | **1.660×** | 7 |
-| neg | 768 bits | 1.498× | 53.0 ns | 34.2 ns | **1.550×** | 7 |
-| neg | 1024 bits | 1.504× | 56.7 ns | 33.6 ns | **1.686×** | 7 |
-| neg | 2048 bits | 1.817× | 90.5 ns | 46.3 ns | **1.955×** | 7 |
-| neg | 4096 bits | 1.266× | 156.9 ns | 121.0 ns | **1.296×** | 7 |
+| mul | 256 bits | 1.108× | 107.5 ns | 105.0 ns | **1.024×** | 21 |
+| mul | 512 bits | 0.986× | 177.8 ns | 197.2 ns | 0.902× | 21 |
+| mul | 768 bits | 0.770× | 275.4 ns | 307.5 ns | 0.896× | 21 |
+| mul | 1024 bits | 1.000× | 410.4 ns | 428.6 ns | 0.957× | 21 |
+| mul | 2048 bits | 0.932× | 1.3 µs | 1.1 µs | **1.190×** | 21 |
+| mul | 4096 bits | 0.712× | 3.3 µs | 3.9 µs | 0.841× | 21 |
+| neg | 256 bits | 1.758× | 76.1 ns | 43.2 ns | **1.761×** | 21 |
+| neg | 512 bits | 1.839× | 78.4 ns | 49.8 ns | **1.574×** | 21 |
+| neg | 768 bits | 1.498× | 98.5 ns | 50.2 ns | **1.962×** | 21 |
+| neg | 1024 bits | 1.504× | 81.9 ns | 49.6 ns | **1.650×** | 21 |
+| neg | 2048 bits | 1.817× | 118.8 ns | 66.5 ns | **1.785×** | 21 |
+| neg | 4096 bits | 1.266× | 278.3 ns | 190.4 ns | **1.462×** | 21 |
 | pow | 256 bits | 0.593× | 5.6 µs | 8.3 µs | 0.674× | 7 |
 | pow | 512 bits | 0.401× | 6.1 µs | 14.8 µs | 0.410× | 7 |
 | pow | 768 bits | 0.267× | 7.0 µs | 23.2 µs | 0.303× | 7 |
 | pow | 1024 bits | 0.243× | 8.3 µs | 34.1 µs | 0.244× | 7 |
 | pow | 2048 bits | 0.139× | 15.0 µs | 99.6 µs | 0.151× | 7 |
 | pow | 4096 bits | 0.090× | 26.9 µs | 286.4 µs | 0.094× | 7 |
-| pow_int | 256 bits | 5.247× | 176.4 ns | 284.5 ns | 0.620× | 7 |
-| pow_int | 512 bits | 4.017× | 304.0 ns | 432.2 ns | 0.703× | 7 |
-| pow_int | 768 bits | 4.014× | 502.0 ns | 553.0 ns | 0.908× | 7 |
-| pow_int | 1024 bits | 3.192× | 827.5 ns | 849.5 ns | 0.974× | 7 |
-| pow_int | 2048 bits | 1.929× | 1.8 µs | 2.6 µs | 0.707× | 7 |
-| pow_int | 4096 bits | 1.641× | 4.0 µs | 7.1 µs | 0.562× | 7 |
-| pow (integer exponent) | 256 bits | 10.886× | 180.0 ns | 285.0 ns | 0.632× | 7 |
-| pow (integer exponent) | 512 bits | 8.431× | 278.0 ns | 359.3 ns | 0.774× | 7 |
-| pow (integer exponent) | 768 bits | 6.414× | 485.9 ns | 543.1 ns | 0.895× | 7 |
-| pow (integer exponent) | 1024 bits | 5.332× | 858.7 ns | 935.5 ns | 0.918× | 7 |
-| pow (integer exponent) | 2048 bits | 2.840× | 1.6 µs | 2.5 µs | 0.635× | 7 |
-| pow (integer exponent) | 4096 bits | 1.740× | 3.9 µs | 7.0 µs | 0.557× | 7 |
-| sqr | 256 bits | 1.220× | 85.7 ns | 72.2 ns | **1.187×** | 7 |
-| sqr | 512 bits | 0.996× | 112.4 ns | 109.2 ns | **1.030×** | 7 |
-| sqr | 768 bits | 0.872× | 152.7 ns | 175.5 ns | 0.870× | 7 |
-| sqr | 1024 bits | 1.129× | 305.9 ns | 271.3 ns | **1.128×** | 7 |
-| sqr | 2048 bits | 0.997× | 504.6 ns | 526.9 ns | 0.958× | 7 |
-| sqr | 4096 bits | 0.801× | 1.3 µs | 1.6 µs | 0.839× | 7 |
-| sub | 256 bits | 1.611× | 68.0 ns | 39.2 ns | **1.735×** | 7 |
-| sub | 512 bits | 1.620× | 63.7 ns | 40.1 ns | **1.589×** | 7 |
-| sub | 768 bits | 1.749× | 67.8 ns | 51.7 ns | **1.311×** | 7 |
-| sub | 1024 bits | 1.585× | 76.0 ns | 52.8 ns | **1.439×** | 7 |
-| sub | 2048 bits | 1.013× | 78.5 ns | 66.3 ns | **1.183×** | 7 |
-| sub | 4096 bits | 0.543× | 100.3 ns | 189.8 ns | 0.528× | 7 |
+| pow_int | 256 bits | 5.247× | 250.5 ns | 391.5 ns | 0.640× | 21 |
+| pow_int | 512 bits | 4.017× | 474.8 ns | 606.5 ns | 0.783× | 21 |
+| pow_int | 768 bits | 4.014× | 1.3 µs | 1.6 µs | 0.804× | 21 |
+| pow_int | 1024 bits | 3.192× | 1.1 µs | 1.2 µs | 0.958× | 21 |
+| pow_int | 2048 bits | 1.929× | 2.3 µs | 3.6 µs | 0.652× | 21 |
+| pow_int | 4096 bits | 1.641× | 5.8 µs | 9.9 µs | 0.584× | 21 |
+| pow (integer exponent) | 256 bits | 10.886× | 257.7 ns | 364.3 ns | 0.707× | 21 |
+| pow (integer exponent) | 512 bits | 8.431× | 469.2 ns | 631.8 ns | 0.743× | 21 |
+| pow (integer exponent) | 768 bits | 6.414× | 771.0 ns | 763.7 ns | 1.010× | 21 |
+| pow (integer exponent) | 1024 bits | 5.332× | 1.1 µs | 1.2 µs | 0.908× | 21 |
+| pow (integer exponent) | 2048 bits | 2.840× | 2.3 µs | 3.4 µs | 0.682× | 21 |
+| pow (integer exponent) | 4096 bits | 1.740× | 5.8 µs | 10.1 µs | 0.577× | 21 |
+| sqr | 256 bits | 1.220× | 118.7 ns | 94.8 ns | **1.251×** | 21 |
+| sqr | 512 bits | 0.996× | 149.4 ns | 146.2 ns | **1.022×** | 21 |
+| sqr | 768 bits | 0.872× | 214.0 ns | 275.7 ns | 0.776× | 21 |
+| sqr | 1024 bits | 1.129× | 338.2 ns | 383.0 ns | 0.883× | 21 |
+| sqr | 2048 bits | 0.997× | 857.5 ns | 739.4 ns | **1.160×** | 21 |
+| sqr | 4096 bits | 0.801× | 2.0 µs | 2.5 µs | 0.810× | 21 |
+| sub | 256 bits | 1.611× | 85.9 ns | 51.2 ns | **1.678×** | 21 |
+| sub | 512 bits | 1.620× | 85.9 ns | 54.2 ns | **1.587×** | 21 |
+| sub | 768 bits | 1.749× | 97.2 ns | 71.1 ns | **1.366×** | 21 |
+| sub | 1024 bits | 1.585× | 99.5 ns | 77.3 ns | **1.287×** | 21 |
+| sub | 2048 bits | 1.013× | 86.1 ns | 101.2 ns | 0.850× | 21 |
+| sub | 4096 bits | 0.543× | 91.8 ns | 258.2 ns | 0.356× | 21 |
 
 #### Native complex arithmetic, compared with MPC
 
 | Operation | Precision | Before ratio | MARS | Reference | Optimised ratio | Samples |
 |---|---:|---:|---:|---:|---:|---:|
-| add | 256 bits | 2.954× | 320.4 ns | 114.6 ns | **2.796×** | 7 |
-| add | 512 bits | 2.711× | 272.2 ns | 122.2 ns | **2.228×** | 7 |
-| add | 768 bits | 2.899× | 288.7 ns | 133.7 ns | **2.159×** | 7 |
-| add | 1024 bits | 3.207× | 285.3 ns | 146.5 ns | **1.946×** | 7 |
-| add | 2048 bits | 1.619× | 373.6 ns | 271.8 ns | **1.375×** | 7 |
-| add | 4096 bits | 1.148× | 561.4 ns | 604.1 ns | 0.929× | 7 |
-| conj | 256 bits | 2.416× | 84.7 ns | 65.7 ns | **1.289×** | 7 |
-| conj | 512 bits | 2.971× | 87.8 ns | 72.5 ns | **1.211×** | 7 |
-| conj | 768 bits | 2.537× | 91.4 ns | 74.2 ns | **1.232×** | 7 |
-| conj | 1024 bits | 2.049× | 99.1 ns | 87.4 ns | **1.134×** | 7 |
-| conj | 2048 bits | 1.276× | 142.7 ns | 163.8 ns | 0.871× | 7 |
-| conj | 4096 bits | 0.964× | 254.1 ns | 319.1 ns | 0.796× | 7 |
+| add | 256 bits | 2.954× | 284.2 ns | 168.5 ns | **1.686×** | 21 |
+| add | 512 bits | 2.711× | 220.9 ns | 167.4 ns | **1.319×** | 21 |
+| add | 768 bits | 2.899× | 219.2 ns | 174.3 ns | **1.257×** | 21 |
+| add | 1024 bits | 3.207× | 233.4 ns | 204.1 ns | **1.144×** | 21 |
+| add | 2048 bits | 1.619× | 582.6 ns | 457.3 ns | **1.274×** | 21 |
+| add | 4096 bits | 1.148× | 493.1 ns | 849.8 ns | 0.580× | 21 |
+| conj | 256 bits | 2.416× | 121.5 ns | 98.1 ns | **1.238×** | 21 |
+| conj | 512 bits | 2.971× | 130.4 ns | 105.0 ns | **1.242×** | 21 |
+| conj | 768 bits | 2.537× | 117.6 ns | 91.3 ns | **1.288×** | 21 |
+| conj | 1024 bits | 2.049× | 158.5 ns | 140.8 ns | **1.126×** | 21 |
+| conj | 2048 bits | 1.276× | 241.6 ns | 269.7 ns | 0.896× | 21 |
+| conj | 4096 bits | 0.964× | 299.9 ns | 646.9 ns | 0.464× | 21 |
 | div | 256 bits | 0.207× | 1.2 µs | 5.8 µs | 0.208× | 21 |
 | div | 512 bits | 0.151× | 1.3 µs | 10.4 µs | 0.126× | 21 |
 | div | 768 bits | 0.114× | 1.7 µs | 16.2 µs | 0.105× | 21 |
 | div | 1024 bits | 0.095× | 2.0 µs | 19.0 µs | 0.106× | 21 |
 | div | 2048 bits | 0.067× | 2.6 µs | 40.3 µs | 0.065× | 21 |
 | div | 4096 bits | 0.041× | 4.7 µs | 105.3 µs | 0.045× | 21 |
-| mul | 256 bits | 2.724× | 767.1 ns | 365.4 ns | **2.099×** | 7 |
-| mul | 512 bits | 1.565× | 1.1 µs | 657.8 ns | **1.621×** | 7 |
-| mul | 768 bits | 1.027× | 976.4 ns | 1.0 µs | 0.950× | 7 |
-| mul | 1024 bits | 0.735× | 1.1 µs | 1.6 µs | 0.668× | 7 |
-| mul | 2048 bits | 0.780× | 2.0 µs | 2.7 µs | 0.718× | 7 |
-| mul | 4096 bits | 0.598× | 3.5 µs | 5.9 µs | 0.593× | 7 |
-| neg | 256 bits | 2.473× | 92.4 ns | 67.3 ns | **1.375×** | 7 |
-| neg | 512 bits | 2.488× | 97.6 ns | 68.5 ns | **1.425×** | 7 |
-| neg | 768 bits | 2.689× | 93.3 ns | 72.9 ns | **1.279×** | 7 |
-| neg | 1024 bits | 2.321× | 107.5 ns | 86.1 ns | **1.249×** | 7 |
-| neg | 2048 bits | 1.398× | 176.1 ns | 171.0 ns | **1.030×** | 7 |
-| neg | 4096 bits | 0.921× | 300.3 ns | 420.3 ns | 0.714× | 7 |
+| mul | 256 bits | 2.724× | 1.1 µs | 560.2 ns | **1.945×** | 21 |
+| mul | 512 bits | 1.565× | 1.2 µs | 868.9 ns | **1.390×** | 21 |
+| mul | 768 bits | 1.027× | 1.2 µs | 1.3 µs | 0.953× | 21 |
+| mul | 1024 bits | 0.735× | 1.5 µs | 2.4 µs | 0.636× | 21 |
+| mul | 2048 bits | 0.780× | 2.9 µs | 4.2 µs | 0.682× | 21 |
+| mul | 4096 bits | 0.598× | 5.0 µs | 10.1 µs | 0.500× | 21 |
+| neg | 256 bits | 2.473× | 127.0 ns | 79.0 ns | **1.607×** | 21 |
+| neg | 512 bits | 2.488× | 136.9 ns | 97.7 ns | **1.402×** | 21 |
+| neg | 768 bits | 2.689× | 125.8 ns | 95.0 ns | **1.324×** | 21 |
+| neg | 1024 bits | 2.321× | 151.7 ns | 138.3 ns | **1.097×** | 21 |
+| neg | 2048 bits | 1.398× | 226.7 ns | 274.8 ns | 0.825× | 21 |
+| neg | 4096 bits | 0.921× | 435.7 ns | 514.7 ns | 0.847× | 21 |
 | pow | 256 bits | 1.595× | 52.6 µs | 32.0 µs | **1.647×** | 7 |
 | pow | 512 bits | 1.685× | 98.3 µs | 58.0 µs | **1.694×** | 7 |
 | pow | 768 bits | 1.569× | 174.5 µs | 89.8 µs | **1.944×** | 7 |
 | pow | 1024 bits | 1.418× | 182.5 µs | 127.7 µs | **1.429×** | 7 |
 | pow | 2048 bits | 1.290× | 505.4 µs | 390.5 µs | **1.294×** | 7 |
 | pow | 4096 bits | 1.033× | 1.8 ms | 1.2 ms | **1.437×** | 7 |
-| pow_int | 256 bits | 6.335× | 6.5 µs | 1.4 µs | **4.770×** | 7 |
-| pow_int | 512 bits | 4.094× | 6.9 µs | 1.7 µs | **4.062×** | 7 |
-| pow_int | 768 bits | 4.504× | 7.7 µs | 2.4 µs | **3.202×** | 7 |
-| pow_int | 1024 bits | 3.065× | 8.6 µs | 2.9 µs | **2.973×** | 7 |
-| pow_int | 2048 bits | 2.256× | 14.9 µs | 6.7 µs | **2.216×** | 7 |
-| pow_int | 4096 bits | 1.496× | 23.1 µs | 17.2 µs | **1.343×** | 7 |
-| pow (integer exponent) | 256 bits | 6.000× | 7.9 µs | 1.3 µs | **6.168×** | 7 |
-| pow (integer exponent) | 512 bits | 5.421× | 10.7 µs | 1.6 µs | **6.528×** | 7 |
-| pow (integer exponent) | 768 bits | 3.741× | 11.5 µs | 3.2 µs | **3.635×** | 7 |
-| pow (integer exponent) | 1024 bits | 3.764× | 10.5 µs | 2.9 µs | **3.606×** | 7 |
-| pow (integer exponent) | 2048 bits | 2.337× | 16.6 µs | 7.6 µs | **2.176×** | 7 |
-| pow (integer exponent) | 4096 bits | 1.493× | 24.5 µs | 17.1 µs | **1.432×** | 7 |
-| sqr | 256 bits | 1.581× | 801.9 ns | 543.1 ns | **1.477×** | 7 |
-| sqr | 512 bits | 1.427× | 841.8 ns | 674.4 ns | **1.248×** | 7 |
-| sqr | 768 bits | 1.246× | 958.6 ns | 900.8 ns | **1.064×** | 7 |
-| sqr | 1024 bits | 1.393× | 1.1 µs | 866.2 ns | **1.271×** | 7 |
-| sqr | 2048 bits | 1.167× | 1.6 µs | 1.4 µs | **1.137×** | 7 |
-| sqr | 4096 bits | 0.888× | 2.8 µs | 4.0 µs | 0.687× | 7 |
-| sub | 256 bits | 4.142× | 243.2 ns | 82.3 ns | **2.957×** | 7 |
-| sub | 512 bits | 3.532× | 246.4 ns | 89.0 ns | **2.767×** | 7 |
-| sub | 768 bits | 2.719× | 280.6 ns | 95.0 ns | **2.956×** | 7 |
-| sub | 1024 bits | 2.995× | 243.3 ns | 122.3 ns | **1.990×** | 7 |
-| sub | 2048 bits | 1.569× | 276.4 ns | 247.4 ns | **1.117×** | 7 |
-| sub | 4096 bits | 1.087× | 292.5 ns | 575.3 ns | 0.508× | 7 |
+| pow_int | 256 bits | 6.335× | 1.2 µs | 1.6 µs | 0.736× | 21 |
+| pow_int | 512 bits | 4.094× | 1.8 µs | 2.5 µs | 0.696× | 21 |
+| pow_int | 768 bits | 4.504× | 1.9 µs | 3.6 µs | 0.522× | 21 |
+| pow_int | 1024 bits | 3.065× | 2.4 µs | 4.3 µs | 0.563× | 21 |
+| pow_int | 2048 bits | 2.256× | 6.5 µs | 10.2 µs | 0.637× | 21 |
+| pow_int | 4096 bits | 1.496× | 14.0 µs | 28.3 µs | 0.497× | 21 |
+| pow (integer exponent) | 256 bits | 6.000× | 1.2 µs | 1.7 µs | 0.680× | 21 |
+| pow (integer exponent) | 512 bits | 5.421× | 1.3 µs | 2.7 µs | 0.486× | 21 |
+| pow (integer exponent) | 768 bits | 3.741× | 2.0 µs | 3.4 µs | 0.599× | 21 |
+| pow (integer exponent) | 1024 bits | 3.764× | 2.5 µs | 4.2 µs | 0.600× | 21 |
+| pow (integer exponent) | 2048 bits | 2.337× | 6.5 µs | 9.8 µs | 0.663× | 21 |
+| pow (integer exponent) | 4096 bits | 1.493× | 15.4 µs | 23.7 µs | 0.649× | 21 |
+| sqr | 256 bits | 1.581× | 964.3 ns | 857.5 ns | **1.125×** | 21 |
+| sqr | 512 bits | 1.427× | 1.1 µs | 993.1 ns | **1.123×** | 21 |
+| sqr | 768 bits | 1.246× | 1.4 µs | 1.2 µs | **1.154×** | 21 |
+| sqr | 1024 bits | 1.393× | 1.5 µs | 1.3 µs | **1.180×** | 21 |
+| sqr | 2048 bits | 1.167× | 1.9 µs | 2.4 µs | 0.808× | 21 |
+| sqr | 4096 bits | 0.888× | 3.7 µs | 6.5 µs | 0.568× | 21 |
+| sub | 256 bits | 4.142× | 194.7 ns | 110.0 ns | **1.770×** | 21 |
+| sub | 512 bits | 3.532× | 198.0 ns | 127.1 ns | **1.558×** | 21 |
+| sub | 768 bits | 2.719× | 227.0 ns | 178.8 ns | **1.270×** | 21 |
+| sub | 1024 bits | 2.995× | 204.6 ns | 183.4 ns | **1.116×** | 21 |
+| sub | 2048 bits | 1.569× | 272.1 ns | 496.7 ns | 0.548× | 21 |
+| sub | 4096 bits | 1.087× | 202.0 ns | 935.8 ns | 0.216× | 21 |
 
 #### Native exact integer arithmetic, compared with GMP
 
 | Operation | Precision | Before ratio | MARS | Reference | Optimised ratio | Samples |
 |---|---:|---:|---:|---:|---:|---:|
-| add | Exact | 0.705× | 47.5 ns | 53.4 ns | 0.890× | 7 |
+| add | Exact | 0.705× | 50.4 ns | 72.0 ns | 0.700× | 21 |
 | div | Exact | 3.122× | 511.5 ns | 169.6 ns | **3.016×** | 7 |
-| mul | Exact | 1.072× | 204.2 ns | 172.7 ns | **1.183×** | 7 |
-| neg | Exact | 1.139× | 29.7 ns | 34.4 ns | 0.864× | 7 |
+| mul | Exact | 1.072× | 271.0 ns | 256.2 ns | **1.058×** | 21 |
+| neg | Exact | 1.139× | 40.9 ns | 47.6 ns | 0.861× | 21 |
 | pow | Exact | 0.937× | 1.9 µs | 2.4 µs | 0.780× | 7 |
-| pow_int | Exact | 0.840× | 1.9 µs | 2.4 µs | 0.776× | 7 |
-| sqr | Exact | 1.143× | 241.2 ns | 208.5 ns | **1.156×** | 7 |
-| sub | Exact | 0.758× | 42.5 ns | 55.7 ns | 0.764× | 7 |
+| pow_int | Exact | 0.840× | 2.2 µs | 3.4 µs | 0.660× | 21 |
+| sqr | Exact | 1.143× | 359.6 ns | 290.5 ns | **1.238×** | 21 |
+| sub | Exact | 0.758× | 49.0 ns | 65.5 ns | 0.749× | 21 |
 
 #### Native exact fraction arithmetic, compared with GMP
 
 | Operation | Precision | Before ratio | MARS | Reference | Optimised ratio | Samples |
 |---|---:|---:|---:|---:|---:|---:|
-| add | Exact | 0.667× | 2.6 µs | 3.7 µs | 0.707× | 21 |
+| add | Exact | 0.667× | 3.8 µs | 5.4 µs | 0.705× | 21 |
 | div | Exact | 0.718× | 4.1 µs | 5.7 µs | 0.724× | 21 |
-| mul | Exact | 0.830× | 2.0 µs | 2.4 µs | 0.833× | 21 |
-| neg | Exact | 0.326× | 33.6 ns | 89.3 ns | 0.377× | 21 |
+| mul | Exact | 0.830× | 2.9 µs | 3.2 µs | 0.905× | 21 |
+| neg | Exact | 0.326× | 52.3 ns | 141.5 ns | 0.370× | 21 |
 | pow | Exact | 0.895× | 3.0 µs | 3.1 µs | 0.951× | 21 |
-| pow_int | Exact | 1.026× | 2.7 µs | 3.1 µs | 0.882× | 21 |
-| sqr | Exact | 14.346× | 307.3 ns | 361.2 ns | 0.851× | 21 |
-| sub | Exact | 0.721× | 2.6 µs | 3.7 µs | 0.696× | 21 |
+| pow_int | Exact | 1.026× | 4.2 µs | 4.8 µs | 0.870× | 21 |
+| sqr | Exact | 14.346× | 527.8 ns | 574.4 ns | 0.919× | 21 |
+| sub | Exact | 0.721× | 3.7 µs | 4.9 µs | 0.749× | 21 |
+
+</details>
 
 ### Full catalogue, warm protocol
+
+These generated tables predate the later optimisation work. See the
+[latest native comparisons](#further-native-arithmetic-comparisons-26-december-2026)
+for the subsequent broad sweep and its confirmations.
 
 Retained slowdown outliers are marked below and excluded from baseline statistics; they are not accepted new
 performance baselines. Use matched runs when attributing a timing change to an
@@ -4386,6 +5324,12 @@ number_t num_pow10(int exponent10);
 Integer operations include divisibility, GCD, modular arithmetic, residue symbols, roots,
 primality, factors, exact sequences and bit operations. See the extended
 [integer and number-theory reference](#exact-integer-and-number-theory-functions).
+Primality is deterministic through 64 bits. Larger ordinary candidates pass
+Baillie–PSW (base-two strong Miller–Rabin plus a strong Lucas–Selfridge test)
+and one additional Miller–Rabin witness selected reproducibly from
+`[3, (n-1)/2]`. A successful result is probable-prime evidence, not a proof;
+`num_prove_prime()` retains `UNKNOWN` for unresolved larger candidates. The
+bounded Mersenne family keeps its separate Lucas–Lehmer proof route.
 Output handles must be initialised or already own valid values, and must be distinct where
 several outputs are required. Failures preserve them; release successful numerical results
 with `num_destroy()`.

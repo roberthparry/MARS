@@ -11,8 +11,11 @@
  * Native promotions by fewer than 128 bits resolve their three/four result
  * words into bounded stack storage before allocating the one final owner.
  * They retain complete overflow, allocation-failure and temporary-scope policy.
+ * Three- and four-word zero prefixes use two bounded SSE2 stores; their intentional overlap
+ * stays entirely inside the prefix. Larger prefixes retain the streaming fill.
  */
 .text
+.hidden num_owned_allocate
 .p2align 4
 .globl numz_shift_left_value
 .hidden numz_shift_left_value
@@ -48,7 +51,7 @@ numz_shift_left_value:
     movq %rdx, %r12
     movq %rsi, %r13
     leaq 32(,%r10,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lowned_left_failed
     movq %r13, %r9
@@ -83,6 +86,14 @@ numz_shift_left_value:
     addq $8, %rdi
     jmp .Lowned_left_prefix_ready
 .Lowned_left_clear_many:
+    cmpq $4, %r9
+    ja .Lowned_left_clear_stream
+    pxor %xmm0, %xmm0
+    movups %xmm0, (%rdi)
+    movups %xmm0, -16(%rdi,%r9,8)
+    leaq (%rdi,%r9,8), %rdi
+    jmp .Lowned_left_prefix_ready
+.Lowned_left_clear_stream:
     movq %r9, %rcx
     xorl %eax, %eax
     rep stosq
@@ -90,7 +101,7 @@ numz_shift_left_value:
     movl %r13d, %ecx
     andl $63, %ecx
     jz .Lowned_left_copy
-    call numz_shift_left_words
+    call num_integer_shift_left_carry
     /* The word kernel already computed the displaced high bits exactly. */
     testq %rax, %rax
     jz .Lowned_left_return
@@ -175,7 +186,7 @@ numz_shift_right_value:
     movq %r9, %r13
     movq %rsi, (%rbx)
     leaq 32(,%r9,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lowned_right_failed
     movq (%rbx), %rcx
@@ -195,7 +206,7 @@ numz_shift_right_value:
     movq %r12, %rsi
     andl $63, %ecx
     jz .Lowned_right_copy
-    call numz_shift_right_words_discard
+    call num_integer_shift_right_span
     jmp .Lowned_right_return
 .Lowned_right_copy:
     call numz_words_copy
@@ -285,7 +296,7 @@ numz_shift_promoted:
     cmpq %rax, %r14
     ja .Lpromoted_overflow
     leaq 32(,%r14,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lpromoted_failed
     movq %rax, (%rbx)
@@ -313,6 +324,14 @@ numz_shift_promoted:
     addq $8, %rdi
     jmp .Lpromoted_prefix_ready
 .Lpromoted_clear_many:
+    cmpq $4, %r15
+    ja .Lpromoted_clear_stream
+    pxor %xmm0, %xmm0
+    movups %xmm0, (%rdi)
+    movups %xmm0, -16(%rdi,%r15,8)
+    leaq (%rdi,%r15,8), %rdi
+    jmp .Lpromoted_prefix_ready
+.Lpromoted_clear_stream:
     movq %r15, %rcx
     xorl %eax, %eax
     rep stosq
@@ -418,7 +437,7 @@ numz_shift_promoted:
     orq %rdx, %r8
     movq %r8, 32(%rsp)
     leaq 32(,%rdx,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lpromoted_bounded_failed
     movq 32(%rsp), %r8

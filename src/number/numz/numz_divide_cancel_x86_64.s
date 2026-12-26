@@ -16,8 +16,12 @@
  * borrowed span. Inverse refinement doubles the seed independently of its square.
  * Validated heap handles enter that same body without constructing view objects;
  * original by-value handles remain available for the complete checked fallback.
+ * Successful and rejected final owners both use the shared numerical allocator's
+ * matching release policy, independently of whether a previous slot is recycled.
  */
 .text
+.hidden num_owned_allocate
+.hidden num_owned_release
 .p2align 4
 .globl numz_divide_cancel
 .type numz_divide_cancel, @function
@@ -541,7 +545,7 @@ numz_divexact_heap_owned:
     movq 8(%rsi), %rdi
     subq 8(%rdx), %rdi
     leaq 48(,%rdi,8), %rdi
-    call malloc@PLT
+    call num_owned_allocate
     testq %rax, %rax
     jz .Lexact_owner_failed
     movzbl 8(%rbx), %r9d
@@ -639,7 +643,7 @@ numz_divexact_heap_owned:
     .cfi_restore_state
 .Lexact_owner_inexact:
     movq (%rbx), %rdi
-    call free@PLT
+    call num_owned_release
     call __errno_location@PLT
     movl $33, (%rax)
 .Lexact_owner_failed:

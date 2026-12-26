@@ -347,6 +347,53 @@ static number_t shifted(number_t value, uint64_t shift)
     return number_shl_floor(value, (long)shift);
 }
 
+/* Scalar and Cartesian captures share exact alignment and signed accumulation before owner allocation. */
+int numf_sum_exact_views(const numf_view_t *a, const numf_view_t *b, bool subtract,
+                          uint64_t *work, size_t capacity, numf_view_t *result)
+{
+    bool b_negative = b->negative != subtract;
+    if (!a->count || !b->count) {
+        *result = a->count ? *a : *b;
+        result->negative = a->count ? a->negative : b->count ? b_negative : a->negative && b_negative;
+        return 1;
+    }
+    if (a->scale == b->scale && a->count == b->count &&
+        (a->words == b->words || (a->count == 1 ? a->words[0] == b->words[0] :
+                                 !memcmp(a->words, b->words, a->count * sizeof(*a->words))))) {
+        if (a->negative == b_negative && a->scale == INT64_MAX) { errno = EOVERFLOW; return -1; }
+        *result = *a;
+        if (a->negative != b_negative) {
+            result->count = 0; result->scale = 0; result->negative = false;
+        } else {
+            ++result->scale;
+        }
+        return 1;
+    }
+    const numf_view_t *large_scale = a->scale >= b->scale ? a : b;
+    uint64_t difference = a->scale >= b->scale ? (uint64_t)a->scale - (uint64_t)b->scale :
+                                                (uint64_t)b->scale - (uint64_t)a->scale;
+    if (large_scale->count > capacity || difference / 64 > capacity - large_scale->count)
+        return 0;
+    size_t shifted_capacity = large_scale->count + difference / 64 + (difference % 64 != 0);
+    size_t unshifted_count = large_scale == a ? b->count : a->count;
+    size_t result_capacity = (shifted_capacity > unshifted_count ? shifted_capacity : unshifted_count) + 1;
+    if (shifted_capacity > capacity || result_capacity > capacity - shifted_capacity)
+        return 0;
+    number_integer_view_t x = {.words = a->words, .count = a->count, .negative = a->negative};
+    number_integer_view_t y = {.words = b->words, .count = b->count, .negative = b_negative};
+    number_integer_view_t *shift_view = large_scale == a ? &x : &y;
+    size_t count = difference ? num_integer_shift_left_words(work, shift_view, difference) : shift_view->count;
+    if (count == SIZE_MAX) return -1;
+    if (difference) shift_view->words = work;
+    shift_view->count = count;
+    bool negative;
+    count = num_integer_sum_words(work + shifted_capacity, &x, &y, false, &negative);
+    if (count == SIZE_MAX) return -1;
+    *result = (numf_view_t){.words = work + shifted_capacity, .count = count,
+        .scale = a->scale < b->scale ? a->scale : b->scale, .negative = negative};
+    return 1;
+}
+
 /* General exponent gaps retain their automatic alignment storage outside the fused neighbour path. */
 static __attribute__((noinline)) numf_t *sum_separated(const numf_view_t *a, const numf_view_t *b,
                                                        bool subtract, size_t precision)
@@ -361,7 +408,6 @@ static __attribute__((noinline)) numf_t *sum_separated(const numf_view_t *a, con
         return numf_round_tail(large_scale->words, large_scale->count, large_scale->scale,
                                negative, precision, tail);
     }
-    int64_t scale = a->scale < b->scale ? a->scale : b->scale;
     size_t shifted_capacity = large_scale->count + difference / 64 + (difference % 64 != 0);
     size_t unshifted_count = large_scale == a ? b->count : a->count;
     size_t result_capacity = (shifted_capacity > unshifted_count ? shifted_capacity : unshifted_count) + 1;
@@ -373,20 +419,9 @@ static __attribute__((noinline)) numf_t *sum_separated(const numf_view_t *a, con
     uint64_t local[192], *work = capacity <= 192 ? local : malloc(capacity * sizeof(uint64_t));
     if (!work)
         return NULL;
-    number_integer_view_t x = {.words = a->words, .count = a->count, .negative = a->negative};
-    number_integer_view_t y = {.words = b->words, .count = b->count, .negative = b_negative};
-    number_integer_view_t *shift_view = large_scale == a ? &x : &y;
-    size_t count = difference ? num_integer_shift_left_words(work, shift_view, difference) : shift_view->count;
-    numf_t *value = NULL;
-    if (count != SIZE_MAX) {
-        if (difference)
-            shift_view->words = work;
-        shift_view->count = count;
-        bool negative;
-        count = num_integer_sum_words(work + shifted_capacity, &x, &y, false, &negative);
-        if (count != SIZE_MAX)
-            value = numf_from_words(work + shifted_capacity, count, scale, negative, precision);
-    }
+    numf_view_t exact;
+    numf_t *value = numf_sum_exact_views(a, b, subtract, work, capacity, &exact) > 0 ?
+        numf_from_words(exact.words, exact.count, exact.scale, exact.negative, precision) : NULL;
     if (work != local)
         free(work);
     return value;
@@ -554,6 +589,16 @@ static numf_t *multiply_words(const numf_view_t *a, const numf_view_t *b, size_t
 {
     bool negative = a->negative != b->negative;
     __int128 scale = (__int128)a->scale + b->scale;
+    /* Independently captured equal significands admit the square kernel at every width.
+     * Retain each scale and sign: opposite signs or different binary exponents still multiply normally. */
+    numf_view_t shared;
+    if (a->count == b->count && a->words != b->words && a->words[0] == b->words[0] &&
+        a->words[a->count - 1] == b->words[b->count - 1] &&
+        !memcmp(a->words, b->words, a->count * sizeof *a->words)) {
+        shared = *b;
+        shared.words = a->words;
+        b = &shared;
+    }
     numf_t *bounded = NULL;
     int status = multiply_upper(a, b, scale, negative, precision, &bounded);
     if (status)
@@ -1404,16 +1449,22 @@ int numf_hypot_bounded_views(const numf_view_t *left, const numf_view_t *right, 
         return -1;
     }
     const numf_view_t a = *left, b = *right;
-    if (a.count > 16 || b.count > 16)
+    if (a.count > 32 || b.count > 32)
         return 0;
     uint64_t gap = a.scale >= b.scale ? (uint64_t)a.scale - (uint64_t)b.scale :
                                        (uint64_t)b.scale - (uint64_t)a.scale;
-    if (gap > 256)
+    if (gap > 2048)
         return 0;
     __int128 scale = (__int128)(a.scale < b.scale ? a.scale : b.scale) * 2;
     if (scale < INT64_MIN || scale > INT64_MAX)
         return 0;
-    uint64_t square_a[32], square_b[32], shifted_square[64], total[65];
+    /* Complete squares need twice their source span. Alignment adds at most gap/32 whole
+     * words; two further words contain its shift carry and the positive sum carry. Size the
+     * bounded frame from the admitted operands so shorter roots retain their smaller footprint. */
+    size_t longest = a.count > b.count ? a.count : b.count;
+    size_t capacity = 2 * longest + gap / 32 + 2;
+    uint64_t square_a[a.count ? 2 * a.count : 1], square_b[b.count ? 2 * b.count : 1];
+    uint64_t shifted_square[capacity], total[capacity];
     number_integer_view_t x, y;
     size_t count, zero_words = 0;
     if (short_norm_sum(&a, &b, gap, total, &count))

@@ -23,6 +23,9 @@
 /** @brief Opaque complex owner; its components remain real-only values. */
 typedef struct _numc_t numc_t;
 
+/** @brief Concrete sign policy, defined by Number's owning dispatch interface. */
+typedef enum _number_sign_mode_t number_sign_mode_t;
+
 /**
  * @brief Publish a previously validated discrete mathematical value without an intermediate owner.
  * @param literal Required borrowed finite zero/unit/two, infinity or NaN recipe from the limit dispatcher,
@@ -1264,15 +1267,84 @@ number_t num_float_publish(numf_t *value);
 number_t num_float_inline_copy(const numf_t *value);
 
 /**
+ * @brief Clone a validated floating handle through its owning representation.
+ * @param number Borrowed live floating handle, unchanged and never retained.
+ * @return Independent num_destroy() handle, or invalid on allocation/generation failure. Inline values
+ * copy without allocation; named identities keep their original regeneration policy. Stored precision,
+ * signed zero, scope registration, defaults and hardware mode are preserved. Calls are reentrant.
+ */
+number_t num_float_clone(number_t number);
+
+/**
+ * @brief Apply complete floating clone policy after native ordinary-owner admission declines.
+ * @param number Borrowed live floating handle, unchanged and never retained.
+ * @return Independent num_destroy() owner, or invalid on allocation or named-generation failure.
+ * Inline, named, classified and scoped inputs retain their original clone semantics and precision.
+ * Used by the native backend only. No default or host-mode change occurs; immutable calls are reentrant.
+ */
+number_t num_float_clone_fallback(number_t number);
+
+/**
+ * @brief Form the nearest-even reciprocal of a validated floating handle without collective wrappers.
+ * @param number Required pointer to a borrowed live floating handle, unchanged and never retained.
+ * @return Independent num_destroy() handle, or invalid with allocation/range failure. Signed zero,
+ * infinity, NaN and named identities retain scalar reciprocal semantics. Host mode and defaults are
+ * unchanged. Ordinary values retain their own precision; immortal descriptors use the current
+ * default. Results escape temporary work before publication; immutable calls are reentrant.
+ */
+number_t num_float_inverse(const number_t *number);
+
+/**
+ * @brief Attempt floating multiply-then-accumulate with the existing two rounding boundaries.
+ * @param accumulator Borrowed valid floating handle, unchanged and never retained.
+ * @param left Borrowed valid floating multiplier, unchanged; may alias another input.
+ * @param right Borrowed valid floating multiplier, unchanged.
+ * @param subtract Subtract the rounded product when true; otherwise add it.
+ * @param[out] result Required fresh destination, assigned only on acceptance or an accepted-path failure.
+ * @return One when handled, zero for named/non-finite inputs with result unchanged, or minus one for
+ * allocation/range failure with an invalid result. The product uses the multipliers' precision, then
+ * accumulation uses the wider product/accumulator budget. No fused single-rounding substitution occurs.
+ * Result ownership follows num_destroy() and the calling scope; defaults, inputs and host mode are
+ * preserved. Independent calls are reentrant.
+ */
+int num_float_accumulate(const number_t *accumulator, const number_t *left, const number_t *right,
+                           bool subtract, number_t *result);
+
+/**
+ * @brief Attempt homogeneous Cartesian multiply-then-accumulate with two rounding boundaries.
+ * @param accumulator Borrowed valid complex handle, unchanged and never retained.
+ * @param left Borrowed valid complex multiplier, unchanged; may equal another input.
+ * @param right Borrowed valid complex multiplier, unchanged.
+ * @param subtract Subtract the rounded product when true; otherwise add it.
+ * @param[out] result Required fresh slot, assigned only when handled or on an accepted-path failure.
+ * @return One on success, zero for exact/named/non-finite coordinates with result unchanged, or minus one
+ * with an invalid result on allocation/range failure. Product and sum retain their separate precision
+ * and rounding rules. Ownership follows num_destroy() and the active scope; temporary storage never
+ * escapes, and inputs, defaults and host mode are preserved. Immutable independent calls are reentrant.
+ */
+int num_complex_accumulate(const number_t *accumulator, const number_t *left, const number_t *right,
+                              bool subtract, number_t *result);
+
+/**
  * @brief Copy a floating value with an explicitly selected sign without exposing its representation.
  * @param number Borrowed valid floating handle, unchanged and never retained or consumed.
- * @param negative Required sign, including for zero; NaN retains the ordinary classified sign policy.
+ * @param mode Reverse the source sign, or select its positive/negative magnitude through concrete dispatch.
  * @return Independent num_destroy() handle, or invalid with the underlying allocation or capture error.
  * Inline values copy their complete bits without allocation. Other values retain the existing
  * floating-copy and named-source policy. Physical precision and ordinary scope rules survive;
  * defaults and host mode stay unchanged. Immutable source values permit reentrant calls.
  */
-number_t num_float_with_sign(number_t number, bool negative);
+number_t num_float_with_sign(number_t number, number_sign_mode_t mode);
+
+/**
+ * @brief Apply full floating sign-copy policy after native ordinary-owner admission declines.
+ * @param number Borrowed live floating handle, unchanged and never retained.
+ * @param mode Reverse the source sign, or select its positive or negative magnitude.
+ * @return Independent num_destroy() owner, or invalid on allocation or named-generation failure.
+ * Inline, special, named and scoped inputs retain their original signed-zero and precision policy.
+ * Used only by native dispatch; defaults and host mode remain unchanged and immutable calls are reentrant.
+ */
+number_t num_float_with_sign_fallback(number_t number, number_sign_mode_t mode);
 
 /**
  * @brief Evaluate a validated floating Gaussian source directly into its independent public result.
@@ -1346,6 +1418,16 @@ number_t num_float_subtract(const number_t *left, const number_t *right);
 number_t num_float_multiply(const number_t *left, const number_t *right);
 
 /**
+ * @brief Square a validated floating handle without inspecting its source twice.
+ * @param number Required borrowed live floating handle, unchanged and never retained.
+ * @return Independent result released with num_destroy(), or invalid on allocation/range failure.
+ * The result follows the source precision and ordinary multiplication's signed-zero, named-constant
+ * and non-finite policies. Temporary scopes retain their existing result ownership. This concrete
+ * entry requires the floating row to have been established by the caller; independent sources are reentrant.
+ */
+number_t num_float_square(const number_t *number);
+
+/**
  * @brief Divide two validated homogeneous floating handles through their concrete owning column.
  * @param left Borrowed live dividend floating handle, unchanged and never retained.
  * @param right Borrowed live divisor floating handle, allowed to equal left, unchanged and never retained.
@@ -1395,6 +1477,16 @@ number_t num_complex_decimal_scale(number_t value, int exponent);
  * growing named constants retain their ordinary rules. Publication honours the calling scope.
  */
 number_t num_float_square_root(number_t value);
+
+/**
+ * @brief Evaluate and publish the principal cube root of a validated floating handle.
+ * @param value Borrowed live floating handle, unchanged and never retained.
+ * @return Independent num_destroy() owner at the source precision, or invalid on allocation, range or
+ * named-value materialisation failure. Negative non-zero inputs retain principal complex promotion;
+ * signed zero, non-finite values, named identities and temporary scopes keep their ordinary policy.
+ * Defaults and host rounding modes are unchanged; immutable independent calls are reentrant.
+ */
+number_t num_float_cube_root(number_t value);
 
 /**
  * @brief Floor a validated floating handle without converting its binary scale to an exact rational.
@@ -1487,7 +1579,7 @@ number_t num_numeric_binary(const number_t *left, const number_t *right, numr_op
 
 /**
  * @brief Invert a validated floating or Cartesian value at its own effective significant-bit budget.
- * @param source Borrowed live floating or complex handle, unchanged and never retained; exact
+ * @param source Required pointer to a borrowed live floating or complex handle, unchanged and never retained; exact
  * Cartesian components retain their exact arithmetic where possible.
  * @return Independent num_destroy() owner, or invalid with EINVAL/EDOM/ENOMEM/EOVERFLOW.
  * Concrete dispatch applies the existing classified division policy with an exact numerator one
@@ -1496,7 +1588,7 @@ number_t num_numeric_binary(const number_t *left, const number_t *right, numr_op
  * the public reciprocal facade; new owners honour its calling scope. Defaults and host mode are
  * unchanged, and immutable calls with independent result owners are reentrant.
  */
-number_t num_numeric_inverse(number_t source);
+number_t num_numeric_inverse(const number_t *source);
 
 /** @brief Apply one mathematical function with real-to-complex promotion where meaningful.
  * @param value Borrowed live public value. @param operation Valid elementary identity.
@@ -1504,6 +1596,18 @@ number_t num_numeric_inverse(number_t source);
  * allocation/range failure. Sources/defaults are unchanged; independent calls are reentrant.
  */
 number_t num_numeric_unary(number_t value, numf_math_t operation);
+
+/**
+ * @brief Evaluate an elementary family on a handle already established as Cartesian.
+ * @param value Borrowed live Cartesian handle, unchanged and never retained; the caller validates its kind.
+ * @param operation Valid elementary family identity, selecting the principal branch and its domain policy.
+ * @return Independent Cartesian result released with num_destroy(), or invalid on domain, allocation or
+ * exponent failure. Uses the source's floating precision, or the thread's default for exact components;
+ * named coordinates regenerate as required. Publication honours the calling thread's temporary scope.
+ * No output display override is added here: the owning public dispatcher applies its family policy.
+ * Independent immutable sources permit reentrant calls without changing defaults or host rounding mode.
+ */
+number_t num_complex_unary(number_t value, numf_math_t operation);
 
 /**
  * @brief Evaluate one validated floating scalar using its private classification and stored precision.
@@ -1663,7 +1767,7 @@ numc_t *numc_elementary_nonfinite(const numf_t *real, numf_literal_t source, boo
  * @return Allocated parent base with uninitialised prefix, or NULL with EINVAL/ENOMEM/EOVERFLOW and
  * unchanged outputs. The existing guarded immutable constant generation supplies the rounding source;
  * its nearest-even word plan writes directly into final embedded storage. Destroy component handles
- * before free() of the parent. No source, default or host mode changes; immutable calls are reentrant.
+ * before num_owned_release() of the parent. No source, default or host mode changes; immutable calls are reentrant.
  */
 void *numf_allocate_constant_pair(size_t prefix, numf_literal_t literal, numf_constant_t constant,
                                    unsigned constant_part, bool negative, size_t precision,

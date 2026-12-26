@@ -14,6 +14,10 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(MARS_NUMZ_SHORT_DIVIDE_NATIVE)
+#include <cpuid.h>
+#include <immintrin.h>
+#endif
 
 #include "number-t.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
@@ -341,14 +345,26 @@ static size_t normalised_count(const uint64_t *words, size_t count)
 #if defined(MARS_NUMZ_SHORT_DIVIDE_NATIVE)
 typedef void (*normalised_division_t)(uint64_t *, uint64_t *, size_t, const uint64_t *, size_t);
 
+/* Gracemont measurements favour the single-carry schedule across the checked divisor widths. */
+static bool normalised_prefers_single_carry(void)
+{
+    unsigned signature, ebx, ecx, edx;
+    if (!__builtin_cpu_is("intel") || !__get_cpuid(1, &signature, &ebx, &ecx, &edx)) return false;
+    unsigned family = signature >> 8 & 15;
+    unsigned model = (signature >> 4 & 15) | (signature >> 12 & 240);
+    return family == 6 && model == 0xbe;
+}
+
 /* Resolve the exact subtraction kernel once; unsupported CPUs retain baseline instructions. */
 static normalised_division_t normalised_division_resolve(void)
 {
     __builtin_cpu_init();
-    return __builtin_cpu_supports("bmi2") ? numz_divide_normalised_bmi2 : numz_divide_normalised_x86_64;
+    if (!__builtin_cpu_supports("bmi2")) return numz_divide_normalised_x86_64;
+    if (__builtin_cpu_supports("adx") && !normalised_prefers_single_carry()) return numz_divide_normalised_adx;
+    return numz_divide_normalised_bmi2;
 }
 
-/* Both native entries share exact prefix estimates, correction and quotient publication. */
+/* Native entries share exact prefix estimates, correction and quotient publication. */
 void numz_divide_normalised(uint64_t *, uint64_t *, size_t, const uint64_t *, size_t)
     __attribute__((ifunc("normalised_division_resolve")));
 #endif
@@ -566,6 +582,68 @@ static digit_pair_t reduce_pair(uint64_t high, uint64_t middle, uint64_t low,
     return result;
 }
 
+/* The lower reciprocal underestimates a sum below 2^63 by at most one quotient unit. */
+static uint64_t small_prepared_remainder(uint64_t sum, uint32_t divisor, uint64_t reciprocal)
+{
+    uint64_t quotient = (uint64_t)(((unsigned __int128)sum * reciprocal) >> 64);
+    uint64_t remainder = sum - quotient * divisor;
+    return remainder >= divisor ? remainder - divisor : remainder;
+}
+
+/* At most sixteen half-word products sum below 2^63, independently of their order. */
+#if defined(MARS_NUMZ_SHORT_DIVIDE_NATIVE)
+static uint64_t small_prepared_scalar(const uint64_t *words, size_t count, uint32_t divisor,
+                                      const uint32_t *powers, uint64_t reciprocal)
+#else
+uint64_t numz_remainder_small_prepared(const uint64_t *words, size_t count, uint32_t divisor,
+                                      const uint32_t *powers, uint64_t reciprocal)
+#endif
+{
+    uint64_t sum = 0;
+    for (size_t i = 0; i < count; ++i) {
+        sum += (uint64_t)(uint32_t)words[i] * powers[2 * i];
+        sum += (words[i] >> 32) * powers[2 * i + 1];
+    }
+    return small_prepared_remainder(sum, divisor, reciprocal);
+}
+
+#if defined(MARS_NUMZ_SHORT_DIVIDE_NATIVE)
+/* Each four-word packet has separate even/odd half-word products; no lane can overflow. */
+static __attribute__((target("avx2"))) uint64_t small_prepared_vector(const uint64_t *words, size_t count,
+    uint32_t divisor, const uint32_t *powers, uint64_t reciprocal)
+{
+    if (count < 4) return small_prepared_scalar(words, count, divisor, powers, reciprocal);
+    __m256i sums = _mm256_setzero_si256();
+    size_t i = 0;
+    for (; i + 4 <= count; i += 4) {
+        __m256i input = _mm256_loadu_si256((const __m256i *)(words + i));
+        __m256i factors = _mm256_loadu_si256((const __m256i *)(powers + 2 * i));
+        sums = _mm256_add_epi64(sums, _mm256_mul_epu32(input, factors));
+        sums = _mm256_add_epi64(sums,
+            _mm256_mul_epu32(_mm256_srli_epi64(input, 32), _mm256_srli_epi64(factors, 32)));
+    }
+    __m128i pair = _mm_add_epi64(_mm256_castsi256_si128(sums), _mm256_extracti128_si256(sums, 1));
+    uint64_t sum = (uint64_t)_mm_cvtsi128_si64(_mm_add_epi64(pair, _mm_srli_si128(pair, 8)));
+    for (; i < count; ++i) {
+        sum += (uint64_t)(uint32_t)words[i] * powers[2 * i];
+        sum += (words[i] >> 32) * powers[2 * i + 1];
+    }
+    return small_prepared_remainder(sum, divisor, reciprocal);
+}
+
+typedef uint64_t (*small_prepared_kernel_t)(const uint64_t *, size_t, uint32_t, const uint32_t *, uint64_t);
+
+static small_prepared_kernel_t small_prepared_resolve(void)
+{
+    __builtin_cpu_init();
+    return __builtin_cpu_supports("avx2") ? small_prepared_vector : small_prepared_scalar;
+}
+
+/* Loader selection preserves the same bounded exact reduction on CPUs without vector instructions. */
+uint64_t numz_remainder_small_prepared(const uint64_t *, size_t, uint32_t, const uint32_t *, uint64_t)
+    __attribute__((ifunc("small_prepared_resolve")));
+#endif
+
 /* Reuse the exact pair reduction when a fixed divisor is tested against many magnitudes. */
 uint64_t numz_remainder_prepared_words(const uint64_t *input, size_t count,
                                       const numz_word_reciprocal_t *reciprocal)
@@ -648,7 +726,7 @@ numz_word_division_t numz_divide_prepared_pairs(uint64_t *output, const uint64_t
 /* Short normalised blocks retain the ordinary exact quotient-digit kernel. */
 enum { NUMZ_DIVIDE_RECURSIVE_LEAF = 16 };
 
-/* Exact upper blocks do not amplify surplus; each omitted final cross product adds at most two units. */
+/* Prepared root quotients retain exact higher remainders and at most two surplus units per level. */
 size_t numz_divide_bounded_surplus(size_t count, size_t divisor_count)
 {
     size_t digits = count - divisor_count + 1;
@@ -768,54 +846,81 @@ static uint64_t quotient_carry(uint64_t *q, size_t start, size_t count, uint64_t
 static uint64_t divide_balanced_upper(uint64_t *q, uint64_t *u, const uint64_t *v,
                                       size_t n, uint64_t *scratch);
 
+typedef uint64_t (*bounded_prefix_t)(uint64_t *, uint64_t *, const uint64_t *, size_t, uint64_t *);
+
 /* For a k-word quotient and D=d*B^(n-k)+tail, omitting the lower input and divisor
  * words produces an upper estimate at most two above the exact floor. The leading
  * d is normalised and the exact quotient is below B^k. Even an estimate B^k or
  * B^k+1 remains within two; its high word is returned rather than discarded.
- * Each bounded child adds at most another two units. No omitted remainder is used. */
+ * Each bounded child retains its complete cross-product surplus. No omitted remainder is used. */
 static uint64_t divide_block_upper(uint64_t *q, uint64_t *u, const uint64_t *v,
-                                   size_t n, size_t k, uint64_t *scratch)
+                                   size_t n, size_t k, uint64_t *scratch, bounded_prefix_t evaluate)
 {
     if (k <= 8) {
         numz_divide_normalised(q, u, n + k - 1, v, n);
         return 0;
     }
     size_t omitted = n - k;
-    return divide_balanced_upper(q, u + omitted, v + omitted, k, scratch);
+    return evaluate(q, u + omitted, v + omitted, k, scratch);
 }
 
-/* Exact higher blocks preserve the remainder precondition. Only the final block
- * recurses without its low cross product; its surplus stays in final quotient units. */
+/* Roots benefit from the tighter surplus even when a less complete remainder would be cheaper. */
 static uint64_t divide_balanced_upper(uint64_t *q, uint64_t *u, const uint64_t *v,
                                       size_t n, uint64_t *scratch)
 {
     uint64_t high = compare(u + n, v, n) >= 0;
-    if (high)
-        (void)numz_words_sub_inplace(u + n, v, n);
+    if (high) (void)numz_words_sub_inplace(u + n, v, n);
     if (n <= NUMZ_DIVIDE_RECURSIVE_LEAF)
         numz_divide_normalised(q, u, 2 * n - 1, v, n);
     else {
         size_t upper = n / 3, low = n - upper;
         divide_block(q + low, u + low, v, n, upper, scratch);
-        uint64_t carry = divide_block_upper(q, u, v, n, low, scratch);
+        uint64_t carry = divide_block_upper(q, u, v, n, low, scratch, divide_balanced_upper);
         high += quotient_carry(q, low, n, carry);
     }
     return high;
 }
 
-/* At most two surplus units per bounded level are below the existing per-digit
- * enclosure. Upper quotient blocks are exact; the final scratch is never a remainder. */
-size_t numz_divide_bounded_recursive(uint64_t *quotient, uint64_t *u, size_t count,
-                                     const uint64_t *v, size_t n)
+/* Choose a larger exact upper quotient so only the retained remainder prefix needs its cross
+ * product. With n=k+l and k>=2*l, dropping the low k-l words of the upper quotient changes
+ * that product's retained high l words by less than one. Ignoring the low product half adds
+ * less than one more such unit. Since the normalised low divisor is at least B^l/2, the
+ * resulting complete quotient remains an upper estimate within four units, plus its child's
+ * surplus. Add-backs correct any negative retained remainder before that child is entered.
+ * Each level removes at least five digits, so the controlled two-units-per-digit bound still
+ * covers every level. Roots retain the separate tighter kernel rather than this wider surplus. */
+static uint64_t divide_prefix_upper(uint64_t *q, uint64_t *u, const uint64_t *v,
+                                      size_t n, uint64_t *scratch)
 {
-    size_t workspace = numz_divide_recursive_storage_words(count);
-    uint64_t scratch[workspace];
-    return numz_divide_bounded_prepared(quotient, u, count, v, n, scratch);
+    if (n <= NUMZ_DIVIDE_RECURSIVE_LEAF) {
+        uint64_t high = compare(u + n, v, n) >= 0;
+        if (high) (void)numz_words_sub_inplace(u + n, v, n);
+        numz_divide_normalised(q, u, 2 * n - 1, v, n);
+        return high;
+    }
+    size_t low = n / 3, upper = n - low;
+    uint64_t *product = scratch, *child = product + 2 * low;
+    uint64_t high = divide_balanced(q + low, u + 2 * low, v + low, upper, child);
+    size_t a = normalised_count(q + upper, low), b = normalised_count(v, low);
+    size_t used = numz_multiply_words(product, q + upper, a, v, b, child);
+    memset(product + used, 0, (2 * low - used) * sizeof *product);
+    uint64_t deficit = numz_words_sub_inplace(u + n, product + low, low);
+    if (high) deficit += numz_words_sub_inplace(u + n, v, low);
+    while (deficit) {
+        size_t i = low;
+        while (i < n && !q[i]) q[i++] = UINT64_MAX;
+        if (i < n) --q[i];
+        else --high;
+        deficit -= numz_words_add(u + low, u + low, v, n);
+    }
+    uint64_t carry = divide_prefix_upper(q, u + upper, v + upper, low, child);
+    high += quotient_carry(q, low, n, carry);
+    return high;
 }
 
-/* Root consumers already own the same recursive product scratch; no second automatic frame is required. */
-size_t numz_divide_bounded_prepared(uint64_t *quotient, uint64_t *u, size_t count,
-                                    const uint64_t *v, size_t n, uint64_t *scratch)
+/* Both error budgets share exact higher blocks and the same complete quotient publication. */
+static size_t bounded_prepared(uint64_t *quotient, uint64_t *u, size_t count, const uint64_t *v,
+                               size_t n, uint64_t *scratch, bounded_prefix_t evaluate)
 {
     size_t digits = count - n + 1;
     memset(quotient, 0, (digits + 1) * sizeof(*quotient));
@@ -825,12 +930,41 @@ size_t numz_divide_bounded_prepared(uint64_t *quotient, uint64_t *u, size_t coun
         if (remaining)
             divide_block(quotient + remaining, u + remaining, v, n, k, scratch);
         else {
-            uint64_t carry = divide_block_upper(quotient, u, v, n, k, scratch);
+            uint64_t carry = divide_block_upper(quotient, u, v, n, k, scratch, evaluate);
             (void)quotient_carry(quotient, k, digits + 1, carry);
         }
         k = n;
     }
     return normalised_count(quotient, digits + 1);
+}
+
+/* Dense numerators favour the tighter reconstruction. Reciprocal numerators are powers of two;
+ * they benefit from the shorter retained cross products. A non-zero preceding word rejects
+ * ordinary dense spans immediately; the remaining bounded zero test admits this sparse family. */
+static bounded_prefix_t bounded_prefix_kernel(const uint64_t *u, size_t count)
+{
+    uint64_t top = u[count - 1];
+    if ((top & (top - 1)) || (count > 1 && u[count - 2])) return divide_balanced_upper;
+    uint64_t lower = 0;
+    for (size_t i = 0; i + 1 < count; ++i) lower |= u[i];
+    static const bounded_prefix_t methods[] = {divide_balanced_upper, divide_prefix_upper};
+    return methods[lower == 0];
+}
+
+/* Finite quotients select one complete kernel before consuming their scratch numerator. */
+size_t numz_divide_bounded_recursive(uint64_t *quotient, uint64_t *u, size_t count,
+                                     const uint64_t *v, size_t n)
+{
+    size_t workspace = numz_divide_recursive_storage_words(count);
+    uint64_t scratch[workspace];
+    return bounded_prepared(quotient, u, count, v, n, scratch, bounded_prefix_kernel(u, count));
+}
+
+/* Root consumers retain both their existing scratch frame and their tighter quotient surplus. */
+size_t numz_divide_bounded_prepared(uint64_t *quotient, uint64_t *u, size_t count,
+                                    const uint64_t *v, size_t n, uint64_t *scratch)
+{
+    return bounded_prepared(quotient, u, count, v, n, scratch, divide_balanced_upper);
 }
 
 /* Wide finite consumers retain the same upper-quotient proof without a size-limited automatic frame. */
@@ -851,7 +985,7 @@ size_t num_integer_divide_bounded_wide_words(uint64_t *quotient, uint64_t *u, si
         errno = ENOMEM;
         return SIZE_MAX;
     }
-    size_t used = numz_divide_bounded_prepared(quotient, u, count, v, n, scratch);
+    size_t used = bounded_prepared(quotient, u, count, v, n, scratch, bounded_prefix_kernel(u, count));
     free(scratch);
     return used;
 }

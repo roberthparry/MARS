@@ -31,7 +31,8 @@ typedef enum {
     NUMF_PERSISTENT, /**< Independently allocated owner. */
     NUMF_TEMPORARY, /**< Owner in the calling numerical workspace. */
     NUMF_EMBEDDED, /**< Payload borrowed from its enclosing allocation. */
-    NUMF_IMMORTAL /**< Permanent special descriptor. */
+    NUMF_IMMORTAL, /**< Permanent special descriptor. */
+    NUMF_POOLED_PERSISTENT /**< Independent owner allocated through the bounded numerical allocator. */
 } numf_lifetime_t;
 
 /** @brief Private floating representation; never exposed by an installed header. */

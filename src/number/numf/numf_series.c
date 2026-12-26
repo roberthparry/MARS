@@ -438,9 +438,9 @@ static numf_t *series_work(numf_series_t series, const numf_t *x, size_t p, bool
         [NUMF_SERIES_ATAN]  = {true,  false, true,  false},
         [NUMF_SERIES_ATANH] = {true,  false, false, false},
     };
-    if (policy[series].square && p >= 1024) {
+    if (policy[series].square && p >= 512) {
         __int128 top = numf_top(x);
-        if (top >= -16 && top <= -1)
+        if (top >= -32 && top <= -1)
             return odd_rectangular(x, p, policy[series].alternating, policy[series].twice, certify, ambiguous);
     }
     bool reduced_difference = series == NUMF_SERIES_EXPM1;
@@ -615,7 +615,13 @@ static numf_t *scalar_cosine_work(const numf_t *source, size_t working, bool hyp
 static void *scalar_pair_workspace(void *context)
 {
     scalar_pair_request_t *request = context;
-    size_t extra = 32 + 64u - (unsigned)__builtin_clzll(request->precision);
+    /* Moderate reconstruction adds input_top+4 radius bits, and reciprocals/quotients
+     * add at most three more. Include that growth before choosing the initial budget;
+     * otherwise its own radius can exceed the requested output ulp and force a decline.
+     * Endpoint acceptance and ordinary refinement remain unchanged. */
+    __int128 top = numf_top(request->source);
+    size_t extra = 24 + 64u - (unsigned)__builtin_clzll(request->precision);
+    if (top > 0) extra += (size_t)top + 8;
     size_t working = request->precision + extra;
     if (!num_precision_valid(working)) {
         errno = EOVERFLOW;
@@ -625,19 +631,22 @@ static void *scalar_pair_workspace(void *context)
     numf_t *factors[2] = {0};
     bool hyperbolic = (request->pairing & 4) != 0;
     unsigned kind = request->pairing & 3;
-    __int128 top = numf_top(request->source);
     size_t cosine_work = working + (top > 0 ? 2 * (size_t)top + 4 : 0);
     bool cosine_only = kind == 2 && cosine_work + 48 + 64u - (unsigned)__builtin_clzll(cosine_work) <
                                    NUMF_SERIES_COEFFICIENT_BITS;
     if (cosine_only) {
         factors[1] = scalar_cosine_work(request->source, working, hyperbolic);
         request->status = factors[1] ? 1 : -1;
-    } else
-        request->status = numf_series_pair(request->source, working, hyperbolic, factors, factors + 1) ? 1 : -1;
+    } else {
+        request->status = kind == 3 ? 0 : numf_series_binary_factor(request->source, working, hyperbolic,
+                                                                  kind == 2, factors + kind - 1);
+        if (!request->status)
+            request->status = numf_series_pair(request->source, working, hyperbolic, factors, factors + 1) ? 1 : -1;
+    }
     if (request->status < 0)
         return NULL;
-    unsigned radii[2] = {cosine_only ? 0 : numf_pair_error_bits(top, numf_top(factors[0]), hyperbolic, working),
-                         numf_pair_error_bits(top, numf_top(factors[1]), hyperbolic, working)};
+    unsigned radii[2] = {factors[0] ? numf_pair_error_bits(top, numf_top(factors[0]), hyperbolic, working) : 0,
+                        factors[1] ? numf_pair_error_bits(top, numf_top(factors[1]), hyperbolic, working) : 0};
     unsigned radius = kind == 3 ? radii[0] > radii[1] ? radii[0] : radii[1] : radii[kind - 1];
     if (!radius || (kind == 3 && (!radii[0] || !radii[1]))) {
         numf_clear(factors, 2);
@@ -701,14 +710,18 @@ int numf_series_certified(numf_math_t operation, const numf_t *x, size_t precisi
     if (pairings[operation] && !(pairings[operation] & 4) && top > 8)
         return numf_circular_phase_enclosed(operation, x, precision, result);
     bool separate_reciprocal = (pairings[operation] & 8) && (pairings[operation] & 3) != 2;
-    if (separate_reciprocal && precision < 512)
+    bool paired_quotient = (pairings[operation] & 3) == 3 && precision >= 256;
+    if (separate_reciprocal && precision < 512 && !paired_quotient)
         return 0;
-    if ((operation == NUMF_EXP || operation == NUMF_EXPM1) && precision < 512 && top >= 1 && top <= 3)
+    /* The certified reconstruction subtracts one before interval rounding, so sources in [1/2,1)
+     * retain the same absolute enclosure. Their non-zero ln(2) anchor can shorten the polynomial greatly. */
+    bool scaled_exponent = top >= 1 || (top == 0 && precision >= 128);
+    if ((operation == NUMF_EXP || operation == NUMF_EXPM1) && precision < 512 && scaled_exponent && top <= 3)
         return scaled_exponential_certified(operation, x, precision, result);
     if ((operation == NUMF_EXP || operation == NUMF_EXPM1) && precision >= 512 && top >= -15 && top <= 0)
         return 0;
     bool cosine_family = (pairings[operation] & 3) == 2;
-    bool paired_precision = precision >= 512 || (cosine_family && precision >= 256);
+    bool paired_precision = precision >= 512 || (cosine_family && precision >= 256) || paired_quotient;
     if (pairings[operation] && paired_precision && top >= -16 && top <= 8) {
         size_t logarithm = 64u - (unsigned)__builtin_clzll(precision);
         numf_view_t source;
@@ -1068,10 +1081,15 @@ static bool paired_work(const numf_t *x, size_t p, numf_t **sine, numf_t **cosin
     bool short_reciprocal = certify && (pairing & 15) == 9 && p >= 32 && p <= 64 && top >= -8 && top <= 0;
     if (short_reciprocal)
         compact_fractional = p + 44 + logarithm;
+    /* Short odd factors and tangents fit the same independently enclosed two-word polynomial.
+     * Extra spare bits avoid a second evaluation near a rounding midpoint. The reciprocal
+     * sine already retains its separate, larger phase-capture margin. */
+    if (certify && (kind & 1) && !(pairing & 8) && p <= 64 && compact_fractional >= 64)
+        compact_fractional += 8;
     bool compact_cosine = certify && kind == 2 && p >= 32 && compact_fractional <= 125;
     bool compact_pair = certify && !kind && compact_fractional >= 64 && compact_fractional <= 125;
     bool compact_polynomial = short_reciprocal || compact_pair || (certify && kind && compact_fractional >= 64 &&
-        compact_fractional <= 125 && (kind == 2 || (p > 64 && top >= -4)));
+        compact_fractional <= 125 && (kind == 2 || top >= -4));
     unsigned compact_halves = p <= 64 ? (top >= 0 ? 2 : 0) : p >= 96;
     /* Short results have spare room in their fixed-point word span. Match each double-angle
      * error amplification with three more guard bits, while wider compact spans retain their
@@ -1257,7 +1275,7 @@ static bool paired_work(const numf_t *x, size_t p, numf_t **sine, numf_t **cosin
             memset(final_storage, 0, sizeof(final_storage));
             uint64_t *sum = final_storage, *right = sum + final_count;
             uint64_t *scratch = right + final_count, *product = scratch + final_count;
-            bool negative = exponential->binary_scale < 0;
+            bool negative = exponential->binary_scale < 0 || (!exponential->binary_scale && view.negative);
             uint64_t *unit = negative ? sum : right, *magnitude = negative ? right : sum;
             unit[final_fractional / 64] = UINT64_C(1) << (final_fractional % 64);
             memcpy(magnitude, cs, count * sizeof(*cs));
@@ -1739,7 +1757,9 @@ numf_t *numf_series_circular_factor(const numf_t *source, bool cosine, size_t pr
 bool numf_series_pair(const numf_t *x, size_t p, bool hyperbolic, numf_t **sine, numf_t **cosine)
 {
     size_t logarithm = 64 - (unsigned)__builtin_clzll(p);
-    if (p >= 512) {
+    /* The fixed polynomial pair expects |x|<=1. Moderate arguments need binary reduction
+     * even below the wide-product crossover; a newly admitted quotient must not bypass it. */
+    if (p >= 512 || numf_top(x) > 0) {
         int binary = numf_series_binary_pair(x, p, hyperbolic, sine, cosine);
         if (binary)
             return binary > 0;

@@ -111,6 +111,20 @@ numr_t numr_take_float(numf_t **value);
 void numr_embed_float_pair(numf_t *real, numf_t *imaginary, numr_t *real_handle, numr_t *imaginary_handle);
 
 /**
+ * @brief Initialise two inline floating components from validated finite discrete recipes.
+ * @param real Borrowed finite zero, one or two recipe, unchanged and never retained.
+ * @param imaginary Borrowed finite zero, one or two recipe with independent sign, including signed zero.
+ * @param precision Required supported non-zero bit budget at most 65536 on a 64-bit uintptr_t target.
+ * @param[out] real_handle Required fresh real destination; must not contain an existing owner.
+ * @param[out] imaginary_handle Required distinct fresh imaginary destination.
+ * @return Nothing. The caller must establish every stated recipe and target precondition first.
+ * The resulting components own no allocation; release through numr_destroy(). No source lifetime is
+ * retained, allocation can fail nowhere, defaults and errno remain unchanged, and calls are reentrant.
+ */
+void numr_embed_literal_pair(const numf_literal_t *real, const numf_literal_t *imaginary, size_t precision,
+                              numr_t *real_handle, numr_t *imaginary_handle);
+
+/**
  * @brief Initialise two parent-embedded floating handles with independent presentation policies.
  * @param real Parent-owned real component, non-NULL and committed to persistent embedded storage.
  * @param imaginary Parent-owned imaginary component with the same established parent lifetime.
@@ -132,14 +146,19 @@ void numr_embed_presented_pair(numf_t *real, numf_t *imaginary, num_display_t re
  * Remaining prefix bytes belong to the caller and remain uninitialised; embedded floating storage follows it.
  * @param real Borrowed first real-only component, unchanged and never retained unless genuinely immortal.
  * @param imaginary Borrowed second real-only component with the same ownership rules.
+ * @param signs Bit zero reverses the real sign and bit one reverses the imaginary sign; zero clones
+ * both signs unchanged. A non-zero mask declines named components without materialising them.
  * @param[out] parent Required destination, written only on success with the independently allocated parent.
  * @return One for plain embedded success, two when embedded components own auxiliary caches,
- * zero when either component is not floating, or minus one with EINVAL/ENOMEM/EOVERFLOW.
- * On return two destroy the two component handles before freeing the parent; on return one no
+ * zero when either component is not floating or a requested sign change involves a named value,
+ * or minus one with EINVAL/ENOMEM/EOVERFLOW.
+ * On return two destroy the two component handles before num_owned_release() of the parent; on return one no
  * component release is needed. Ordinary digits, named identities, independent precision,
- * presentation and zero signs survive. Defaults and host mode are unchanged; calls are reentrant.
+ * presentation and zero signs survive apart from requested reversal. Defaults and host mode are unchanged;
+ * calls are reentrant.
  */
-int numr_allocate_cloned_float_pair(size_t prefix, const numr_t *real, const numr_t *imaginary, void **parent);
+int numr_allocate_cloned_float_pair(size_t prefix, const numr_t *real, const numr_t *imaginary,
+                                     unsigned signs, void **parent);
 
 /**
  * @brief Clone one real value, sharing only immortal constant storage.
@@ -334,6 +353,30 @@ const numf_t *numr_float_borrow(const numr_t *value);
  * Separate immutable calls are reentrant; exact and named consumers use numr_float_operand().
  */
 const numf_t *numr_ordinary_float_borrow(const numr_t *value);
+
+/**
+ * @brief Borrow an ordinary finite floating view directly from its real envelope.
+ * @param value Borrowed live real handle or NULL, unchanged and never retained.
+ * @param[out] view Required fresh destination, assigned only on acceptance.
+ * @return True for ordinary finite floating storage; false for exact, named or classified storage.
+ * The view expires with value; no source bytes escape as an owner. Allocation, errno, numerical defaults
+ * and host mode are unchanged. Independent immutable calls are reentrant.
+ */
+bool numr_borrow_ordinary_view(const numr_t *value, numf_view_t *view);
+
+/**
+ * @brief Borrow the ordinary floating coordinates of two Cartesian real pairs together.
+ * @param ar Borrowed first real coordinate, unchanged and never retained.
+ * @param ai Borrowed first imaginary coordinate with the same lifetime requirements.
+ * @param br Borrowed second real coordinate; may equal either preceding source.
+ * @param bi Borrowed second imaginary coordinate; may alias any other source.
+ * @param[out] views Required four-element destination in ar, ai, br, bi order; unspecified on decline.
+ * @return True for four complete ordinary finite views, otherwise false without allocation or
+ * materialisation. Borrowed words expire with their source envelopes; keep those envelopes live
+ * and unchanged throughout use. Defaults, errno and host mode are unchanged; independent calls are reentrant.
+ */
+bool numr_borrow_binary_float_views(const numr_t *ar, const numr_t *ai, const numr_t *br, const numr_t *bi,
+                                     numf_view_t *views);
 
 /**
  * @brief Read numerical class without treating a permanent non-finite descriptor as finite storage.

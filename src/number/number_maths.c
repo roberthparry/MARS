@@ -11,6 +11,7 @@
 #include <limits.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "number-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
@@ -256,11 +257,12 @@ typedef struct {
     numr_t ordinate;
     numr_t abscissa;
     size_t precision;
+    number_t result;
 } argument_request_t;
 
 static void *argument_workspace(void *context)
 {
-    const argument_request_t *request = context;
+    argument_request_t *request = context;
     size_t extra = 32 + 64u - (unsigned)__builtin_clzll(request->precision);
     for (;;) {
         if (extra > SIZE_MAX - request->precision || !num_precision_valid(request->precision + extra)) {
@@ -277,11 +279,8 @@ static void *argument_workspace(void *context)
         if (status < 0)
             return NULL;
         if (status) {
-            if (!numf_escape(&result)) {
-                numf_free(result);
-                return NULL;
-            }
-            return result;
+            request->result = num_float_publish(result);
+            return num_is_valid(request->result) ? request : NULL;
         }
         if (extra > SIZE_MAX - 32) {
             errno = EOVERFLOW;
@@ -293,8 +292,22 @@ static void *argument_workspace(void *context)
 
 static number_t argument_of_components(numr_t y, numr_t x, size_t precision)
 {
-    argument_request_t request = {y, x, precision};
-    return num_float_publish(numf_workspace_run(argument_workspace, &request));
+    numf_view_t ordinate, abscissa;
+    if (numr_borrow_ordinary_view(&y, &ordinate) && numr_borrow_ordinary_view(&x, &abscissa) &&
+        ordinate.count && ordinate.count == abscissa.count && ordinate.scale == abscissa.scale &&
+        (ordinate.words == abscissa.words || !memcmp(ordinate.words, abscissa.words,
+                                                    ordinate.count * sizeof(*ordinate.words)))) {
+        number_t angle = num_const_prec(abscissa.negative ? NUM_3PI_4 : NUM_PI_4, precision);
+        if (ordinate.negative) {
+            number_t negative = num_neg(angle);
+            num_destroy(&angle);
+            angle = negative;
+        }
+        return angle;
+    }
+    argument_request_t request = {.ordinate = y, .abscissa = x, .precision = precision};
+    numf_workspace_run(argument_workspace, &request);
+    return request.result;
 }
 
 static numr_t real_coordinate(number_t value)
@@ -729,7 +742,8 @@ static number_t exact_unary(number_t value, numf_math_t operation)
     return num_numeric_real_unary(value, operation, num_get_effective_prec_bits(value));
 }
 
-static number_t complex_unary(number_t value, numf_math_t operation)
+/* Validated Cartesian callers retain component precision without repeating general representation dispatch. */
+number_t num_complex_unary(number_t value, numf_math_t operation)
 {
     size_t precision = numc_precision(num_payload(&value));
     if (!precision)
@@ -815,7 +829,7 @@ number_t num_numeric_unary(number_t value, numf_math_t operation)
         [NUMBER_I128]     = exact_unary,
         [NUMBER_RATIONAL] = exact_unary,
         [NUMBER_FLOAT]    = num_float_unary,
-        [NUMBER_COMPLEX]  = complex_unary,
+        [NUMBER_COMPLEX]  = num_complex_unary,
     };
     number_t result = {0};
     if (!elementary_identity(value, backend, operation, &result))
@@ -1179,19 +1193,28 @@ number_t num_sqrt(const number_t number)
     const number_backend_t *backend = num_backend_of(&number);
     if (backend && backend->kind == NUMBER_FLOAT)
         return num_float_square_root(number);
+    if (backend && backend->kind == NUMBER_COMPLEX)
+        return num_complex_unary(number, NUMF_MATH_SQRT);
     return num_numeric_unary(number, NUMF_MATH_SQRT);
 }
 #else
 _Static_assert(NUMF_MATH_SQRT == 26, "native square-root family identity must match its dispatch column");
-_Static_assert(NUMBER_FLOAT == 11 && offsetof(number_backend_t, kind) == 32,
+_Static_assert(NUMBER_FLOAT == 11 && NUMBER_COMPLEX == 12 && offsetof(number_backend_t, kind) == 32,
                "native square-root dispatch recognises every finite floating row");
 #endif
 
 /* Return the principal cube root through representation and family dispatch. */
+#if !defined(MARS_NUMBER_OWNED_ENTRY_NATIVE)
 number_t num_cubrt(const number_t number)
 {
+    const number_backend_t *backend = num_backend_of(&number);
+    if (backend && backend->kind == NUMBER_FLOAT)
+        return num_float_cube_root(number);
     return num_numeric_unary(number, NUMF_CUBRT);
 }
+#else
+_Static_assert(NUMF_CUBRT == 27, "native cube-root family identity must match its dispatch column");
+#endif
 
 
 /* Half-integral exponents use a principal square root followed by an exact integer power. This
@@ -1287,7 +1310,14 @@ number_t num_numeric_power(number_t base, number_t exponent)
 {
     size_t p = number_pair_precision(base, exponent);
     const number_backend_t *base_backend = num_backend_of(&base), *exponent_backend = num_backend_of(&exponent);
-    if (base_backend->kind == NUMBER_FLOAT && exponent_backend->kind != NUMBER_COMPLEX) {
+    bool ordinary_integral_exponent = false;
+    if (base_backend->kind == NUMBER_COMPLEX && exponent_backend->kind == NUMBER_COMPLEX) {
+        numc_t *result = NULL;
+        int status = numc_power_bounded(num_payload(&base), num_payload(&exponent), p, &result);
+        if (status) return num_complex_publish(result);
+    }
+    if ((base_backend->kind == NUMBER_FLOAT || base_backend->kind == NUMBER_COMPLEX) &&
+        exponent_backend->kind != NUMBER_COMPLEX) {
         unsigned long order = 0;
         if (num_integer_storage(exponent)) {
             long integer;
@@ -1297,15 +1327,24 @@ number_t num_numeric_power(number_t base, number_t exponent)
             const numf_t *floating = num_payload(&exponent);
             numf_view_t view;
             if (!numf_is_named(floating) && numf_classification(floating) == NUMF_CLASS_FINITE &&
-                numf_borrow(floating, &view) && !view.negative && view.count == 1 &&
-                view.scale >= 0 && view.scale < 7 && view.words[0] <= (64u >> view.scale))
-                order = (unsigned long)(view.words[0] << view.scale);
+                numf_borrow(floating, &view)) {
+                ordinary_integral_exponent = !view.count || view.scale >= 0;
+                if (!view.negative && view.count == 1 && view.scale >= 0 && view.scale < 7 &&
+                    view.words[0] <= (64u >> view.scale)) order = (unsigned long)(view.words[0] << view.scale);
+            }
         }
         if (order >= 2) {
-            numf_t *result = NULL;
-            int status = numf_integer_power_bounded(num_payload(&base), order, p, &result);
-            if (status)
-                return num_float_publish(result);
+            if (base_backend->kind == NUMBER_FLOAT) {
+                numf_t *result = NULL;
+                int status = numf_integer_power_bounded(num_payload(&base), order, p, &result);
+                if (status)
+                    return num_float_publish(result);
+            } else {
+                numc_t *result = NULL;
+                int status = numc_integer_power_bounded(num_payload(&base), order, p, &result);
+                if (status)
+                    return num_complex_publish(result);
+            }
         }
     }
     if (!num_integer_storage(exponent) && num_is_real(exponent)) {
@@ -1328,6 +1367,11 @@ number_t num_numeric_power(number_t base, number_t exponent)
     }
     if (num_integer_storage(exponent) && num_is_exact(base))
         return power_work(base, exponent, p);
+    if (base_backend->kind == NUMBER_FLOAT && exponent_backend->kind == NUMBER_FLOAT && !ordinary_integral_exponent) {
+        numf_t *result = NULL;
+        int status = numf_power_bounded(num_payload(&base), num_payload(&exponent), p, &result);
+        if (status) return num_float_publish(result);
+    }
     return refine_binary_result(base, exponent, p, power_work);
 }
 

@@ -9,14 +9,32 @@
  * rounds, including the ninth carry held in the first discarded register.
  * Final comparison, subtraction and publication belong to this allocation-free
  * function, using masked selection without residue-dependent branches. No optional
- * instruction set or numerical callback is required.
+ * instruction set is required by the baseline. Loader-selected BMI2/ADX entry points
+ * share the same frame, final carry addition and masked publication. At eight and nine words,
+ * independent carry/overflow chains accumulate successive product lows and preceding
+ * product highs without serialising two carry propagations after every multiplication.
+ * Alternating high-product registers eliminate intervening carry moves. The cancelled
+ * low word is overwritten by its row carry directly, without first storing its known zero.
+ * Eight-word rows retain the next low word in a register and prepare its coefficient
+ * before the current carry chains finish; MULX preserves both live flags. The next row
+ * therefore avoids loading a just-written word before starting its coefficient product.
+ * Ordinary eight-word powers share the same cancellation rows, then retain a residue below the
+ * radix without comparing it with the modulus. Only a carry beyond the radix requires subtraction.
+ * This separate variable-time entry is never selected by the fixed-schedule secure-power path.
  */
 .text
 .p2align 4
-.globl numz_montgomery_reduce
-.type numz_montgomery_reduce, @function
-numz_montgomery_reduce:
+.globl numz_montgomery_reduce_baseline
+.hidden numz_montgomery_reduce_baseline
+.type numz_montgomery_reduce_baseline, @function
+numz_montgomery_reduce_baseline:
     .cfi_startproc
+    endbr64
+    leaq .Lmont_reduce_eight_row(%rip), %r11
+    cmpq $9, %rcx
+    jne .Lmont_reduce_common
+    leaq .Lmont_reduce_row(%rip), %r11
+.Lmont_reduce_common:
     cmpq $4, %rcx
     je .Lmont_reduce_four
     pushq %rbx
@@ -42,8 +60,10 @@ numz_montgomery_reduce:
     movq %rdx, %r13
     movq %rsi, %r14
     movq %rsi, %r15
-    cmpq $8, %rcx
-    je .Lmont_reduce_eight_row
+    leaq -8(%rcx), %rax
+    cmpq $1, %rax
+    ja .Lmont_reduce_row
+    jmp *%r11
 .Lmont_reduce_row:
     movq (%r15), %r9
     imulq %r8, %r9
@@ -110,6 +130,7 @@ numz_montgomery_reduce:
     decq %rbx
     jne .Lmont_reduce_row
 .Lmont_reduce_add_setup:
+    endbr64
     movq %r12, %rcx
     shrq $3, %rcx
     xorl %r10d, %r10d
@@ -174,6 +195,7 @@ numz_montgomery_reduce:
     ret
     .cfi_restore_state
 .Lmont_reduce_eight_row:
+    endbr64
     movq (%r15), %r9
     imulq %r8, %r9
     movq 0(%r13), %rax
@@ -241,6 +263,164 @@ numz_montgomery_reduce:
     addq $8, %r15
     decq %rbx
     jnz .Lmont_reduce_eight_row
+    jmp .Lmont_reduce_add_setup
+.p2align 4
+.Lmont_reduce_eight_adx_setup:
+    endbr64
+    leaq .Lmont_reduce_add_setup(%rip), %rbp
+    jmp .Lmont_reduce_eight_adx
+.Lmont_reduce_eight_relaxed_setup:
+    endbr64
+    leaq .Lmont_reduce_eight_relaxed_finish(%rip), %rbp
+.Lmont_reduce_eight_adx:
+    endbr64
+    movq (%r15), %rdx
+    imulq %r8, %rdx
+.Lmont_reduce_eight_prepared:
+    xorl %ecx, %ecx
+    mulxq 0(%r13), %r9, %rax
+    movq 0(%r15), %r10
+    adcxq %r9, %r10
+    mulxq 8(%r13), %r9, %r10
+    adoxq %r9, %rax
+    adcxq 8(%r15), %rax
+    movq %rax, 8(%r15)
+    movq %rax, %rsi
+    mulxq 16(%r13), %r9, %rax
+    adoxq %r9, %r10
+    adcxq 16(%r15), %r10
+    movq %r10, 16(%r15)
+    mulxq 24(%r13), %r9, %r10
+    adoxq %r9, %rax
+    adcxq 24(%r15), %rax
+    movq %rax, 24(%r15)
+    mulxq 32(%r13), %r9, %rax
+    adoxq %r9, %r10
+    adcxq 32(%r15), %r10
+    movq %r10, 32(%r15)
+    mulxq 40(%r13), %r9, %r10
+    adoxq %r9, %rax
+    adcxq 40(%r15), %rax
+    movq %rax, 40(%r15)
+    mulxq 48(%r13), %r9, %rax
+    adoxq %r9, %r10
+    adcxq 48(%r15), %r10
+    movq %r10, 48(%r15)
+    mulxq 56(%r13), %r9, %r10
+    movq %rsi, %rdx
+    mulxq %r8, %rdx, %r11
+    adoxq %r9, %rax
+    adcxq 56(%r15), %rax
+    movq %rax, 56(%r15)
+    adoxq %rcx, %r10
+    adcxq %rcx, %r10
+    movq %r10, (%r15)
+    leaq 8(%r15), %r15
+    decq %rbx
+    jnz .Lmont_reduce_eight_prepared
+    jmp *%rbp
+.p2align 4
+.Lmont_reduce_eight_relaxed_finish:
+    endbr64
+    /* For P<R^2, cancellation gives S<R+M. Removing M only when S>=R leaves a residue below R. */
+    movq 0(%r15), %rax
+    addq 0(%r14), %rax
+    movq %rax, 0(%rdi)
+    movq 8(%r15), %rax
+    adcq 8(%r14), %rax
+    movq %rax, 8(%rdi)
+    movq 16(%r15), %rax
+    adcq 16(%r14), %rax
+    movq %rax, 16(%rdi)
+    movq 24(%r15), %rax
+    adcq 24(%r14), %rax
+    movq %rax, 24(%rdi)
+    movq 32(%r15), %rax
+    adcq 32(%r14), %rax
+    movq %rax, 32(%rdi)
+    movq 40(%r15), %rax
+    adcq 40(%r14), %rax
+    movq %rax, 40(%rdi)
+    movq 48(%r15), %rax
+    adcq 48(%r14), %rax
+    movq %rax, 48(%rdi)
+    movq 56(%r15), %rax
+    adcq 56(%r14), %rax
+    movq %rax, 56(%rdi)
+    jnc .Lmont_reduce_done
+    movq 0(%rdi), %rax
+    subq 0(%r13), %rax
+    movq %rax, 0(%rdi)
+    movq 8(%rdi), %rax
+    sbbq 8(%r13), %rax
+    movq %rax, 8(%rdi)
+    movq 16(%rdi), %rax
+    sbbq 16(%r13), %rax
+    movq %rax, 16(%rdi)
+    movq 24(%rdi), %rax
+    sbbq 24(%r13), %rax
+    movq %rax, 24(%rdi)
+    movq 32(%rdi), %rax
+    sbbq 32(%r13), %rax
+    movq %rax, 32(%rdi)
+    movq 40(%rdi), %rax
+    sbbq 40(%r13), %rax
+    movq %rax, 40(%rdi)
+    movq 48(%rdi), %rax
+    sbbq 48(%r13), %rax
+    movq %rax, 48(%rdi)
+    movq 56(%rdi), %rax
+    sbbq 56(%r13), %rax
+    movq %rax, 56(%rdi)
+    jmp .Lmont_reduce_done
+.p2align 4
+.Lmont_reduce_nine_adx:
+    endbr64
+    movq (%r15), %rax
+    imulq %r8, %rax
+    movq %rax, %rdx
+    xorl %ecx, %ecx
+    mulxq 0(%r13), %r9, %rax
+    movq 0(%r15), %r10
+    adcxq %r9, %r10
+    mulxq 8(%r13), %r9, %r10
+    adoxq %r9, %rax
+    adcxq 8(%r15), %rax
+    movq %rax, 8(%r15)
+    mulxq 16(%r13), %r9, %rax
+    adoxq %r9, %r10
+    adcxq 16(%r15), %r10
+    movq %r10, 16(%r15)
+    mulxq 24(%r13), %r9, %r10
+    adoxq %r9, %rax
+    adcxq 24(%r15), %rax
+    movq %rax, 24(%r15)
+    mulxq 32(%r13), %r9, %rax
+    adoxq %r9, %r10
+    adcxq 32(%r15), %r10
+    movq %r10, 32(%r15)
+    mulxq 40(%r13), %r9, %r10
+    adoxq %r9, %rax
+    adcxq 40(%r15), %rax
+    movq %rax, 40(%r15)
+    mulxq 48(%r13), %r9, %rax
+    adoxq %r9, %r10
+    adcxq 48(%r15), %r10
+    movq %r10, 48(%r15)
+    mulxq 56(%r13), %r9, %r10
+    adoxq %r9, %rax
+    adcxq 56(%r15), %rax
+    movq %rax, 56(%r15)
+    mulxq 64(%r13), %r9, %rax
+    adoxq %r9, %r10
+    adcxq 64(%r15), %r10
+    movq %r10, 64(%r15)
+    adoxq %rcx, %rax
+    adcxq %rcx, %rax
+    movq %rax, (%r15)
+    leaq 8(%r15), %r15
+    decq %rbx
+    jnz .Lmont_reduce_nine_adx
     jmp .Lmont_reduce_add_setup
     .cfi_def_cfa_offset 8
     .cfi_restore %r15
@@ -462,7 +642,36 @@ numz_montgomery_reduce:
     .cfi_def_cfa_offset 8
     ret
     .cfi_endproc
-.size numz_montgomery_reduce, .-numz_montgomery_reduce
+.size numz_montgomery_reduce_baseline, .-numz_montgomery_reduce_baseline
+
+.p2align 4
+.globl numz_montgomery_reduce_adx
+.hidden numz_montgomery_reduce_adx
+.type numz_montgomery_reduce_adx, @function
+numz_montgomery_reduce_adx:
+    .cfi_startproc
+    endbr64
+    leaq .Lmont_reduce_eight_adx_setup(%rip), %r11
+    cmpq $9, %rcx
+    jne .Lmont_reduce_common
+    leaq .Lmont_reduce_nine_adx(%rip), %r11
+    jmp .Lmont_reduce_common
+    .cfi_endproc
+.size numz_montgomery_reduce_adx, .-numz_montgomery_reduce_adx
+
+.p2align 4
+.globl numz_montgomery_reduce_relaxed_adx
+.hidden numz_montgomery_reduce_relaxed_adx
+.type numz_montgomery_reduce_relaxed_adx, @function
+numz_montgomery_reduce_relaxed_adx:
+    .cfi_startproc
+    endbr64
+    cmpq $8, %rcx
+    jne numz_montgomery_reduce_adx
+    leaq .Lmont_reduce_eight_relaxed_setup(%rip), %r11
+    jmp .Lmont_reduce_common
+    .cfi_endproc
+.size numz_montgomery_reduce_relaxed_adx, .-numz_montgomery_reduce_relaxed_adx
 
 /* Fixed row widths retain their whole accumulated selection in caller-saved registers. */
 .p2align 4

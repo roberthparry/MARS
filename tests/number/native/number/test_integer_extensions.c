@@ -6,6 +6,8 @@
  * division policies, residue symbols, bit scans, radix interchange and sequences
  * with an independent reference. Stateful generators and ownership transactions
  * remain explicit fixtures; the numerical implementation has no reference dependency.
+ * Allocation budgets constrain new allocator calls; already-released storage may be reused.
+ * Every successful result must match the independent answer, and failures preserve borrowed inputs.
  */
 #include <errno.h>
 #include <fenv.h>
@@ -21,6 +23,8 @@
 #include "number_core.h"
 #define MARS_NUMBER_INTEGER_INTERNAL_ACCESS
 #include "number_integer.h"
+#define MARS_NUMBER_PRIMITIVE_INTERNAL_ACCESS
+#include "number_primitive.h"
 
 static size_t assertions;
 static const char *context;
@@ -925,7 +929,7 @@ static void sequence_cases(void)
         num_destroy(&current);
         num_destroy(&previous);
         require(!num_lucas_pair(n, &current, &previous));
-        mpz_lucnum_ui(a, b, n);
+        mpz_lucnum2_ui(a, b, n);
         equal(current, a);
         equal(previous, b);
         num_destroy(&current);
@@ -961,7 +965,7 @@ static void sequence_cases(void)
         num_destroy(&current);
         num_destroy(&previous);
         require(!num_lucas_pair(n, &current, &previous));
-        mpz_lucnum_ui(a, b, n);
+        mpz_lucnum2_ui(a, b, n);
         equal(current, a);
         equal(previous, b);
         num_destroy(&current);
@@ -1202,8 +1206,16 @@ static void allocation_failure_cases(void)
     int native_status = num_irootrem(negative_wide, 129, &root_before, &remainder_before);
     allocation_budget = -1;
     long unchanged_root, unchanged_remainder;
-    require(native_status == -1 && num_to_long(root_before, &unchanged_root) && unchanged_root == 77 &&
-            num_to_long(remainder_before, &unchanged_remainder) && unchanged_remainder == 88);
+    if (native_status) {
+        require(native_status == -1 && num_to_long(root_before, &unchanged_root) && unchanged_root == 77 &&
+                num_to_long(remainder_before, &unchanged_remainder) && unchanged_remainder == 88);
+    } else {
+        /* Recycled storage can complete the operation without calling the failing allocator.
+         * Here1<2^128-1<2^129 proves the truncated odd root is -1 and the remainder is input+1. */
+        number_t expected_remainder = num_add_long(negative_wide, 1);
+        require(num_eq(root_before, NUM_NEG_ONE) && num_eq(remainder_before, expected_remainder));
+        num_destroy(&expected_remainder);
+    }
     num_destroy(&negative_wide);
     num_destroy(&root_before);
     num_destroy(&remainder_before);
@@ -1486,7 +1498,7 @@ static void signed_owner_cases(void)
 
 static void shifted_owner_cases(void)
 {
-    context = "native shift promotion has one transactional allocation and retains scoped ownership";
+    context = "native shift promotion has at most one allocation and retains scoped ownership";
     const unsigned widths[] = {64, 128};
     const long distances[] = {1, 63, 64, 65, 73, 127, 128};
     mpz_t source, expected;
@@ -1504,10 +1516,10 @@ static void shifted_owner_cases(void)
                 number_t shifted = number_shl_floor(input, distances[j]);
                 int error = errno;
                 allocation_budget = -1;
-                if (budget || mpz_sizeinbase(expected, 2) <= 128) {
+                if (num_is_valid(shifted)) {
                     equal(shifted, expected);
                 } else {
-                    require(!num_is_valid(shifted) && error == ENOMEM);
+                    require(!budget && mpz_sizeinbase(expected, 2) > 128 && error == ENOMEM);
                 }
                 num_destroy(&shifted);
                 equal(input, source);
@@ -1563,10 +1575,10 @@ static void logical_owner_cases(void)
                         number_t result = methods[method].operation(left, right);
                         int error = errno;
                         allocation_budget = -1;
-                        if (budget || mpz_sizeinbase(expected, 2) <= 128)
+                        if (num_is_valid(result))
                             equal(result, expected);
                         else
-                            require(!num_is_valid(result) && error == ENOMEM);
+                            require(!budget && mpz_sizeinbase(expected, 2) > 128 && error == ENOMEM);
                         num_destroy(&result);
                         equal(left, a);
                         equal(right, b);
@@ -1594,10 +1606,10 @@ static void logical_owner_cases(void)
                     number_t result = number_complement(input);
                     int error = errno;
                     allocation_budget = -1;
-                    if (budget)
+                    if (num_is_valid(result))
                         equal(result, expected);
                     else
-                        require(!num_is_valid(result) && error == ENOMEM);
+                        require(!budget && error == ENOMEM);
                     num_destroy(&result);
                     equal(input, a);
                 }
@@ -1767,6 +1779,61 @@ static void native_long_capture_cases(void)
     mpz_clear(expected);
 }
 
+static void primitive_long_conversion_cases(void)
+{
+    context = "checked long conversions cover every concrete primitive width without allocation or output mutation";
+    const unsigned widths[] = {16, 16, 32, 32, 64, 64, 128, 128};
+    const unsigned __int128 boundaries[] = {
+        0, 1, 2, (unsigned long)LONG_MAX, (unsigned __int128)LONG_MAX + 1,
+        (unsigned long)ULONG_MAX, (unsigned __int128)ULONG_MAX + 1,
+        (unsigned __int128)(__int128)LONG_MIN, (unsigned __int128)-1, (unsigned __int128)1 << 127
+    };
+    uint64_t state = UINT64_C(0x95d40ba7823c61ef);
+    for (size_t row = 0; row < sizeof(widths) / sizeof(*widths); ++row) {
+        unsigned width = widths[row];
+        bool signed_kind = (row & 1) != 0;
+        unsigned __int128 mask = width == 128 ? ~(unsigned __int128)0 : ((unsigned __int128)1 << width) - 1;
+        size_t count = width == 16 ? 65536 : 8192;
+        for (size_t i = 0; i < count + sizeof(boundaries) / sizeof(*boundaries); ++i) {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            uint64_t low = state;
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            unsigned __int128 bits = (unsigned __int128)state << 64 | low;
+            if (i >= count) bits = boundaries[i - count];
+            else if (width == 16) bits = i;
+            else if (width == 128 && i % 4 == 0) bits = low;
+            else if (width == 128 && i % 4 == 1) bits = (unsigned __int128)(__int128)(int64_t)low;
+            bits &= mask;
+            bool negative = signed_kind && (bits >> (width - 1));
+            __int128 extended = (__int128)(negative ? bits | ~mask : bits);
+            bool signed_fits = negative ? extended >= LONG_MIN : bits <= LONG_MAX;
+            bool unsigned_fits = !negative && bits <= ULONG_MAX;
+            allocation_budget = 0;
+            number_t number = number_primitive_backends[row].from_bits(bits);
+            long signed_result = 919;
+            unsigned long unsigned_result = 929;
+            errno = EDOM;
+            require(num_to_long(number, &signed_result) == signed_fits && errno == EDOM);
+            require(num_to_ulong(number, &unsigned_result) == unsigned_fits && errno == EDOM);
+            require(signed_result == (signed_fits ? (long)extended : 919));
+            require(unsigned_result == (unsigned_fits ? (unsigned long)bits : 929));
+            require(!num_to_long(number, NULL) && !num_to_ulong(number, NULL) && errno == EDOM);
+            num_destroy(&number);
+            allocation_budget = -1;
+        }
+    }
+    number_t invalid = {0};
+    long signed_result = 919;
+    unsigned long unsigned_result = 929;
+    errno = EDOM;
+    require(!num_to_long(invalid, &signed_result) && signed_result == 919 && errno == EDOM);
+    require(!num_to_ulong(invalid, &unsigned_result) && unsigned_result == 929 && errno == EDOM);
+}
+
 static void promoted_pair_cases(void)
 {
     context = "negative pair promotion retains signed boundaries, transactional allocation and scoped lifetimes";
@@ -1788,10 +1855,10 @@ static void promoted_pair_cases(void)
                 number_t result = route ? number_complement(input) : num_integer_from_negative_u128(magnitude);
                 int error = errno;
                 allocation_budget = -1;
-                if (budget || magnitude <= boundary)
+                if (num_is_valid(result))
                     equal(result, expected);
                 else
-                    require(!num_is_valid(result) && error == ENOMEM);
+                    require(!budget && magnitude > boundary && error == ENOMEM);
                 num_destroy(&result);
                 require(num_word(&input, 0) == (uint64_t)(magnitude - 1));
                 require(num_word(&input, 1) == (uint64_t)((magnitude - 1) >> 64));
@@ -1835,10 +1902,10 @@ static void captured_span_cases(void)
                     int error = errno;
                     allocation_budget = -1;
                     bool heap = count > 2 || (negative && count == 2);
-                    if (budget || !heap)
+                    if (num_is_valid(result))
                         equal(result, expected);
                     else
-                        require(!num_is_valid(result) && error == ENOMEM);
+                        require(!budget && heap && error == ENOMEM);
                     num_destroy(&result);
                     require(!memcmp(words, original, sizeof(words)));
                 }
@@ -1919,6 +1986,7 @@ int main(void)
     promoted_pair_cases();
     captured_span_cases();
     scoped_cases();
+    primitive_long_conversion_cases();
     printf("Integer extensions: %zu assertions passed\n", assertions);
     return 0;
 }

@@ -34,7 +34,8 @@
  * Native long constructors share a frame-free entry, retaining direct short
  * captures and the same canonical signed-boundary and magnitude policy.
  * Owning finite division forwards its original operands directly to the finite
- * column; exact/mixed division retains the complete C fallback. The root entry
+ * column. Wide integer division by a primitive forwards borrowed handles to its exact
+ * quotient/reduction method; other exact/mixed division retains the complete C fallback. The root entry
  * likewise forwards the original value to its finite owner or general family,
  * without inheriting the latter's conversion scratch or duplicating arithmetic.
  * Unsigned native residue-symbol arguments reach the existing reciprocity
@@ -43,6 +44,13 @@
  * a wrapper frame. Exact/invalid inputs keep the complete portable fallback; zero exponents share
  * the existing clone entry. Cartesian publication uses register-held ownership outside scopes and
  * the original C registration fallback inside them. Numerical policy and hardening flags stay unchanged.
+ * Public shifts prove integer storage once and preserve the original by-value argument slots for
+ * concrete dispatch. Positive right division queries the concrete sign once; negative magnitudes
+ * and converted real values retain the complete truncation fallback.
+ * Short integer conversion indexes four exact extension instructions directly; these complete
+ * values fit binary64 in every hardware rounding mode. Wider and non-integer values retain C policy.
+ * Ordinary real reciprocals and squares forward the caller's result slot and borrowed handle directly to
+ * the floating owner. Display wrappers, exact values and Cartesian inputs retain their C policy.
  */
     .text
 
@@ -405,6 +413,7 @@ num_complex_decimal_scale:
 
     .p2align 4
     .hidden num_float_divide
+    .hidden numq_divide_integer_short
     .hidden num_div_fallback
     .globl num_div
     .type num_div, @function
@@ -414,19 +423,94 @@ num_div:
     movq 24(%rsp), %rax
     leaq number_numf_backend(%rip), %rcx
     cmpq %rcx, %rax
-    jne .Lowning_divide_general
+    jne .Lowning_divide_real_rows
     cmpq 48(%rsp), %rax
-    jne .Lowning_divide_general
+    jne .Lowning_divide_real_rows
+.Lowning_divide_forward:
     leaq 8(%rsp), %rsi
     leaq 32(%rsp), %rdx
     jmp num_float_divide
+.Lowning_divide_real_rows:
+    testq %rax, %rax
+    jz .Lowning_divide_general
+    movq 48(%rsp), %rdx
+    testq %rdx, %rdx
+    jz .Lowning_divide_general
+    leaq number_numz_backend(%rip), %rcx
+    cmpq %rcx, %rax
+    jne .Lowning_divide_float_rows
+    cmpb $0, 37(%rdx)
+    je .Lowning_divide_general
+    leaq num_display_clone(%rip), %rcx
+    cmpq %rcx, 160(%rdx)
+    je .Lowning_divide_general
+    leaq 8(%rsp), %rsi
+    leaq 32(%rsp), %rdx
+    jmp numq_divide_integer_short
+.Lowning_divide_float_rows:
+    cmpl $11, 32(%rax)
+    jne .Lowning_divide_general
+    cmpl $11, 32(%rdx)
+    jne .Lowning_divide_general
+    leaq num_display_clone(%rip), %rcx
+    cmpq %rcx, 160(%rax)
+    je .Lowning_divide_general
+    cmpq %rcx, 160(%rdx)
+    jne .Lowning_divide_forward
 .Lowning_divide_general:
     jmp num_div_fallback
     .cfi_endproc
     .size num_div, .-num_div
 
     .p2align 4
+    .hidden num_float_inverse
+    .hidden num_inv_fallback
+    .globl num_inv
+    .type num_inv, @function
+num_inv:
+    .cfi_startproc
+    endbr64
+    movq 24(%rsp), %rax
+    testq %rax, %rax
+    jz .Lowning_inverse_general
+    cmpl $11, 32(%rax)
+    jne .Lowning_inverse_general
+    leaq num_display_clone(%rip), %rsi
+    cmpq %rsi, 160(%rax)
+    je .Lowning_inverse_general
+    leaq 8(%rsp), %rsi
+    jmp num_float_inverse
+.Lowning_inverse_general:
+    jmp num_inv_fallback
+    .cfi_endproc
+    .size num_inv, .-num_inv
+
+    .p2align 4
+    .hidden num_float_square
+    .hidden num_sqr_fallback
+    .globl num_sqr
+    .type num_sqr, @function
+num_sqr:
+    .cfi_startproc
+    endbr64
+    movq 24(%rsp), %rax
+    testq %rax, %rax
+    jz .Lowning_square_general
+    cmpl $11, 32(%rax)
+    jne .Lowning_square_general
+    leaq num_display_clone(%rip), %rsi
+    cmpq %rsi, 160(%rax)
+    je .Lowning_square_general
+    leaq 8(%rsp), %rsi
+    jmp num_float_square
+.Lowning_square_general:
+    jmp num_sqr_fallback
+    .cfi_endproc
+    .size num_sqr, .-num_sqr
+
+    .p2align 4
     .hidden num_float_square_root
+    .hidden num_complex_unary
     .hidden num_numeric_unary
     .globl num_sqrt
     .type num_sqrt, @function
@@ -437,13 +521,34 @@ num_sqrt:
     testq %rax, %rax
     jz .Lowning_sqrt_general
     cmpl $11, 32(%rax)
+    je num_float_square_root
+    cmpl $12, 32(%rax)
     jne .Lowning_sqrt_general
-    jmp num_float_square_root
+    movl $26, %esi
+    jmp num_complex_unary
 .Lowning_sqrt_general:
     movl $26, %esi
     jmp num_numeric_unary
     .cfi_endproc
     .size num_sqrt, .-num_sqrt
+
+    .p2align 4
+    .hidden num_float_cube_root
+    .globl num_cubrt
+    .type num_cubrt, @function
+num_cubrt:
+    .cfi_startproc
+    endbr64
+    movq 24(%rsp), %rax
+    testq %rax, %rax
+    jz .Lowning_cube_general
+    cmpl $11, 32(%rax)
+    je num_float_cube_root
+.Lowning_cube_general:
+    movl $27, %esi
+    jmp num_numeric_unary
+    .cfi_endproc
+    .size num_cubrt, .-num_cubrt
 
     .p2align 4
     .globl num_add
@@ -654,6 +759,226 @@ number_complement:
     jmp num_complement_span
     .cfi_endproc
     .size number_complement, .-number_complement
+
+    .p2align 4
+    .hidden num_to_double_fallback
+    .globl num_to_double
+    .type num_to_double, @function
+num_to_double:
+    .cfi_startproc
+    endbr64
+    movq 24(%rsp), %rax
+    testq %rax, %rax
+    jz num_to_double_fallback
+    movl 32(%rax), %eax
+    subl $2, %eax
+    cmpl $3, %eax
+    ja num_to_double_fallback
+    leaq .Lshort_binary64_table(%rip), %rdx
+    movslq (%rdx,%rax,4), %rax
+    addq %rdx, %rax
+    jmp *%rax
+.Lshort_binary64_u16:
+    endbr64
+    movzwl 8(%rsp), %eax
+    pxor %xmm0, %xmm0
+    cvtsi2sdl %eax, %xmm0
+    ret
+.Lshort_binary64_i16:
+    endbr64
+    movswl 8(%rsp), %eax
+    pxor %xmm0, %xmm0
+    cvtsi2sdl %eax, %xmm0
+    ret
+.Lshort_binary64_u32:
+    endbr64
+    movl 8(%rsp), %eax
+    pxor %xmm0, %xmm0
+    cvtsi2sdq %rax, %xmm0
+    ret
+.Lshort_binary64_i32:
+    endbr64
+    movl 8(%rsp), %eax
+    pxor %xmm0, %xmm0
+    cvtsi2sdl %eax, %xmm0
+    ret
+    .cfi_endproc
+    .size num_to_double, .-num_to_double
+    .pushsection .rodata
+    .p2align 2
+.Lshort_binary64_table:
+    .long .Lshort_binary64_u16 - .Lshort_binary64_table
+    .long .Lshort_binary64_i16 - .Lshort_binary64_table
+    .long .Lshort_binary64_u32 - .Lshort_binary64_table
+    .long .Lshort_binary64_i32 - .Lshort_binary64_table
+    .popsection
+
+    /* Checked primitive conversions share one direct type table and preserve the output on failure. */
+    .p2align 4
+    .hidden num_to_long_fallback
+    .hidden num_to_ulong_fallback
+    .globl num_to_long
+    .type num_to_long, @function
+num_to_long:
+    .cfi_startproc
+    endbr64
+    movl $1, %r8d
+    jmp .Lchecked_long_entry
+    .cfi_endproc
+    .size num_to_long, .-num_to_long
+
+    .p2align 4
+    .globl num_to_ulong
+    .type num_to_ulong, @function
+num_to_ulong:
+    .cfi_startproc
+    endbr64
+    xorl %r8d, %r8d
+.Lchecked_long_entry:
+    testq %rdi, %rdi
+    jz .Lchecked_long_reject
+    movq 24(%rsp), %rax
+    testq %rax, %rax
+    jz .Lchecked_long_reject
+    cmpb $0, 37(%rax)
+    je .Lchecked_long_fallback
+    movl 32(%rax), %ecx
+    subl $2, %ecx
+    cmpl $7, %ecx
+    ja .Lchecked_long_fallback
+    leaq .Lchecked_long_table(%rip), %rdx
+    movslq (%rdx,%rcx,4), %rax
+    addq %rdx, %rax
+    jmp *%rax
+.Lchecked_long_u16:
+    endbr64
+    movzwq 8(%rsp), %rax
+    jmp .Lchecked_long_publish
+.Lchecked_long_i16:
+    endbr64
+    movswq 8(%rsp), %rax
+    jmp .Lchecked_long_signed
+.Lchecked_long_u32:
+    endbr64
+    movl 8(%rsp), %eax
+    jmp .Lchecked_long_publish
+.Lchecked_long_i32:
+    endbr64
+    movslq 8(%rsp), %rax
+    jmp .Lchecked_long_signed
+.Lchecked_long_u64:
+    endbr64
+    movq 8(%rsp), %rax
+.Lchecked_long_unsigned:
+    testl %r8d, %r8d
+    jz .Lchecked_long_publish
+    testq %rax, %rax
+    js .Lchecked_long_reject
+    jmp .Lchecked_long_publish
+.Lchecked_long_i64:
+    endbr64
+    movq 8(%rsp), %rax
+.Lchecked_long_signed:
+    testl %r8d, %r8d
+    jnz .Lchecked_long_publish
+    testq %rax, %rax
+    js .Lchecked_long_reject
+    jmp .Lchecked_long_publish
+.Lchecked_long_u128:
+    endbr64
+    cmpq $0, 16(%rsp)
+    jne .Lchecked_long_reject
+    movq 8(%rsp), %rax
+    jmp .Lchecked_long_unsigned
+.Lchecked_long_i128:
+    endbr64
+    movq 8(%rsp), %rax
+    xorl %edx, %edx
+    testl %r8d, %r8d
+    jz .Lchecked_long_extended
+    movq %rax, %rdx
+    sarq $63, %rdx
+.Lchecked_long_extended:
+    cmpq 16(%rsp), %rdx
+    jne .Lchecked_long_reject
+.Lchecked_long_publish:
+    movq %rax, (%rdi)
+    movl $1, %eax
+    ret
+.Lchecked_long_reject:
+    xorl %eax, %eax
+    ret
+.Lchecked_long_fallback:
+    testl %r8d, %r8d
+    jnz num_to_long_fallback
+    jmp num_to_ulong_fallback
+    .cfi_endproc
+    .size num_to_ulong, .-num_to_ulong
+    .pushsection .rodata
+    .p2align 2
+.Lchecked_long_table:
+    .long .Lchecked_long_u16 - .Lchecked_long_table
+    .long .Lchecked_long_i16 - .Lchecked_long_table
+    .long .Lchecked_long_u32 - .Lchecked_long_table
+    .long .Lchecked_long_i32 - .Lchecked_long_table
+    .long .Lchecked_long_u64 - .Lchecked_long_table
+    .long .Lchecked_long_i64 - .Lchecked_long_table
+    .long .Lchecked_long_u128 - .Lchecked_long_table
+    .long .Lchecked_long_i128 - .Lchecked_long_table
+    .popsection
+
+    .p2align 4
+    .hidden num_shl_fallback
+    .globl num_shl
+    .type num_shl, @function
+num_shl:
+    .cfi_startproc
+    endbr64
+    testq %rsi, %rsi
+    js num_shl_fallback
+    movq 24(%rsp), %rax
+    testq %rax, %rax
+    jz num_shl_fallback
+    cmpl $9, 32(%rax)
+    ja num_shl_fallback
+    jmp *104(%rax)
+    .cfi_endproc
+    .size num_shl, .-num_shl
+
+    .p2align 4
+    .hidden num_shr_fallback
+    .globl num_shr
+    .type num_shr, @function
+num_shr:
+    .cfi_startproc
+    endbr64
+    movq 24(%rsp), %rax
+    testq %rax, %rax
+    jz num_shr_fallback
+    cmpl $9, 32(%rax)
+    ja num_shr_fallback
+    testq %rsi, %rsi
+    jle .Lpublic_shr_dispatch
+    /* Unsigned primitive rows need no sign callback; signed and heap rows share their own query. */
+    cmpw $1, 37(%rax)
+    je .Lpublic_shr_dispatch
+    subq $24, %rsp
+    .cfi_adjust_cfa_offset 24
+    movq %rdi, (%rsp)
+    movq %rsi, 8(%rsp)
+    leaq 32(%rsp), %rdi
+    call *184(%rax)
+    movq (%rsp), %rdi
+    movq 8(%rsp), %rsi
+    addq $24, %rsp
+    .cfi_adjust_cfa_offset -24
+    testl %eax, %eax
+    js num_shr_fallback
+    movq 24(%rsp), %rax
+.Lpublic_shr_dispatch:
+    jmp *112(%rax)
+    .cfi_endproc
+    .size num_shr, .-num_shr
 
     .p2align 4
     .globl number_shl_floor

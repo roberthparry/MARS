@@ -539,7 +539,11 @@ static int tiny_error(const numf_t *source, bool complement, size_t precision, n
  * polynomial, u=2^-64. Horner, square and reconstruction roundings contribute below3u.
  * Native capture of the existing106-bit normaliser and two products keep relative erf error
  * below10u. The complementary result is above.47, so its relative error stays below16u.
- * The radius accepted below is at least16u relatively in all four host rounding modes. */
+ * The radius accepted below is at least16u relatively in all four host rounding modes.
+ * On1/2<=|x|<=3/4, the omitted alternating tail is below2^-66. Coefficient truncation
+ * sums below(16/7)u; directed square/Horner/reconstruction errors remain below32u
+ * relatively for erf. Since erfc(3/4)>1/4, reflection and subtraction keep its error
+ * below128u. The wider admission uses at least256u, with the same endpoint decision. */
 int numf_error_short(const numf_t *source, bool complement, size_t precision, numf_t **result)
 {
     if (numf_top(source) < -16)
@@ -558,7 +562,11 @@ int numf_error_short(const numf_t *source, bool complement, size_t precision, nu
     if (view.count != 1 || 64u - (unsigned)__builtin_clzll(view.words[0]) > 53)
         return 0;
     __int128 top = (__int128)view.scale + 64u - (unsigned)__builtin_clzll(view.words[0]);
-    if (top < -16 || top > -1)
+    if (top < -16 || top > 0)
+        return 0;
+    bool extended = top == 0;
+    unsigned bits = 64u - (unsigned)__builtin_clzll(view.words[0]);
+    if (extended && bits > 1 && view.words[0] > (UINT64_C(3) << (bits - 2)))
         return 0;
     pthread_once(&short_coefficients_once, initialise_short_coefficients);
     long double x = ldexpl((long double)view.words[0], (int)view.scale);
@@ -572,20 +580,21 @@ int numf_error_short(const numf_t *source, bool complement, size_t precision, nu
     if (complement)
         value = 1 - value;
     double high = (double)value, low = (double)(value - (long double)high);
-    int status = numf_round_qfloat_interval((qfloat_t){high, low}, 59, precision, result);
+    int status = numf_round_qfloat_interval((qfloat_t){high, low}, extended ? 55 : 59, precision, result);
     return status ? status : pair_error(source, complement, false, precision, result);
 }
 
 /* On square<64, the positive sum stays below2^94. Sixteen spare fractional bits and
- * shared integer spans bound grid losses below8*(N+2)^2*sum units. This fits inside
- * the enclosing family's existing majorant radius and geometric-tail allowance. */
+ * shared integer spans bound grid losses below8*(N+2)^2*sum units. The enclosing radius
+ * uses the actual term count at every admitted precision. The three high words contain
+ * the same precision-independent growth bound through4608 work bits. */
 static int positive_kummer_grid(const numf_t *square, size_t precision, numf_t **result, size_t *terms)
 {
     if (!square || !result || !terms) {
         errno = EINVAL;
         return -1;
     }
-    if (precision < 32 || precision > 1536 || numf_top(square) > 6)
+    if (precision < 32 || precision > 4608 || numf_top(square) > 6)
         return 0;
     numf_view_t view;
     if (!numf_borrow(square, &view))

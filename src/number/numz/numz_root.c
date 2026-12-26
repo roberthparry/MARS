@@ -470,7 +470,7 @@ static size_t isqrt_blocks(const uint64_t *input, size_t count, uint64_t *root,
         }
         high_rest[h] = 1 + carry;
     } else {
-        if (n >= 16) {
+        if (n >= 32) {
             /* Join the two independently shifted borrowed spans at their shared boundary.
              * The remainder's extra word is at most one, so its shifted top word is zero. */
             num_integer_shift_right_span(dividend, input + k, k, 1);
@@ -500,7 +500,7 @@ static size_t isqrt_blocks(const uint64_t *input, size_t count, uint64_t *root,
             numz_divide_prepared_blocks(quotient, dividend, n, s, h, shared);
         else
             numz_divide_normalised(quotient, dividend, n, s, h);
-        if (n >= 16) {
+        if (n >= 32) {
             high_rest[h] = numz_shift_left_words(high_rest, dividend, h, 1);
             high_rest[0] |= input[k] & 1;
         } else {

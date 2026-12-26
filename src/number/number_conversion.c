@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <math.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -126,21 +127,63 @@ bool num_fits_integer(number_t number, unsigned bits, bool is_signed)
     return num_integer_borrow(&number, &view) && fits_view(&view, bits, is_signed);
 }
 
-/* Checked native conversion never silently wraps or truncates. */
-bool num_to_ulong(number_t number, unsigned long *value)
+/* Inline integer dispatch already supplies an extended exact pattern; no magnitude span or bit scan is needed. */
+static int native_integer_conversion(const number_t *number, bool signed_output, __int128 *result)
 {
+    const number_backend_t *backend = num_backend_of(number);
+    if (!backend || !backend->primitive || backend->kind > NUMBER_I128) return 0;
+    unsigned __int128 pattern = backend->native_bits(number);
+    unsigned long maximum = signed_output ? LONG_MAX : ULONG_MAX;
+    if (backend->primitive_signed && (__int128)pattern < 0) {
+        if (!signed_output || (__int128)pattern < LONG_MIN) return -1;
+    } else if (pattern > maximum) return -1;
+    *result = (__int128)pattern;
+    return 1;
+}
+
+#if defined(MARS_NUMBER_PRIMITIVE_CONVERSION_NATIVE)
+_Static_assert(NUMBER_U16 == 2 && NUMBER_I128 == 9 && sizeof(long) == 8 && sizeof(unsigned long) == 8 &&
+               offsetof(number_backend_t, kind) == 32 && offsetof(number_backend_t, primitive) == 37,
+               "Native checked conversion requires the registered primitive rows and 64-bit long ABI");
+#endif
+
+/* Checked native conversion never silently wraps or truncates. */
+#if defined(MARS_NUMBER_PRIMITIVE_CONVERSION_NATIVE)
+bool num_to_ulong_fallback(number_t number, unsigned long *value)
+#else
+bool num_to_ulong(number_t number, unsigned long *value)
+#endif
+{
+    if (!value) return false;
+    __int128 native;
+    int status = native_integer_conversion(&number, false, &native);
+    if (status) {
+        if (status > 0) *value = (unsigned long)native;
+        return status > 0;
+    }
     number_integer_view_t view;
-    if (!value || !num_integer_borrow(&number, &view) || !fits_view(&view, sizeof(*value) * CHAR_BIT, false))
+    if (!num_integer_borrow(&number, &view) || !fits_view(&view, sizeof(*value) * CHAR_BIT, false))
         return false;
     *value = view.count ? (unsigned long)view.words[0] : 0;
     return true;
 }
 
 /* Avoid negating LONG_MIN while converting a signed native boundary. */
+#if defined(MARS_NUMBER_PRIMITIVE_CONVERSION_NATIVE)
+bool num_to_long_fallback(number_t number, long *value)
+#else
 bool num_to_long(number_t number, long *value)
+#endif
 {
+    if (!value) return false;
+    __int128 native;
+    int status = native_integer_conversion(&number, true, &native);
+    if (status) {
+        if (status > 0) *value = (long)native;
+        return status > 0;
+    }
     number_integer_view_t view;
-    if (!value || !num_integer_borrow(&number, &view) || !fits_view(&view, sizeof(*value) * CHAR_BIT, true))
+    if (!num_integer_borrow(&number, &view) || !fits_view(&view, sizeof(*value) * CHAR_BIT, true))
         return false;
     unsigned long magnitude = view.count ? (unsigned long)view.words[0] : 0;
     *value = view.negative ? (magnitude == (unsigned long)LONG_MAX + 1 ? LONG_MIN : -(long)magnitude) : (long)magnitude;

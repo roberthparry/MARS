@@ -129,16 +129,25 @@ static numf_t *inverse_hyperbolic_sine(const numf_t *x, size_t p)
     numf_t *v[6] = {0};
     const numf_t *magnitude = magnitude_operand(x, view.negative, p, v);
     numf_t *result = NULL;
-    if (!magnitude || !numf_replace(&v[1], numf_binary(magnitude, magnitude, NUMF_MULTIPLY, p)) ||
-        !numf_replace(&v[2], numf_with_long(v[1], 1, NUMF_ADD, p)) ||
-        !numf_replace(&v[2], numf_sqrt(v[2], p)))
+    if (!magnitude) goto finish;
+    numf_view_t coordinate;
+    uint64_t word = 1;
+    numf_view_t unit = {.words = &word, .count = 1};
+    if (!numf_borrow(magnitude, &coordinate)) goto finish;
+    int exact_norm = numf_hypot_bounded_views(&coordinate, &unit, p, &v[2]);
+    if (exact_norm < 0) goto finish;
+    if (!exact_norm &&
+        (!numf_replace(&v[1], numf_binary(magnitude, magnitude, NUMF_MULTIPLY, p)) ||
+         !numf_replace(&v[2], numf_with_long(v[1], 1, NUMF_ADD, p)) ||
+         !numf_replace(&v[2], numf_sqrt(v[2], p))))
         goto finish;
     /* For |x| >= 1/4, log(|x|+sqrt(1+x*x)) has a result bounded away from zero.
      * Its positive sum avoids the additional quotient and log1p reconstruction. */
     if (numf_top(magnitude) >= -1) {
         if (numf_replace(&v[3], numf_binary(magnitude, v[2], NUMF_ADD, p)))
             v[5] = numf_explog_work(NUMF_LOG, v[3], p);
-    } else if (numf_replace(&v[2], numf_with_long(v[2], 1, NUMF_ADD, p)) &&
+    } else if ((v[1] || numf_replace(&v[1], numf_binary(magnitude, magnitude, NUMF_MULTIPLY, p))) &&
+               numf_replace(&v[2], numf_with_long(v[2], 1, NUMF_ADD, p)) &&
                numf_replace(&v[3], numf_binary(v[1], v[2], NUMF_DIVIDE, p)) &&
                numf_replace(&v[4], numf_binary(magnitude, v[3], NUMF_ADD, p)))
         v[5] = numf_explog_work(NUMF_LOG1P, v[4], p);

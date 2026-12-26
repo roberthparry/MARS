@@ -5,6 +5,8 @@
  * Heap backends register successful allocations and unregister them before release.
  * The tracker owns no concrete layouts: stable records and an address index remain
  * private to number_scope.c. Tests inspect counters without duplicating that storage.
+ * Numerical owner allocation separately recycles bounded released raw blocks; its aligned
+ * capacity prefix never depends on a numerical value's current digit count.
  * Ordinary consumers use the num_scope_* lifecycle in number-t.h.
  *
  * This interface is private to Number and its own verification clients. Other modules use
@@ -22,8 +24,44 @@
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
 
-/** @brief Calling thread's innermost scope, or NULL; only the scope implementation may change it. */
-extern _Thread_local num_scope_t *num_scope_current;
+/**
+ * @brief Allocate independent aligned raw storage for a numerical owner.
+ * @param bytes Positive required writable capacity; no value or source address is retained.
+ * @return Uninitialised storage of at least bytes, or NULL with ENOMEM/EOVERFLOW. Release only with
+ * num_owned_release(), never free(). The private capacity prefix remains independent of numerical
+ * metadata. Released small blocks may be recycled within a 512-KiB per-thread bound, including their
+ * prefixes. Thread/process cleanup releases idle blocks. Defaults and host mode are unchanged;
+ * independent allocations are reentrant.
+ */
+void *num_owned_allocate(size_t bytes);
+
+/**
+ * @brief End the lifetime of one raw numerical owner allocation.
+ * @param allocation Unique num_owned_allocate() result or NULL, consumed and unusable afterwards.
+ * @return Nothing; retains only bounded released storage, otherwise returns it to malloc. Actual
+ * reserved capacity comes from the allocation prefix, including after numerical metadata shrinks.
+ * Thread/process cleanup releases idle storage. No numerical result is interpreted or reused, no
+ * numerical owner is constructed, and errno, defaults and host mode remain unchanged. Independent
+ * allocations may be released concurrently; each allocation must be released exactly once.
+ */
+void num_owned_release(void *allocation);
+
+/**
+ * @brief Release idle numerical allocation blocks without touching any live owner.
+ * @return Nothing; all existing allocations, thread cleanup registration, errno and numerical defaults
+ * remain unchanged. Subsequent allocation starts with empty free lists. Native allocation-failure
+ * fixtures use this to establish a deterministic cold allocator. Only the calling thread is affected;
+ * no other thread's cache or numerical value is inspected.
+ */
+void num_owned_release_idle_storage(void);
+
+/** @brief Calling thread's innermost scope, or NULL; only the scope implementation may change it.
+ * Native x86-64 entries already require initial-exec TLS; their C consumers use the same access model. */
+extern _Thread_local num_scope_t *num_scope_current
+#if defined(__x86_64__) && defined(__linux__)
+    __attribute__((tls_model("initial-exec")))
+#endif
+    ;
 
 /**
  * @brief Register a newly constructed heap-backed value with the calling thread's current scope.

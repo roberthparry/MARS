@@ -195,8 +195,28 @@ static void check_failures(void)
     number_t inverse = num_modinv(large_a, b);
     int failure_errno = errno;
     allocation_budget = -1;
+    /* Automatic scratch and released owners may now satisfy this call without allocating. */
+    if (num_is_valid(inverse)) {
+        mpz_t input, modulus, expected, actual;
+        mpz_inits(input, modulus, expected, actual, NULL);
+        to_reference(large_a, input);
+        to_reference(b, modulus);
+        require(mpz_invert(expected, input, modulus) != 0);
+        to_reference(inverse, actual);
+        require(mpz_cmp(actual, expected) == 0);
+        mpz_clears(input, modulus, expected, actual, NULL);
+    } else require(failure_errno == ENOMEM);
+    num_destroy(&inverse);
+    number_t heap_a = number_shl_floor(large_a, 8192);
+    require(num_is_valid(heap_a));
+    check_allocation_failures(heap_a, large_b);
+    allocation_budget = 0;
+    inverse = num_modinv(heap_a, b);
+    failure_errno = errno;
+    allocation_budget = -1;
     require(!num_is_valid(inverse) && failure_errno == ENOMEM);
     num_destroy(&inverse);
+    num_destroy(&heap_a);
     num_destroy(&large_a);
     num_destroy(&large_b);
     require(numz_gcdext_storage_words(SIZE_MAX) == SIZE_MAX);

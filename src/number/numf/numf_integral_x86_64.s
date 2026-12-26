@@ -73,7 +73,7 @@ num_float_round:
     movq %rax, %r13
     testq %rax, %rax
     jz .Lnumf_integral_invalid
-    cmpb $0, 28(%rax)
+    testb $0xfb, 28(%rax)
     jne .Lnumf_integral_fallback
     movq num_scope_current@gottpoff(%rip), %rax
     cmpq $0, %fs:(%rax)

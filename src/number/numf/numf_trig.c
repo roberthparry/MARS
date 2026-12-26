@@ -738,11 +738,19 @@ static numf_t *tangent(const numf_t *x, size_t p)
     return result;
 }
 
-numf_t *numf_atan2_work(const numf_t *y, const numf_t *x, size_t p)
+/* Ordinary coordinates are inspected once; named inputs retain the existing materialisation boundary. */
+static bool capture_argument(const numf_t *y, const numf_t *x, numf_view_t views[2], bool *ordinary)
 {
-    numf_view_t a, b;
-    if (!numf_borrow(y, &a) || !numf_borrow(x, &b))
-        return NULL;
+    *ordinary = numf_borrow_ordinary(y, views) && numf_borrow_ordinary(x, views + 1);
+    return *ordinary || (numf_borrow(y, views) && numf_borrow(x, views + 1));
+}
+
+static numf_t *argument_captured(const numf_t *y, const numf_t *x, size_t p,
+                                  const numf_view_t views[2], bool ordinary)
+{
+    numf_t *short_result = NULL;
+    if (ordinary && numf_atan2_short_views(views, views + 1, p, &short_result)) return short_result;
+    const numf_view_t a = views[0], b = views[1];
     if (!b.count) {
         if (!a.count && !b.negative)
             return numf_scaled(y, 0, false, p);
@@ -776,6 +784,14 @@ numf_t *numf_atan2_work(const numf_t *y, const numf_t *x, size_t p)
     return result;
 }
 
+/* Reuse a single coordinate capture through short reduction and the general quadrant fallback. */
+numf_t *numf_atan2_work(const numf_t *y, const numf_t *x, size_t p)
+{
+    numf_view_t views[2];
+    bool ordinary;
+    return capture_argument(y, x, views, &ordinary) ? argument_captured(y, x, p, views, ordinary) : NULL;
+}
+
 /* Input rounding and the quotient perturb atan by less than its existing128*p-ulp seed budget.
  * Quadrant reconstruction adds pi without cancellation; the omitted tiny reciprocal is below one
  * working ulp. The established2^14*p-ulp circular inverse radius also covers these argument steps. */
@@ -786,15 +802,16 @@ int numf_atan2_enclosed(const numf_t *y, const numf_t *x, size_t working, size_t
         errno = EINVAL;
         return -1;
     }
-    numf_view_t ordinate, abscissa;
-    if (!numf_borrow(y, &ordinate) || !numf_borrow(x, &abscissa))
+    numf_view_t views[2];
+    bool ordinary;
+    if (!capture_argument(y, x, views, &ordinary))
         return -1;
-    numf_t *approximation = numf_atan2_work(y, x, working);
+    numf_t *approximation = argument_captured(y, x, working, views, ordinary);
     if (!approximation)
         return -1;
     int status;
     /* Axis angles are proved zero or rational multiples of pi; retain their identity when changing precision. */
-    if (!ordinate.count || !abscissa.count) {
+    if (!views[0].count || !views[1].count) {
         *result = numf_with_precision(approximation, precision);
         status = *result ? 1 : -1;
     } else {

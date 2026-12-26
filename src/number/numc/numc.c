@@ -19,6 +19,8 @@
 #include "number_primitive.h"
 #define MARS_NUMBER_CONSTANTS_INTERNAL_ACCESS
 #include "number_constants.h"
+#define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
+#include "number_scope.h"
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
 #include "number_float.h"
 #define MARS_NUMBER_REAL_INTERNAL_ACCESS
@@ -89,7 +91,10 @@ numc_t *numc_create(const numr_t *real, const numr_t *imaginary)
         errno = EINVAL;
         return NULL;
     }
-    return capture_parts(numr_clone(real), numr_clone(imaginary));
+    numc_t *result = capture_parts(numr_clone(real), numr_clone(imaginary));
+    if (result && numr_ordinary_float_borrow(real) && numr_ordinary_float_borrow(imaginary))
+        result->precision = numr_pair_precision(real, imaginary);
+    return result;
 }
 
 /* Allocate first, then transfer two by-value real owners without another component allocation. */
@@ -100,12 +105,21 @@ numc_t *numc_take(numr_t *real, numr_t *imaginary)
         errno = EINVAL;
         return NULL;
     }
-    numc_t *result = malloc(sizeof(*result));
+    numc_t *result = num_owned_allocate(sizeof(*result));
     if (!result)
         return NULL;
     *result = (numc_t){.real = *real, .imaginary = *imaginary};
     *real = (numr_t){0};
     *imaginary = (numr_t){0};
+    return result;
+}
+
+/* Arithmetic callers already rounded their components; their working budget needs no metadata scan. */
+numc_t *numc_take_work(numr_t *real, numr_t *imaginary, size_t precision)
+{
+    numc_t *result = numc_take(real, imaginary);
+    if (result && (numr_kind(&result->real) == NUMR_FLOAT || numr_kind(&result->imaginary) == NUMR_FLOAT))
+        result->precision = precision;
     return result;
 }
 
@@ -117,6 +131,82 @@ static numc_t *finish_capture(numc_t *result, numf_t *real, numf_t *imaginary)
     result->precision = 0;
     numr_embed_float_pair(real, imaginary, &result->real, &result->imaginary);
     return result;
+}
+
+/* Both exact coordinate sums acquire their embedded owners only after rounding has completed. */
+int numc_sum_float_views(const numf_view_t *sources, bool subtract, size_t precision, numc_t **result)
+{
+    numf_t *real = NULL, *imaginary = NULL;
+    void *parent = NULL;
+    numf_literal_t zeros[2];
+    int status = numf_allocate_sum_pair(sizeof(numc_t), sources, subtract, precision,
+                                        &parent, &real, &imaginary, zeros);
+    if (status == 2) {
+        *result = numc_literal_pair(zeros, precision);
+        return *result ? 1 : -1;
+    }
+    if (status > 0) {
+        *result = finish_capture(parent, real, imaginary);
+        (*result)->precision = precision;
+    }
+    return status;
+}
+
+/* The owning complex layer supplies component addresses without repeated indexed accessor dispatch. */
+bool numc_borrow_binary_views(const numc_t *left, const numc_t *right, numf_view_t *views)
+{
+    return numr_borrow_binary_float_views(&left->real, &left->imaginary, &right->real, &right->imaginary, views);
+}
+
+typedef struct {
+    numf_view_t parts[6];
+    size_t product_precision;
+    size_t precision;
+    bool subtract;
+    numc_t *result;
+} complex_accumulate_request_t;
+
+/* Round each product coordinate before accumulation; only the final Cartesian parent escapes the workspace. */
+static void *complex_accumulate_workspace(void *context)
+{
+    complex_accumulate_request_t *request = context;
+    const numf_view_t *v = request->parts;
+    numf_t *product[2] = {
+        numf_product_sum_views(v + 2, v + 4, v + 3, v + 5, true, request->product_precision), NULL
+    };
+    if (product[0])
+        product[1] = numf_product_sum_views(v + 2, v + 5, v + 3, v + 4, false, request->product_precision);
+    numf_view_t sum[4] = {v[0], v[1]};
+    if (product[0] && product[1] && numf_borrow(product[0], sum + 2) && numf_borrow(product[1], sum + 3)) {
+        int status = numc_sum_float_views(sum, request->subtract, request->precision, &request->result);
+        if (!status) {
+            numf_operation_t operation = request->subtract ? NUMF_SUBTRACT : NUMF_ADD;
+            numf_t *parts[2] = {numf_binary_views(sum, sum + 2, operation, request->precision), NULL};
+            if (parts[0]) parts[1] = numf_binary_views(sum + 1, sum + 3, operation, request->precision);
+            if (parts[1]) request->result = numc_capture_floats(parts[0], parts[1]);
+            numf_clear(parts, 2);
+        }
+    }
+    numf_clear(product, 2);
+    return request->result;
+}
+
+/* Finite floating coordinates share one temporary frame while retaining the established two rounding boundaries. */
+int numc_accumulate_floats(const numc_t *accumulator, const numc_t *left, const numc_t *right,
+                             bool subtract, numc_t **result)
+{
+    complex_accumulate_request_t request = {.subtract = subtract};
+    if (!numc_borrow_binary_views(accumulator, left, request.parts) ||
+        !numr_borrow_ordinary_view(&right->real, request.parts + 4) ||
+        !numr_borrow_ordinary_view(&right->imaginary, request.parts + 5)) return 0;
+    size_t a = numc_precision(accumulator), b = numc_precision(left), c = numc_precision(right);
+    request.product_precision = b > c ? b : c;
+    request.precision = a > request.product_precision ? a : request.product_precision;
+    size_t capacity = request.precision <= (512u * 1024u - 4096u) / 2 ?
+        4096u + (request.precision + 7) / 8 * 16 : 512u * 1024u;
+    numf_workspace_run_sized(complex_accumulate_workspace, &request, capacity);
+    *result = request.result;
+    return request.result ? 1 : -1;
 }
 
 /* Ordinary floating components can round straight into their final parent without exported temporaries. */
@@ -213,6 +303,7 @@ static numc_t *capture_display_pair(const numf_t *real, const numf_t *imaginary,
     bool release = false;
     numc_t *result = numf_allocate_embedded_pair(sizeof(numc_t), real, imaginary, &r, &i, &release);
     finish_decimal_capture(result, r, i, real_display, imaginary_display);
+    if (result) result->precision = numf_pair_precision(real, imaginary);
     if (result && release) result->embedded = 3;
     return result;
 }
@@ -316,6 +407,16 @@ numc_t *numc_capture_result(const numf_t *real, const numf_t *imaginary,
 /* Discrete mathematical output bypasses repeated validation of the already accepted limit recipes. */
 numc_t *numc_literal_pair(const numf_literal_t *literals, size_t precision)
 {
+    if (sizeof(uintptr_t) == sizeof(uint64_t) && precision <= 65536 &&
+        literals[0].classification == NUMF_CLASS_FINITE && literals[1].classification == NUMF_CLASS_FINITE) {
+        numc_t *result = num_owned_allocate(sizeof(*result));
+        if (result) {
+            result->embedded = 0;
+            result->precision = precision;
+            numr_embed_literal_pair(literals, literals + 1, precision, &result->real, &result->imaginary);
+        }
+        return result;
+    }
     numf_t *r = NULL, *i = NULL;
     numc_t *result = numf_allocate_literal_pair(sizeof(numc_t), literals, precision, &r, &i);
     return finish_capture(result, r, i);
@@ -343,7 +444,7 @@ numc_t *numc_clone(const numc_t *value)
 {
     if (!value) { errno = EINVAL; return NULL; }
     void *parent;
-    int status = numr_allocate_cloned_float_pair(sizeof(numc_t), &value->real, &value->imaginary, &parent);
+    int status = numr_allocate_cloned_float_pair(sizeof(numc_t), &value->real, &value->imaginary, 0, &parent);
     if (!status) return clone_mixed(value);
     if (status < 0) return NULL;
     numc_t *result = parent;
@@ -360,7 +461,7 @@ void numc_free(numc_t *value)
             numr_destroy(&value->real);
             numr_destroy(&value->imaginary);
         }
-        free(value);
+        num_owned_release(value);
     }
 }
 
@@ -432,13 +533,15 @@ static numc_t *signed_copy(const numc_t *value, bool negate_real)
         errno = EINVAL;
         return NULL;
     }
-    if (numr_ordinary_float_borrow(&value->real) && numr_ordinary_float_borrow(&value->imaginary)) {
-        numc_t *result = numc_clone(value);
-        if (result && (!negate_real || numr_negate_owned(&result->real)) &&
-            numr_negate_owned(&result->imaginary))
-            return result;
-        numc_free(result);
-        return NULL;
+    void *parent = NULL;
+    int status = numr_allocate_cloned_float_pair(sizeof(numc_t), &value->real, &value->imaginary,
+                                                  negate_real ? 3 : 2, &parent);
+    if (status < 0) return NULL;
+    if (status > 0) {
+        numc_t *result = parent;
+        result->embedded = 1;
+        result->precision = value->precision;
+        return result;
     }
     numc_t *result = capture_parts(negate_real ? numr_neg(&value->real) : numr_clone(&value->real),
                                    numr_neg(&value->imaginary));

@@ -78,6 +78,21 @@ numf_t *numf_integer_power_work(const numf_t *source, uint64_t exponent, size_t 
 int numf_integer_power_bounded(const numf_t *source, unsigned long exponent, size_t precision, numf_t **result);
 
 /**
+ * @brief Enclose a positive real power using the original finite base and exponent.
+ * @param base Borrowed ordinary positive finite source, unchanged and never retained.
+ * @param exponent Borrowed ordinary finite real exponent, unchanged; may equal base.
+ * @param precision Valid requested significant result bits.
+ * @param[out] result Required fresh destination, changed only on successful certification.
+ * @return One for an independent numf_free() result, zero outside bounded logarithm/exponent
+ * magnitudes or when endpoint rounding remains ambiguous, or minus one with EINVAL/ENOMEM/EOVERFLOW.
+ * Special values, named identities and unsupported bounds decline to the caller's general path.
+ * Small positive half-integers retain an exact odd power before one correctly rounded square root.
+ * Acceptance requires common rounding of an explicitly propagated error interval. No source,
+ * precision default or host mode changes; independent immutable calls are reentrant.
+ */
+int numf_power_bounded(const numf_t *base, const numf_t *exponent, size_t precision, numf_t **result);
+
+/**
  * @brief Capture the positive factorial scale shared by real and Cartesian Gamma derivatives.
  * @param order Positive derivative order; the returned scale is (order-1)!.
  * @param precision Supported significant-bit budget for the independently rounded result.
@@ -333,6 +348,7 @@ typedef enum _numf_constant_t {
     NUMF_CONST_2PI_CUBED, /**< cube of twice pi. */
     NUMF_CONST_LN_PI, /**< natural logarithm of pi, shared by Beta's exact half-argument identity. */
     NUMF_CONST_NEG_LOG_SQRT_2PI, /**< negative Gaussian log normaliser, the exact log-density maximum. */
+    NUMF_CONST_INVLN10, /**< reciprocal natural logarithm of ten, shared by common logarithms. */
     NUMF_CONST_COUNT /**< Exclusive constant bound. */
 } numf_constant_t;
 

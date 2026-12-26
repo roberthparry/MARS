@@ -10,6 +10,7 @@
  * Independent quotient fixtures exercise exact division by three, including both
  * modular thresholds, incoming carries, leading zeros and span sentinels.
  * Upper-third-only operands check evaluation reuse when the other blocks have no significant words.
+ * Public returned products cover every bounded-owner admission edge independently of mutable destinations.
  * The explicit --interpolation-memory mode runs a bounded additional selection
  * through the same independent assertions; the default complete suite is unchanged.
  */
@@ -375,10 +376,59 @@ static void check_padded_pair_products(void)
     mpz_clears(a, b, expected, NULL);
 }
 
+/* Returned owners exercise the unscoped native path, including equal-owner squares and recursive fallbacks. */
+static void check_public_owned_products(void)
+{
+    static const size_t lengths[] = {2, 3, 4, 7, 8, 9, 15, 16, 17, 18, 19, 20, 31};
+    uint64_t a[31], b[31], saved_state = state;
+    state = UINT64_C(0x8135117ceab91d5);
+    mpz_t first, second, expected, square;
+    mpz_inits(first, second, expected, square, NULL);
+    for (size_t left = 0; left < sizeof lengths / sizeof *lengths; ++left) {
+        for (size_t right = 0; right < sizeof lengths / sizeof *lengths; ++right) {
+            size_t na = lengths[left], nb = lengths[right];
+            for (unsigned pattern = 0; pattern < 6; ++pattern) {
+                fixture_left = na; fixture_right = nb; fixture_pattern = pattern;
+                for (size_t i = 0; i < na; ++i) a[i] = pattern == 0 ? 0 : pattern == 1 ? UINT64_MAX : random_word();
+                for (size_t i = 0; i < nb; ++i) b[i] = pattern == 0 ? 0 : pattern == 1 ? UINT64_MAX : random_word();
+                a[na - 1] |= 1; b[nb - 1] |= 1;
+                for (unsigned signs = 0; signs < 4; ++signs) {
+                    number_t x = num_new(), y = num_new();
+                    require(num_set_words(&x, a, na, signs & 1) && num_set_words(&y, b, nb, signs & 2),
+                            "capture public signed product inputs");
+                    mpz_import(first, na, -1, sizeof *a, 0, 0, a);
+                    mpz_import(second, nb, -1, sizeof *b, 0, 0, b);
+                    if (signs & 1) mpz_neg(first, first);
+                    if (signs & 2) mpz_neg(second, second);
+                    mpz_mul(expected, first, second);
+                    mpz_mul(square, first, first);
+                    number_t product = num_mul(x, y), reversed = num_mul(y, x), squared = num_mul(x, x);
+                    number_t copied = num_clone(x), copied_square = num_mul(x, copied);
+                    check_number(&product, expected); check_number(&reversed, expected);
+                    check_number(&squared, square); check_number(&copied_square, square);
+                    check_number(&x, first); check_number(&y, second);
+                    num_destroy(&x); num_destroy(&y); num_destroy(&copied);
+                    check_number(&product, expected); check_number(&squared, square);
+                    num_destroy(&product); num_destroy(&reversed); num_destroy(&squared); num_destroy(&copied_square);
+                }
+            }
+        }
+    }
+    mpz_clears(first, second, expected, square, NULL);
+    state = saved_state;
+}
+
 int main(int argc, char **argv)
 {
-    require(argc == 1 || (argc == 2 && !strcmp(argv[1], "--interpolation-memory")), "valid test selection");
+    require(argc == 1 || (argc == 2 && (!strcmp(argv[1], "--interpolation-memory") ||
+            !strcmp(argv[1], "--owned-products"))), "valid test selection");
     require(test_numz_setup(), "initialise scratch policy");
+    if (argc == 2 && !strcmp(argv[1], "--owned-products")) {
+        check_public_owned_products();
+        require(test_numz_finish(), "returned product owners and scopes released");
+        printf("PASS: %zu returned-product assertions\n", checks);
+        return 0;
+    }
     if (argc == 1)
         check_padded_pair_products();
     require(numz_multiply_workspace_words(SIZE_MAX, SIZE_MAX) == SIZE_MAX, "workspace overflow is reported");
@@ -506,6 +556,7 @@ int main(int argc, char **argv)
             check_case(reused, transform_shapes[i][0], transform_shapes[i][1], pattern);
     check_sparse_evaluation(reused);
     num_destroy(reused);
+    check_public_owned_products();
     require(test_numz_finish(), "all arena fixtures and scopes released");
     printf("PASS: %zu recursive-product assertions\n", checks);
     return 0;

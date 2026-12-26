@@ -49,6 +49,18 @@ typedef struct _numq_view_t {
 numq_t *numq_create(number_t numerator, number_t denominator);
 
 /**
+ * @brief Divide borrowed integer handles, reusing a short divisor's first exact remainder for reduction.
+ * @param numerator Required live exact integer handle, unchanged and never retained.
+ * @param denominator Required live exact integer handle of either sign, unchanged and never retained.
+ * @return Independent exact result, or invalid with EINVAL for invalid/non-integer inputs, EDOM for a zero
+ * denominator, or ENOMEM/EOVERFLOW on allocation/size failure. Release with num_destroy(); ordinary temporary
+ * scopes apply. Wide numerators and one- or two-word divisors share the bounded quotient workspace; other
+ * shapes retain ordinary canonical construction. Integral answers compact directly, and fractions remain
+ * reduced exactly. Temporary storage is released before return; immutable calls are reentrant.
+ */
+number_t numq_divide_integer_short(const number_t *numerator, const number_t *denominator);
+
+/**
  * @brief Parse a Unicode fraction glyph or superscript/subscript exact ratio.
  * @param text Borrowed NUL-terminated fraction, optionally signed; never changed or retained.
  * @return Independent exact number released with num_destroy(), or invalid with EINVAL for malformed input,

@@ -55,6 +55,51 @@ number_t number_shr_floor(number_t number, long bits);
 number_t number_shl_floor(number_t number, long bits);
 
 /**
+ * @brief Preserve checked public left-shift semantics outside the native direct-dispatch domain.
+ * @param number Borrowed numerical value; integral real-axis values are captured exactly when needed.
+ * @param bits Signed distance; negative distances truncate towards zero, including LONG_MIN.
+ * @return Independent exact result released with num_destroy(), or invalid after domain, range or allocation failure.
+ * Inputs and defaults remain unchanged. Available only with the native public shift entries; ordinary scopes apply.
+ */
+number_t num_shl_fallback(number_t number, long bits);
+
+/**
+ * @brief Preserve checked public right-shift semantics for signed or converted inputs.
+ * @param number Borrowed numerical value; integral real-axis values are captured exactly when needed.
+ * @param bits Signed distance; positive distances truncate towards zero and negative distances shift left exactly.
+ * @return Independent exact result released with num_destroy(), or invalid after domain, range or allocation failure.
+ * Inputs and defaults remain unchanged. Available only with the native public shift entries; ordinary scopes apply.
+ */
+number_t num_shr_fallback(number_t number, long bits);
+
+/**
+ * @brief Preserve complete binary64 conversion outside the native exact short-integer domain.
+ * @param number Borrowed numerical value, unchanged and never retained.
+ * @return The same nearest binary64 value as num_to_double(), including its non-finite and complex-value rules.
+ * Does not change hardware rounding or default precision. Linked only with native short-conversion entry points;
+ * independent calls are reentrant and allocate only when the original representation requires conversion work.
+ */
+double num_to_double_fallback(number_t number);
+
+/**
+ * @brief Retain checked signed-long conversion after primitive native admission declines.
+ * @param number Borrowed integer handle, unchanged and never retained.
+ * @param[out] value Required destination, changed only when the exact value fits a signed long.
+ * @return True on success; false for NULL output, invalid/non-integer storage or range failure, preserving
+ * the destination and errno. No allocation, default or host-mode changes occur; immutable calls are reentrant.
+ */
+bool num_to_long_fallback(number_t number, long *value);
+
+/**
+ * @brief Retain checked unsigned-long conversion after primitive native admission declines.
+ * @param number Borrowed integer handle, unchanged and never retained.
+ * @param[out] value Required destination, changed only for an exact non-negative value fitting unsigned long.
+ * @return True on success; false for NULL output, invalid/non-integer storage or range failure, preserving
+ * the destination and errno. No allocation, defaults or host mode are changed; immutable calls are reentrant.
+ */
+bool num_to_ulong_fallback(number_t number, unsigned long *value);
+
+/**
  * @brief Complement an integer's infinite two's-complement bit sequence.
  * @param number Borrowed exact integer, unchanged and never retained.
  * @return Independent exact value -(number+1), released with num_destroy(), or invalid after domain/allocation failure.
@@ -527,6 +572,19 @@ size_t num_integer_shift_right_words(uint64_t *output, const number_integer_view
 void num_integer_shift_right_span(uint64_t *output, const uint64_t *input, size_t count, unsigned bits);
 
 /**
+ * @brief Shift a prevalidated span left with the selected complete-word kernel and return its carry.
+ * @param[out] output Writable count words; may equal input or overlap at a higher word address.
+ * @param input Borrowed count readable words, unchanged for disjoint output and never retained.
+ * @param count Span length; zero permits NULL pointers and returns zero without access.
+ * @param bits Shift distance from one through 63, established by the caller even for an empty span.
+ * @return Displaced high bits, right-aligned; no extra word is written. Lower-address overlap is
+ * unsupported. No allocation, failure, errno change or retained storage occurs. Large native spans
+ * use the loader-selected vector entry; other spans retain the ordinary word kernel. Independent
+ * spans are reentrant and the host floating mode is unchanged.
+ */
+uint64_t num_integer_shift_left_carry(uint64_t *output, const uint64_t *input, size_t count, unsigned bits);
+
+/**
  * @brief Shift a prevalidated unsigned word span left into disjoint caller storage.
  * @param output Writable count + added/64 + (added%64!=0) words, or NULL when count is zero.
  * @param input Borrowed normalised count-word magnitude, unchanged and never retained; NULL for count zero.
@@ -736,12 +794,54 @@ number_t numz_divexact_span_owned_fallback(const number_integer_view_t *left,
                                            const number_integer_view_t *right);
 
 /**
+ * @brief Divide bounded normalised magnitudes directly into independent owning results.
+ * @param left Borrowed non-zero normalised dividend of at most 32 words; unchanged and not retained.
+ * @param right Borrowed divisor of at least three words, at least three words shorter than left, with its
+ * highest word's top bit set; unchanged and not retained. Both views remain live throughout the call.
+ * @param rounding Valid truncation, floor or ceiling rule for the signed quotient.
+ * @param[out] quotient Required cleared destination, distinct from remainder and from both inputs.
+ * @param[out] remainder Required cleared destination for the corresponding signed remainder.
+ * @return True on success, or false on allocation failure with both destinations still cleared. Release
+ * successful results with num_destroy(). Ordinary temporary scopes apply; no scratch or input is retained.
+ * Independent operands and destinations permit concurrent calls; public users call num_divmod_round().
+ */
+bool numz_divmod_normalised_owned(const number_integer_view_t *left, const number_integer_view_t *right,
+                                    number_round_t rounding, number_t *quotient, number_t *remainder);
+
+/**
+ * @brief Apply the complete owning integer-division policy outside the native construction domain.
+ * @param dividend Borrowed exact integer, unchanged and never retained.
+ * @param divisor Borrowed non-zero exact integer, unchanged and never retained.
+ * @param rounding Truncation, floor or ceiling rule; other values are rejected.
+ * @param[in,out] quotient Required cleared or independently owning destination, distinct from remainder.
+ * @param[in,out] remainder Required cleared or independently owning destination; input aliases are permitted.
+ * @return Zero on success, replacing both destinations with independent num_destroy() owners, or minus one
+ * on invalid input, allocation or size failure with both destinations unchanged. Temporary scopes retain
+ * their registration rules. No borrowed storage escapes; disjoint calls permit concurrent use.
+ * Public callers use num_divmod_round(); the native entry uses this complete fallback for unsupported shapes.
+ */
+int num_divmod_round_fallback(number_t dividend, number_t divisor, number_round_t rounding,
+                                number_t *quotient, number_t *remainder);
+
+/**
+ * @brief Check two live, distinct output handles for shared owning storage.
+ * @param left Required live output handle, unchanged and never retained.
+ * @param right Required live output handle at a different address, unchanged and never retained.
+ * @return True for independent numerical lifetimes or shared immortal constants; false for shared
+ * heap storage. Does not allocate, alter errno or change precision. The caller has already ruled
+ * out NULL pointers, cleared handles and identical addresses; shared mutation requires serialisation.
+ */
+bool num_integer_live_distinct(const number_t *left, const number_t *right);
+
+/**
  * @brief Validate independent owning destinations before a multi-output transaction.
  * @param left First live or cleared output handle, not modified.
  * @param right Second live or cleared output handle, not modified.
  * @return True for non-NULL, distinct owners without shared heap storage; false otherwise. No allocation.
  */
-bool num_integer_distinct_outputs(const number_t *left, const number_t *right);
+static inline bool num_integer_distinct_outputs(const number_t *left, const number_t *right) {
+    return left && right && left != right && (!left->storage[2] || !right->storage[2] || num_integer_live_distinct(left, right));
+}
 
 /**
  * @brief Construct an owned integer from a borrowed magnitude span.
@@ -787,6 +887,21 @@ number_t num_integer_from_u64(uint64_t magnitude);
  * ordinary temporary-scope ownership applies and independent calls may run concurrently.
  */
 number_t numz_product_u128_owned(unsigned __int128 left, unsigned __int128 right, bool negative);
+
+/**
+ * @brief Form one exact integer product and signed accumulation in its final owning span.
+ * @param accumulator Borrowed validated integer handle, unchanged and never retained.
+ * @param left Borrowed validated integer factor, unchanged; may alias either other handle.
+ * @param right Borrowed validated integer factor with the same lifetime requirements.
+ * @param subtract Subtract the product from accumulator when true; otherwise add it.
+ * @param[out] result Required fresh destination, assigned only on acceptance or failure.
+ * @return One for an independent num_destroy() result, zero for narrow operands left to primitive
+ * arithmetic with result unchanged, or minus one with ENOMEM/EOVERFLOW and an invalid result.
+ * Exact cancellation may compact the result. Current-scope ownership is observed; independent
+ * immutable operands are reentrant, and precision defaults and the host mode remain unchanged.
+ */
+int numz_accumulate_owned(const number_t *accumulator, const number_t *left, const number_t *right,
+                           bool subtract, number_t *result);
 
 /**
  * @brief Shift a borrowed integer directly into independently owned result storage.

@@ -18,6 +18,8 @@
 #include "number_core.h"
 #define MARS_NUMBER_RATIONAL_INTERNAL_ACCESS
 #include "number_rational.h"
+#define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
+#include "number_scope.h"
 
 static size_t assertions;
 static long allocation_budget = -1;
@@ -249,6 +251,7 @@ static void failures_and_scopes(void)
         check(retained, expected);
     }
     check(retained, expected);
+    num_owned_release_idle_storage();
     allocation_budget = 0;
     errno = 0;
     require(!numq_clone(retained) && errno == ENOMEM);
@@ -323,6 +326,7 @@ static void public_failure_inputs(const char *const texts[2])
         free(want);
     }
     number_t n = num_create_from_long(11), d = num_create_from_long(13);
+    num_owned_release_idle_storage();
     allocation_budget = 0;
     require(!num_get_fraction_parts(a, &n, &d));
     allocation_budget = -1;

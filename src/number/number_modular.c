@@ -95,8 +95,9 @@ static bool extended_coefficient(number_t a, number_t b, number_t *gcd, number_t
         errno = EOVERFLOW;
         return false;
     }
-    uint64_t small[198];
-    uint64_t *storage = required <= sizeof(small) / sizeof(*small) ? small : malloc(required * sizeof(*storage));
+    bool automatic = required <= 1024;
+    uint64_t small[automatic ? required : 1];
+    uint64_t *storage = automatic ? small : malloc(required * sizeof(*storage));
     if (!storage)
         return false;
     bool ok = reduce_coefficient(a, b, storage, na, nb, gcd, coefficient);
@@ -134,11 +135,12 @@ int num_gcdext(const number_t a, const number_t b,
         y = word_second_coefficient(a, b, gcd, x);
         ok = num_is_valid(y);
     } else if (ok && num_sign(b)) {
-        number_t product = num_mul(a, x), difference = num_sub(gcd, product), remainder = {0};
-        ok = num_is_valid(difference) && num_divmod(difference, b, &y, &remainder) == 0;
+        /* The Bezout identity makes this quotient exact; no independent remainder is required. */
+        number_t product = num_mul(a, x), difference = num_sub(gcd, product);
+        if (num_is_valid(difference)) y = num_divexact(difference, b);
+        ok = num_is_valid(y);
         num_destroy(&product);
         num_destroy(&difference);
-        num_destroy(&remainder);
     } else if (ok) {
         y = num_new();
         ok = num_is_valid(y);
@@ -149,9 +151,9 @@ int num_gcdext(const number_t a, const number_t b,
         num_destroy(&y);
         return -1;
     }
-    num_destroy(gcd_out);
-    num_destroy(x_out);
-    num_destroy(y_out);
+    if (num_is_valid(*gcd_out)) num_destroy(gcd_out);
+    if (num_is_valid(*x_out)) num_destroy(x_out);
+    if (num_is_valid(*y_out)) num_destroy(y_out);
     *gcd_out = gcd;
     *x_out = x;
     *y_out = y;

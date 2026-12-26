@@ -28,6 +28,12 @@
  * Its loader-selected BMI2 variant alternates product registers to avoid redundant moves; processors
  * without BMI2 retain the baseline loop. Both variants keep the same complete error bound.
  * Large bounded inputs tail-dispatch to the owning C recursive plan before creating a native frame.
+ * An independently admitted BMI2/ADX entry separates short product carries from subtraction borrows.
+ * A public-length jump table enters the complete one-to-eight-word update without a flag-clobbering loop;
+ * wider updates retain BMI2, and older processors retain the independent baseline.
+ * Short BMI2 updates also use a bounded one-to-eight-word table. Alternating product registers
+ * keep the quotient live and eliminate loop control; odd entry thunks initialise only their
+ * required register pair. Read-only relative offsets select local labels after complete length admission.
  */
 .text
 .p2align 4
@@ -45,6 +51,13 @@ numz_divide_normalised_x86_64:
 numz_divide_normalised_bmi2:
     endbr64
     movl $1, %r9d
+    jmp .Lnormalised_entry
+.hidden numz_divide_normalised_adx
+.globl numz_divide_normalised_adx
+.type numz_divide_normalised_adx, @function
+numz_divide_normalised_adx:
+    endbr64
+    movl $2, %r9d
 .Lnormalised_entry:
     pushq %rbx
     .cfi_adjust_cfa_offset 8
@@ -221,6 +234,11 @@ numz_divide_normalised_bmi2:
     movq %r9, %r11
     subq %rcx, %r11
     jz .Lnormalised_top
+    cmpq $2, 24(%rsp)
+    jne .Lnormalised_non_adx
+    cmpq $8, %r11
+    jbe .Lnormalised_adx_subtract
+.Lnormalised_non_adx:
     cmpq $0, 24(%rsp)
     jne .Lnormalised_bmi2_subtract
     movq %r10, %rax
@@ -284,8 +302,99 @@ numz_divide_normalised_bmi2:
     movq %rsi, %r8
     adcq $0, %r8
     jmp .Lnormalised_top
+.Lnormalised_adx_subtract:
+    movq %r10, %rdx
+    mulxq (%r14,%rcx,8), %r8, %rsi
+    movq %rsi, %rax
+    leaq .Lnormalised_adx_table(%rip), %r10
+    movslq -4(%r10,%r11,4), %r11
+    addq %r10, %r11
+    xorl %r10d, %r10d
+    stc
+    jmp *%r11
+.Lnormalised_adx_eight:
+    endbr64
+    notq %r8
+    adcxq (%r13,%rcx,8), %r8
+    movq %r8, (%r13,%rcx,8)
+    leaq 1(%rcx), %rcx
+    mulxq (%r14,%rcx,8), %r8, %rsi
+    adoxq %rax, %r8
+.Lnormalised_adx_seven:
+    endbr64
+    notq %r8
+    adcxq (%r13,%rcx,8), %r8
+    movq %r8, (%r13,%rcx,8)
+    leaq 1(%rcx), %rcx
+    mulxq (%r14,%rcx,8), %r8, %rax
+    adoxq %rsi, %r8
+.Lnormalised_adx_six:
+    endbr64
+    notq %r8
+    adcxq (%r13,%rcx,8), %r8
+    movq %r8, (%r13,%rcx,8)
+    leaq 1(%rcx), %rcx
+    mulxq (%r14,%rcx,8), %r8, %rsi
+    adoxq %rax, %r8
+.Lnormalised_adx_five:
+    endbr64
+    notq %r8
+    adcxq (%r13,%rcx,8), %r8
+    movq %r8, (%r13,%rcx,8)
+    leaq 1(%rcx), %rcx
+    mulxq (%r14,%rcx,8), %r8, %rax
+    adoxq %rsi, %r8
+.Lnormalised_adx_four:
+    endbr64
+    notq %r8
+    adcxq (%r13,%rcx,8), %r8
+    movq %r8, (%r13,%rcx,8)
+    leaq 1(%rcx), %rcx
+    mulxq (%r14,%rcx,8), %r8, %rsi
+    adoxq %rax, %r8
+.Lnormalised_adx_three:
+    endbr64
+    notq %r8
+    adcxq (%r13,%rcx,8), %r8
+    movq %r8, (%r13,%rcx,8)
+    leaq 1(%rcx), %rcx
+    mulxq (%r14,%rcx,8), %r8, %rax
+    adoxq %rsi, %r8
+.Lnormalised_adx_two:
+    endbr64
+    notq %r8
+    adcxq (%r13,%rcx,8), %r8
+    movq %r8, (%r13,%rcx,8)
+    leaq 1(%rcx), %rcx
+    mulxq (%r14,%rcx,8), %r8, %rsi
+    adoxq %rax, %r8
+.Lnormalised_adx_one:
+    endbr64
+    notq %r8
+    adcxq (%r13,%rcx,8), %r8
+    movq %r8, (%r13,%rcx,8)
+    movl $0, %r11d
+    adoxq %r11, %rsi
+    sbbq $-1, %rsi
+    movq %rsi, %r8
+    movq %rdx, %r10
+    jmp .Lnormalised_top
+    .pushsection .rodata
+    .p2align 2
+.Lnormalised_adx_table:
+    .long .Lnormalised_adx_one - .Lnormalised_adx_table
+    .long .Lnormalised_adx_two - .Lnormalised_adx_table
+    .long .Lnormalised_adx_three - .Lnormalised_adx_table
+    .long .Lnormalised_adx_four - .Lnormalised_adx_table
+    .long .Lnormalised_adx_five - .Lnormalised_adx_table
+    .long .Lnormalised_adx_six - .Lnormalised_adx_table
+    .long .Lnormalised_adx_seven - .Lnormalised_adx_table
+    .long .Lnormalised_adx_eight - .Lnormalised_adx_table
+    .popsection
 .Lnormalised_bmi2_subtract:
     movq %r10, %rdx
+    cmpq $8, %r11
+    jbe .Lnormalised_bmi2_short
     mulxq (%r14,%rcx,8), %r8, %rsi
     decq %r11
     shrq $2, %r11
@@ -331,6 +440,90 @@ numz_divide_normalised_bmi2:
     movq %rsi, %r8
     adcq $0, %r8
     movq %rdx, %r10
+    jmp .Lnormalised_top
+.Lnormalised_bmi2_short:
+    leaq .Lnormalised_bmi2_short_table(%rip), %rax
+    movslq -4(%rax,%r11,4), %r11
+    addq %rax, %r11
+    mulxq (%r14,%rcx,8), %r8, %rsi
+    /* The caller proves a length from one through eight. Read-only relative offsets
+     * select only these local labels, as in a bounded compiler-generated jump table. */
+    notrack jmp *%r11
+.Lnormalised_bmi2_short_eight:
+    mulxq 8(%r14,%rcx,8), %rax, %r11
+    subq %r8, (%r13,%rcx,8)
+    adcq %rsi, %rax
+    adcq $0, %r11
+    leaq 1(%rcx), %rcx
+.Lnormalised_bmi2_short_seven:
+    mulxq 8(%r14,%rcx,8), %r8, %rsi
+    subq %rax, (%r13,%rcx,8)
+    adcq %r11, %r8
+    adcq $0, %rsi
+    leaq 1(%rcx), %rcx
+.Lnormalised_bmi2_short_six:
+    mulxq 8(%r14,%rcx,8), %rax, %r11
+    subq %r8, (%r13,%rcx,8)
+    adcq %rsi, %rax
+    adcq $0, %r11
+    leaq 1(%rcx), %rcx
+.Lnormalised_bmi2_short_five:
+    mulxq 8(%r14,%rcx,8), %r8, %rsi
+    subq %rax, (%r13,%rcx,8)
+    adcq %r11, %r8
+    adcq $0, %rsi
+    leaq 1(%rcx), %rcx
+.Lnormalised_bmi2_short_four:
+    mulxq 8(%r14,%rcx,8), %rax, %r11
+    subq %r8, (%r13,%rcx,8)
+    adcq %rsi, %rax
+    adcq $0, %r11
+    leaq 1(%rcx), %rcx
+.Lnormalised_bmi2_short_three:
+    mulxq 8(%r14,%rcx,8), %r8, %rsi
+    subq %rax, (%r13,%rcx,8)
+    adcq %r11, %r8
+    adcq $0, %rsi
+    leaq 1(%rcx), %rcx
+.Lnormalised_bmi2_short_two:
+    mulxq 8(%r14,%rcx,8), %rax, %r11
+    subq %r8, (%r13,%rcx,8)
+    adcq %rsi, %rax
+    adcq $0, %r11
+    leaq 1(%rcx), %rcx
+.Lnormalised_bmi2_short_one:
+    subq %rax, (%r13,%rcx,8)
+    adcq $0, %r11
+    movq %r11, %r8
+    jmp .Lnormalised_top
+.Lnormalised_bmi2_start_seven:
+    movq %r8, %rax
+    movq %rsi, %r11
+    jmp .Lnormalised_bmi2_short_seven
+.Lnormalised_bmi2_start_five:
+    movq %r8, %rax
+    movq %rsi, %r11
+    jmp .Lnormalised_bmi2_short_five
+.Lnormalised_bmi2_start_three:
+    movq %r8, %rax
+    movq %rsi, %r11
+    jmp .Lnormalised_bmi2_short_three
+.Lnormalised_bmi2_start_one:
+    movq %r8, %rax
+    movq %rsi, %r11
+    jmp .Lnormalised_bmi2_short_one
+    .pushsection .rodata
+    .p2align 2
+.Lnormalised_bmi2_short_table:
+    .long .Lnormalised_bmi2_start_one - .Lnormalised_bmi2_short_table
+    .long .Lnormalised_bmi2_short_two - .Lnormalised_bmi2_short_table
+    .long .Lnormalised_bmi2_start_three - .Lnormalised_bmi2_short_table
+    .long .Lnormalised_bmi2_short_four - .Lnormalised_bmi2_short_table
+    .long .Lnormalised_bmi2_start_five - .Lnormalised_bmi2_short_table
+    .long .Lnormalised_bmi2_short_six - .Lnormalised_bmi2_short_table
+    .long .Lnormalised_bmi2_start_seven - .Lnormalised_bmi2_short_table
+    .long .Lnormalised_bmi2_short_eight - .Lnormalised_bmi2_short_table
+    .popsection
 .Lnormalised_top:
     cmpq %r15, %r9
     je .Lnormalised_full_top
@@ -390,6 +583,7 @@ numz_divide_normalised_bmi2:
     .cfi_endproc
 .size numz_divide_normalised_x86_64, .-numz_divide_normalised_x86_64
 .size numz_divide_normalised_bmi2, .-numz_divide_normalised_bmi2
+.size numz_divide_normalised_adx, .-numz_divide_normalised_adx
 
 /* Two-word divisors keep the complete remainder in registers. Normalise each
  * unread input digit once, before its descending quotient store can alias it. */
@@ -442,12 +636,27 @@ numz_divide_pair_words:
     movq -8(%r13,%r14,8), %r11
     shldq %cl, %r11, %r9
 .Lpair_words_initialised:
+    /* D=B^2-c, 0<c<B: each next digit folds its high word by c, with
+     * one possible correction. All other long pairs reuse the reciprocal,
+     * including inputs whose initial high remainder happens to be zero. */
+    cmpq $-1, %rbx
+    jne .Lpair_words_reciprocal_choice
+    testq %rbp, %rbp
+    jz .Lpair_words_reciprocal_choice
+    movq %rbp, %rdi
+    negq %rdi
+    orl $256, %r15d
+    jmp .Lpair_words_mode_ready
+.Lpair_words_reciprocal_choice:
+    cmpq $7, %r14
+    jae .Lpair_words_prepare_inverse
     testl %r15d, %r15d
     jz .Lpair_words_mode_ready
     testq %r8, %r8
     jz .Lpair_words_mode_ready
     cmpq $3, %r14
     jb .Lpair_words_mode_ready
+.Lpair_words_prepare_inverse:
     movq %r8, 16(%rsp)
     movq %r9, 24(%rsp)
     movq %rbx, %rdx
@@ -496,6 +705,8 @@ numz_divide_pair_words:
 .Lpair_words_estimate:
     testq %r8, %r8
     jz .Lpair_words_small
+    testl $256, %r15d
+    jnz .Lpair_words_near_radix
     cmpq %rbx, %r8
     je .Lpair_words_maximum
     testb $128, %r15b
@@ -562,6 +773,22 @@ numz_divide_pair_words:
     sbbq $0, %r11
     incq %r10
     jmp .Lpair_words_reciprocal_bound
+.Lpair_words_near_radix:
+    movq %r8, %r10
+    movq %r8, %rax
+    mulq %rdi
+    addq %rax, %rsi
+    adcq %rdx, %r9
+    jc .Lpair_words_near_subtract
+    cmpq %rbx, %r9
+    jb .Lpair_words_small_ready
+    cmpq %rbp, %rsi
+    jb .Lpair_words_small_ready
+.Lpair_words_near_subtract:
+    subq %rbp, %rsi
+    sbbq %rbx, %r9
+    incq %r10
+    jmp .Lpair_words_small_ready
 .Lpair_words_small:
     xorl %r10d, %r10d
     cmpq %rbx, %r9

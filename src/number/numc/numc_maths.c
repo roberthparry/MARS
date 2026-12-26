@@ -1510,10 +1510,10 @@ static int square_root_enclosed(const numc_t *value, numf_math_t operation, size
  * two. The Cartesian formula uses positive sums and atan2; its absolute error is below 2^14*p*u.
  * Requiring output components >=2^-9 converts this to <2^23*p*u relative error. The larger 2^24*p-ulp
  * enclosure includes input rounding and the real logarithm/atan anchor error. */
-/* On 5/4<=Re(z)<2 and 1/8<=|Im(z)|<1, w=z*z-1 has |Im(w)|>=5/16 and |w|<6.
- * Its principal root is in the same quadrant as z, so its sum with z cannot cancel; the final
- * logarithm argument has real part above 5/4 and modulus below 6. The branch also agrees with
- * sqrt(z-1)*sqrt(z+1). Source rounding and the short square perturb w by less than 64*u;
+/* On5/4<=Re(z)<8/3 and1/8<=|Im(z)|<1, w=z*z-1 has |Im(w)|>=5/16 and |w|<10.
+ * Its principal root is in the same quadrant as z, so its sum with z cannot cancel.
+ * The logarithm argument has real part above5/4 and modulus below6. Its branch agrees
+ * with sqrt(z-1)*sqrt(z+1). Source rounding and the short square perturb w by less than64*u;
  * the root derivative has magnitude below one. The root and final sum contribute below 2^12*u
  * absolute error, including their rounded norms. No near-zero radicand or logarithm is admitted.
  * Log/atan2 propagation contributes less than 2^16*working*u. Requiring output components >=2^-9
@@ -1521,14 +1521,17 @@ static int square_root_enclosed(const numc_t *value, numf_math_t operation, size
 static bool acosh_enclosure_domain(finite_pair_t z)
 {
     numf_view_t real;
-    if (!numf_borrow(z.r, &real) || real.negative || !real.count || numf_top(z.r) != 1)
+    if (!numf_borrow(z.r, &real) || real.negative || !real.count)
         return false;
+    __int128 top = numf_top(z.r);
+    if (top != 1 && top != 2) return false;
     unsigned shift = (unsigned)__builtin_clzll(real.words[real.count - 1]);
     uint64_t leading = real.words[real.count - 1] << shift;
     if (shift && real.count > 1)
         leading |= real.words[real.count - 2] >> (64 - shift);
     __int128 imaginary = numf_top(z.i);
-    return leading >= (UINT64_C(5) << 61) && imaginary >= -2 && imaginary <= 0;
+    bool admitted_real = top == 1 ? leading >= (UINT64_C(5) << 61) : leading <= (UINT64_C(5) << 61);
+    return admitted_real && imaginary >= -2 && imaginary <= 0;
 }
 
 static bool cartesian_enclosure_domain(finite_pair_t z)
@@ -2211,34 +2214,13 @@ static int round_periodic_axis(finite_pair_t evaluated, numf_math_t operation, _
     return 1;
 }
 
-/* One dense family table and guarded refinement apply uniformly to every complex elementary operation. */
-static numc_t *elementary_work(const numc_t *value, numf_math_t operation, size_t precision)
+/* Composed families can request the same certified rounding without an agreement-based fallback. */
+int numc_elementary_enclosed_parts(const numc_t *value, unsigned operation, size_t precision, numf_t **result)
 {
-    if (operation == NUMF_CUBRT && numc_is_real(value) &&
-        numr_sign(numc_component(value, NUMC_REAL)) >= 0 && !numr_is_named(numc_component(value, NUMC_REAL))) {
-        numr_t root = numr_root(numc_component(value, NUMC_REAL), 3, precision);
-        if (numr_kind(&root) == NUMR_INVALID)
-            return NULL;
-        numr_t zero = numr_with_precision(numc_component(value, NUMC_IMAGINARY), precision);
-        numc_t *result = numr_kind(&zero) != NUMR_INVALID ? numc_take(&root, &zero) : NULL;
-        numr_destroy(&root);
-        numr_destroy(&zero);
-        return result;
+    if (!value || !result || (unsigned)operation >= NUMF_MATH_COUNT || !num_precision_valid(precision)) {
+        errno = EINVAL;
+        return -1;
     }
-    static int (*const exact_sources[NUMF_MATH_COUNT])(const numc_t *, unsigned, size_t, numc_t **) = {
-        [NUMF_LOG]   = numc_log_exact,
-        [NUMF_LOG1P] = numc_log_exact,
-        [NUMF_LOG2]  = numc_log_exact,
-        [NUMF_LOG10] = numc_log_exact,
-    };
-    if (exact_sources[operation]) {
-        numc_t *exact = NULL;
-        int status = exact_sources[operation](value, operation, precision, &exact);
-        if (status)
-            return status > 0 ? exact : NULL;
-    }
-    size_t extra = 64;
-    finite_pair_t previous = {0};
     static int (*const enclosures[NUMF_MATH_COUNT])(const numc_t *, numf_math_t, size_t, finite_pair_t *) = {
         [NUMF_EXP]       = reduced_enclosed,
         [NUMF_EXPM1]     = composite_enclosed,
@@ -2273,12 +2255,46 @@ static numc_t *elementary_work(const numc_t *value, numf_math_t operation, size_
         [NUMF_ACOTH]     = inverse_reciprocal_enclosed,
     };
     if (enclosures[operation]) {
-        int status = enclosures[operation](value, operation, precision, &previous);
-        if (status > 0)
-            return take_pair(&previous);
-        if (status < 0)
-            return NULL;
+        finite_pair_t enclosed = {0};
+        int status = enclosures[operation](value, operation, precision, &enclosed);
+        if (status > 0) { result[0] = enclosed.r; result[1] = enclosed.i; }
+        return status;
     }
+    return 0;
+}
+
+/* One dense family table and guarded refinement apply uniformly to every complex elementary operation. */
+static numc_t *elementary_work(const numc_t *value, numf_math_t operation, size_t precision)
+{
+    if (operation == NUMF_CUBRT && numc_is_real(value) &&
+        numr_sign(numc_component(value, NUMC_REAL)) >= 0 && !numr_is_named(numc_component(value, NUMC_REAL))) {
+        numr_t root = numr_root(numc_component(value, NUMC_REAL), 3, precision);
+        if (numr_kind(&root) == NUMR_INVALID) return NULL;
+        numr_t zero = numr_with_precision(numc_component(value, NUMC_IMAGINARY), precision);
+        numc_t *result = numr_kind(&zero) != NUMR_INVALID ? numc_take(&root, &zero) : NULL;
+        numr_destroy(&root); numr_destroy(&zero);
+        return result;
+    }
+    static int (*const exact_sources[NUMF_MATH_COUNT])(const numc_t *, unsigned, size_t, numc_t **) = {
+        [NUMF_LOG]   = numc_log_exact,
+        [NUMF_LOG1P] = numc_log_exact,
+        [NUMF_LOG2]  = numc_log_exact,
+        [NUMF_LOG10] = numc_log_exact,
+    };
+    if (exact_sources[operation]) {
+        numc_t *exact = NULL;
+        int status = exact_sources[operation](value, operation, precision, &exact);
+        if (status) return status > 0 ? exact : NULL;
+    }
+    numf_t *enclosed[2] = {0};
+    int enclosure = numc_elementary_enclosed_parts(value, operation, precision, enclosed);
+    if (enclosure > 0) {
+        finite_pair_t accepted = {enclosed[0], enclosed[1]};
+        return take_pair(&accepted);
+    }
+    if (enclosure < 0) return NULL;
+    size_t extra = 64;
+    finite_pair_t previous = {0};
     unsigned rounding_policy = periodic_rounding_policy(value, operation);
     for (;;) {
         if (extra > SIZE_MAX - precision || !num_precision_valid(precision + extra)) {
@@ -2391,14 +2407,14 @@ numc_t *numc_elementary(const numc_t *value, numf_math_t operation, size_t preci
     }
     /* Compact roots avoid workspace setup. Larger roots reuse bounded temporary owners, while
      * the same endpoint enclosure and guarded fallback decide acceptance at every precision. */
-    if (operation == NUMF_MATH_SQRT && precision <= 512 && !numc_is_real(value)) {
+    if (operation == NUMF_MATH_SQRT && precision <= 256 && !numc_is_real(value)) {
         finite_pair_t rounded = {0};
         int status = square_root_enclosed(value, operation, precision, &rounded);
         if (status)
             return status > 0 ? take_pair(&rounded) : NULL;
     }
     elementary_work_t work = {value, operation, precision};
-    if (operation == NUMF_MATH_SQRT && precision > 512)
+    if (operation == NUMF_MATH_SQRT && precision > 256)
         return numf_workspace_run_sized(evaluate_workspace, &work, precision <= 8192 ? 16384 : 131072);
     return numf_workspace_run(evaluate_workspace, &work);
 }

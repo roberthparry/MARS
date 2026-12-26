@@ -5,10 +5,12 @@
  * Exponentiation and balanced factor products use the same selected
  * multiplication kernels and borrowed scratch. Binomial coefficients
  * finish with exact cancellation; owning result construction stays separate.
+ * Large factorials square their halved odd parts and multiply the remaining prime swings.
  * Factorials restore their binary factors together with any requested extra
  * power of two, so even double factorials need no second owning result.
  */
 #include <limits.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -171,11 +173,90 @@ size_t numz_factor_product_words(uint64_t *output, const uint64_t *factors, size
     return numz_multiply_words(output, workspace, na, right, nb, temporary);
 }
 
-/* Pair opposite factors and pack native products before entering the balanced multiword tree. */
+/* If F(n) is the odd part of n!, F(n)=F(floor(n/2))^2*S(n). The exponent of an odd
+ * prime p in S(n) is the number of odd quotients among floor(n/p), floor(n/p^2), ... .
+ * Its complete prime power is at most n. Packing those powers before a balanced product
+ * keeps the final square smaller than binary weighting of the full factorial exponents. */
+static size_t factorial_prime_swing(uint64_t *output, unsigned long n, uint64_t *workspace)
+{
+    size_t prime_capacity = (size_t)n / 2 + 1;
+    size_t sieve_words = (prime_capacity + 7) / 8;
+    unsigned bits = 64u - (unsigned)__builtin_clzll(n);
+    size_t value_capacity = ((size_t)n * bits + 63) / 64 + 1;
+    size_t work = numz_multiply_workspace_words(prime_capacity, prime_capacity);
+    size_t square_work = numz_square_workspace_words(value_capacity);
+    if (square_work > work) work = square_work;
+    size_t available = numz_binomial_storage_words(1, n - 1);
+    size_t limit = SIZE_MAX / sizeof(uint64_t);
+    if (work == SIZE_MAX || sieve_words > limit - value_capacity ||
+        prime_capacity > (limit - sieve_words - value_capacity) / 5) return 0;
+    size_t fixed = sieve_words + value_capacity + 5 * prime_capacity;
+    if (work > limit - fixed || fixed + work > available) return 0;
+    unsigned char *composite = (unsigned char *)workspace;
+    memset(composite, 0, prime_capacity);
+    for (unsigned long prime = 3; prime <= n / prime; prime += 2) {
+        if (composite[prime / 2]) continue;
+        for (size_t index = (size_t)prime * prime / 2; index < prime_capacity; index += prime) composite[index] = 1;
+    }
+    uint64_t *records = workspace + sieve_words, *factors = records + prime_capacity;
+    uint64_t *product = factors + prime_capacity, *temporary = product + prime_capacity;
+    uint64_t *tree = temporary + value_capacity, *multiply_workspace = tree + 2 * prime_capacity;
+    size_t prime_count = 0, odd_count = (size_t)n / 2 + (n & 1);
+    for (size_t index = 1; index < odd_count; ++index) {
+        if (composite[index]) continue;
+        records[prime_count++] = 2 * index + 1;
+    }
+    const uint64_t *current = output;
+    size_t used = 1;
+    bool first = true;
+    unsigned levels = bits;
+    for (unsigned level = levels; level-- > 0;) {
+        unsigned long part = n >> level;
+        if (part < 3) continue;
+        uint64_t batch = 1;
+        size_t count = 0;
+        for (size_t index = 0; index < prime_count && records[index] <= part; ++index) {
+            uint64_t prime = records[index], power = 1, quotient = part / prime, next;
+            do {
+                if (quotient & 1) power *= prime;
+                quotient /= prime;
+            } while (quotient);
+            if (power == 1) continue;
+            if (__builtin_mul_overflow(batch, power, &next)) { factors[count++] = batch; batch = power; }
+            else batch = next;
+        }
+        if (batch != 1) factors[count++] = batch;
+        if (first) {
+            used = numz_factor_product_words(output, factors, count, tree);
+            if (used == SIZE_MAX) return SIZE_MAX;
+            first = false;
+            continue;
+        }
+        uint64_t *next = current == output ? temporary : output;
+        used = numz_multiply_square(next, current, used, multiply_workspace);
+        if (used == SIZE_MAX) return SIZE_MAX;
+        current = next;
+        if (count) {
+            size_t product_count = numz_factor_product_words(product, factors, count, tree);
+            if (product_count == SIZE_MAX) return SIZE_MAX;
+            next = current == output ? temporary : output;
+            used = numz_multiply_words(next, current, used, product, product_count, multiply_workspace);
+            if (used == SIZE_MAX) return SIZE_MAX;
+            current = next;
+        }
+    }
+    if (current != output) memcpy(output, current, used * sizeof(*output));
+    return used;
+}
+
+/* Pack short factorials directly; larger factorials share the prime-swing recurrence and its exact squares. */
 size_t numz_factorial_words(uint64_t *output, unsigned long n, unsigned long extra_twos, uint64_t *workspace)
 {
     size_t used, twos = extra_twos;
-    if (n <= UINT32_MAX) {
+    used = n >= 1024 && n <= UINT32_MAX ? factorial_prime_swing(output, n, workspace) : 0;
+    if (used) {
+        twos += n - (unsigned)__builtin_popcountl(n);
+    } else if (n <= UINT32_MAX) {
         size_t pairs = n / 2, count = 0;
         uint64_t batch = n & 1 ? n / 2 + 1 : 1, pair = n;
         batch >>= __builtin_ctzll(batch);
@@ -196,6 +277,7 @@ size_t numz_factorial_words(uint64_t *output, unsigned long n, unsigned long ext
         uint64_t upper = n;
         used = product_tree(output, &upper, 1, 0, n - 1, workspace);
     }
+    if (used == SIZE_MAX) return SIZE_MAX;
     size_t whole = twos / 64, length = used + whole;
     unsigned rest = (unsigned)(twos % 64);
     if (rest) {

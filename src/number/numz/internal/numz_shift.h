@@ -77,6 +77,18 @@ number_t numz_shift_promoted_fallback(unsigned __int128 magnitude, unsigned long
 uint64_t numz_shift_left_words(uint64_t *output, const uint64_t *input, size_t count, unsigned bits);
 
 /**
+ * @brief Shift a complete word span left through the admitted native AVX2 entry.
+ * @param[out] output Exactly count writable words; may equal input or overlap at a higher word address.
+ * @param input Borrowed count readable words, unchanged for disjoint output; never retained.
+ * @param count Word count, with zero permitting NULL spans and returning zero.
+ * @param bits Shift distance from one through 63, including for an empty span.
+ * @return High bits shifted out, right-aligned; no extra word is written. Short spans reuse the
+ * baseline entry. Call only after CPU/OS vector admission. Lower-address overlap is unsupported;
+ * no allocation, failure, errno or host-mode change occurs, and disjoint calls are reentrant.
+ */
+uint64_t numz_shift_left_words_avx2(uint64_t *output, const uint64_t *input, size_t count, unsigned bits);
+
+/**
  * @brief Shift a complete word span towards its least significant end.
  * @param[out] output Storage for exactly count words; may equal input or overlap at a lower word address.
  * @param[in] input Borrowed count words; disjoint storage is unchanged. Overlap at a higher output address is unsupported.
