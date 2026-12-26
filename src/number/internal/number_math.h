@@ -65,6 +65,19 @@ bool numf_gamma_fixed_generate(uint64_t narrow[64][2], uint64_t wide[72][3], uns
 numf_t *numf_integer_power_work(const numf_t *source, uint64_t exponent, size_t precision);
 
 /**
+ * @brief Attempt a bounded finite integer power with certified final nearest-even rounding.
+ * @param source Borrowed live floating base, unchanged and never retained; either sign is permitted.
+ * @param exponent Non-negative integer exponent. The bounded path admits orders two through sixty-four.
+ * @param precision Valid requested significant bits; the answer refers to the original stored dyadic value.
+ * @param[out] result Required destination changed only on acceptance; release its owner with numf_free().
+ * @return One on success, zero with output and errno unchanged for named/special sources, unsupported
+ * exponents or an ambiguous enclosure whose exact fallback exceeds 65536 bits, or minus one with
+ * ENOMEM/EOVERFLOW on failure. Signed zeros and nearest-even ties are preserved. Exact powers share
+ * the normal integer multiplication selection; scratch never escapes. Defaults and host mode stay unchanged; reentrant.
+ */
+int numf_integer_power_bounded(const numf_t *source, unsigned long exponent, size_t precision, numf_t **result);
+
+/**
  * @brief Capture the positive factorial scale shared by real and Cartesian Gamma derivatives.
  * @param order Positive derivative order; the returned scale is (order-1)!.
  * @param precision Supported significant-bit budget for the independently rounded result.

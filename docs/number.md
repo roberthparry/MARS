@@ -849,6 +849,14 @@ The arithmetic functions automatically select the appropriate exact, floating-po
 complex implementation and apply the operation's precision and promotion rules.
 Arithmetic and `num_destroy()` are provided by the MARS library, which callers must link.
 
+Rational squares remain exact and reduced, including when the same operand is supplied
+twice to `num_mul()`. Ordinary finite real values raised to a bounded positive integer
+power retain their complete stored binary value until one final nearest-even rounding;
+no intermediate decimal conversion or rounding of the source is involved. Larger powers
+retain the guarded numerical path. Named constants retain their precision-growing
+identities rather than being frozen to an earlier approximation. Arithmetic borrows its
+inputs and returns an independently owned result, including for complex operands.
+
 ### Elementary, Trigonometric, and Hyperbolic Functions
 
 Finite exponential arguments beyond the supported exponent range underflow to
@@ -2334,9 +2342,12 @@ elementary, and special-function workload used to track numeric performance.
 
 ## Benchmark Coverage
 
-The recorded tables below describe the archived GNU-backed implementation and
-are retained as historical performance evidence. They do not qualify the current
-native implementation against its replacement performance target.
+The dated tables below retain the implementation and protocol measured in each
+pass. Archived GNU-backed results remain historical evidence; newer native
+measurements identify their independent reference libraries separately. The
+[optimised arithmetic comparisons](#optimised-native-arithmetic-26-december-2026)
+give the latest focused timings and show which measured cases still exceed the
+native implementation's 1.01× elapsed-time target.
 
 The dedicated `number_t` maths benchmark includes matching timing cases at:
 
@@ -2626,6 +2637,234 @@ direct quotient near poles and preserve both complex components. Independent
 Stirling-polynomial references, complex branches, high weights and orders,
 mid-block near-pole inputs, repeated calls and computation cancellation cover
 these paths at the requested precision.
+
+### Optimised native arithmetic, 26 December 2026
+
+These focused measurements supersede the matching arithmetic timings in full-catalogue
+run **389** below. They cover the rational-square, real integer-power and complex-copy
+optimisations; the other full-catalogue rows retain their original observations.
+The complete 1.01× performance target has **not** yet been met.
+
+Ratios are **MARS elapsed time / GMP, MPFR or MPC elapsed time**. A ratio below one
+favours MARS; **bold ratios exceed the 1.01× limit**. Both time columns are median
+time per call, including fresh result creation. Parsing, validation, final disposal
+and database writes are outside the timer. Each MARS/reference pair uses the same
+captured operands, output precision and sample count, and runs sequentially.
+
+Measured on the **Intel N95**, Linux **7.0.0-27-generic x86_64**, with GCC **15.2.0**,
+using CPU **3**. The warm protocol uses a **100 ms** warm-up, a **5 ms** target batch,
+and **7 samples** per case. The exact-fraction rows, 2048-bit real multiplication
+and complex division rows use later **21-sample** confirmation runs; sample counts
+are shown individually. References are GMP **6.3.0**, MPFR **4.2.2** and MPC **1.3.1**.
+These are focused observations from the local optimisation investigation, measured
+between **02:30 and 02:36 UTC**; they are not another complete catalogue run.
+
+The before ratios use the same operands from the saved pre-optimisation executables,
+measured sequentially on CPU 3 with seven samples per case. They are independent
+matched controls, rather than ratios inferred from run 389. The latest ratios and
+sample counts below use the final focused cohort and its later confirmation runs.
+The 146 rows cover only the native `number_t` API. Separate fixed `qfloat` and
+`qcomplex` results, including their five existing accuracy mismatches in this cohort,
+are excluded from these tables.
+
+| Selected case | Reference | Before | Optimised |
+|---|---|---:|---:|
+| Exact fraction square | GMP | 14.346× | 0.851× |
+| Real integer-valued exponent, 512 bits | MPFR | 8.431× | 0.774× |
+| Real C-integer exponent, 4096 bits | MPFR | 1.641× | 0.562× |
+| Complex conjugation, 512 bits | MPC | 2.971× | **1.211×** |
+
+Workloads use the same inputs as the corresponding full-catalogue rows below.
+For the power cases, the base is `1.23456789`: `pow_int` uses C integer exponent
+`3`, `pow (integer exponent)` passes an integer-valued `number_t` exponent `3`,
+and general `pow` uses exponent `3.5`. Complex bases have an additional `0.125i`;
+the general complex `pow` exponent also has `0.125i`, while the two integer-power
+exponents remain real. The other floating arithmetic cases use `0.7`, with
+`0.125i` added to each permitted complex operand. Exact operands are unchanged
+from the unrestricted integer and fraction tables below.
+
+All eight confirmed exact-fraction operations fall below 1.01× GMP, and the measured
+real integer-power cases fall below 1.01× MPFR. Complex integer powers still reach
+**6.528× MPC**; several short arithmetic and sign-copy cases also exceed the limit.
+Each row below is a strict reference match. The remaining losses are retained
+explicitly rather than omitted from the report.
+
+Earlier outlier observations remain recorded with their flags and stay excluded
+from baseline statistics. The previously flagged 2048-bit real multiplication
+repeated at **0.922× MPFR** without a new warning; the two flagged MPC division
+reference cases also repeated without warnings. The confirmed rows below carry
+no outlier flags. The generated full-catalogue tables retain their original flags.
+
+#### Native real arithmetic at 53 bits, compared with MPFR
+
+| Operation | Precision | Before ratio | MARS | Reference | Optimised ratio | Samples |
+|---|---:|---:|---:|---:|---:|---:|
+| add | 53 bits | 1.887× | 56.5 ns | 37.0 ns | **1.524×** | 7 |
+| conj | 53 bits | 0.155× | 6.1 ns | 37.1 ns | 0.165× | 7 |
+| div | 53 bits | 1.362× | 65.5 ns | 51.1 ns | **1.283×** | 7 |
+| mul | 53 bits | 1.161× | 55.8 ns | 50.1 ns | **1.114×** | 7 |
+| neg | 53 bits | 0.407× | 17.1 ns | 40.6 ns | 0.421× | 7 |
+| pow | 53 bits | 1.266× | 3.5 µs | 2.8 µs | **1.245×** | 7 |
+| pow_int | 53 bits | 5.457× | 131.6 ns | 241.1 ns | 0.546× | 7 |
+| pow (integer exponent) | 53 bits | 8.316× | 147.6 ns | 312.4 ns | 0.472× | 7 |
+| sqr | 53 bits | 1.313× | 64.8 ns | 46.6 ns | **1.389×** | 7 |
+| sub | 53 bits | 1.518× | 46.8 ns | 30.6 ns | **1.527×** | 7 |
+
+#### Native multiprecision real arithmetic, compared with MPFR
+
+| Operation | Precision | Before ratio | MARS | Reference | Optimised ratio | Samples |
+|---|---:|---:|---:|---:|---:|---:|
+| add | 256 bits | 1.630× | 92.2 ns | 58.0 ns | **1.588×** | 7 |
+| add | 512 bits | 1.225× | 96.7 ns | 60.9 ns | **1.589×** | 7 |
+| add | 768 bits | 1.378× | 90.5 ns | 61.2 ns | **1.479×** | 7 |
+| add | 1024 bits | 1.225× | 107.6 ns | 71.2 ns | **1.511×** | 7 |
+| add | 2048 bits | 1.396× | 134.3 ns | 89.8 ns | **1.495×** | 7 |
+| add | 4096 bits | 1.154× | 236.4 ns | 211.9 ns | **1.116×** | 7 |
+| conj | 256 bits | 1.280× | 52.4 ns | 33.7 ns | **1.555×** | 7 |
+| conj | 512 bits | 1.259× | 45.2 ns | 33.5 ns | **1.348×** | 7 |
+| conj | 768 bits | 1.400× | 43.0 ns | 31.9 ns | **1.349×** | 7 |
+| conj | 1024 bits | 1.540× | 47.3 ns | 33.4 ns | **1.415×** | 7 |
+| conj | 2048 bits | 1.479× | 68.0 ns | 44.2 ns | **1.540×** | 7 |
+| conj | 4096 bits | 1.087× | 143.6 ns | 123.4 ns | **1.163×** | 7 |
+| div | 256 bits | 0.195× | 57.3 ns | 303.6 ns | 0.189× | 7 |
+| div | 512 bits | 0.113× | 55.3 ns | 530.4 ns | 0.104× | 7 |
+| div | 768 bits | 0.070× | 54.5 ns | 754.9 ns | 0.072× | 7 |
+| div | 1024 bits | 0.048× | 55.4 ns | 1.1 µs | 0.049× | 7 |
+| div | 2048 bits | 0.018× | 59.7 ns | 3.4 µs | 0.018× | 7 |
+| div | 4096 bits | 0.006× | 62.6 ns | 10.7 µs | 0.006× | 7 |
+| mul | 256 bits | 1.108× | 88.0 ns | 77.2 ns | **1.140×** | 7 |
+| mul | 512 bits | 0.986× | 136.5 ns | 138.9 ns | 0.983× | 7 |
+| mul | 768 bits | 0.770× | 221.4 ns | 239.6 ns | 0.924× | 7 |
+| mul | 1024 bits | 1.000× | 263.9 ns | 319.6 ns | 0.826× | 7 |
+| mul | 2048 bits | 0.932× | 846.8 ns | 918.4 ns | 0.922× | 21 |
+| mul | 4096 bits | 0.712× | 2.1 µs | 2.8 µs | 0.749× | 7 |
+| neg | 256 bits | 1.758× | 52.5 ns | 33.2 ns | **1.582×** | 7 |
+| neg | 512 bits | 1.839× | 58.1 ns | 35.0 ns | **1.660×** | 7 |
+| neg | 768 bits | 1.498× | 53.0 ns | 34.2 ns | **1.550×** | 7 |
+| neg | 1024 bits | 1.504× | 56.7 ns | 33.6 ns | **1.686×** | 7 |
+| neg | 2048 bits | 1.817× | 90.5 ns | 46.3 ns | **1.955×** | 7 |
+| neg | 4096 bits | 1.266× | 156.9 ns | 121.0 ns | **1.296×** | 7 |
+| pow | 256 bits | 0.593× | 5.6 µs | 8.3 µs | 0.674× | 7 |
+| pow | 512 bits | 0.401× | 6.1 µs | 14.8 µs | 0.410× | 7 |
+| pow | 768 bits | 0.267× | 7.0 µs | 23.2 µs | 0.303× | 7 |
+| pow | 1024 bits | 0.243× | 8.3 µs | 34.1 µs | 0.244× | 7 |
+| pow | 2048 bits | 0.139× | 15.0 µs | 99.6 µs | 0.151× | 7 |
+| pow | 4096 bits | 0.090× | 26.9 µs | 286.4 µs | 0.094× | 7 |
+| pow_int | 256 bits | 5.247× | 176.4 ns | 284.5 ns | 0.620× | 7 |
+| pow_int | 512 bits | 4.017× | 304.0 ns | 432.2 ns | 0.703× | 7 |
+| pow_int | 768 bits | 4.014× | 502.0 ns | 553.0 ns | 0.908× | 7 |
+| pow_int | 1024 bits | 3.192× | 827.5 ns | 849.5 ns | 0.974× | 7 |
+| pow_int | 2048 bits | 1.929× | 1.8 µs | 2.6 µs | 0.707× | 7 |
+| pow_int | 4096 bits | 1.641× | 4.0 µs | 7.1 µs | 0.562× | 7 |
+| pow (integer exponent) | 256 bits | 10.886× | 180.0 ns | 285.0 ns | 0.632× | 7 |
+| pow (integer exponent) | 512 bits | 8.431× | 278.0 ns | 359.3 ns | 0.774× | 7 |
+| pow (integer exponent) | 768 bits | 6.414× | 485.9 ns | 543.1 ns | 0.895× | 7 |
+| pow (integer exponent) | 1024 bits | 5.332× | 858.7 ns | 935.5 ns | 0.918× | 7 |
+| pow (integer exponent) | 2048 bits | 2.840× | 1.6 µs | 2.5 µs | 0.635× | 7 |
+| pow (integer exponent) | 4096 bits | 1.740× | 3.9 µs | 7.0 µs | 0.557× | 7 |
+| sqr | 256 bits | 1.220× | 85.7 ns | 72.2 ns | **1.187×** | 7 |
+| sqr | 512 bits | 0.996× | 112.4 ns | 109.2 ns | **1.030×** | 7 |
+| sqr | 768 bits | 0.872× | 152.7 ns | 175.5 ns | 0.870× | 7 |
+| sqr | 1024 bits | 1.129× | 305.9 ns | 271.3 ns | **1.128×** | 7 |
+| sqr | 2048 bits | 0.997× | 504.6 ns | 526.9 ns | 0.958× | 7 |
+| sqr | 4096 bits | 0.801× | 1.3 µs | 1.6 µs | 0.839× | 7 |
+| sub | 256 bits | 1.611× | 68.0 ns | 39.2 ns | **1.735×** | 7 |
+| sub | 512 bits | 1.620× | 63.7 ns | 40.1 ns | **1.589×** | 7 |
+| sub | 768 bits | 1.749× | 67.8 ns | 51.7 ns | **1.311×** | 7 |
+| sub | 1024 bits | 1.585× | 76.0 ns | 52.8 ns | **1.439×** | 7 |
+| sub | 2048 bits | 1.013× | 78.5 ns | 66.3 ns | **1.183×** | 7 |
+| sub | 4096 bits | 0.543× | 100.3 ns | 189.8 ns | 0.528× | 7 |
+
+#### Native complex arithmetic, compared with MPC
+
+| Operation | Precision | Before ratio | MARS | Reference | Optimised ratio | Samples |
+|---|---:|---:|---:|---:|---:|---:|
+| add | 256 bits | 2.954× | 320.4 ns | 114.6 ns | **2.796×** | 7 |
+| add | 512 bits | 2.711× | 272.2 ns | 122.2 ns | **2.228×** | 7 |
+| add | 768 bits | 2.899× | 288.7 ns | 133.7 ns | **2.159×** | 7 |
+| add | 1024 bits | 3.207× | 285.3 ns | 146.5 ns | **1.946×** | 7 |
+| add | 2048 bits | 1.619× | 373.6 ns | 271.8 ns | **1.375×** | 7 |
+| add | 4096 bits | 1.148× | 561.4 ns | 604.1 ns | 0.929× | 7 |
+| conj | 256 bits | 2.416× | 84.7 ns | 65.7 ns | **1.289×** | 7 |
+| conj | 512 bits | 2.971× | 87.8 ns | 72.5 ns | **1.211×** | 7 |
+| conj | 768 bits | 2.537× | 91.4 ns | 74.2 ns | **1.232×** | 7 |
+| conj | 1024 bits | 2.049× | 99.1 ns | 87.4 ns | **1.134×** | 7 |
+| conj | 2048 bits | 1.276× | 142.7 ns | 163.8 ns | 0.871× | 7 |
+| conj | 4096 bits | 0.964× | 254.1 ns | 319.1 ns | 0.796× | 7 |
+| div | 256 bits | 0.207× | 1.2 µs | 5.8 µs | 0.208× | 21 |
+| div | 512 bits | 0.151× | 1.3 µs | 10.4 µs | 0.126× | 21 |
+| div | 768 bits | 0.114× | 1.7 µs | 16.2 µs | 0.105× | 21 |
+| div | 1024 bits | 0.095× | 2.0 µs | 19.0 µs | 0.106× | 21 |
+| div | 2048 bits | 0.067× | 2.6 µs | 40.3 µs | 0.065× | 21 |
+| div | 4096 bits | 0.041× | 4.7 µs | 105.3 µs | 0.045× | 21 |
+| mul | 256 bits | 2.724× | 767.1 ns | 365.4 ns | **2.099×** | 7 |
+| mul | 512 bits | 1.565× | 1.1 µs | 657.8 ns | **1.621×** | 7 |
+| mul | 768 bits | 1.027× | 976.4 ns | 1.0 µs | 0.950× | 7 |
+| mul | 1024 bits | 0.735× | 1.1 µs | 1.6 µs | 0.668× | 7 |
+| mul | 2048 bits | 0.780× | 2.0 µs | 2.7 µs | 0.718× | 7 |
+| mul | 4096 bits | 0.598× | 3.5 µs | 5.9 µs | 0.593× | 7 |
+| neg | 256 bits | 2.473× | 92.4 ns | 67.3 ns | **1.375×** | 7 |
+| neg | 512 bits | 2.488× | 97.6 ns | 68.5 ns | **1.425×** | 7 |
+| neg | 768 bits | 2.689× | 93.3 ns | 72.9 ns | **1.279×** | 7 |
+| neg | 1024 bits | 2.321× | 107.5 ns | 86.1 ns | **1.249×** | 7 |
+| neg | 2048 bits | 1.398× | 176.1 ns | 171.0 ns | **1.030×** | 7 |
+| neg | 4096 bits | 0.921× | 300.3 ns | 420.3 ns | 0.714× | 7 |
+| pow | 256 bits | 1.595× | 52.6 µs | 32.0 µs | **1.647×** | 7 |
+| pow | 512 bits | 1.685× | 98.3 µs | 58.0 µs | **1.694×** | 7 |
+| pow | 768 bits | 1.569× | 174.5 µs | 89.8 µs | **1.944×** | 7 |
+| pow | 1024 bits | 1.418× | 182.5 µs | 127.7 µs | **1.429×** | 7 |
+| pow | 2048 bits | 1.290× | 505.4 µs | 390.5 µs | **1.294×** | 7 |
+| pow | 4096 bits | 1.033× | 1.8 ms | 1.2 ms | **1.437×** | 7 |
+| pow_int | 256 bits | 6.335× | 6.5 µs | 1.4 µs | **4.770×** | 7 |
+| pow_int | 512 bits | 4.094× | 6.9 µs | 1.7 µs | **4.062×** | 7 |
+| pow_int | 768 bits | 4.504× | 7.7 µs | 2.4 µs | **3.202×** | 7 |
+| pow_int | 1024 bits | 3.065× | 8.6 µs | 2.9 µs | **2.973×** | 7 |
+| pow_int | 2048 bits | 2.256× | 14.9 µs | 6.7 µs | **2.216×** | 7 |
+| pow_int | 4096 bits | 1.496× | 23.1 µs | 17.2 µs | **1.343×** | 7 |
+| pow (integer exponent) | 256 bits | 6.000× | 7.9 µs | 1.3 µs | **6.168×** | 7 |
+| pow (integer exponent) | 512 bits | 5.421× | 10.7 µs | 1.6 µs | **6.528×** | 7 |
+| pow (integer exponent) | 768 bits | 3.741× | 11.5 µs | 3.2 µs | **3.635×** | 7 |
+| pow (integer exponent) | 1024 bits | 3.764× | 10.5 µs | 2.9 µs | **3.606×** | 7 |
+| pow (integer exponent) | 2048 bits | 2.337× | 16.6 µs | 7.6 µs | **2.176×** | 7 |
+| pow (integer exponent) | 4096 bits | 1.493× | 24.5 µs | 17.1 µs | **1.432×** | 7 |
+| sqr | 256 bits | 1.581× | 801.9 ns | 543.1 ns | **1.477×** | 7 |
+| sqr | 512 bits | 1.427× | 841.8 ns | 674.4 ns | **1.248×** | 7 |
+| sqr | 768 bits | 1.246× | 958.6 ns | 900.8 ns | **1.064×** | 7 |
+| sqr | 1024 bits | 1.393× | 1.1 µs | 866.2 ns | **1.271×** | 7 |
+| sqr | 2048 bits | 1.167× | 1.6 µs | 1.4 µs | **1.137×** | 7 |
+| sqr | 4096 bits | 0.888× | 2.8 µs | 4.0 µs | 0.687× | 7 |
+| sub | 256 bits | 4.142× | 243.2 ns | 82.3 ns | **2.957×** | 7 |
+| sub | 512 bits | 3.532× | 246.4 ns | 89.0 ns | **2.767×** | 7 |
+| sub | 768 bits | 2.719× | 280.6 ns | 95.0 ns | **2.956×** | 7 |
+| sub | 1024 bits | 2.995× | 243.3 ns | 122.3 ns | **1.990×** | 7 |
+| sub | 2048 bits | 1.569× | 276.4 ns | 247.4 ns | **1.117×** | 7 |
+| sub | 4096 bits | 1.087× | 292.5 ns | 575.3 ns | 0.508× | 7 |
+
+#### Native exact integer arithmetic, compared with GMP
+
+| Operation | Precision | Before ratio | MARS | Reference | Optimised ratio | Samples |
+|---|---:|---:|---:|---:|---:|---:|
+| add | Exact | 0.705× | 47.5 ns | 53.4 ns | 0.890× | 7 |
+| div | Exact | 3.122× | 511.5 ns | 169.6 ns | **3.016×** | 7 |
+| mul | Exact | 1.072× | 204.2 ns | 172.7 ns | **1.183×** | 7 |
+| neg | Exact | 1.139× | 29.7 ns | 34.4 ns | 0.864× | 7 |
+| pow | Exact | 0.937× | 1.9 µs | 2.4 µs | 0.780× | 7 |
+| pow_int | Exact | 0.840× | 1.9 µs | 2.4 µs | 0.776× | 7 |
+| sqr | Exact | 1.143× | 241.2 ns | 208.5 ns | **1.156×** | 7 |
+| sub | Exact | 0.758× | 42.5 ns | 55.7 ns | 0.764× | 7 |
+
+#### Native exact fraction arithmetic, compared with GMP
+
+| Operation | Precision | Before ratio | MARS | Reference | Optimised ratio | Samples |
+|---|---:|---:|---:|---:|---:|---:|
+| add | Exact | 0.667× | 2.6 µs | 3.7 µs | 0.707× | 21 |
+| div | Exact | 0.718× | 4.1 µs | 5.7 µs | 0.724× | 21 |
+| mul | Exact | 0.830× | 2.0 µs | 2.4 µs | 0.833× | 21 |
+| neg | Exact | 0.326× | 33.6 ns | 89.3 ns | 0.377× | 21 |
+| pow | Exact | 0.895× | 3.0 µs | 3.1 µs | 0.951× | 21 |
+| pow_int | Exact | 1.026× | 2.7 µs | 3.1 µs | 0.882× | 21 |
+| sqr | Exact | 14.346× | 307.3 ns | 361.2 ns | 0.851× | 21 |
+| sub | Exact | 0.721× | 2.6 µs | 3.7 µs | 0.696× | 21 |
 
 ### Full catalogue, warm protocol
 

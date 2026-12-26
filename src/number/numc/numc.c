@@ -425,16 +425,31 @@ numc_t *numc_float_copy(const numc_t *value, size_t precision)
     return result;
 }
 
-/* Both signs change through their owning real policies, preserving exact storage. */
-numc_t *numc_neg(const numc_t *value)
+/* Ordinary embedded components change sign in their sole copied parent without separate owners. */
+static numc_t *signed_copy(const numc_t *value, bool negate_real)
 {
     if (!value) {
         errno = EINVAL;
         return NULL;
     }
-    numc_t *result = capture_parts(numr_neg(&value->real), numr_neg(&value->imaginary));
+    if (numr_ordinary_float_borrow(&value->real) && numr_ordinary_float_borrow(&value->imaginary)) {
+        numc_t *result = numc_clone(value);
+        if (result && (!negate_real || numr_negate_owned(&result->real)) &&
+            numr_negate_owned(&result->imaginary))
+            return result;
+        numc_free(result);
+        return NULL;
+    }
+    numc_t *result = capture_parts(negate_real ? numr_neg(&value->real) : numr_clone(&value->real),
+                                   numr_neg(&value->imaginary));
     if (result) result->precision = value->precision;
     return result;
+}
+
+/* Both signs change through their owning real policies, preserving exact storage. */
+numc_t *numc_neg(const numc_t *value)
+{
+    return signed_copy(value, true);
 }
 
 /* An owning composition can reuse its complete result rather than allocating two signed copies. */
@@ -456,13 +471,7 @@ numc_t *numc_negate_owned(numc_t *value)
 /* Conjugation copies the real value and negates only the imaginary owner. */
 numc_t *numc_conjugate(const numc_t *value)
 {
-    if (!value) {
-        errno = EINVAL;
-        return NULL;
-    }
-    numc_t *result = capture_parts(numr_clone(&value->real), numr_neg(&value->imaginary));
-    if (result) result->precision = value->precision;
-    return result;
+    return signed_copy(value, false);
 }
 
 /* The first principal branch promotion uses the real root kernel without manufacturing an approximate zero. */

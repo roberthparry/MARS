@@ -175,6 +175,15 @@ numq_t *numq_capture_canonical(number_t numerator, number_t denominator);
 numq_t *numq_capture_products(const number_integer_view_t *parts);
 
 /**
+ * @brief Square a canonical rational directly without repeating reduction or creating integer owners.
+ * @param value Borrowed live canonical rational, unchanged and never retained; either sign is permitted.
+ * @return Independent non-negative canonical owner released with numq_free(), or NULL with EINVAL
+ * for NULL input and ENOMEM/EOVERFLOW for allocation or size failure. Zero remains canonical 0/1.
+ * All borrowed source views stay valid; defaults are unchanged and immutable calls are reentrant.
+ */
+numq_t *numq_square(const numq_t *value);
+
+/**
  * @brief Cross-cancel canonical fraction factors using proved positive word GCDs, then capture their products.
  * @param parts Four immutable magnitude views in numerator, denominator, numerator, denominator order; unchanged.
  * @param first Exact GCD of the first numerator and second denominator, at least one.

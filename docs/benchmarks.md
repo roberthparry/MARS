@@ -109,6 +109,11 @@ arithmetic and reciprocals using exact rational operands. These profiles have ze
 precision bits in storage because their results are exact, rather than rounded to a
 floating-point precision.
 
+Probable-prime timing comparisons currently use Number's 32 fixed Miller–Rabin witnesses
+and GMP's probable-prime routine with its repetition parameter set to 25. The policies
+differ: that GMP parameter does not mean 25 plain Miller–Rabin rounds. These timings
+compare the public calls and must not be interpreted as equal witness-count measurements.
+
 Appell F2, F3 and F4 complex workloads perturb the parameters and first argument
 by 0.125i, retaining a real second argument. This keeps the defining-series bounds
 within the admitted range shared by the measured implementations. Saved runs keep

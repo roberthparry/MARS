@@ -269,6 +269,10 @@ static number_t sum(const number_t *left, const number_t *right, bool subtract)
 
 static number_t product(number_t left, number_t right, bool divide)
 {
+    /* A reduced owner's square remains reduced; bypass cross-cancellation and temporary integer handles. */
+    if (!divide && left.storage[0] == right.storage[0] &&
+        num_backend_of(&left)->kind == NUMBER_RATIONAL && num_backend_of(&right)->kind == NUMBER_RATIONAL)
+        return num_rational_publish(numq_square(num_payload(&left)));
     bool matched;
     numq_t *result = numq_mul_short(left, right, divide, &matched);
     return matched ? num_rational_publish(result) : fraction_operation(left, right, product_parts, divide);

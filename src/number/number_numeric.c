@@ -152,11 +152,8 @@ static __attribute__((noinline)) number_t mixed_numeric_binary(const number_t *l
             const numc_t *value = num_payload(scalar_left ? right : left);
             return num_complex_publish(numc_real_binary(value, &scalar, operation, scalar_left, p));
         }
-        numc_t *x = num_complex_copy(*left), *y = num_complex_copy(*right);
-        numc_t *result = x && y ? numc_binary(x, y, operation, p) : NULL;
-        numc_free(x);
-        numc_free(y);
-        return num_complex_publish(result);
+        const numc_t *x = num_payload(left), *y = num_payload(right);
+        return num_complex_publish(x && y ? numc_binary(x, y, operation, p) : NULL);
     }
     numr_t x = num_real_borrow(*left), y = num_real_borrow(*right);
     numr_t result = numr_binary(&x, &y, operation, p);

@@ -222,6 +222,10 @@ numq_t *numq_mul_short(number_t left, number_t right, bool divide, bool *matched
         b.numerator = b.denominator;
         b.denominator = swap;
     }
+    /* Canonical equal magnitudes square without introducing any common factor. */
+    if (a.numerator == b.numerator && a.denominator == b.denominator)
+        return numq_capture_pair((unsigned __int128)a.numerator * b.numerator,
+                                 (unsigned __int128)a.denominator * b.denominator, a.negative != b.negative);
     if (((a.numerator | b.numerator | a.denominator | b.denominator) >> 32) == 0)
         return small_result((unsigned __int128)a.numerator * b.numerator,
                             (unsigned __int128)a.denominator * b.denominator, a.negative != b.negative);
@@ -283,8 +287,9 @@ static numq_t *capture_product_views(const number_integer_view_t views[4])
     numq_t *result = allocate_parts(n, d);
     if (!result)
         return NULL;
-    n = num_integer_product_words(result->digits, views, views + 2);
-    d = n != SIZE_MAX ? num_integer_product_words(result->digits + n, views + 1, views + 3) : SIZE_MAX;
+    n = num_integer_product_span(result->digits, views[0].words, views[0].count, views[2].words, views[2].count);
+    d = n != SIZE_MAX ? num_integer_product_span(result->digits + n, views[1].words, views[1].count,
+                                                views[3].words, views[3].count) : SIZE_MAX;
     if (n == SIZE_MAX || d == SIZE_MAX) {
         free(result);
         return NULL;
@@ -298,6 +303,22 @@ static numq_t *capture_product_views(const number_integer_view_t views[4])
 numq_t *numq_capture_products(const number_integer_view_t *parts)
 {
     return valid_product_views(parts) ? capture_product_views(parts) : NULL;
+}
+
+/* Canonical squared parts stay coprime; the same product allocation handles arbitrary source widths. */
+numq_t *numq_square(const numq_t *value)
+{
+    if (!value) {
+        errno = EINVAL;
+        return NULL;
+    }
+    number_integer_view_t parts[4] = {
+        {.words = value->digits, .count = value->numerator_count},
+        {.words = value->digits + value->numerator_count, .count = value->denominator_count}
+    };
+    parts[2] = parts[0];
+    parts[3] = parts[1];
+    return capture_product_views(parts);
 }
 
 /* Cross-cancel word factors in borrowed scratch without creating intermediate owners. */

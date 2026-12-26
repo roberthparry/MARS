@@ -274,6 +274,18 @@ size_t num_integer_product_span(uint64_t *output, const uint64_t *left, size_t l
                                 const uint64_t *right, size_t right_count);
 
 /**
+ * @brief Raise a validated unsigned magnitude using the shared exact integer power kernels.
+ * @param[out] output Disjoint writable count*exponent+1-word result span, never retained.
+ * @param base Borrowed normalised non-zero magnitude, unchanged and live throughout the call.
+ * @param count Positive readable base length; the caller proves the complete output capacity.
+ * @param exponent Integer exponent greater than two.
+ * @return Significant result length, or SIZE_MAX with ENOMEM/EOVERFLOW after scratch allocation or size failure.
+ * Reusable alternating buffers and multiplication scratch are released before return. No numerical owners,
+ * rounding or default changes occur; valid disjoint spans permit independent reentrant calls.
+ */
+size_t num_integer_power_span(uint64_t *output, const uint64_t *base, size_t count, unsigned long exponent);
+
+/**
  * @brief Enclose the upper words of a bounded equal-length unsigned product without numerical owners.
  * @param[out] output Disjoint writable count+1 words, all initialised and never retained.
  * @param left Borrowed least-significant-first magnitude, readable for count words and unchanged.

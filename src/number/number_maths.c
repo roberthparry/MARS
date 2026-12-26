@@ -1286,6 +1286,28 @@ static number_t power_work(number_t base, number_t exponent, size_t precision)
 number_t num_numeric_power(number_t base, number_t exponent)
 {
     size_t p = number_pair_precision(base, exponent);
+    const number_backend_t *base_backend = num_backend_of(&base), *exponent_backend = num_backend_of(&exponent);
+    if (base_backend->kind == NUMBER_FLOAT && exponent_backend->kind != NUMBER_COMPLEX) {
+        unsigned long order = 0;
+        if (num_integer_storage(exponent)) {
+            long integer;
+            if (num_to_long(exponent, &integer) && integer >= 2 && integer <= 64)
+                order = (unsigned long)integer;
+        } else if (exponent_backend->kind == NUMBER_FLOAT) {
+            const numf_t *floating = num_payload(&exponent);
+            numf_view_t view;
+            if (!numf_is_named(floating) && numf_classification(floating) == NUMF_CLASS_FINITE &&
+                numf_borrow(floating, &view) && !view.negative && view.count == 1 &&
+                view.scale >= 0 && view.scale < 7 && view.words[0] <= (64u >> view.scale))
+                order = (unsigned long)(view.words[0] << view.scale);
+        }
+        if (order >= 2) {
+            numf_t *result = NULL;
+            int status = numf_integer_power_bounded(num_payload(&base), order, p, &result);
+            if (status)
+                return num_float_publish(result);
+        }
+    }
     if (!num_integer_storage(exponent) && num_is_real(exponent)) {
         const number_backend_t *e = num_backend_of(&exponent), *b = num_backend_of(&base);
         bool named = e->kind == NUMBER_FLOAT && numf_is_named(num_payload(&exponent));

@@ -299,6 +299,100 @@ static void test_reciprocal_real_axis_case(const void *data)
     num_set_default_prec_bits(saved_precision);
 }
 
+/* Independent SQL answers cover canonical fraction squares and every exact bit of rounded finite powers. */
+static void test_power_arithmetic_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    size_t saved = num_get_default_prec_bits();
+    NUM_SCOPE(scope);
+    if (!strcmp(string_c_str(row->operation), "rational_square")) {
+        number_t source = num_create_from_string(string_c_str(row->input)), before = num_clone(source);
+        number_t expected = num_create_from_string(string_c_str(row->expected));
+        number_t squared = num_sqr(source), repeated = num_mul(source, source), copied = num_mul(source, before);
+        number_t opposite = num_neg(before), signed_product = num_mul(source, opposite);
+        TEST_ASSERT_TRUE(num_is_exact(squared) && num_eq(squared, expected) && num_eq(repeated, expected) &&
+                         num_eq(copied, expected) && num_eq(signed_product, num_neg(expected)),
+                         "canonical short and wide fraction products agree with independently reduced squares");
+        TEST_ASSERT_TRUE(num_eq(source, before), "fraction squaring leaves borrowed operands unchanged");
+        return;
+    }
+    char *end = NULL;
+    unsigned long bits = strtoul(string_c_str(row->input), &end, 10);
+    long exponent = *end == ' ' ? strtol(end + 1, &end, 10) : LONG_MAX;
+    bool parsed = *end == ' ' && exponent >= INT_MIN && exponent <= INT_MAX &&
+                  num_set_default_prec_bits(bits) == 0;
+    TEST_ASSERT_TRUE(parsed, "select the independent finite-power precision and exponent");
+    if (!parsed)
+        return;
+    number_t source = num_create_from_string(end + 1), before = num_clone(source);
+    number_t expected = num_create_from_string(string_c_str(row->expected));
+    number_t integer = num_create_from_long(exponent);
+    char exponent_text[48];
+    snprintf(exponent_text, sizeof exponent_text, "%ld.0", exponent);
+    number_t floating_integer = num_create_from_string(exponent_text);
+    const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+    int saved_rounding = fegetround();
+    bool results_agree = true, unchanged = true, modes_selected = true;
+    for (size_t i = 0; i < sizeof modes / sizeof *modes; ++i) {
+        modes_selected = fesetround(modes[i]) == 0 && modes_selected;
+        number_t result = num_pow_int(source, (int)exponent), generic = num_pow(source, integer);
+        number_t captured = num_to_double(floating_integer) == (double)exponent ?
+            num_pow(source, floating_integer) : num_clone(generic);
+        bool signs = !num_is_zero(expected) ||
+                     ((bool)signbit(num_to_double(result)) == (bool)signbit(num_to_double(expected)) &&
+                      (bool)signbit(num_to_double(generic)) == (bool)signbit(num_to_double(expected)) &&
+                      (bool)signbit(num_to_double(captured)) == (bool)signbit(num_to_double(expected)));
+        results_agree = num_eq(result, expected) && num_eq(generic, expected) &&
+                        num_eq(captured, expected) && signs && results_agree;
+        unchanged = num_eq(source, before) && num_get_default_prec_bits() == bits &&
+                    fegetround() == modes[i] && unchanged;
+        num_destroy(&result); num_destroy(&generic); num_destroy(&captured);
+    }
+    fesetround(saved_rounding);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(modes_selected, "select the finite-power hardware rounding directions");
+    TEST_ASSERT_TRUE(results_agree, "integer power entry points round once to every independently recorded result bit");
+    TEST_ASSERT_TRUE(unchanged, "finite powers preserve borrowed inputs, the selected precision and hardware mode");
+}
+
+/* Exercise source/result lifetimes, embedded signs and the exact/named fallbacks together. */
+static void test_complex_borrowed_owners(void)
+{
+    const size_t precisions[] = {53, 106, 256, 4096};
+    const char *parts[][2] = {{"1.25", "-0.75"}, {"-0.0", "0.0"}, {"1e300", "-1e-300"},
+                              {"7/13", "-0.375"}, {"pi", "ln2"}};
+    size_t saved = num_get_default_prec_bits();
+    bool independent = true, signs = true;
+    for (size_t p = 0; p < sizeof precisions / sizeof *precisions; ++p) {
+        independent = num_set_default_prec_bits(precisions[p]) == 0 && independent;
+        for (size_t i = 0; i < sizeof parts / sizeof *parts; ++i) {
+            NUM_SCOPE(scope);
+            number_t real = num_create_from_string(parts[i][0]), imaginary = num_create_from_string(parts[i][1]);
+            number_t source = num_create_from_parts(real, imaginary), before = num_clone(source);
+            number_t negative = num_neg(source), conjugate = num_conj(source);
+            number_t sum = num_add(source, source), difference = num_sub(source, source);
+            number_t product = num_mul(source, source), quotient = num_is_zero(source) ? NUM_ONE : num_div(source, source);
+            independent = num_eq(source, before) && num_eq(num_real_part(negative), num_neg(real)) &&
+                          num_eq(num_imag_part(negative), num_neg(imaginary)) &&
+                          num_eq(num_real_part(conjugate), real) &&
+                          num_eq(num_imag_part(conjugate), num_neg(imaginary)) &&
+                          num_is_zero(difference) && num_is_finite(sum) && num_is_finite(product) &&
+                          num_eq(quotient, NUM_ONE) && independent;
+            if (num_is_zero(imaginary)) {
+                bool original = signbit(num_to_double(imaginary));
+                signs = (bool)signbit(num_to_double(num_imag_part(negative))) != original &&
+                        (bool)signbit(num_to_double(num_imag_part(conjugate))) != original && signs;
+            }
+            num_destroy(&source); num_destroy(&real); num_destroy(&imaginary);
+            independent = num_eq(num_neg(negative), before) && num_eq(num_conj(conjugate), before) &&
+                          num_is_finite(sum) && num_is_finite(product) && independent;
+        }
+    }
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(independent, "complex arithmetic borrows inputs and leaves independent results after source destruction");
+    TEST_ASSERT_TRUE(signs, "embedded complex signed copies reverse imaginary zero signs independently");
+}
+
 /* Register public contracts and their persistent axis fixtures before README examples. */
 void run_number_public_api_tests(void)
 {
@@ -312,8 +406,11 @@ void run_number_public_api_tests(void)
     TEST_RUN_SUBTEST(test_native_pair_capture, NULL);
     TEST_RUN_SUBTEST(test_dyadic_angle_provenance, NULL);
     TEST_RUN_SUBTEST(test_exact_radical_identity, NULL);
+    TEST_RUN_SUBTEST(test_complex_borrowed_owners, NULL);
     test_run_database_cases(__FILE__, __LINE__, "number.reciprocal_axis", "tests.run_number_public_api_tests",
                             test_reciprocal_real_axis_case);
+    test_run_database_cases(__FILE__, __LINE__, "number.power_arithmetic", "tests.run_number_public_api_tests",
+                            test_power_arithmetic_case);
 
     /* Internal arithmetic scopes must return their results to the caller's temporary scope. */
     {

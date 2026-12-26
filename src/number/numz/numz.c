@@ -2106,6 +2106,32 @@ size_t num_integer_product_span(uint64_t *output, const uint64_t *left, size_t l
         numz_multiply_words(output, left, left_count, right, right_count, NULL);
 }
 
+/* Finite powers reuse the integer recurrence and one scratch frame, rather than owning every product. */
+size_t num_integer_power_span(uint64_t *output, const uint64_t *base, size_t count, unsigned long exponent)
+{
+    size_t capacity, limit = SIZE_MAX / sizeof(uint64_t);
+    if (__builtin_mul_overflow(count, exponent, &capacity) || capacity >= limit) {
+        errno = EOVERFLOW;
+        return SIZE_MAX;
+    }
+    ++capacity;
+    size_t multiply = numz_multiply_workspace_words(capacity, count);
+    size_t square = numz_square_workspace_words(capacity);
+    size_t scratch = multiply > square ? multiply : square;
+    if (scratch > limit - capacity) {
+        errno = EOVERFLOW;
+        return SIZE_MAX;
+    }
+    size_t words = capacity + scratch;
+    uint64_t local[128], *work = words <= 128 ? local : malloc(words * sizeof(uint64_t));
+    if (!work)
+        return SIZE_MAX;
+    size_t used = numz_power_words(output, base, count, exponent, work, work + capacity);
+    if (work != local)
+        free(work);
+    return used;
+}
+
 /* Checked descriptors and validated raw spans use the same exact product and workspace policy. */
 size_t num_integer_product_words(uint64_t *output, const number_integer_view_t *left,
                                  const number_integer_view_t *right)
