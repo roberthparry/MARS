@@ -13,16 +13,17 @@
 #define MARS_BENCHMARKS_INTERNAL_ACCESS
 #include "benchmarks_internal.h"
 
-static bool benchmark_store_display_column(sqlite_t *db, const char *table)
+static bool benchmark_store_column(sqlite_t *db, const char *table, const char *column, const char *declaration)
 {
     sqlite_stmt_t *columns = sqlite_stmt_prepare(db,
-        "SELECT count(*), coalesce(sum(name = 'arguments_display'), 0)\n"
+        "SELECT count(*), coalesce(sum(name = ?2), 0)\n"
         "FROM pragma_table_info(?1)");
-    bool ok = columns && sqlite_stmt_bind_text(columns, 1, table) && sqlite_stmt_step(columns) == SQLITE_STEP_ROW;
+    bool ok = columns && sqlite_stmt_bind_text(columns, 1, table) && sqlite_stmt_bind_text(columns, 2, column) &&
+              sqlite_stmt_step(columns) == SQLITE_STEP_ROW;
     bool missing = ok && sqlite_stmt_column_int(columns, 0) && !sqlite_stmt_column_int(columns, 1);
     sqlite_stmt_finalize(columns);
     /* Both identifiers are fixed module-owned table names, never user-provided text. */
-    string_t *alter = missing ? string_sprintf("ALTER TABLE %s ADD COLUMN arguments_display TEXT", table) : NULL;
+    string_t *alter = missing ? string_sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column, declaration) : NULL;
     if (missing) ok = alter && sqlite_exec(db, alter);
     string_free(alter);
     return ok;
@@ -52,13 +53,15 @@ static bool benchmark_store_operation_names(sqlite_t *db)
         {"benchmark_operation", "name"},
         {"benchmark_result", "operation"},
         {"benchmark_sample", "operation"},
-        {"benchmark_workload", "operation"}
+        {"benchmark_workload", "operation"},
+        {"benchmark_reference_result", "operation"},
+        {"benchmark_reference_sample", "operation"}
     };
     sqlite_stmt_t *exists = sqlite_stmt_prepare(db, "SELECT EXISTS(SELECT 1 FROM benchmark_operation WHERE name = ?1)");
-    sqlite_stmt_t *updates[4] = {0};
+    sqlite_stmt_t *updates[sizeof tables / sizeof *tables] = {0};
     bool ok = exists && sqlite_exec_cstr(db, "PRAGMA defer_foreign_keys = ON");
     /* The fixed module-owned table and rename lists bound this one-off catalogue migration. */
-    for (size_t i = 0; ok && i < 4; ++i) {
+    for (size_t i = 0; ok && i < sizeof tables / sizeof *tables; ++i) {
         string_t *sql = string_sprintf("UPDATE %s\nSET %s = ?2\nWHERE %s = ?1", tables[i][0], tables[i][1], tables[i][1]);
         updates[i] = sql ? sqlite_stmt_prepare(db, string_c_str(sql)) : NULL;
         string_free(sql);
@@ -69,14 +72,14 @@ static bool benchmark_store_operation_names(sqlite_t *db)
         bool separate_history = ok && sqlite_stmt_column_int(exists, 0);
         sqlite_stmt_reset(exists);
         if (separate_history) continue;
-        for (size_t j = 0; ok && j < 4; ++j) {
+        for (size_t j = 0; ok && j < sizeof tables / sizeof *tables; ++j) {
             ok = sqlite_stmt_bind_text(updates[j], 1, names[i][0]) &&
                  sqlite_stmt_bind_text(updates[j], 2, names[i][1]) && sqlite_stmt_step(updates[j]) == SQLITE_STEP_DONE;
             sqlite_stmt_reset(updates[j]);
         }
     }
     sqlite_stmt_finalize(exists);
-    for (size_t i = 0; i < 4; ++i) sqlite_stmt_finalize(updates[i]);
+    for (size_t i = 0; i < sizeof tables / sizeof *tables; ++i) sqlite_stmt_finalize(updates[i]);
     return ok;
 }
 
@@ -127,13 +130,15 @@ static bool benchmark_store_schema(sqlite_t *db, const string_t *root)
     sqlite_stmt_finalize(version);
     if (!ok || (id && id != 1296126546)) return benchmark_database_error(db, "checking benchmark database identity");
     version = sqlite_stmt_prepare(db, "PRAGMA user_version");
-    ok = version && sqlite_stmt_step(version) == SQLITE_STEP_ROW && sqlite_stmt_column_int(version, 0) <= 4;
+    ok = version && sqlite_stmt_step(version) == SQLITE_STEP_ROW && sqlite_stmt_column_int(version, 0) <= 5;
     sqlite_stmt_finalize(version);
     if (!ok) return benchmark_database_error(db, "checking benchmark schema version");
     string_t *path = checks_path(root, "bench/benchmarks.sql"), *source = checks_read(path);
     ok = source && sqlite_exec_cstr(db, "BEGIN IMMEDIATE") &&
-        benchmark_store_display_column(db, "benchmark_result") &&
-        benchmark_store_display_column(db, "benchmark_workload") && sqlite_exec(db, source) &&
+        benchmark_store_column(db, "benchmark_result", "arguments_display", "TEXT") &&
+        benchmark_store_column(db, "benchmark_workload", "arguments_display", "TEXT") &&
+        benchmark_store_column(db, "benchmark_run", "reference_sha256", "TEXT NOT NULL DEFAULT ''") &&
+        sqlite_exec(db, source) &&
         benchmark_store_operation_names(db);
     string_free(source);
     string_free(path);

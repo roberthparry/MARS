@@ -10,8 +10,8 @@ WITH operands AS (
     JOIN benchmark_operation AS p ON p.name = 'is_prime'
     WHERE g.name = 'gcd'
 ), arithmetic(operation, arity, power) AS (
-    VALUES ('abs', 1, 0), ('add', 2, 0), ('div', 2, 0), ('inv', 1, 0), ('mul', 2, 0),
-           ('neg', 1, 0), ('pow', 2, 1), ('pow_int', 2, 1), ('sqr', 1, 0), ('sub', 2, 0)
+    VALUES ('abs', 1, 0), ('add', 2, 0), ('addmul', 3, 0), ('div', 2, 0), ('inv', 1, 0), ('mul', 2, 0),
+           ('neg', 1, 0), ('pow', 2, 1), ('pow_int', 2, 1), ('sqr', 1, 0), ('sub', 2, 0), ('submul', 3, 0)
 ), profiles(backend) AS (
     VALUES ('exact-integer'), ('exact-fraction')
 ), inputs AS (
@@ -25,7 +25,8 @@ WITH operands AS (
 INSERT INTO benchmark_workload(operation, backend, arguments)
 SELECT operation, backend,
        CASE WHEN operation = 'abs' THEN '-' ELSE '' END || first ||
-       CASE WHEN power THEN ', 5' WHEN arity = 2 THEN ', ' || second ELSE '' END
+       CASE WHEN power THEN ', 5' WHEN arity = 3 THEN ', ' || second || ', 5'
+            WHEN arity = 2 THEN ', ' || second ELSE '' END
 FROM inputs
 WHERE true
 ON CONFLICT(operation, backend) DO UPDATE SET

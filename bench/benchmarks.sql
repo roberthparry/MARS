@@ -2,7 +2,7 @@
 -- Allow short-lived readers and report writers to finish before a checkpoint fails.
 PRAGMA busy_timeout = 5000;
 PRAGMA application_id = 1296126546;
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;
 
 CREATE TABLE IF NOT EXISTS benchmark_operation (
     name TEXT PRIMARY KEY,
@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS benchmark_run (
     build_flags TEXT NOT NULL,
     library_sha256 TEXT NOT NULL,
     executable_sha256 TEXT NOT NULL,
+    reference_sha256 TEXT NOT NULL DEFAULT '',
     requested_samples INTEGER NOT NULL,
     case_timeout_seconds REAL NOT NULL,
     clock TEXT NOT NULL DEFAULT 'CLOCK_MONOTONIC',
@@ -94,6 +95,47 @@ CREATE TABLE IF NOT EXISTS benchmark_sample (
     PRIMARY KEY (run_id, operation, backend, bits, ordinal),
     FOREIGN KEY (run_id, operation, backend, bits)
         REFERENCES benchmark_result(run_id, operation, backend, bits)
+) WITHOUT ROWID;
+
+-- Independent library measurements belong to the identical native case and build.
+CREATE TABLE IF NOT EXISTS benchmark_reference_result (
+    run_id INTEGER NOT NULL,
+    operation TEXT NOT NULL,
+    backend TEXT NOT NULL,
+    bits INTEGER NOT NULL,
+    library TEXT NOT NULL,
+    version TEXT NOT NULL,
+    method TEXT NOT NULL CHECK (method IN ('direct', 'composition', 'unavailable')),
+    outcome TEXT NOT NULL CHECK (outcome IN ('pass', 'fail', 'unsupported', 'timeout', 'mismatch')),
+    finished_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    iterations INTEGER,
+    resolution_ns INTEGER,
+    median_ns REAL,
+    mean_ns REAL,
+    minimum_ns REAL,
+    maximum_ns REAL,
+    mad_ns REAL,
+    sample_count INTEGER NOT NULL DEFAULT 0,
+    timing_outlier INTEGER NOT NULL DEFAULT 0 CHECK (timing_outlier IN (0, 1)),
+    baseline_median_ns REAL,
+    detail TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (run_id, operation, backend, bits),
+    FOREIGN KEY (run_id, operation, backend, bits)
+        REFERENCES benchmark_result(run_id, operation, backend, bits) ON DELETE CASCADE
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS benchmark_reference_comparison
+    ON benchmark_reference_result(operation, backend, bits, run_id);
+
+CREATE TABLE IF NOT EXISTS benchmark_reference_sample (
+    run_id INTEGER NOT NULL,
+    operation TEXT NOT NULL,
+    backend TEXT NOT NULL,
+    bits INTEGER NOT NULL,
+    ordinal INTEGER NOT NULL,
+    nanoseconds_per_call REAL NOT NULL CHECK (nanoseconds_per_call >= 0),
+    PRIMARY KEY (run_id, operation, backend, bits, ordinal),
+    FOREIGN KEY (run_id, operation, backend, bits)
+        REFERENCES benchmark_reference_result(run_id, operation, backend, bits) ON DELETE CASCADE
 ) WITHOUT ROWID;
 
 -- Keep policy beside its observations. Catalogue synchronisation never resets user settings.

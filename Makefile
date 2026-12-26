@@ -821,6 +821,11 @@ bench-db:
 else
 bench-db: $(CHECKS_BIN)
 	@"$(CHECKS_BIN)" bench-db $(if $(strip $(ARGS)),$(ARGS),status)
+ifeq ($(firstword $(ARGS)),run)
+ifeq ($(filter --no-references,$(ARGS)),)
+bench-db: $(CHECKS_REFERENCE_BIN)
+endif
+endif
 endif
 
 test: check-public-distribution $(TEST_BINS)
@@ -1108,6 +1113,7 @@ define BENCH_DB_HELP
 @printf '  %-30s %s\n' "retention / prune" "Show or change retention limits / apply saved limits"
 @echo "  run and stats: --operation NAME, --backend NAME, --bits N."
 @echo "  run also accepts comma-separated operation names and --mode warm|cold|changing."
+@echo "  run includes independent GMP/MPFR/MPC comparisons; --no-references keeps native-only measurements."
 @echo "    Backends: number-double, qfloat, qcomplex, mpfr, mpc, exact-integer, exact-fraction."
 @echo "    Unrestricted integer/fraction arithmetic uses exact-integer/exact-fraction with no floating precision."
 @echo "    Precision profiles: 53 (double), 106 (qfloat/qcomplex), 256/512/768/1024/2048/4096 (mpfr/mpc)."

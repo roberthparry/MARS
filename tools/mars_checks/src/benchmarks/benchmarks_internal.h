@@ -15,6 +15,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include "number-t.h"
 #include "sqlite-t.h"
@@ -158,6 +159,33 @@ const char *benchmark_backend_title(const char *backend);
  * lasts for the process lifetime and must not be released. Change it whenever the measurement protocol changes.
  */
 extern const char benchmark_protocol[];
+
+/**
+ * @brief Read the shared checked monotonic nanosecond clock.
+ * @param value Required destination, written only on success.
+ * @return True for a representable non-negative timestamp; false on clock or range failure.
+ * No allocation or shared mutable state is involved; independent calls are reentrant.
+ */
+bool benchmark_clock_now(uint64_t *value);
+
+/**
+ * @brief Append a human-readable nanosecond duration using the benchmark report's units.
+ * @param out Borrowed writable string; the formatted duration is appended.
+ * @param ns Finite non-negative elapsed nanoseconds.
+ * @return True on success; false on formatting/allocation failure. Ownership remains with the caller.
+ */
+bool benchmark_format_duration(string_t *out, double ns);
+
+/**
+ * @brief Append saved, same-run independent-library comparisons to a module's Markdown.
+ * @param db Borrowed readable benchmark database; never mutated.
+ * @param run Completed run identifier shared by native and reference observations.
+ * @param module Borrowed all, number, qfloat or qcomplex document selector.
+ * @param out Borrowed writable output string.
+ * @return True on success, false on SQL/allocation failure. Historical runs without comparison
+ * data receive an explicit explanation rather than inferred timings. No mathematics is executed.
+ */
+bool benchmark_report_references(sqlite_t *db, long run, const char *module, string_t *out);
 
 /**
  * @brief Look up an immutable timing protocol by its command-line mode.

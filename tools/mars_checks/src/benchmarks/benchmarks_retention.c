@@ -78,6 +78,8 @@ static bool benchmark_retention_expire(sqlite_t *db, long protected_run, const b
         sqlite_stmt_step(choose) == SQLITE_STEP_DONE && ok;
     sqlite_stmt_finalize(choose);
     ok = ok && sqlite_exec_cstr(db,
+        "DELETE FROM benchmark_reference_sample WHERE run_id IN (SELECT id FROM benchmark_expired_run);\n"
+        "DELETE FROM benchmark_reference_result WHERE run_id IN (SELECT id FROM benchmark_expired_run);\n"
         "DELETE FROM benchmark_sample WHERE run_id IN (SELECT id FROM benchmark_expired_run);\n"
         "DELETE FROM benchmark_result WHERE run_id IN (SELECT id FROM benchmark_expired_run);\n"
         "DELETE FROM benchmark_run WHERE id IN (SELECT id FROM benchmark_expired_run);\n"
@@ -90,17 +92,27 @@ static bool benchmark_retention_expire(sqlite_t *db, long protected_run, const b
     ok = samples && sqlite_stmt_bind_int64(samples, 1, protected_run) &&
         sqlite_stmt_bind_int(samples, 2, policy->raw_runs) && sqlite_stmt_step(samples) == SQLITE_STEP_DONE && ok;
     sqlite_stmt_finalize(samples);
+    samples = ok ? sqlite_stmt_prepare(db,
+        "DELETE FROM benchmark_reference_sample\n"
+        "WHERE run_id <> ?1 AND run_id NOT IN (\n"
+        "    SELECT id FROM benchmark_run ORDER BY (id = ?1) DESC, id DESC LIMIT ?2\n"
+        ")") : NULL;
+    ok = samples && sqlite_stmt_bind_int64(samples, 1, protected_run) &&
+        sqlite_stmt_bind_int(samples, 2, policy->raw_runs) && sqlite_stmt_step(samples) == SQLITE_STEP_DONE && ok;
+    sqlite_stmt_finalize(samples);
     return ok;
 }
 
 static bool benchmark_retention_remove_run(sqlite_t *db, long run)
 {
     static const char *const statements[] = {
+        "DELETE FROM benchmark_reference_sample WHERE run_id = ?1",
+        "DELETE FROM benchmark_reference_result WHERE run_id = ?1",
         "DELETE FROM benchmark_sample WHERE run_id = ?1",
         "DELETE FROM benchmark_result WHERE run_id = ?1",
         "DELETE FROM benchmark_run WHERE id = ?1"
     };
-    /* Foreign keys require the three explicitly ordered levels to be removed together. */
+    /* Remove every explicit child level before its parent, even with cascading keys disabled. */
     bool ok = true;
     for (size_t i = 0; ok && i < sizeof statements / sizeof *statements; ++i) {
         sqlite_stmt_t *write = sqlite_stmt_prepare(db, statements[i]);
@@ -121,7 +133,9 @@ static bool benchmark_retention_fit(sqlite_t *db, long protected_run, int64_t bu
     int64_t used = benchmark_retention_used_pages(db);
     if (used < 0) return false;
     while (used > budget) {
-        sqlite_stmt_t *oldest = sqlite_stmt_prepare(db, "SELECT min(run_id) FROM benchmark_sample WHERE run_id <> ?1");
+        sqlite_stmt_t *oldest = sqlite_stmt_prepare(db,
+            "SELECT min(run_id) FROM (SELECT run_id FROM benchmark_sample UNION "
+            "SELECT run_id FROM benchmark_reference_sample) WHERE run_id <> ?1");
         bool ok = oldest && sqlite_stmt_bind_int64(oldest, 1, protected_run) &&
             sqlite_stmt_step(oldest) == SQLITE_STEP_ROW;
         long run = ok ? (long)sqlite_stmt_column_int64(oldest, 0) : -1;
@@ -130,6 +144,9 @@ static bool benchmark_retention_fit(sqlite_t *db, long protected_run, int64_t bu
         if (!run) break;
         sqlite_stmt_t *samples = sqlite_stmt_prepare(db, "DELETE FROM benchmark_sample WHERE run_id = ?1");
         ok = samples && sqlite_stmt_bind_int64(samples, 1, run) && sqlite_stmt_step(samples) == SQLITE_STEP_DONE;
+        sqlite_stmt_finalize(samples);
+        samples = ok ? sqlite_stmt_prepare(db, "DELETE FROM benchmark_reference_sample WHERE run_id = ?1") : NULL;
+        ok = samples && sqlite_stmt_bind_int64(samples, 1, run) && sqlite_stmt_step(samples) == SQLITE_STEP_DONE && ok;
         sqlite_stmt_finalize(samples);
         if (!ok) return false;
         used = benchmark_retention_used_pages(db);
@@ -159,7 +176,8 @@ static bool benchmark_retention_apply_policy(sqlite_t *db, long protected_run, b
     int64_t page_size = benchmark_retention_integer(db, "PRAGMA page_size");
     int64_t cap = page_size > 0 ? (int64_t)policy.max_mib * 1048576 / page_size : 0;
     int64_t runs = benchmark_retention_integer(db, "SELECT count(*) FROM benchmark_run");
-    int64_t samples = benchmark_retention_integer(db, "SELECT count(*) FROM benchmark_sample");
+    int64_t samples = benchmark_retention_integer(db,
+        "SELECT (SELECT count(*) FROM benchmark_sample)+(SELECT count(*) FROM benchmark_reference_sample)");
     if (cap <= 0 || runs < 0 || samples < 0)
         return benchmark_database_error(db, "reading benchmark retention limits and counts");
     if (!sqlite_exec_cstr(db, "BEGIN IMMEDIATE"))
@@ -178,7 +196,8 @@ static bool benchmark_retention_apply_policy(sqlite_t *db, long protected_run, b
         return false;
     }
     int64_t remaining_runs = benchmark_retention_integer(db, "SELECT count(*) FROM benchmark_run");
-    int64_t remaining_samples = benchmark_retention_integer(db, "SELECT count(*) FROM benchmark_sample");
+    int64_t remaining_samples = benchmark_retention_integer(db,
+        "SELECT (SELECT count(*) FROM benchmark_sample)+(SELECT count(*) FROM benchmark_reference_sample)");
     if (remaining_runs < 0 || remaining_samples < 0)
         return benchmark_database_error(db, "reading retained benchmark counts");
     bool removed = remaining_runs < runs || remaining_samples < samples;

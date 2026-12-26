@@ -55,7 +55,8 @@ static bool benchmark_grouped_number(string_t *out, const char *number)
     return string_append_cstr(out, number + end) >= 0;
 }
 
-static bool benchmark_duration(string_t *out, double ns)
+/* Native and independent timing tables share units and grouping. */
+bool benchmark_format_duration(string_t *out, double ns)
 {
     const char *unit = "ns";
     unsigned decimals = 1;
@@ -128,7 +129,7 @@ static bool benchmark_backend_table(sqlite_t *db, long run, const char *backend,
                 const char *outcome = sqlite_stmt_column_text(cell, 0);
                 string_append_cstr(text, " ");
                 if (!strcmp(outcome, "pass")) {
-                    ok = benchmark_duration(text, sqlite_stmt_column_double(cell, 1));
+                    ok = benchmark_format_duration(text, sqlite_stmt_column_double(cell, 1));
                     if (sqlite_stmt_column_int(cell, 2)) string_append_cstr(text, " †");
                 } else string_append_cstr(text, !strcmp(outcome, "unsupported") ? "—" : outcome);
                 string_append_cstr(text, " |");
@@ -159,6 +160,8 @@ static string_t *benchmark_document(sqlite_t *db, long run, const char *module)
             "Parenthesised qualifiers describe parameter-specific workloads of the same public function.\n"
             "`number-double` includes generic number dispatch; the other fixed profiles call qfloat/qcomplex directly.\n"
             "Requested multiprecision bits do not guarantee that every algorithm achieves that accuracy.\n"
+            "The historical profile keys `mpfr` and `mpc` identify native MARS real/complex calculations.\n"
+            "Actual external-library timings, when measured, appear separately below.\n"
             "Operations and precision columns with only unsupported results are omitted; — denotes an unsupported cell.\n"
             "Failures and timeouts remain visible. † marks a retained slowdown outlier.\n",
             run, sqlite_stmt_column_text(info, 0), sqlite_stmt_column_text(info, 1), sqlite_stmt_column_text(info, 2),
@@ -184,7 +187,7 @@ static string_t *benchmark_document(sqlite_t *db, long run, const char *module)
         if (selected && number_module && !strcmp(backends[i].key, "exact-fraction")) {
             string_append_cstr(out,
                 "\n### number / unrestricted fraction\n\n"
-                "`number_t` uses exact GMP rational arithmetic (MPQ). The operands below have large integer\n"
+                "`number_t` uses native exact rational arithmetic. The operands below have large integer\n"
                 "numerators and denominators; parsing and canonical reduction precede timing. Every result\n"
                 "is checked to remain an exact fraction. Arithmetic cost depends on operand sizes and\n"
                 "cancellation, rather than a floating-point precision. These workloads use a 16384-bit\n"
@@ -194,6 +197,7 @@ static string_t *benchmark_document(sqlite_t *db, long run, const char *module)
         }
         if (selected) ok = benchmark_backend_table(db, run, backends[i].key, heading, out);
     }
+    if (ok) ok = benchmark_report_references(db, run, module, out);
     if (!ok) { string_free(out); return NULL; }
     return out;
 }

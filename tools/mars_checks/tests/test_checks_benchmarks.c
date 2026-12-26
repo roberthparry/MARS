@@ -27,6 +27,8 @@
 #include "checks_benchmarks.h"
 #include "checks_controls.h"
 #include "checks_process.h"
+#define MARS_CHECKS_BENCHMARKS_TEST_INTERNAL_ACCESS
+#include "checks_benchmarks_test_internal.h"
 #include "test_harness.h"
 #include "test_checks.h"
 
@@ -38,6 +40,7 @@ static bool benchmark_test_environment(const string_t *root, const char *const *
     checks_strings_add(args, checks_text("env"));
     checks_strings_add(args, string_sprintf("MARS_ROOT=%s", string_c_str(root)));
     checks_strings_add(args, string_sprintf("MARS_HOME=%s", string_c_str(root)));
+    checks_strings_add(args, checks_text("MARS_BENCH_REFERENCE_WORKER="));
     for (size_t i = 0; i < env_count; ++i) checks_strings_add(args, checks_text(environment[i]));
     checks_strings_add(args, checks_text(MARS_CHECKS_PROGRAM_PATH));
     checks_strings_add(args, checks_text("bench-db"));
@@ -68,7 +71,7 @@ static bool benchmark_test_fixture(const string_t *root)
     string_t *schema_path = checks_path(repository, "bench/benchmarks.sql");
     string_t *schema = checks_read(schema_path);
     bool ok = schema && test_checks_write(root, "bench/benchmarks.sql", string_c_str(schema)) &&
-        test_checks_write(root, "build/release/libmars.a", "isolated build fingerprint fixture");
+        test_checks_write(root, MARS_CHECKS_LIBRARY_PATH, "isolated build fingerprint fixture");
     string_free(schema_path);
     string_free(schema);
     schema_path = checks_path(repository, "bench/number/bench_number.sql");
@@ -110,7 +113,7 @@ static void test_benchmarks_catalogue(void)
     sqlite_t *db = benchmark_test_open(root);
     ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_operation") >= 164 &&
         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_profile") == 17 &&
-        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_workload") == 45 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_workload") == 51 &&
         sqlite_exec_cstr(db,
             "INSERT INTO benchmark_operation VALUES ('retained_custom_case', 1, '2', 0, 0, 0);\n"
             "INSERT INTO benchmark_workload(operation, backend, arguments)\n"
@@ -157,15 +160,28 @@ static void test_benchmarks_inverse_measurements(void)
 
 static void test_benchmarks_precision(void)
 {
-    string_t *root = test_checks_root(), *diagnostics = NULL;
+    string_t *root = test_checks_root();
     const char *supported[] = {"measure", "hypergeometric_pFq", "mpc", "256", "3"};
     const char *productlog[] = {"measure", "productlog", "mpc", "256", "3"};
-    const char *limited[] = {"measure", "logbeta", "mpc", "256", "3"};
+    const char *logbeta[] = {"measure", "logbeta", "mpc", "256", "3"};
     bool ok = benchmark_test_command(root, supported, 5, 0, NULL) &&
         benchmark_test_command(root, productlog, 5, 0, NULL) &&
-        benchmark_test_environment(root, limited, 5, 3, NULL, NULL, 0, &diagnostics) &&
-        diagnostics && strstr(string_c_str(diagnostics), "does not preserve the requested precision");
-    string_free(diagnostics);
+        benchmark_test_command(root, logbeta, 5, 0, NULL);
+    number_t narrow = num_create_from_double(0.5), wide = num_const_prec(narrow, 256);
+    number_t complex = num_create_from_parts(narrow, narrow), fraction = num_create_from_frac(1, 3);
+    number_t integer = num_create_from_long(17);
+    ok = checks_benchmarks_test_number_result(narrow, 256, false, false) == 3 &&
+         checks_benchmarks_test_number_result(complex, 256, false, false) == 3 &&
+         checks_benchmarks_test_number_result(narrow, 53, false, false) == 0 &&
+         checks_benchmarks_test_number_result(wide, 256, false, false) == 0 &&
+         checks_benchmarks_test_number_result(integer, 256, false, false) == 0 &&
+         checks_benchmarks_test_number_result(integer, 0, true, true) == 0 &&
+         checks_benchmarks_test_number_result(fraction, 0, true, false) == 0 &&
+         checks_benchmarks_test_number_result(fraction, 0, true, true) == 1 &&
+         checks_benchmarks_test_number_result(integer, 0, true, false) == 1 &&
+         checks_benchmarks_test_number_result(NUM_NAN, 256, false, false) == 1 &&
+         checks_benchmarks_test_number_result(NUM_INF, 256, false, false) == 1 && ok;
+    num_destroy(&integer); num_destroy(&fraction); num_destroy(&complex); num_destroy(&wide); num_destroy(&narrow);
     const char *infinite[] = {"measure", "lambert_S", "mpfr", "256", "3"};
     ok = benchmark_test_command(root, infinite, 5, 0, NULL) && ok;
     const char *unit_circle[] = {"measure", "lambert_S_unit_circle", "mpc", "256", "3"};
@@ -174,6 +190,30 @@ static void test_benchmarks_precision(void)
     ok = benchmark_test_command(root, constant_base, 5, 0, NULL) && ok;
     ok = test_checks_finish(root) && ok;
     TEST_ASSERT_TRUE(ok, "benchmark timings reject finite results produced by a narrower numeric backend");
+}
+
+static void test_benchmarks_appell_measurements(void)
+{
+    string_t *root = test_checks_root();
+    const char *names = "appell_F2,appell_F3,appell_F4";
+    const char *backends[] = {"mpfr", "mpc", "qfloat", "qcomplex"};
+    const char *bits[] = {"256", "256", "106", "106"};
+    bool ok = benchmark_test_fixture(root);
+    for (size_t i = 0; ok && i < sizeof backends / sizeof *backends; ++i) {
+        const char *run[] = {"run", "--operation", names, "--backend", backends[i], "--bits", bits[i],
+                             "--samples", "3", "--timeout", "15", "--mode", "cold"};
+        ok = benchmark_test_command(root, run, sizeof run / sizeof *run, 0, NULL);
+    }
+    sqlite_t *db = ok ? benchmark_test_open(root) : NULL;
+    ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_result WHERE outcome='pass'") == 12 &&
+         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample") == 36 &&
+         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_result WHERE outcome<>'pass'") == 0 &&
+         benchmark_test_integer(db,
+             "SELECT count(*) FROM benchmark_result WHERE backend IN ('mpc','qcomplex') AND "
+             "complex_mask=CASE operation WHEN 'appell_F4' THEN 31 ELSE 63 END") == 6 && ok;
+    sqlite_close(db);
+    ok = test_checks_finish(root) && ok;
+    TEST_ASSERT_TRUE(ok, "Appell workloads retain complex parameters and x inside every backend's admitted series range");
 }
 
 static bool benchmark_test_stats_fixture(const string_t *root)
@@ -597,6 +637,7 @@ static void test_benchmarks_complex_inputs(void)
 static void test_benchmarks_integer_inputs(void)
 {
     string_t *root = test_checks_root(), *out = NULL, *wide_arguments = NULL;
+    bool proof_supported = false;
     const char *sync[] = {"sync"};
     bool ok = benchmark_test_fixture(root) && benchmark_test_command(root, sync, 1, 0, NULL);
     sqlite_t *db = benchmark_test_open(root);
@@ -622,17 +663,40 @@ static void test_benchmarks_integer_inputs(void)
             ok = num_bit_length(other) == 512 && num_eq(gcd, expected);
             num_destroy(&expected); num_destroy(&gcd); num_destroy(&other);
         }
+        if (ok && i == 2) {
+            errno = 0;
+            number_primality_t decision = num_prove_prime(value);
+            ok = decision != NUMBER_PRIMALITY_UNKNOWN || errno == 0;
+            proof_supported = decision != NUMBER_PRIMALITY_UNKNOWN;
+            number_t result = checks_benchmarks_test_unary("prove_prime", value);
+            number_t expected = num_create_from_long(decision);
+            ok = (proof_supported ? num_is_exact(result) && num_is_integer(result) && num_eq(result, expected) :
+                  !num_is_valid(result) && errno == ENOTSUP) && ok;
+            num_destroy(&expected); num_destroy(&result);
+        }
         num_destroy(&value);
         string_free(first); string_free(text);
         sqlite_stmt_reset(query);
     }
     sqlite_stmt_finalize(query); sqlite_close(db);
+    number_t small = num_create_from_long(17), composite = num_create_from_long(15);
+    number_t proved = checks_benchmarks_test_unary("prove_prime", small);
+    number_t rejected = checks_benchmarks_test_unary("prove_prime", composite);
+    ok = num_eq(proved, NUM_ONE) && num_eq(rejected, NUM_ZERO) && ok;
+    num_destroy(&proved); num_destroy(&rejected); num_destroy(&small); num_destroy(&composite);
+    errno = 0;
+    number_t invalid = checks_benchmarks_test_unary("prove_prime", NUM_NAN);
+    ok = !num_is_valid(invalid) && errno == EINVAL && ok;
+    num_destroy(&invalid);
     const char *run[] = {"run", "--backend", "exact-integer", "--samples", "3", "--timeout", "3"};
     ok = ok && benchmark_test_command(root, run, 7, 0, NULL);
     db = benchmark_test_open(root);
     ok = db && benchmark_test_integer(db,
-        "SELECT count(*) FROM benchmark_result WHERE outcome = 'pass'") == 35 &&
-        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample") == 105 &&
+        "SELECT count(*) FROM benchmark_result WHERE outcome = 'pass'") == 38 + proof_supported &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample") == 3 * (38 + proof_supported) &&
+        benchmark_test_integer(db,
+            "SELECT count(*) FROM benchmark_result WHERE operation='prove_prime' AND outcome='unsupported'") ==
+            !proof_supported &&
         benchmark_test_integer(db,
             "SELECT count(*) FROM benchmark_result AS r JOIN benchmark_operation AS o ON o.name = r.operation\n"
             "LEFT JOIN benchmark_workload AS w ON w.operation = r.operation AND w.backend = r.backend\n"
@@ -670,19 +734,19 @@ static void test_benchmarks_fraction_inputs(void)
         string_t **parts = arguments ? string_split(arguments, ",", &parts_count) : NULL;
         number_t value = parts_count ? num_create_from_text(parts[0]) : NUM_NAN;
         number_t numerator = {0}, denominator = {0};
-        ok = parts && num_is_exact(value) && !num_is_integer(value) &&
+        ok = parts && parts_count <= 3 && num_is_exact(value) && !num_is_integer(value) &&
              num_get_fraction_parts(value, &numerator, &denominator) &&
              num_bit_length(numerator) == 1024 && num_bit_length(denominator) == 521;
         num_destroy(&numerator); num_destroy(&denominator); num_destroy(&value);
-        if (ok && parts_count == 2) {
-            string_trim(parts[1]);
-            value = num_create_from_text(parts[1]);
+        for (size_t part = 1; ok && part < parts_count; ++part) {
+            string_trim(parts[part]);
+            value = num_create_from_text(parts[part]);
             if (num_is_integer(value)) {
                 number_t five = num_create_from_long(5);
                 ok = num_eq(value, five);
                 num_destroy(&five);
             } else {
-                ok = num_get_fraction_parts(value, &numerator, &denominator) &&
+                ok = part == 1 && num_get_fraction_parts(value, &numerator, &denominator) &&
                      num_bit_length(numerator) == 384 && num_bit_length(denominator) == 896;
             }
             num_destroy(&numerator); num_destroy(&denominator); num_destroy(&value);
@@ -690,7 +754,7 @@ static void test_benchmarks_fraction_inputs(void)
         string_split_free(parts, parts_count); string_free(arguments);
         ++count;
     }
-    ok = ok && step == SQLITE_STEP_DONE && count == 10;
+    ok = ok && step == SQLITE_STEP_DONE && count == 12;
     num_set_default_prec_bits(saved);
     sqlite_stmt_finalize(rows);
     rows = db ? sqlite_stmt_prepare(db,
@@ -703,8 +767,8 @@ static void test_benchmarks_fraction_inputs(void)
     ok = ok && benchmark_test_command(root, run, 7, 0, NULL);
     db = benchmark_test_open(root);
     ok = db && benchmark_test_integer(db,
-        "SELECT count(*) FROM benchmark_result WHERE outcome = 'pass'") == 10 &&
-        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample") == 30 &&
+        "SELECT count(*) FROM benchmark_result WHERE outcome = 'pass'") == 12 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample") == 36 &&
         benchmark_test_integer(db,
             "SELECT count(*) FROM benchmark_result AS r\n"
             "LEFT JOIN benchmark_workload AS w ON w.operation = r.operation AND w.backend = r.backend\n"
@@ -712,7 +776,7 @@ static void test_benchmarks_fraction_inputs(void)
         benchmark_test_integer(db,
             "SELECT count(*) FROM benchmark_result\n"
             "WHERE arguments_display IS NOT NULL AND arguments_display LIKE '%⁄%'\n"
-            "  AND arguments_display LIKE '%⁹⁷¹%' AND arguments LIKE '%/%'") == 10 && ok;
+        "  AND arguments_display LIKE '%⁹⁷¹%' AND arguments LIKE '%/%'") == 12 && ok;
     sqlite_close(db);
     const char *stats[] = {"stats", "--backend", "exact-fraction", "--format=markdown"};
     ok = ok && benchmark_test_command(root, stats, 4, 0, &out) &&
@@ -840,7 +904,7 @@ static void test_benchmarks_display_migration(void)
         "SELECT count(*) FROM benchmark_workload WHERE operation='chebyshev_Tn' AND arguments='3,2'") == 1 &&
         benchmark_test_integer(db,
         "SELECT count(*) FROM benchmark_operation WHERE name IN ('chebyshev_t','chebyshev_u','hermite_h')") == 0 &&
-        benchmark_test_integer(db, "PRAGMA user_version") == 4;
+        benchmark_test_integer(db, "PRAGMA user_version") == 5;
     sqlite_close(db);
     const char *report[] = {"report", "1"};
     string_t *out = NULL;
@@ -1012,7 +1076,7 @@ static bool benchmark_test_terminal(const string_t *root, unsigned columns, bool
         if (terminal > STDERR_FILENO) close(terminal);
         close(master);
         execl(MARS_CHECKS_PROGRAM_PATH, MARS_CHECKS_PROGRAM_PATH, "bench-db", "run", "--operation", "sin",
-              "--samples", "3", "--timeout", "3", (char *)NULL);
+              "--samples", "3", "--timeout", "3", "--no-references", (char *)NULL);
         _exit(121);
     }
     char bytes[65536];
@@ -1064,28 +1128,244 @@ static void test_benchmarks_api_coverage(void)
     const char *sync[] = {"sync"};
     bool ok = benchmark_test_fixture(root) && benchmark_test_command(root, sync, 1, 0, NULL);
     string_t *path = checks_path(repository, "include/number-t.h"), *header = checks_read(path);
-    const char *begin = header ? strstr(string_c_str(header), "number_t num_neg(") : NULL;
-    const char *close = begin ? strstr(begin, "/** @} */") : NULL;
-    string_t *region = close ? checks_slice(header, (size_t)(begin - string_c_str(header)),
-                                             (size_t)(close - begin + 1)) : NULL;
-    checks_strings_t *functions = region ? checks_header_functions(region) : NULL;
     sqlite_t *db = benchmark_test_open(root);
     sqlite_stmt_t *find = db ? sqlite_stmt_prepare(db, "SELECT name FROM benchmark_operation WHERE name = ?1") : NULL;
-    ok = ok && functions && find;
-    for (size_t i = 0; ok && i < checks_strings_count(functions); ++i) {
-        const string_t *name = checks_strings_get(functions, i);
-        const char *text = string_c_str(name);
-        if (strncmp(text, "num_", 4) || checks_equal(name, "num_factors_free") || string_ends_with(name, "_slow"))
-            continue;
-        ok = sqlite_stmt_bind_text(find, 1, text + 4) && sqlite_stmt_step(find) == SQLITE_STEP_ROW;
-        if (!ok) fprintf(stderr, "Missing mathematical benchmark: %s\n", text);
-        sqlite_stmt_reset(find);
+    ok = ok && header && find;
+    const char *groups[] = {"Arithmetic", "Elementary functions", "Special functions"};
+    size_t checked = 0;
+    for (size_t group = 0; header && find && group < sizeof groups / sizeof *groups; ++group) {
+        string_t *marker = string_sprintf("@name %s", groups[group]);
+        const char *begin = marker ? strstr(string_c_str(header), string_c_str(marker)) : NULL;
+        begin = begin ? strstr(begin, "*/") : NULL;
+        if (begin) begin += 2;
+        const char *close = begin ? strstr(begin, "/** @} */") : NULL;
+        string_t *region = close ? checks_slice(header, (size_t)(begin - string_c_str(header)),
+                                                 (size_t)(close - begin)) : NULL;
+        checks_strings_t *functions = region ? checks_header_functions(region) : NULL;
+        ok = functions && checks_strings_count(functions) > 0 && ok;
+        for (size_t i = 0; functions && i < checks_strings_count(functions); ++i) {
+            const char *text = string_c_str(checks_strings_get(functions, i));
+            if (strncmp(text, "num_", 4)) continue;
+            bool found = sqlite_stmt_bind_text(find, 1, text + 4) && sqlite_stmt_step(find) == SQLITE_STEP_ROW;
+            if (!found) fprintf(stderr, "Missing mathematical benchmark in %s: %s\n", groups[group], text);
+            ok = found && ok;
+            ++checked;
+            sqlite_stmt_reset(find);
+        }
+        checks_strings_free(functions); string_free(region); string_free(marker);
     }
+    ok = checked > 150 && ok;
+    test_detail_output("checked %zu arithmetic, elementary and special-function declarations", checked);
     sqlite_stmt_finalize(find); sqlite_close(db);
-    checks_strings_free(functions);
-    string_free(region); string_free(path); string_free(header); string_free(repository);
+    string_free(path); string_free(header); string_free(repository);
     ok = test_checks_finish(root) && ok;
-    TEST_ASSERT_TRUE(ok, "every public numeric mathematical operation has a stable benchmark catalogue entry");
+    TEST_ASSERT_TRUE(ok, "public arithmetic, elementary and special functions have stable benchmark catalogue entries");
+}
+
+static void test_benchmarks_reference_documentation(void)
+{
+    string_t *root = test_checks_root(), *out = NULL;
+    bool ok = benchmark_test_stats_fixture(root);
+    sqlite_t *db = benchmark_test_open(root);
+    ok = db && sqlite_exec_cstr(db,
+        "UPDATE benchmark_run SET reference_sha256='recorded-reference-worker' WHERE id=1;\n"
+        "INSERT INTO benchmark_result(run_id,operation,backend,bits,arguments,complex_mask,sequence,outcome,median_ns)\n"
+        "VALUES (1,'add','mpfr',256,'0.7,0.7',0,20,'pass',100),\n"
+        "       (1,'add','mpc',256,'0.7,0.7',3,21,'pass',200),\n"
+        "       (1,'gcd','exact-integer',0,'17,5',0,22,'pass',1000),\n"
+        "       (1,'mul','exact-fraction',0,'1/3,1/5',0,23,'pass',3000),\n"
+        "       (1,'exp','mpfr',256,'0.7',0,24,'pass',100);\n"
+        "INSERT INTO benchmark_reference_result(run_id,operation,backend,bits,library,version,method,outcome,median_ns,"
+        "timing_outlier,sample_count) VALUES\n"
+        "(1,'add','mpfr',256,'MPFR','fixture-real','direct','pass',50,0,7),\n"
+        "(1,'add','mpc',256,'MPC','fixture-complex','direct','pass',250,1,7),\n"
+        "(1,'gcd','exact-integer',0,'GMP','fixture-integer','direct','pass',2000,0,7),\n"
+        "(1,'mul','exact-fraction',0,'GMP','fixture-rational','direct','mismatch',2000,0,7),\n"
+        "(1,'exp','mpfr',256,'MPFR','fixture-real','direct','pass',0,0,7)") && ok;
+    sqlite_close(db);
+    const char *report[] = {"report", "1"};
+    ok = ok && benchmark_test_command(root, report, 2, 0, &out) &&
+        string_find(out, "### Independent library comparisons") >= 0 &&
+        string_find(out, "| MARS | MPFR | MARS/MPFR |") >= 0 && string_find(out, "2.000×") >= 0 &&
+        string_find(out, "| MARS | MPC | MARS/MPC |") >= 0 && string_find(out, "0.800× †") >= 0 &&
+        string_find(out, "| MARS | GMP | MARS/GMP |") >= 0 && string_find(out, "0.500×") >= 0 &&
+        string_find(out, "fixture-integer; direct") >= 0 && string_find(out, "fixture-complex; direct") >= 0 &&
+        string_find(out, "fixture-rational; direct; accuracy mismatch") >= 0 &&
+        string_find(out, "1.500×") < 0 && string_find(out, "inf×") < 0 && string_find(out, "nan×") < 0;
+    string_free(out); out = NULL;
+    static const char *const paths[] = {"docs/benchmarks.md", "docs/number.md", "docs/qfloat.md", "docs/qcomplex.md"};
+    const char *document = "unchanged prefix\n<!-- MARS-BENCHMARKS:BEGIN -->old\n<!-- MARS-BENCHMARKS:END -->\nunchanged suffix\n";
+    for (unsigned i = 0; ok && i < 4; ++i) ok = test_checks_write(root, paths[i], document);
+    const char *update[] = {"update-docs", "1"};
+    ok = ok && benchmark_test_command(root, update, 2, 0, NULL);
+    for (unsigned i = 0; ok && i < 4; ++i) {
+        string_t *path = checks_path(root, paths[i]), *text = checks_read(path);
+        ok = text && string_starts_with(text, "unchanged prefix") && string_find(text, "unchanged suffix") >= 0 &&
+             string_find(text, "Independent library comparisons") >= 0;
+        if (ok && i < 2) ok = string_find(text, "2.000×") >= 0 && string_find(text, "0.500×") >= 0;
+        if (ok && i == 2) ok = string_find(text, "No independent reference timings") >= 0;
+        string_free(text); string_free(path);
+    }
+    db = benchmark_test_open(root);
+    ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_result") == 5 &&
+        benchmark_test_integer(db, "SELECT timing_outlier FROM benchmark_reference_result WHERE library='MPC'") == 1 && ok;
+    sqlite_close(db);
+    ok = test_checks_finish(root) && ok;
+    TEST_ASSERT_TRUE(ok, "Markdown publishes same-run reference timings and ratios without inventing mismatched or zero ratios");
+}
+
+static void test_benchmarks_reference_measurements(void)
+{
+    string_t *worker = string_sprintf("%s-reference", MARS_CHECKS_PROGRAM_PATH);
+    if (!worker || !checks_is_file(worker)) {
+        string_free(worker);
+        TEST_SKIP("Optional direct-reference worker was not built");
+        return;
+    }
+    string_t *root = test_checks_root(), *repository = checks_text(MARS_CHECKS_ROOT_DIR);
+    bool ok = benchmark_test_fixture(root);
+    string_t *source_path = checks_path(repository, MARS_CHECKS_LIBRARY_PATH);
+    string_t *destination_path = checks_path(root, MARS_CHECKS_LIBRARY_PATH);
+    file_t *source = file_new(source_path), *destination = file_new(destination_path);
+    ok = source && destination && file_copy(source, destination, true) && ok;
+    file_free(source); file_free(destination); string_free(source_path); string_free(destination_path);
+    string_t *setting = string_sprintf("MARS_BENCH_REFERENCE_WORKER=%s", string_c_str(worker));
+    const char *environment[] = {string_c_str(setting)};
+    const char *retain[] = {"retention", "--raw-runs", "20"};
+    ok = ok && benchmark_test_command(root, retain, 3, 0, NULL);
+    const char *backends[] = {"number-double", "qfloat", "qcomplex", "mpfr", "mpc", "exact-integer", "exact-fraction"};
+    const char *bits[] = {"53", "106", "106", "256", "256", NULL, NULL};
+    for (unsigned i = 0; ok && i < 7; ++i) {
+        const char *run[] = {"run", "--operation", "add,neg", "--backend", backends[i], "--samples", "3",
+                             "--bits", bits[i]};
+        string_t *summary = NULL;
+        ok = benchmark_test_environment(root, run, bits[i] ? 9 : 7, 0, &summary, environment, 1, NULL) && summary &&
+             string_find(summary, "2 matched, 0 result mismatches, 0 failed, 0 timed out, 0 unavailable") >= 0;
+        string_free(summary);
+    }
+    sqlite_t *db = benchmark_test_open(root);
+    ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_result WHERE outcome='pass'") == 14 &&
+         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_sample") == 42 &&
+         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_run WHERE length(reference_sha256)=64") == 7 &&
+         benchmark_test_integer(db, "SELECT count(DISTINCT library) FROM benchmark_reference_result") == 3 &&
+         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_result WHERE version='unavailable'") == 0 && ok;
+    sqlite_close(db);
+    const char *cold[] = {"run", "--operation", "add", "--backend", "mpfr", "--bits", "256", "--samples", "3", "--mode", "cold"};
+    const char *changing[] = {"run", "--operation", "add", "--backend", "mpc", "--bits", "256", "--samples", "3", "--mode", "changing"};
+    ok = ok && benchmark_test_environment(root, cold, 11, 0, NULL, environment, 1, NULL) &&
+        benchmark_test_environment(root, changing, 11, 0, NULL, environment, 1, NULL);
+    db = benchmark_test_open(root);
+    ok = db && benchmark_test_integer(db,
+        "SELECT count(*) FROM benchmark_reference_result WHERE outcome='pass' AND iterations=1") == 2 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_sample") == 48 && ok;
+    sqlite_close(db);
+    const char *plain[] = {"run", "--operation", "add", "--backend", "mpfr", "--bits", "256", "--samples", "3", "--no-references"};
+    ok = ok && benchmark_test_environment(root, plain, 10, 0, NULL, environment, 1, NULL);
+    db = benchmark_test_open(root);
+    ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_result") == 16 &&
+        benchmark_test_integer(db, "SELECT reference_sha256='' FROM benchmark_run ORDER BY id DESC LIMIT 1") == 1 && ok;
+    ok = db && sqlite_exec_cstr(db,
+        "UPDATE benchmark_run SET status='interrupted',finished_utc=NULL WHERE id=1;\n"
+        "DELETE FROM benchmark_reference_sample WHERE run_id=1 AND operation='neg';\n"
+        "DELETE FROM benchmark_reference_result WHERE run_id=1 AND operation='neg';\n"
+        "DELETE FROM benchmark_sample WHERE run_id=1 AND operation='neg';\n"
+        "UPDATE benchmark_result SET outcome='pending' WHERE run_id=1 AND operation='neg'") && ok;
+    sqlite_close(db);
+    const char *resume[] = {"run", "--resume", "1"};
+    ok = ok && benchmark_test_environment(root, resume, 3, 0, NULL, environment, 1, NULL);
+    const char *unavailable[] = {"run", "--operation", "appell_F2", "--backend", "mpfr", "--bits", "256", "--samples", "3"};
+    ok = ok && benchmark_test_environment(root, unavailable, 9, 0, NULL, environment, 1, NULL);
+    db = benchmark_test_open(root);
+    ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_result") == 17 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_sample") == 48 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_result "
+                                  "WHERE operation='appell_F2' AND outcome='unsupported' AND version<>'unavailable'") == 1 &&
+        sqlite_exec_cstr(db, "CREATE TRIGGER refuse_reference BEFORE INSERT ON benchmark_reference_result "
+                            "BEGIN SELECT RAISE(ABORT,'reference checkpoint fixture'); END") && ok;
+    sqlite_close(db);
+    ok = ok && benchmark_test_environment(root, cold, 11, 1, NULL, environment, 1, NULL);
+    db = benchmark_test_open(root);
+    ok = db && benchmark_test_integer(db, "SELECT outcome='pending' FROM benchmark_result "
+                                        "WHERE run_id=(SELECT max(id) FROM benchmark_run)") == 1 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample "
+                                  "WHERE run_id=(SELECT max(id) FROM benchmark_run)") == 0 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_result") == 17 && ok;
+    sqlite_close(db);
+    string_free(setting); string_free(worker); string_free(repository);
+    ok = test_checks_finish(root) && ok;
+    TEST_ASSERT_TRUE(ok, "reference workers match inputs, resume safely and checkpoint both observations atomically");
+}
+
+static void test_benchmarks_reference_bit_not(void)
+{
+    string_t *worker = string_sprintf("%s-reference", MARS_CHECKS_PROGRAM_PATH);
+    if (!worker || !checks_is_file(worker)) {
+        string_free(worker);
+        TEST_SKIP("Optional direct-reference worker was not built");
+        return;
+    }
+    string_t *root = test_checks_root();
+    bool ok = benchmark_test_fixture(root);
+    static const char *const inputs[] = {
+        "0", "1", "8", "18446744073709551616", "340282366920938463463374607431768211455"
+    };
+    for (size_t i = 0; ok && i < sizeof inputs / sizeof *inputs; ++i) {
+        checks_strings_t *arguments = checks_strings_new();
+        checks_strings_add(arguments, checks_text("env"));
+        checks_strings_add(arguments, string_sprintf("MARS_ROOT=%s", string_c_str(root)));
+        checks_strings_add(arguments, string_sprintf("MARS_HOME=%s", string_c_str(root)));
+        checks_strings_add(arguments, string_clone(worker));
+        const char *const options[] = {"bench-db", "measure", "bit_not", "exact-integer", "0", "3", inputs[i], "cold"};
+        for (size_t j = 0; j < sizeof options / sizeof *options; ++j)
+            checks_strings_add(arguments, checks_text(options[j]));
+        string_t *output = NULL, *errors = NULL;
+        int status = -1;
+        ok = checks_process_run(arguments, root, 10, &output, &errors, &status) && status == 0 && output &&
+             string_starts_with(output, "reference GMP ") && string_find(output, " composition\n") >= 0;
+        if (!ok) fprintf(stderr, "Significant-width complement reference failed for %s (%d): %s\n%s\n",
+                         inputs[i], status, output ? string_c_str(output) : "", errors ? string_c_str(errors) : "");
+        string_free(output); string_free(errors); checks_strings_free(arguments);
+    }
+    string_free(worker);
+    ok = test_checks_finish(root) && ok;
+    TEST_ASSERT_TRUE(ok, "GMP reference complements the same significant bits as MARS, including zero and wide inputs");
+}
+
+typedef struct {
+    const char *name;
+    const char *format;
+} benchmark_expression_template_t;
+
+static int benchmark_expression_compare(const void *name, const void *entry)
+{
+    return strcmp(name, ((const benchmark_expression_template_t *)entry)->name);
+}
+
+/* Existing expression operators describe these API compositions without introducing parser aliases. */
+static string_t *benchmark_test_expression(const char *name, const char *arguments)
+{
+    static const benchmark_expression_template_t templates[] = {
+        {"addmul", "(%s)+(%s)*(%s)"},
+        {"divexact", "(%s)/(%s)"},
+        {"divmod_round", "divmod(%s,%s,%s)"},
+        {"exp10", "10^(%s)"},
+        {"exp2", "2^(%s)"},
+        {"expm1", "exp(%s)-1"},
+        {"log1p", "ln(1+(%s))"},
+        {"log2", "ln(%s)/ln(2)"},
+        {"submul", "(%s)-(%s)*(%s)"}
+    };
+    const benchmark_expression_template_t *entry = bsearch(name, templates, sizeof templates / sizeof *templates,
+                                                           sizeof *templates, benchmark_expression_compare);
+    if (!entry) return NULL;
+    string_t *text = string_new_with(arguments);
+    size_t count = 0;
+    string_t **parts = text ? string_split(text, ",", &count) : NULL;
+    string_t *result = parts && count > 0 && count <= 3 ? string_sprintf(entry->format,
+        string_c_str(parts[0]), count > 1 ? string_c_str(parts[1]) : "",
+        count > 2 ? string_c_str(parts[2]) : "") : NULL;
+    string_split_free(parts, count); string_free(text);
+    return result;
 }
 
 static void test_benchmarks_expression_coverage(void)
@@ -1110,8 +1390,9 @@ static void test_benchmarks_expression_coverage(void)
         if (!strcmp(name, "pow_integer")) callable = "pow";
         if (!strncmp(name, "lerch_phi_", 10)) callable = "lerch_phi";
         if (!strncmp(name, "lambert_S_", 10)) callable = "lambert_S";
-        string_t *source = string_sprintf("%s(%s%s)", callable, sqlite_stmt_column_text(rows, 1),
-                                           component ? ",0" : "");
+        string_t *source = benchmark_test_expression(name, sqlite_stmt_column_text(rows, 1));
+        if (!source) source = string_sprintf("%s(%s%s)", callable, sqlite_stmt_column_text(rows, 1),
+                                               component ? ",0" : "");
         if (!strcmp(name, "lambert_S_unit_circle")) {
             string_free(source);
             source = string_sprintf("real_part(lambert_S(-1,exp(2i*(%s)),1,1,-1,1000))",
@@ -1207,7 +1488,8 @@ static void test_benchmarks_documentation(void)
                 string_find(source, "### number / multi-precision complex floating point\n") >= 0 &&
                 string_find(source, "### number / unrestricted integer\n") >= 0 &&
                 string_find(source, "### number / unrestricted fraction\n") >= 0 &&
-                string_find(source, "GMP rational arithmetic (MPQ)") >= 0 &&
+                string_find(source, "native exact rational arithmetic") >= 0 &&
+                string_find(source, "GMP rational arithmetic (MPQ)") < 0 &&
                 string_find(source, "16384-bit") >= 0 && string_find(source, "1 234.567 s") >= 0 &&
                 string_find(source, "1,234.567 s") < 0 && string_find(source, "4096 bits") >= 0 &&
                 string_find(source, "4 096 bits") < 0 && string_find(source, "16 384-bit") < 0 &&
@@ -1308,7 +1590,7 @@ static void test_benchmarks_retention_policy(void)
     sqlite_t *db = benchmark_test_open(root);
     ok = db && benchmark_test_integer(db,
         "SELECT count(*) FROM benchmark_retention WHERE max_mib=2 AND keep_runs=3 AND max_days=30 AND raw_runs=3") == 1 &&
-        benchmark_test_integer(db, "PRAGMA user_version") == 4 && ok;
+        benchmark_test_integer(db, "PRAGMA user_version") == 5 && ok;
     sqlite_close(db);
     ok = test_checks_finish(root) && ok;
     TEST_ASSERT_TRUE(ok,
@@ -1319,12 +1601,22 @@ static void test_benchmarks_retention_expiry(void)
 {
     string_t *root = test_checks_root();
     bool ok = benchmark_test_retention_fixture(root, 10, 0);
+    sqlite_t *db = benchmark_test_open(root);
+    ok = db && sqlite_exec_cstr(db,
+        "INSERT INTO benchmark_reference_result(run_id,operation,backend,bits,library,version,method,outcome,"
+        "median_ns,sample_count,timing_outlier,baseline_median_ns) "
+        "SELECT run_id,operation,backend,bits,'MPFR','fixture','direct',outcome,2000,3,timing_outlier,1200 "
+        "FROM benchmark_result;\n"
+        "INSERT INTO benchmark_reference_sample SELECT * FROM benchmark_sample") && ok;
+    sqlite_close(db);
     const char *age[] = {"retention", "--max-days", "30", "--raw-runs", "2"};
     ok = ok && benchmark_test_command(root, age, 5, 0, NULL);
-    sqlite_t *db = benchmark_test_open(root);
+    db = benchmark_test_open(root);
     ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_run") == 8 &&
         benchmark_test_integer(db, "SELECT min(id) FROM benchmark_run") == 3 &&
-        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample") == 6 && ok;
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample") == 6 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_result") == 8 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_sample") == 6 && ok;
     sqlite_close(db);
     const char *count[] = {"retention", "--keep-runs", "4"};
     ok = ok && benchmark_test_command(root, count, 3, 0, NULL);
@@ -1335,6 +1627,10 @@ static void test_benchmarks_retention_expiry(void)
         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_result WHERE sample_count=3 AND median_ns=1500") == 4 &&
         benchmark_test_integer(db, "SELECT timing_outlier FROM benchmark_result WHERE run_id=9") == 1 &&
         benchmark_test_integer(db, "SELECT baseline_median_ns FROM benchmark_result WHERE run_id=9") == 1000 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_result WHERE median_ns=2000") == 4 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_sample") == 6 &&
+        benchmark_test_integer(db, "SELECT timing_outlier FROM benchmark_reference_result WHERE run_id=9") == 1 &&
+        benchmark_test_integer(db, "SELECT baseline_median_ns FROM benchmark_reference_result WHERE run_id=9") == 1200 &&
         benchmark_test_integer(db, "SELECT count(*) FROM pragma_foreign_key_check") == 0 && ok;
     sqlite_close(db);
     ok = test_checks_finish(root) && ok;
@@ -1483,7 +1779,10 @@ static void test_benchmarks_retention_lock_and_migration(void)
     string_t *root = test_checks_root();
     bool ok = benchmark_test_stats_fixture(root);
     sqlite_t *db = benchmark_test_open(root);
-    ok = db && sqlite_exec_cstr(db, "DROP TABLE benchmark_retention; PRAGMA user_version=1") && ok;
+    ok = db && sqlite_exec_cstr(db,
+        "DROP TABLE benchmark_retention; DROP TABLE benchmark_reference_sample; "
+        "DROP TABLE benchmark_reference_result; ALTER TABLE benchmark_run DROP COLUMN reference_sha256; "
+        "PRAGMA user_version=1") && ok;
     sqlite_close(db);
     const char *sync[] = {"sync"};
     ok = ok && benchmark_test_command(root, sync, 1, 0, NULL);
@@ -1495,7 +1794,8 @@ static void test_benchmarks_retention_lock_and_migration(void)
     ok = ok && benchmark_test_command(root, configure, 3, 1, NULL) && benchmark_test_command(root, prune, 1, 1, NULL);
     file_free(lock);
     db = benchmark_test_open(root);
-    ok = db && benchmark_test_integer(db, "PRAGMA user_version") == 4 &&
+    ok = db && benchmark_test_integer(db, "PRAGMA user_version") == 5 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_run WHERE reference_sha256=''") == 2 &&
         benchmark_test_integer(db, "SELECT keep_runs FROM benchmark_retention") == 20 &&
         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_result") == 8 &&
         benchmark_test_integer(db, "SELECT timing_outlier FROM benchmark_result WHERE operation='hypergeometric_pFq'") == 1 && ok;
@@ -1603,6 +1903,10 @@ void test_checks_benchmark_cases(void)
     TEST_RUN_IN_GROUP(test_benchmarks_precision, tests, "benchmark,precision");
     TEST_RUN_IN_GROUP(test_benchmarks_api_coverage, tests, "benchmark,coverage");
     TEST_RUN_IN_GROUP(test_benchmarks_inverse_measurements, tests, "benchmark,inverse,precision");
+    TEST_RUN_IN_GROUP(test_benchmarks_appell_measurements, tests, "benchmark,appell,precision");
+    TEST_RUN_IN_GROUP(test_benchmarks_reference_measurements, tests, "benchmark,reference,precision");
+    TEST_RUN_IN_GROUP(test_benchmarks_reference_bit_not, tests, "benchmark,reference,integer");
+    TEST_RUN_IN_GROUP(test_benchmarks_reference_documentation, tests, "benchmark,reference,markdown");
     TEST_RUN_IN_GROUP(test_benchmarks_expression_coverage, tests, "benchmark,expression,coverage");
     TEST_RUN_IN_GROUP(test_benchmarks_measurements, tests, "benchmark,timing");
     TEST_RUN_IN_GROUP(test_benchmarks_protocols, tests, "benchmark,timing,protocol");

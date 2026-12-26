@@ -59,6 +59,7 @@ int checks_benchmarks(const string_t *root, int argc, char **argv)
              "  --timeout SECONDS            Hard per-case deadline, 1..300 (default 15).\n"
              "  --resume RUN                 Continue pending cases of an interrupted run.\n"
              "  --verbose                    List every case instead of compact live progress.\n"
+             "  --no-references              Measure native profiles without the optional direct-library worker.\n"
              "bench-db report [RUN]     Print Markdown from one complete run.\n"
              "bench-db update-docs [RUN] Refresh marked tables from that same stored run.\n"
              "bench-db retention        Show the stored history and storage limits without changing them.\n"

@@ -3,7 +3,7 @@
  * @brief Native continuation shared by selected scalar and Cartesian inverse families.
  *
  * A direct profile table chooses the forward pair, real germ and fallback anchor. Adaptive straight
- * target segments retain the accepted branch while native Newton corrections refine its digits.
+ * target segments retain the accepted branch before progressively wider native Newton corrections refine its digits.
  * Two independently guarded solves must round alike. This is the compatibility continuation path;
  * specialised enclosure kernels remain preferred where their admitted domains apply.
  */
@@ -53,9 +53,9 @@ static number_t zeta_second(number_t x, number_t parameter)
     size_t precision = num_get_effective_prec_bits(x);
     number_t scale = num_abs(x);
     if (num_lt(scale, NUM_ONE)) scale = NUM_ONE;
-    /* At twice the root budget, a centred step of roughly2^(-work/4) leaves more than
-     * the root budget in both truncation and differenced forward rounding. This derivative
-     * proposes Newton corrections only; the original forward residual also decides acceptance. */
+    /* A centred step near 2^(-work/4) balances truncation and differenced rounding.
+     * The slope proposes corrections; it need not have the root's full precision.
+     * The original forward residual and independent guarded solves decide acceptance. */
     number_t h = num_ldexp(scale, -(long)(precision / 4 + 8));
     number_t high = num_zetap(num_add(x, h)), low = num_zetap(num_sub(x, h));
     return number_scope_result(&scope, num_div(num_sub(high, low), num_mul(NUM_TWO, h)));
@@ -173,12 +173,14 @@ static number_t solve(number_t original, number_t original_parameter, const inve
                         size_t goal)
 {
     NUM_SCOPE(scope);
-    size_t working = profile->second_derivative ? 2 * goal + 128 : goal + 96;
-    if (working > 8192) { errno = ERANGE; return (number_t){0}; }
-    number_t target = cartesian(original, working), parameter = num_const_prec(original_parameter, working);
+    size_t guard = profile->second_derivative ? 128 : 96;
+    if (goal > 8192 - guard) { errno = ERANGE; return (number_t){0}; }
     number_t original_real = num_real_part(original);
     number_t distance = num_abs(num_sub(original_real, NUM_ONE));
-    size_t seed_precision = !num_is_zero(distance) && num_get_exponent2(distance) < -32 ? working : 64;
+    bool near_one = !num_is_zero(distance) && num_get_exponent2(distance) < -32;
+    size_t path_goal = near_one || goal <= 192 ? goal : 96, working = path_goal + guard;
+    number_t target = cartesian(original, working), parameter = num_const_prec(original_parameter, working);
+    size_t seed_precision = near_one ? working : 64;
     number_t real_target = num_const_prec(original_real, seed_precision);
     number_t real_parameter = num_const_prec(num_real_part(original_parameter), 64);
     number_t seed = profile->seed(real_target, real_parameter);
@@ -195,7 +197,7 @@ static number_t solve(number_t original, number_t original_parameter, const inve
         if (!num_is_finite(slope) || num_is_zero(slope)) break;
         number_t predictor = num_div(num_ldexp(num_mul_long(delta, (long)(next - position)), -32), slope);
         number_t limit = num_add(NUM_ONE, num_mul_long(num_abs(predictor), 8));
-        number_t candidate = advance(profile, point, stage, parameter, num_add(point, predictor), limit, goal);
+        number_t candidate = advance(profile, point, stage, parameter, num_add(point, predictor), limit, path_goal);
         if (!num_is_finite(candidate)) {
             if (!number_work_poll()) return (number_t){0};
             step /= 2;
@@ -204,8 +206,24 @@ static number_t solve(number_t original, number_t original_parameter, const inve
         }
         point = candidate;
         position = next;
-        if (position == end) return number_scope_result(&scope, point);
+        if (position == end) break;
         if (step < end / 4) step *= 2;
+    }
+    if (position == end) {
+        /* Branch tracing needs a reliable local root, not the final thousands of bits.
+         * Recapture both original sources at every wider stage. The endpoint retains
+         * the full correction/residual checks and the independent wider solve. */
+        for (size_t budget = path_goal; budget < goal;) {
+            budget = budget > goal / 2 ? goal : budget * 2;
+            working = budget + guard;
+            target = cartesian(original, working);
+            parameter = num_const_prec(original_parameter, working);
+            point = cartesian(point, working);
+            number_t limit = num_add(NUM_ONE, num_abs(point));
+            point = advance(profile, point, target, parameter, point, limit, budget);
+            if (!num_is_finite(point)) return (number_t){0};
+        }
+        return number_scope_result(&scope, point);
     }
     errno = ERANGE;
     return (number_t){0};

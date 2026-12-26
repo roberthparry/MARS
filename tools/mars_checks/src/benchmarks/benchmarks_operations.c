@@ -5,6 +5,7 @@
  * Inputs stay in the real domain for real backends. Complex profiles perturb permitted operands while keeping
  * polynomial degrees and branch orders real. Small signature adapters cover integer orders and vector arguments;
  * these are not substitutes for the library algorithms. Unsupported direct backends remain explicitly absent.
+ * An inconclusive primality proof is unsupported; argument and allocation failures remain measurement errors.
  */
 #include <math.h>
 #include <errno.h>
@@ -343,8 +344,14 @@ static number_t benchmark_n_is_prime(number_t a)
 
 static number_t benchmark_n_prove_prime(number_t a)
 {
+    if (!num_is_exact(a) || !num_is_integer(a)) { errno = EINVAL; return (number_t){0}; }
+    errno = 0;
     number_primality_t result = num_prove_prime(a);
-    return result == NUMBER_PRIMALITY_UNKNOWN ? num_create_from_double(NAN) : num_create_from_long(result);
+    if (result == NUMBER_PRIMALITY_UNKNOWN) {
+        if (!errno) errno = ENOTSUP;
+        return (number_t){0};
+    }
+    return num_create_from_long(result);
 }
 
 static number_t benchmark_n_test_bit(number_t a, number_t b)
@@ -373,6 +380,19 @@ static number_t benchmark_n_divmod(number_t a, number_t b)
     if (!status) return q;
     num_destroy(&q);
     return num_create_from_double(NAN);
+}
+
+static number_t benchmark_n_divmod_round(number_t a, number_t b, number_t rounding)
+{
+    long direction;
+    if (!num_to_long(rounding, &direction) || direction < NUMBER_TRUNCATE || direction > NUMBER_CEILING) {
+        errno = EINVAL;
+        return (number_t){0};
+    }
+    number_t quotient = {0}, remainder = {0};
+    int status = num_divmod_round(a, b, (number_round_t)direction, &quotient, &remainder);
+    num_destroy(&remainder);
+    return status ? (number_t){0} : quotient;
 }
 
 static number_t benchmark_n_gcdext(number_t a, number_t b)
@@ -457,22 +477,25 @@ static const benchmark_operation_t operations[] = {
     {"add_long", 2,
      {.n2 = benchmark_n_add_long}, {0}, {0},
      {"17", "3"}, 1, false},
+    {"addmul", 3,
+     {.n3 = num_addmul}, {0}, {0}, {"0.7", "0.7", "0.7"}, 7, false},
     {"appell_F1", 6,
      {.n6 = num_appell_F1},
      {.r6 = qf_appell_F1}, {.c6 = qc_appell_F1},
      {"0.5", "0.7", "0.8", "2.5", "0.2", "0.3"}, 63, false},
+    /* Retain complex parameters and x; a real y keeps F2--F4 inside their shared guarded series range. */
     {"appell_F2", 7,
      {.n7 = num_appell_F2},
      {.r7 = qf_appell_F2}, {.c7 = qc_appell_F2},
-     {"0.5", "0.7", "0.8", "2.5", "2.6", "0.125", "0.0625"}, 127, false},
+     {"0.5", "0.7", "0.8", "2.5", "2.6", "0.125", "0.0625"}, 63, false},
     {"appell_F3", 7,
      {.n7 = num_appell_F3},
      {.r7 = qf_appell_F3}, {.c7 = qc_appell_F3},
-     {"0.5", "0.6", "0.7", "0.8", "2.5", "0.2", "0.3"}, 127, false},
+     {"0.5", "0.6", "0.7", "0.8", "2.5", "0.2", "0.3"}, 63, false},
     {"appell_F4", 6,
      {.n6 = num_appell_F4},
      {.r6 = qf_appell_F4}, {.c6 = qc_appell_F4},
-     {"0.5", "0.7", "2.5", "2.6", "0.025", "0.04"}, 63, false},
+     {"0.5", "0.7", "2.5", "2.6", "0.025", "0.04"}, 31, false},
     {"arccovercos", 1,
      {.n1 = num_arccovercos},
      {.r1 = qf_arccovercos}, {.c1 = qc_arccovercos},
@@ -659,9 +682,15 @@ static const benchmark_operation_t operations[] = {
      {.n2 = num_div},
      {.r2 = qf_div}, {.c2 = qc_div},
      {"0.7", "0.7"}, 3, false},
+    {"divexact", 2,
+     {.n2 = num_divexact}, {0}, {0},
+     {benchmark_integer_wide, "340282366920938463463374607431768211454"}, 0, true},
     {"divmod", 2,
      {.n2 = benchmark_n_divmod}, {0}, {0},
      {benchmark_integer_wide, benchmark_integer_divisor}, 0, true},
+    {"divmod_round", 3,
+     {.n3 = benchmark_n_divmod_round}, {0}, {0},
+     {benchmark_integer_wide, benchmark_integer_divisor, "0"}, 0, true},
     {"erf", 1,
      {.n1 = num_erf},
      {.r1 = qf_erf}, {.c1 = qc_erf},
@@ -682,6 +711,12 @@ static const benchmark_operation_t operations[] = {
      {.n1 = num_exp},
      {.r1 = qf_exp}, {.c1 = qc_exp},
      {"1.23456789"}, 1, false},
+    {"exp10", 1,
+     {.n1 = num_exp10}, {0}, {0}, {"0.7"}, 1, false},
+    {"exp2", 1,
+     {.n1 = num_exp2}, {0}, {0}, {"0.7"}, 1, false},
+    {"expm1", 1,
+     {.n1 = num_expm1}, {0}, {0}, {"0.7"}, 1, false},
     {"factorial", 1,
      {.n1 = benchmark_n_factorial}, {0}, {0}, {"5000"}, 0, true},
     {"factorialinv", 1,
@@ -875,6 +910,10 @@ static const benchmark_operation_t operations[] = {
      {.n1 = num_log10},
      {.r1 = qf_log10}, {.c1 = qc_log10},
      {"2.345678"}, 1, false},
+    {"log1p", 1,
+     {.n1 = num_log1p}, {0}, {0}, {"0.7"}, 1, false},
+    {"log2", 1,
+     {.n1 = num_log2}, {0}, {0}, {"2.345678"}, 1, false},
     {"logbeta", 2,
      {.n2 = num_logbeta},
      {.r2 = qf_logbeta}, {.c2 = qc_logbeta},
@@ -1053,6 +1092,8 @@ static const benchmark_operation_t operations[] = {
      {.n2 = num_sub},
      {.r2 = qf_sub}, {.c2 = qc_sub},
      {"0.7", "0.7"}, 3, false},
+    {"submul", 3,
+     {.n3 = num_submul}, {0}, {0}, {"0.7", "0.7", "0.7"}, 7, false},
     {"tan", 1,
      {.n1 = num_tan},
      {.r1 = qf_tan}, {.c1 = qc_tan},

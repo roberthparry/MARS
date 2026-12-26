@@ -6,6 +6,7 @@
  * through calibration; cold measurements fork from an unevaluated worker, and changing measurements perturb
  * eligible inputs before each single timed call. Result checks and destruction happen after each timed batch.
  * The parent process supplies a hard deadline, so a non-cooperative algorithm cannot stall the complete run.
+ * Test builds expose result-admission and unary-adapter fixtures through a declaration-only internal interface.
  */
 #include <math.h>
 #include <errno.h>
@@ -20,8 +21,16 @@
 #include "number-t.h"
 #include "qfloat-t.h"
 #include "qcomplex-t.h"
+#if defined(MARS_CHECKS_TEST_FIXTURES)
+#define MARS_CHECKS_BENCHMARKS_TEST_INTERNAL_ACCESS
+#include "checks_benchmarks_test_internal.h"
+#endif
 #define MARS_BENCHMARKS_INTERNAL_ACCESS
 #include "benchmarks_internal.h"
+#if defined(MARS_BENCHMARK_DIRECT_REFERENCES)
+#define MARS_BENCHMARK_REFERENCE_INTERNAL_ACCESS
+#include "benchmarks_reference.h"
+#endif
 
 const char benchmark_protocol[] =
     "CLOCK_MONOTONIC; warmup=100ms; target_batch=5ms; max_batch=1048576; storage_chunk=512";
@@ -49,9 +58,14 @@ typedef struct {
     bool precision_limited;
     bool fixed_real;
     bool fixed_complex;
+#if defined(MARS_BENCHMARK_DIRECT_REFERENCES)
+    benchmark_reference_t *reference;
+    bool reference_mismatch;
+#endif
 } benchmark_state_t;
 
-static bool benchmark_now(uint64_t *value)
+/* All native and external workers use this same range-checked clock. */
+bool benchmark_clock_now(uint64_t *value)
 {
     struct timespec stamp;
     if (clock_gettime(CLOCK_MONOTONIC, &stamp) || stamp.tv_sec < 0 ||
@@ -71,13 +85,45 @@ static bool benchmark_complex_finite(qcomplex_t z)
     return benchmark_real_finite(z.re) && benchmark_real_finite(z.im);
 }
 
+static bool benchmark_number_result(benchmark_state_t *state, number_t result)
+{
+    if (!num_is_finite(result)) return false;
+    if (state->exact)
+        return num_is_exact(result) && num_is_integer(result) == state->integer;
+    if (!num_is_exact(result) && num_get_prec_bits(result) < state->bits) {
+        state->precision_limited = true;
+        return false;
+    }
+    return true;
+}
+
+#if defined(MARS_CHECKS_TEST_FIXTURES)
+/* The test and production worker consume the same result-admission implementation. */
+int checks_benchmarks_test_number_result(number_t value, unsigned bits, bool exact, bool integer)
+{
+    benchmark_state_t state = {.bits = bits, .exact = exact, .integer = integer};
+    return benchmark_number_result(&state, value) ? 0 : state.precision_limited ? 3 : 1;
+}
+
+/* Inspect adapter results without sharing the worker's private dispatch representation. */
+number_t checks_benchmarks_test_unary(const char *name, number_t argument)
+{
+    const benchmark_operation_t *operation = benchmark_operation(name);
+    if (!operation || operation->arity != 1 || !operation->number.n1) {
+        errno = EINVAL;
+        return (number_t){0};
+    }
+    return operation->number.n1(argument);
+}
+#endif
+
 static bool benchmark_batch_number(benchmark_state_t *state, unsigned iterations, uint64_t *duration)
 {
     number_t output[512];
     const number_t *a = state->number;
     const benchmark_operation_t *op = state->operation;
     uint64_t start, end;
-    if (!benchmark_now(&start)) return false;
+    if (!benchmark_clock_now(&start)) return false;
     if (op->arity == 1)
         for (unsigned i = 0; i < iterations; ++i)
             output[i] = op->number.n1(a[0]);
@@ -94,16 +140,10 @@ static bool benchmark_batch_number(benchmark_state_t *state, unsigned iterations
         for (unsigned i = 0; i < iterations; ++i)
             output[i] = op->number.n7(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
     else return false;
-    if (!benchmark_now(&end) || end < start) return false;
+    if (!benchmark_clock_now(&end) || end < start) return false;
     bool ok = true;
     for (unsigned i = 0; i < iterations; ++i) {
-        ok = num_is_finite(output[i]) && ok;
-        if (state->exact)
-            ok = num_is_exact(output[i]) && num_is_integer(output[i]) == state->integer && ok;
-        else if (num_is_finite(output[i]) && !num_is_exact(output[i]) && num_get_prec_bits(output[i]) < state->bits) {
-            state->precision_limited = true;
-            ok = false;
-        }
+        ok = benchmark_number_result(state, output[i]) && ok;
         num_destroy(output + i);
     }
     *duration = end - start;
@@ -116,7 +156,7 @@ static bool benchmark_batch_real(benchmark_state_t *state, unsigned iterations, 
     const qfloat_t *a = state->real;
     const benchmark_operation_t *op = state->operation;
     uint64_t start, end;
-    if (!benchmark_now(&start)) return false;
+    if (!benchmark_clock_now(&start)) return false;
     if (op->arity == 1)
         for (unsigned i = 0; i < iterations; ++i)
             output[i] = op->real.r1(a[0]);
@@ -133,7 +173,7 @@ static bool benchmark_batch_real(benchmark_state_t *state, unsigned iterations, 
         for (unsigned i = 0; i < iterations; ++i)
             output[i] = op->real.r7(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
     else return false;
-    if (!benchmark_now(&end) || end < start) return false;
+    if (!benchmark_clock_now(&end) || end < start) return false;
     bool ok = true;
     for (unsigned i = 0; i < iterations; ++i) {
         ok = benchmark_real_finite(output[i]) && ok;
@@ -149,7 +189,7 @@ static bool benchmark_batch_complex(benchmark_state_t *state, unsigned iteration
     const qcomplex_t *a = state->complex_values;
     const benchmark_operation_t *op = state->operation;
     uint64_t start, end;
-    if (!benchmark_now(&start)) return false;
+    if (!benchmark_clock_now(&start)) return false;
     if (op->arity == 1)
         for (unsigned i = 0; i < iterations; ++i)
             output[i] = op->complex_fn.c1(a[0]);
@@ -166,7 +206,7 @@ static bool benchmark_batch_complex(benchmark_state_t *state, unsigned iteration
         for (unsigned i = 0; i < iterations; ++i)
             output[i] = op->complex_fn.c7(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
     else return false;
-    if (!benchmark_now(&end) || end < start) return false;
+    if (!benchmark_clock_now(&end) || end < start) return false;
     bool ok = true;
     for (unsigned i = 0; i < iterations; ++i) {
         ok = benchmark_complex_finite(output[i]) && ok;
@@ -299,10 +339,88 @@ static bool benchmark_prepare(benchmark_state_t *state, const char *backend, uns
     return ok;
 }
 
+#if defined(MARS_BENCHMARK_DIRECT_REFERENCES)
+static void benchmark_reference_values(const benchmark_state_t *state, number_t values[7])
+{
+    for (unsigned i = 0; i < state->operation->arity; ++i)
+        values[i] = state->fixed_real ? num_create_from_qfloat(state->real[i]) :
+                    state->fixed_complex ? num_create_from_qcomplex(state->complex_values[i]) :
+                                           num_clone(state->number[i]);
+}
+
+static bool benchmark_batch_reference(benchmark_state_t *state, unsigned count, uint64_t *duration)
+{
+    return benchmark_reference_batch(state->reference, count, duration);
+}
+
+static bool benchmark_reference_update(benchmark_state_t *state)
+{
+    number_t values[7] = {0};
+    benchmark_reference_values(state, values);
+    bool ok = benchmark_reference_inputs(state->reference, values);
+    for (unsigned i = 0; i < state->operation->arity; ++i) num_destroy(values + i);
+    return ok;
+}
+
+static number_t benchmark_native_value(const benchmark_state_t *state)
+{
+    const benchmark_operation_t *operation = state->operation;
+    const number_t *n = state->number;
+    const qfloat_t *r = state->real;
+    const qcomplex_t *c = state->complex_values;
+    /* Reference admission limits this fixed signature space to arities one through three. */
+    switch (operation->arity) {
+        case 1:
+            if (state->fixed_real) return num_create_from_qfloat(operation->real.r1(r[0]));
+            if (state->fixed_complex) return num_create_from_qcomplex(operation->complex_fn.c1(c[0]));
+            return operation->number.n1(n[0]);
+        case 2:
+            if (state->fixed_real) return num_create_from_qfloat(operation->real.r2(r[0], r[1]));
+            if (state->fixed_complex) return num_create_from_qcomplex(operation->complex_fn.c2(c[0], c[1]));
+            return operation->number.n2(n[0], n[1]);
+        case 3:
+            if (state->fixed_real) return num_create_from_qfloat(operation->real.r3(r[0], r[1], r[2]));
+            if (state->fixed_complex) return num_create_from_qcomplex(operation->complex_fn.c3(c[0], c[1], c[2]));
+            return operation->number.n3(n[0], n[1], n[2]);
+        default:
+            return (number_t){0};
+    }
+}
+
+static bool benchmark_reference_check(benchmark_state_t *state)
+{
+    pid_t child = fork();
+    if (child < 0) return false;
+    if (!child) {
+        number_t value = benchmark_native_value(state);
+        int result = benchmark_reference_verify(state->reference, value);
+        num_destroy(&value);
+        if (result == 4) {
+            fputs("Native/reference result mismatch: exact values or results rounded to the requested "
+                  "precision disagree. Approximate double-double values may differ in their final bits.\n", stderr);
+            fflush(stderr);
+        }
+        _exit(result);
+    }
+    int status;
+    pid_t waited;
+    do waited = waitpid(child, &status, 0); while (waited < 0 && errno == EINTR);
+    if (waited != child || !WIFEXITED(status)) return false;
+    if (WEXITSTATUS(status) == 4) state->reference_mismatch = true;
+    return WEXITSTATUS(status) == 0 || WEXITSTATUS(status) == 4;
+}
+#endif
+
 /* Measure one operation without touching persistent benchmark or test storage. */
 int benchmark_measure(const string_t *root, int argc, char **argv)
 {
     (void)root;
+#if defined(MARS_BENCHMARK_DIRECT_REFERENCES)
+    if (argc == 1 && !strcmp(argv[0], "--info")) {
+        printf("native-library %s\n", MARS_BENCHMARK_REFERENCE_LIBRARY_SHA256);
+        return 0;
+    }
+#endif
     if (argc < 4 || argc > 6) return 2;
     const char *mode = argc == 6 ? argv[5] : "warm";
     if (!benchmark_protocol_for(mode)) return 2;
@@ -333,13 +451,30 @@ int benchmark_measure(const string_t *root, int argc, char **argv)
     bool ok = benchmark_prepare(&state, backend, bits, argc >= 5 ? argv[4] : NULL);
     bool (*chunk)(benchmark_state_t *, unsigned, uint64_t *) =
         real ? benchmark_batch_real : complex_backend ? benchmark_batch_complex : benchmark_batch_number;
+#if defined(MARS_BENCHMARK_DIRECT_REFERENCES)
+    number_t captured[7] = {0};
+    if (ok) benchmark_reference_values(&state, captured);
+    state.reference = ok ? benchmark_reference_create(op->name, backend, bits, captured, op->arity) : NULL;
+    int reference_error = errno;
+    for (unsigned i = 0; i < op->arity; ++i) num_destroy(captured + i);
+    const char *library = benchmark_reference_library(backend), *version = benchmark_reference_version(backend);
+    printf("reference %s %s %s\n", library ? library : "unknown", version ? version : "unknown",
+           state.reference ? benchmark_reference_method(state.reference) : "unavailable");
+    fflush(stdout);
+    if (!state.reference) {
+        for (unsigned i = 0; i < op->arity; ++i) num_destroy(state.number + i);
+        return reference_error == ENOTSUP ? 3 : 1;
+    }
+    chunk = benchmark_batch_reference;
+    ok = benchmark_reference_check(&state) && ok;
+#endif
     unsigned iterations = 1;
     uint64_t duration = 0;
     uint64_t warm_start = 0, warm_end = 0;
-    ok = benchmark_now(&warm_start) && ok;
+    ok = benchmark_clock_now(&warm_start) && ok;
     warm_end = warm_start;
     while (!cold && !changing && ok && warm_end >= warm_start && warm_end - warm_start < 100000000) {
-        if (ok) ok = benchmark_batch(&state, 1, &duration, chunk) && benchmark_now(&warm_end);
+        if (ok) ok = benchmark_batch(&state, 1, &duration, chunk) && benchmark_clock_now(&warm_end);
     }
     if (!cold && !changing && ok) ok = benchmark_batch(&state, 1, &duration, chunk);
     while (!cold && !changing && ok && duration < 5000000 && iterations < 1048576u) {
@@ -348,12 +483,21 @@ int benchmark_measure(const string_t *root, int argc, char **argv)
     }
     double values[101];
     for (unsigned i = 0; ok && i < samples; ++i) {
-        if (changing) ok = benchmark_change(&state);
+        if (changing) {
+            ok = benchmark_change(&state);
+#if defined(MARS_BENCHMARK_DIRECT_REFERENCES)
+            if (ok) ok = benchmark_reference_update(&state);
+            if (ok) ok = benchmark_reference_check(&state);
+#endif
+        }
         if (ok) ok = cold ? benchmark_cold(&state, &duration, chunk)
                           : benchmark_batch(&state, iterations, &duration, chunk);
         values[i] = (double)duration / iterations;
     }
     for (unsigned i = 0; i < op->arity; ++i) num_destroy(state.number + i);
+#if defined(MARS_BENCHMARK_DIRECT_REFERENCES)
+    benchmark_reference_free(state.reference);
+#endif
     if (!ok) {
         if (state.precision_limited) {
             fputs("The result backend does not preserve the requested precision.\n", stderr);
@@ -366,5 +510,10 @@ int benchmark_measure(const string_t *root, int argc, char **argv)
     printf("%u %llu", iterations,
            (unsigned long long)resolution.tv_sec * 1000000000ull + (unsigned long long)resolution.tv_nsec);
     for (unsigned i = 0; i < samples; ++i) printf(" %.17g", values[i]);
-    return putchar('\n') == EOF ? 1 : 0;
+    if (putchar('\n') == EOF) return 1;
+#if defined(MARS_BENCHMARK_DIRECT_REFERENCES)
+    return state.reference_mismatch ? 4 : 0;
+#else
+    return 0;
+#endif
 }

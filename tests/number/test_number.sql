@@ -360,6 +360,15 @@ ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.inpu
 
 -- Benchmark operands are checked by forward composition outside every timed interval.
 INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH precisions(digits) AS (VALUES (150),(300),(1250)),
+offsets(label,suffix) AS (VALUES ('upper','+0.125i'),('lower','-0.125i'))
+SELECT 'zetapinv_guard_budget_'||label||'_'||digits,'15:0:3',
+       '-1'||suffix,'-1'||suffix,digits
+FROM precisions CROSS JOIN offsets WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
 WITH functions(i,label,target,parameter) AS (VALUES
     (0,'zetainv','2',NULL),
     (1,'digammainv','1',NULL),
