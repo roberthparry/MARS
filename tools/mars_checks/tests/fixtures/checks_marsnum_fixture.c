@@ -1,13 +1,16 @@
 /**
- * @file checks_marscalc_fixture.c
+ * @file checks_marsnum_fixture.c
  * @brief Independent client validating the static and shared mathematical distributions.
  *
  * Compiled twice without libmars, this programme checks exact and multiprecision arithmetic, fixed-precision
  * real and complex operations, numeric input parsing, masks, percentage formatting and basic file I/O. Currency requests
  * fail explicitly in this distribution. Loaded-library checks reject SQLCipher, SQLite and full MARS.
- * All owning values are released before exit.
+ * An optional library pathname loads full MARS locally, checks shared symbol/precision identity and currency
+ * registration, then unloads it and checks that numerical-only formatting is restored. All owning values are released.
  */
+#include <dlfcn.h>
 #include <link.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "file-t.h"
@@ -46,8 +49,32 @@ static bool file_roundtrip(const string_t *text)
     return ok;
 }
 
-/* Exercise the same public APIs against either numerical library. */
-int main(void)
+static bool full_roundtrip(const char *path)
+{
+    void *full = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!full) {
+        fprintf(stderr, "Cannot load full MARS: %s\n", dlerror());
+        return false;
+    }
+    size_t (*get_precision)(void) = dlsym(full, "num_get_default_prec_bits");
+    Dl_info owner = {0};
+    void *shared_add = dlsym(full, "num_add");
+    bool ok = get_precision && get_precision() == 256 && shared_add == dlsym(RTLD_DEFAULT, "num_add") &&
+              dladdr(shared_add, &owner) && strstr(owner.dli_fname, "libmarsnum.so.0");
+    double amount = 1234.5;
+    string_t *currency = fmt_string("{amount:currency_GB}", FMT(amount));
+    ok = currency && !strcmp(string_c_str(currency), "£1,234.50") && ok;
+    string_free(currency);
+    fmt_cache_clear();
+    bool closed = dlclose(full) == 0;
+    currency = fmt_string("{amount:currency_GB}", FMT(amount));
+    ok = closed && !currency && fmt_last_error()->code == FMT_ERROR_TYPE && ok;
+    string_free(currency);
+    return ok;
+}
+
+/* Exercise the same public APIs against either numerical library, optionally loading full MARS afterwards. */
+int main(int argc, char **argv)
 {
     num_set_default_prec_bits(256);
     number_t third = num_create_from_frac(1, 3), three = num_create_from_long(3);
@@ -66,6 +93,10 @@ int main(void)
               num_eq(exact, NUM_ONE) && num_get_prec_bits(root) == 256 && num_lt(error, tolerance) &&
               qf_eq(real, QF_ONE) && qc_eq(complex_square, qc_make(qf_from_double(-1), QF_ZERO)) &&
               text && !strcmp(string_c_str(text), "1,234.50 35.5%") && file_roundtrip(text) && currency_rejected;
+    if (argc == 2)
+        ok = full_roundtrip(argv[1]) && ok;
+    else if (argc != 1)
+        ok = false;
     string_free(text);
     num_destroy(&tolerance);
     num_destroy(&error);
@@ -78,7 +109,7 @@ int main(void)
     num_destroy(&third);
     if (!ok)
         return 1;
-    int bytes = fmt_print("libmarscalc: exact, 256-bit, complex and formatting checks passed\n");
+    int bytes = fmt_print("libmarsnum: exact, 256-bit, complex and formatting checks passed\n");
     fmt_cache_clear();
     return bytes < 0;
 }

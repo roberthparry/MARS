@@ -125,6 +125,12 @@ static void test_checks_checkpoint_suites(void)
         test_checkpoint_executable(root, "suite", string_c_str(changed)) &&
         test_checkpoint_suite(root, true, true, 17, "argument") &&
         test_checkpoint_suite(root, true, true, 17, "argument");
+    ok = ok && test_checks_write(root, "build/release/libmarsnum.so.0", "first numerical runtime") &&
+        test_checkpoint_suite(root, true, true, 18, "argument") &&
+        test_checkpoint_suite(root, true, true, 18, "argument") &&
+        test_checks_write(root, "build/release/libmarsnum.so.0", "changed numerical runtime") &&
+        test_checkpoint_suite(root, true, true, 19, "argument") &&
+        test_checkpoint_suite(root, true, true, 19, "argument");
     string_free(changed);
     ok = test_checks_finish(root) && ok;
     TEST_ASSERT_TRUE(ok, "suite checkpoints survive commands, retry failures, invalidate inputs and ignore result history");

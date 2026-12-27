@@ -143,15 +143,17 @@ QFLOAT_OBJS   := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(filter-out $(NUMBER_QFLOA
     $(NUMBER_QFLOAT_OBJECTS)
 QCOMPLEX_OBJS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(wildcard src/qcomplex/*.c))
 
-# Calculator arithmetic and presentation, without the symbolic expression engine.
-MARSCALC_MODULES := array computation diagnostic dictionary format qcomplex qfloat string
-MARSCALC_SUPPORT_SRCS := src/file/file_directory.c src/file/file_info.c src/file/file_ops.c \
+# Numerical runtime and presentation support, without the symbolic expression engine.
+MARSNUM_MODULES := array computation diagnostic dictionary format qcomplex qfloat string
+MARSNUM_SUPPORT_SRCS := src/file/file_directory.c src/file/file_info.c src/file/file_ops.c \
     src/file/file_stream.c src/file/file_text.c
-MARSCALC_SRCS := $(filter-out src/qfloat/qfloat_basic.c src/qfloat/qfloat_tables.c,$(sort $(foreach module,$(MARSCALC_MODULES),$(wildcard src/$(module)/*.c)) $(MARSCALC_SUPPORT_SRCS)))
-MARSCALC_STYLE_OBJ := $(BUILD_DIR)/marscalc/format_numeric_style.o
-MARSCALC_OBJS := $(filter-out $(BUILD_DIR)/format/format_numeric_style.o,$(MARSCALC_SRCS:src/%.c=$(BUILD_DIR)/%.o)) \
-    $(MARSCALC_STYLE_OBJ) $(NUMBER_OBJECTS)
-MARSCALC_LDLIBS := $(if $(filter 1,$(ENABLE_UNISTRING)),$(if $(strip $(UNISTRING_LIBS)),$(UNISTRING_LIBS),-lunistring)) \
+MARSNUM_SRCS := $(filter-out src/qfloat/qfloat_basic.c src/qfloat/qfloat_tables.c src/format/format_currency.c,$(sort $(foreach module,$(MARSNUM_MODULES),$(wildcard src/$(module)/*.c)) $(MARSNUM_SUPPORT_SRCS)))
+MARSNUM_STYLE_OBJ := $(BUILD_DIR)/marsnum/format_numeric_style.o
+MARSNUM_OBJS := $(filter-out $(BUILD_DIR)/format/format_numeric_style.o,$(MARSNUM_SRCS:src/%.c=$(BUILD_DIR)/%.o)) \
+    $(MARSNUM_STYLE_OBJ) $(NUMBER_OBJECTS)
+# Full static clients retain a self-contained archive; shared clients reuse the numerical runtime exactly once.
+MARS_SHARED_OBJS := $(filter-out $(MARSNUM_SRCS:src/%.c=$(BUILD_DIR)/%.o) $(NUMBER_OBJECTS),$(OBJS))
+MARSNUM_LDLIBS := $(if $(filter 1,$(ENABLE_UNISTRING)),$(if $(strip $(UNISTRING_LIBS)),$(UNISTRING_LIBS),-lunistring)) \
     -lm -pthread $(if $(strip $(SODIUM_LIBS)),$(SODIUM_LIBS),-lsodium)
 
 TEST_ALL_SRCS     := $(shell find tests -name 'test_*.c' ! -path 'tests/test_harness/*' ! -path 'tests/number/native/*' | sort)
@@ -192,8 +194,10 @@ HEADERS      := $(wildcard include/*.h)
 
 STATIC_LIB := $(BUILD_DIR)/libmars.a
 SHARED_LIB := $(BUILD_DIR)/libmars.so
-MARSCALC_STATIC_LIB := $(BUILD_DIR)/libmarscalc.a
-MARSCALC_SHARED_LIB := $(BUILD_DIR)/libmarscalc.so
+MARSNUM_STATIC_LIB := $(BUILD_DIR)/libmarsnum.a
+MARSNUM_SHARED_LIB := $(BUILD_DIR)/libmarsnum.so
+MARSNUM_SONAME := libmarsnum.so.0
+MARSNUM_RUNTIME_LIB := $(BUILD_DIR)/$(MARSNUM_SONAME)
 
 APP_RESOURCE_OBJ := $(BUILD_DIR)/tools/mars_paths.o $(BUILD_DIR)/tools/mars_settings.o $(BUILD_DIR)/tools/mars_settings_process.o $(BUILD_DIR)/tools/mars_keyring.o
 $(BUILD_DIR)/tools/mars_settings.o $(BUILD_DIR)/tools/mars_settings_process.o: tools/common/mars_settings_internal.h
@@ -255,10 +259,10 @@ $(CONFIG_TEST_OBJS) $(CHECKS_TEST_OBJS) $(CHECKS_TEST_FIXTURE_BIN): | native-too
 .PHONY: all clean test memtest debug release release-evidence check-deps check-public-distribution check-compliance check-native-numeric-boundaries check-lab-deps install uninstall mars-lab mars-lab-stop mars-lab-restart to-be-announced-lab install-almanac-db uninstall-almanac-db install-jurisdiction-db uninstall-jurisdiction-db install-mars-lab uninstall-mars-lab help
 
 # Documented scratch examples are opt-in; tests compile their sources directly.
-all: check-deps native-tools check-public-distribution check-native-numeric-boundaries $(STATIC_LIB) $(SHARED_LIB) $(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB) native-lab native-tba-lab
+all: check-deps native-tools check-public-distribution check-native-numeric-boundaries $(STATIC_LIB) $(SHARED_LIB) $(MARSNUM_STATIC_LIB) $(MARSNUM_SHARED_LIB) native-lab native-tba-lab
 
-.PHONY: marscalc-libs
-marscalc-libs: $(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB)
+.PHONY: marsnum-libs
+marsnum-libs: $(MARSNUM_STATIC_LIB) $(MARSNUM_SHARED_LIB)
 
 # Build the optional numerical subset for developer tests and benchmarks.
 .PHONY: number-stage
@@ -412,7 +416,7 @@ check-curl-deps curl-install-help:
 
 # Library, installation and maintenance-tool targets do not need TypeScript.
 check-native-deps: check-sqlcipher-deps check-curl-deps
-check-native-deps check-calculator-native-deps: | build-temporary
+check-native-deps check-marsnum-native-deps: | build-temporary
 	@missing=0; \
 	probe_dir=$$(mktemp -d -t mars-check-deps.XXXXXX) || exit 1; \
 	trap 'rm -f "$$probe_dir/probe"; rmdir "$$probe_dir"' EXIT; \
@@ -471,14 +475,15 @@ check-lab-deps: check-native-deps check-lab-typescript-deps check-lab-wasm-deps
 # ------------------------------------------------------------
 # Installation
 # ------------------------------------------------------------
-install: check-native-deps check-compliance $(STATIC_LIB) $(SHARED_LIB) $(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB) $(LEGAL_DOCUMENTS)
+install: check-native-deps check-compliance $(STATIC_LIB) $(SHARED_LIB) $(MARSNUM_STATIC_LIB) $(MARSNUM_SHARED_LIB) $(LEGAL_DOCUMENTS)
 	$(INSTALL) -d "$(DESTDIR)$(LIBDIR)"
 	$(INSTALL) -d "$(DESTDIR)$(INCLUDEDIR)/mars"
 	$(INSTALL) -d "$(DESTDIR)$(DOCDIR)/docs"
 	$(INSTALL) -m 644 $(STATIC_LIB) "$(DESTDIR)$(LIBDIR)/libmars.a"
 	$(INSTALL) -m 755 $(SHARED_LIB) "$(DESTDIR)$(LIBDIR)/libmars.so"
-	$(INSTALL) -m 644 $(MARSCALC_STATIC_LIB) "$(DESTDIR)$(LIBDIR)/libmarscalc.a"
-	$(INSTALL) -m 755 $(MARSCALC_SHARED_LIB) "$(DESTDIR)$(LIBDIR)/libmarscalc.so"
+	$(INSTALL) -m 644 $(MARSNUM_STATIC_LIB) "$(DESTDIR)$(LIBDIR)/libmarsnum.a"
+	$(INSTALL) -m 755 $(MARSNUM_RUNTIME_LIB) "$(DESTDIR)$(LIBDIR)/$(MARSNUM_SONAME)"
+	ln -sfn $(MARSNUM_SONAME) "$(DESTDIR)$(LIBDIR)/libmarsnum.so"
 	$(INSTALL) -m 644 $(HEADERS) "$(DESTDIR)$(INCLUDEDIR)/mars"
 	$(INSTALL) -m 644 $(LEGAL_ROOT_DOCUMENTS) "$(DESTDIR)$(DOCDIR)"
 	$(INSTALL) -m 644 $(LEGAL_GUIDE_DOCUMENTS) "$(DESTDIR)$(DOCDIR)/docs"
@@ -486,8 +491,9 @@ install: check-native-deps check-compliance $(STATIC_LIB) $(SHARED_LIB) $(MARSCA
 uninstall:
 	rm -f "$(DESTDIR)$(LIBDIR)/libmars.a"
 	rm -f "$(DESTDIR)$(LIBDIR)/libmars.so"
-	rm -f "$(DESTDIR)$(LIBDIR)/libmarscalc.a"
-	rm -f "$(DESTDIR)$(LIBDIR)/libmarscalc.so"
+	rm -f "$(DESTDIR)$(LIBDIR)/libmarsnum.a"
+	rm -f "$(DESTDIR)$(LIBDIR)/libmarsnum.so"
+	rm -f "$(DESTDIR)$(LIBDIR)/$(MARSNUM_SONAME)"
 	@for h in $(notdir $(HEADERS)); do \
 	    rm -f "$(DESTDIR)$(INCLUDEDIR)/mars/$$h"; \
 	done
@@ -507,7 +513,7 @@ uninstall:
 DEPFLAGS = -MT $@ -MMD -MP -MF $(dir $@).deps/$(subst /,_,$*).d
 # Only the selected build graph owns these dependency files. Package staging,
 # archived verification trees and other build modes must not inject rules here.
-DEP_DIRS := $(sort $(dir $(OBJS) $(MARSCALC_OBJS) $(TEST_OBJS) $(TEST_HELPER_OBJS) \
+DEP_DIRS := $(sort $(dir $(OBJS) $(MARSNUM_OBJS) $(TEST_OBJS) $(TEST_HELPER_OBJS) \
     $(TEST_COMMON_HELPER_OBJS) $(BENCH_OBJS) $(SCRATCH_OBJS) $(LAB_OBJS) $(LAB_TEST_OBJS)))
 DEPS := $(wildcard $(addsuffix .deps/*.d,$(DEP_DIRS)))
 -include $(DEPS)
@@ -544,25 +550,30 @@ $(STATIC_LIB): Makefile $(NUMBER_LINK_SELECTION) $(OBJS)
 	rm -f $@
 	$(AR) $@ $(OBJS)
 
-$(SHARED_LIB): Makefile $(NUMBER_LINK_SELECTION) $(OBJS)
+$(SHARED_LIB): Makefile $(NUMBER_LINK_SELECTION) $(MARS_SHARED_OBJS) $(MARSNUM_SHARED_LIB)
 	@mkdir -p $(dir $@)
-	$(CC) -shared -Wl,-z,defs -o $@.tmp $(OBJS) $(LDLIBS)
+	$(CC) $(LDFLAGS) -shared -Wl,-z,defs -Wl,-soname,libmars.so -Wl,-rpath,'$$ORIGIN' \
+	    -o $@.tmp $(MARS_SHARED_OBJS) -L$(BUILD_DIR) -lmarsnum $(LDLIBS)
 	mv -f $@.tmp $@
 
-# Compile the same percentage implementation without the optional jurisdiction/currency backend.
-$(MARSCALC_STYLE_OBJ): src/format/format_numeric_style.c Makefile | check-calculator-native-deps
+# Compile presentation dispatch without a mandatory jurisdiction/currency provider.
+$(MARSNUM_STYLE_OBJ): src/format/format_numeric_style.c Makefile | check-marsnum-native-deps
 	@mkdir -p $(@D) $(@D)/.deps
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -DMARS_FORMAT_NUMERIC_ONLY -c $< -o $@
 
-$(MARSCALC_STATIC_LIB): Makefile $(NUMBER_LINK_SELECTION) $(MARSCALC_OBJS)
+$(MARSNUM_STATIC_LIB): Makefile $(NUMBER_LINK_SELECTION) $(MARSNUM_OBJS)
 	@mkdir -p $(dir $@)
 	$(RM) $@.tmp
-	$(AR) $@.tmp $(MARSCALC_OBJS)
+	$(AR) $@.tmp $(MARSNUM_OBJS)
 	mv -f $@.tmp $@
 
-$(MARSCALC_SHARED_LIB): Makefile $(NUMBER_LINK_SELECTION) $(MARSCALC_OBJS)
+$(MARSNUM_SHARED_LIB): $(MARSNUM_RUNTIME_LIB)
+	ln -sfn $(MARSNUM_SONAME) $@.tmp
+	mv -Tf $@.tmp $@
+
+$(MARSNUM_RUNTIME_LIB): Makefile $(NUMBER_LINK_SELECTION) $(MARSNUM_OBJS)
 	@mkdir -p $(dir $@)
-	$(CC) $(LDFLAGS) -shared -Wl,-z,defs -Wl,-soname,libmarscalc.so -o $@.tmp $(MARSCALC_OBJS) $(MARSCALC_LDLIBS)
+	$(CC) $(LDFLAGS) -shared -Wl,-z,defs -Wl,-soname,$(MARSNUM_SONAME) -o $@.tmp $(MARSNUM_OBJS) $(MARSNUM_LDLIBS)
 	mv -f $@.tmp $@
 
 # ------------------------------------------------------------
@@ -677,14 +688,14 @@ FILE_TEST_HELPERS = $(filter $(TEST_BUILD_DIR)/file/%.o,$(TEST_HELPER_OBJS))
 # prerequisites could otherwise start compiling before the check in parallel.
 # Order-only prerequisites avoid rebuilding current artefacts merely because
 # the dependency check is phony. Direct object and executable targets are covered.
-$(filter-out $(MARSCALC_OBJS),$(OBJS)) $(filter-out $(TEST_CORE_BUILD_OBJS),$(TEST_OBJS) $(TEST_HELPER_OBJS) $(TEST_COMMON_HELPER_OBJS)) \
+$(filter-out $(MARSNUM_OBJS),$(OBJS)) $(filter-out $(TEST_CORE_BUILD_OBJS),$(TEST_OBJS) $(TEST_HELPER_OBJS) $(TEST_COMMON_HELPER_OBJS)) \
 $(BENCH_OBJS) $(SCRATCH_OBJS) $(STATIC_LIB) $(SHARED_LIB) $(filter-out $(TEST_CORE_BIN),$(TEST_BINS)) \
 $(BENCH_BINS) $(SCRATCH_BINS) \
 $(FILE_COVERAGE_OBJS) $(FILE_COVERAGE_DIR)/test_file $(LAB_OBJS) $(LAB_SERVER) $(LAB_TEST_OBJS) \
 $(CONFIG_OBJS) $(CONFIG_PROGRAM) $(CONFIG_TEST_OBJS) $(CHECKS_OBJS) $(CHECKS_BIN) $(CHECKS_TEST_OBJS): | check-native-deps
 
-# The calculator subset needs no SQLCipher, HTTP, compression or image-encoding libraries.
-$(MARSCALC_OBJS) $(MARSCALC_STATIC_LIB) $(MARSCALC_SHARED_LIB): | check-calculator-native-deps
+# The numerical runtime needs no SQLCipher, HTTP, compression or image-encoding libraries.
+$(MARSNUM_OBJS) $(MARSNUM_STATIC_LIB) $(MARSNUM_SHARED_LIB) $(MARSNUM_RUNTIME_LIB): | check-marsnum-native-deps
 
 $(FILE_COVERAGE_DIR)/%.o: src/file/%.c include/file-t.h src/file/file_internal.h Makefile
 	@mkdir -p $(dir $@)
@@ -778,25 +789,25 @@ $(BUILD_DIR)/tools/generate_jurisdiction_currency: tools/generate_jurisdiction_c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(INCLUDES) $(LDFLAGS) -o $@ $< $(STATIC_LIB) $(LDLIBS)
 
-$(BUILD_DIR)/tools/generate_quantity_aliases: tools/generate_quantity_aliases.c $(MARSCALC_STATIC_LIB)
+$(BUILD_DIR)/tools/generate_quantity_aliases: tools/generate_quantity_aliases.c $(MARSNUM_STATIC_LIB)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(INCLUDES) $(LDFLAGS) -o $@ $< $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS)
+	$(CC) $(CFLAGS) $(INCLUDES) $(LDFLAGS) -o $@ $< $(MARSNUM_STATIC_LIB) $(MARSNUM_LDLIBS)
 
 .PHONY: regenerate-quantity-aliases
 regenerate-quantity-aliases: $(BUILD_DIR)/tools/generate_quantity_aliases
 	@"$<" src/quantity/quantity_registry.c
 
-$(BUILD_DIR)/tools/generate_expr_functions: tools/generate_expr_functions.c $(MARSCALC_STATIC_LIB)
+$(BUILD_DIR)/tools/generate_expr_functions: tools/generate_expr_functions.c $(MARSNUM_STATIC_LIB)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(INCLUDES) $(LDFLAGS) -o $@ $< $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS)
+	$(CC) $(CFLAGS) $(INCLUDES) $(LDFLAGS) -o $@ $< $(MARSNUM_STATIC_LIB) $(MARSNUM_LDLIBS)
 
 .PHONY: regenerate-expression-functions
 regenerate-expression-functions: $(BUILD_DIR)/tools/generate_expr_functions
 	@"$<" src/expression/expr_stringin.c
 
-$(BUILD_DIR)/tools/generate_TeX_functions: tools/generate_TeX_functions.c $(MARSCALC_STATIC_LIB)
+$(BUILD_DIR)/tools/generate_TeX_functions: tools/generate_TeX_functions.c $(MARSNUM_STATIC_LIB)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(INCLUDES) $(LDFLAGS) -o $@ $< $(MARSCALC_STATIC_LIB) $(MARSCALC_LDLIBS)
+	$(CC) $(CFLAGS) $(INCLUDES) $(LDFLAGS) -o $@ $< $(MARSNUM_STATIC_LIB) $(MARSNUM_LDLIBS)
 
 .PHONY: regenerate-TeX-functions
 regenerate-TeX-functions: $(BUILD_DIR)/tools/generate_TeX_functions
@@ -1146,7 +1157,7 @@ help:
 	@printf '  %-40s %s\n' "make image-wasm" "Build the standalone image-library WebAssembly module"
 	@printf '  %-40s %s\n' "make native-config" "Build tools/mars_config/build/<mode>/mars_config"
 	@printf '  %-40s %s\n' "make native-checks" "Build tools/mars_checks/build/<mode>/mars_checks"
-	@printf '  %-40s %s\n' "make marscalc-libs" "Build libmarscalc.a and libmarscalc.so in the active build directory"
+	@printf '  %-40s %s\n' "make marsnum-libs" "Build libmarsnum.a and libmarsnum.so in the active build directory"
 	@printf '  %-40s %s\n' "make calculator" "Build the optional native GTK 4 desktop calculator"
 	@printf '  %-40s %s\n' "make calculator-run" "Build and launch the desktop calculator"
 	@printf '  %-40s %s\n' "make package-marscalc" "Build an APT-installable calculator .deb under build/packages/marscalc"

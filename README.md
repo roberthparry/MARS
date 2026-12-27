@@ -480,10 +480,11 @@ int main(void) {
 make
 ```
 
-This produces the full `libmars.a` and `libmars.so` libraries and the calculator support
-`libmarscalc.a` and `libmarscalc.so` libraries in `build/release`. Use `make marscalc-libs` to build
-only the calculator pair, or add `DEBUG=1` for `build/debug` outputs. See
-[`docs/building.md`](./docs/building.md#calculator-support-libraries) for their scope,
+This produces the full `libmars.a` and `libmars.so` libraries and the numerical runtime
+`libmarsnum.a` and `libmarsnum.so.0` libraries in `build/release`, with `libmarsnum.so` as the linker symlink.
+Full `libmars.so` reuses that numerical runtime, as does the local Marscalc executable. Use `make marsnum-libs` to build
+only the numerical pair, or add `DEBUG=1` for `build/debug` outputs. See
+[`docs/building.md`](./docs/building.md#numerical-runtime-libraries) for their scope,
 linking requirements and other configuration options.
 
 The optional native GTK 4 calculator, **marscalc**, lives in `tools/mars_calc/`.

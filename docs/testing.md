@@ -49,7 +49,14 @@ one complete old or new state, including Redo. Interruption fixtures use SIGKILL
 the selected save boundary, so no exit handler can repair an unfinished save.
 `make -j1 test_calculator_gui` additionally
 checks actual Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y input, native Help and a saved Undo followed
-by Redo in a newly launched process. Run these targets sequentially; controller README
+by Redo in a newly launched process. `make -j1 test_calculator_gui_remote` isolates
+the title-bar calculator icon with temporary controller scripts, checking read-only status,
+responsive start/stop, duplicate suppression, diagnostics and completion after closing the parent window.
+It checks the default configuration path and an explicit path containing spaces and shell
+punctuation without starting a real server. This check runs only when the local phone-server
+feature is enabled; Deb, Snap and standalone distribution builds exclude that feature and its check.
+Changing `CALC_PHONE_SERVER` rebuilds the affected GUI objects even when their source is unchanged.
+Run these targets sequentially; controller README
 examples remain last in their native suite.
 
 ## Continuing an unchanged build
@@ -719,8 +726,13 @@ own languages.
 
 Run `make -j1 test-readme-examples` to extract, compile, link and execute every
 documented C programme. Calculator programmes obtain their headless object files,
-`libmarscalc.a` and backend flags from the calculator's own build target, without
+`libmarsnum.a` and backend flags from the calculator's own build target, without
 linking GTK or full MARS. Other programmes retain the library compiler settings.
+
+The ordinary build checks exercise independent static and shared numerical clients. A shared client also loads
+and unloads full MARS, verifying one arithmetic implementation, shared precision settings and optional currency
+support. Lab's relocation check copies both `libmars.so` and `libmarsnum.so.0` beside a native worker and checks
+that invalid copies of either library are rejected before the complete relocated worker succeeds.
 
 The runner checks examples sequentially. On success the checker reports that every
 README programme passed with zero failures. This check also runs **last** in

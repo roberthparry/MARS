@@ -128,7 +128,10 @@ checks_checkpoint_t *checks_checkpoint_new(const string_t *root, const char *sco
         checks_checkpoint_hash(&checkpoint->hash, checks_strings_get(arguments, i));
     for (size_t i = 0; ok && i < checks_strings_count(files); ++i)
         ok = checks_checkpoint_file(&checkpoint->hash, checks_strings_get(files, i));
-    static const char *const libraries[] = {"build/release/libmars.so", "build/debug/libmars.so"};
+    static const char *const libraries[] = {
+        "build/release/libmars.so", "build/debug/libmars.so",
+        "build/release/libmarsnum.so.0", "build/debug/libmarsnum.so.0"
+    };
     for (size_t i = 0; ok && i < sizeof libraries / sizeof *libraries; ++i) {
         string_t *path = checks_path(root, libraries[i]);
         if (checks_is_file(path)) ok = checks_checkpoint_file(&checkpoint->hash, path);

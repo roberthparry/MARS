@@ -1,12 +1,12 @@
 # Marscalc — Mars Desktop Calculator
 
 Marscalc is a native desktop scientific calculator built with GTK 4 and the
-`libmarscalc` calculator support library. It offers Infix and Reverse Polish Notation (RPN),
+`libmarsnum` numerical runtime. It offers Infix and Reverse Polish Notation (RPN),
 adjustable multiprecision arithmetic, real and complex numbers, exact fractions
 and the same fourteen skins as MARS Lab. Close it normally and reopen to continue
 with the same calculation, stack, memory and unfinished entry.
 
-`libmarscalc` uses MARS's native [number module](number.md) for exact integers,
+`libmarsnum` uses MARS's native [number module](number.md) for exact integers,
 rational fractions and multiprecision real and complex arithmetic. Production
 calculator builds do not require GMP, MPFR or MPC. Those libraries remain available
 as independent references in optional verification and comparative benchmarks;
@@ -199,7 +199,7 @@ dependencies from the actual executable. Sound-library dependencies are
 explicit because the application loads them dynamically. The SVG loader is
 also a required dependency so icons and skins render on minimal installations. The package contains
 the executable, skins, icon, launcher, offline Help, keypad sound, manual page
-and licence notices. It embeds `libmarscalc.a`; no separate MARS library package,
+and licence notices. It embeds `libmarsnum.a`; no separate MARS library package,
 database, test history, preferences or saved calculation is included.
 
 On amd64, `sudo apt install ./build/packages/marscalc/marscalc_0.1.0-1_amd64.deb`
@@ -897,14 +897,17 @@ The catalogue includes integer and bit operations, gamma and beta functions,
 probability and error functions, Bessel and Struve functions, polynomials,
 Lambert functions, zeta and polylogarithms, and hypergeometric functions.
 
-The executable embeds the calculator subset from `libmarscalc.a`, including basic
+Full-tree development builds load the shared numerical runtime `libmarsnum.so.0`, including basic
 file routines for preferences and skin assets. The subset contains number,
 qfloat, qcomplex, formatting, string, array, dictionary, diagnostic and computation
 support. It excludes the symbolic engine, matrices, equations, integration,
 almanac, jurisdiction and database modules. GTK supplies the desktop interface;
 the calculator does not link the full MARS library or require SQLCipher.
-`libmarscalc.a` and `libmarscalc.so` are the static and shared forms of this same
-support library. The desktop application uses the static form.
+`libmarsnum.a` and `libmarsnum.so` are the static and shared forms of this same
+numerical runtime. `CALC_LINK=static` selects an embedded runtime; standalone source builds and the
+deb/Snap packaging recipes select this form, so downloadable installers need no separate MARS package.
+The local shared build reuses the same numerical library as full `libmars.so` and Mars Lab. Restart the
+applications after a compatible runtime update; running processes keep their previously loaded library.
 You can also type a supported function call directly in the display. The
 worked examples below include factorial, a binomial coefficient and a complex
 magnitude.
@@ -1137,7 +1140,7 @@ mutually exclusive and do not change stored precision.
 
 The DMS button shares the number module's `num_to_dms()` renderer. This keeps its
 carry and sign rules consistent with library formatting. It adds no quantity,
-jurisdiction or database dependency to `libmarscalc` or the calculator executable.
+jurisdiction or database dependency to `libmarsnum` or the calculator executable.
 
 ## Worked examples
 
@@ -1327,7 +1330,7 @@ keeps the preceding selection and values. This is an internal numerical record;
 Marscalc remains a non-programmable calculator. **AC** starts a new calculation
 and discards the complete old replay list, stack, MS, Undo and Redo.
 Exact integers and rational values retain their native exact representation
-within the limits of `libmarscalc`;
+within the limits of `libmarsnum`;
 decimal presentations of exact fractions use the newly selected precision.
 
 The native controller can replay the same calculation without re-entering it:
@@ -1433,6 +1436,49 @@ restores that width and height. GTK keeps the keypad's minimum size so buttons
 remain visible. The file is `$XDG_CONFIG_HOME/marscalc/preferences.conf`, or
 `~/.config/marscalc/preferences.conf` when no configuration root is set.
 `MARS_CALCULATOR_CONFIG` can select an absolute alternative filename.
+
+The optional `MARS_CALCULATOR_LAYOUT=phone` profile reflows the existing keypad
+automatically into six columns in portrait and twelve columns in landscape.
+It keeps the number block together, places Enter at the bottom right and uses a
+shorter display so the keys remain readable. The function chooser retains the
+scientific functions. This changes presentation only: both entry modes, saved
+calculations and precision remain available. Precision can be changed in
+Settings or the visible **− / +** buttons beside the phone header's short digit
+count. The phone buttons have larger touch targets than the desktop steps.
+A browser display host can resize the native window as the phone rotates,
+without adding Fit, View or zoom
+controls to the calculator. The function and settings menus scroll within the
+phone viewport. Landscape hides the title bar and gives its space to the expanded
+stack above the answer, while retaining all four keypad rows. Precision steps,
+entry mode, angle mode, Help and settings move into a compact panel beside the
+display. Rotating back restores the portrait title bar and its controls.
+Settings, Help and About fit independently of the keypad, so opening a panel
+does not shrink the calculator. About and Credits follow the selected skin.
+The served calculator suppresses tooltips so they cannot cover the touch keys.
+In a local full-repository desktop build, click the calculator icon at the top left
+to start or stop configured iPhone access. An outline indicates that access is running;
+the tooltip shows the next action or an error. There is no separate phone button.
+The icon runs `$XDG_CONFIG_HOME/marscalc/phone-server-start`, using `~/.config`
+when no configuration directory is set. `MARS_CALCULATOR_PHONE_START` can select
+an absolute alternative script filename. The script accepts `status` and `toggle`,
+prints `running` or `stopped` on success, and reports failures on standard error.
+Checking status does not start or stop the server. The served calculator's icon is decorative.
+Deb, Snap and downloadable standalone-source builds exclude the icon's server-control
+code. Their offline Help also omits these server-control instructions.
+`CALC_PHONE_SERVER=0` disables the feature in a local full-repository build;
+standalone distribution builds always disable it.
+The browser host waits for the native window to confirm the rotated layout and
+reconnects the display when the app returns from the background.
+The same page fits desktop browser windows and adjusts when the window is resized.
+Compact landscape viewports retain the twelve-column arrangement and fit it
+automatically to the available screen. The display host uses the native
+calculator's confirmed column count rather than assuming a fixed width threshold.
+The private phone page supplies the Marscalc Home Screen icon and an app manifest.
+To add it on an iPhone, open the page in Safari and choose Share, then Add to Home
+Screen. Enable Open as Web App when that option appears. If an older shortcut
+has the wrong icon, remove that shortcut and add the current phone page again.
+See
+[Apple's instructions](https://support.apple.com/en-gb/guide/iphone/iphea86e5236/ios).
 
 Changes are autosaved after a short idle interval; normal closing flushes the
 latest complete state. This includes the answer, complete RPN stack, memory register,

@@ -448,6 +448,48 @@ static void test_calculator_layout(void)
                             test_calculator_layout_case);
 }
 
+static void test_calculator_phone_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    unsigned width, minimum, expected;
+    bool parsed = fmt_scan(row->input, "{width} {minimum}", SCAN(width), SCAN(minimum)) &&
+                  fmt_scan(row->expected, "{columns}", SCAN(columns, expected));
+    unsigned columns = parsed ? calc_keypad_phone_columns(width, minimum) : 0;
+    test_detail_output("phone columns=%u", columns);
+    TEST_ASSERT_TRUE(parsed && columns == expected, "phone reflow keeps every key at its measured minimum width");
+}
+
+static void test_calculator_phone_layout(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "calculator.phone_layout", "tests.test_calculator_phone_layout",
+                            test_calculator_phone_case);
+    bool occupied[CALC_PHONE_KEYPAD_ROWS][CALC_PHONE_KEYPAD_COLUMNS] = {{false}}, ok = true;
+    for (unsigned row = 0; row < CALC_KEYPAD_ROWS; ++row) {
+        for (unsigned column = 0; column < CALC_KEYPAD_COLUMNS; ++column) {
+            calc_keypad_cell_t cell = {0};
+            bool valid = calc_keypad_phone_landscape_cell(column, row, &cell) &&
+                         cell.column < CALC_PHONE_KEYPAD_COLUMNS && cell.row < CALC_PHONE_KEYPAD_ROWS;
+            if (valid) {
+                ok = !occupied[cell.row][cell.column] && ok;
+                occupied[cell.row][cell.column] = true;
+                if (row >= 3 && row <= 6 && column >= 1 && column <= 3)
+                    ok = cell.column == column + 5 && cell.row == row - 3 && ok;
+                if (row >= 3 && row <= 6 && column == 4)
+                    ok = cell.column == 9 && cell.row == row - 3 && ok;
+            } else ok = false;
+        }
+    }
+    for (unsigned row = 0; row < CALC_PHONE_KEYPAD_ROWS; ++row)
+        for (unsigned column = 0; column < CALC_PHONE_KEYPAD_COLUMNS; ++column)
+            ok = occupied[row][column] && ok;
+    calc_keypad_cell_t enter = {0}, invalid = {99, 99};
+    ok = calc_keypad_phone_landscape_cell(5, 7, &enter) && enter.column == 11 && enter.row == 3 &&
+         !calc_keypad_phone_landscape_cell(6, 0, &invalid) && invalid.column == 99 && invalid.row == 99 &&
+         !calc_keypad_phone_landscape_cell(0, 8, &invalid) && invalid.column == 99 && invalid.row == 99 &&
+         !calc_keypad_phone_landscape_cell(0, 0, NULL) && ok;
+    TEST_ASSERT_TRUE(ok, "landscape preserves all 48 cells once, with grouped digits and Enter at the bottom right");
+}
+
 static void test_calculator_family_case(const void *data)
 {
     const test_database_case_t *row = data;
@@ -1218,6 +1260,7 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_calculator_keypad_modes, tests, "calculator,keypad,modes");
     TEST_RUN_IN_GROUP(test_calculator_shortcut_catalogue, tests, "calculator,keypad,shortcuts");
     TEST_RUN_IN_GROUP(test_calculator_layout, tests, "calculator,keypad,layout");
+    TEST_RUN_IN_GROUP(test_calculator_phone_layout, tests, "calculator,keypad,phone,layout");
     TEST_RUN_IN_GROUP(test_calculator_families, tests, "calculator,keypad,families");
     TEST_RUN_IN_GROUP(test_calculator_named_constants, tests, "calculator,constants,precision");
     TEST_RUN_IN_GROUP(test_calculator_roll_state, tests, "calculator,stack,precision,undo");

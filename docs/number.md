@@ -1,14 +1,25 @@
 # `number_t`
 
-`number_t` is MARS's generic numeric value cluster.
+`number_t` provides arithmetic and adjustable numerical precision through one API. It supports:
+
+- exact arbitrary-width integers
+- exact reduced rational numbers
+- real floating-point values at the selected precision
+- complex values whose real and imaginary components retain their own exactness
+
+The API is available from the `libmarsnum` numerical runtime and from full
+`libmars`, using the same `number-t.h` header and `num_*` function names.
+See the [numerical runtime build guide](building.md#numerical-runtime-libraries)
+for the library scope and linking options.
+
+Compatible numerical values can be combined without manually choosing their
+representation.
 
 With `number-t.h` included, the [format module](format.md) accepts `FMT(number_value)` with native `n`/`N`
-presentations. It borrows the handle and preserves its backend precision and
+presentations. It borrows the handle and preserves the value's precision and
 exact output, including Unicode fractions; callers retain normal ownership.
 Use `fmt_arg_number()` for an explicit binding. No additional formatting
-header or runtime registration is needed. Capturing allocates no memory;
-the immutable module-owned adapter validates presentations and preserves native
-rendering and borrowing rules.
+header or runtime registration is needed.
 
 ## API organisation
 
@@ -29,62 +40,13 @@ their lookup and snapshot helpers form the final group.
 | [9. Formatting and scanning](#9-formatting-and-scanning) | Presentation queries, DMS, printf-style output and `FMT`/`SCAN` adapters. |
 | [10. Constants](#10-constants) | Immortal values, names, lookup and owned precision snapshots. |
 
-## Implementation organisation
+## Values, precision and presentation
 
-The public API is declared in `include/number-t.h`. Numerical code lives in
-`src/number/`, with private concrete modules grouped by responsibility:
-
-- `numz/` supplies exact integers and their portable or selected assembly kernels.
-- `numq/` supplies reduced rational arithmetic.
-- `numf/` supplies real floating-point arithmetic and mathematical kernels.
-- `numr/` groups real integer, rational and floating values.
-- `numc/` supplies complex values with two independently represented real components.
-
-The `number_*.c` files coordinate these modules, ownership, precision, presentation
-and mathematical families. Their dispatch, concrete-value interfaces and mathematical work declarations
-belong to `src/number/internal/`, for Number's implementation and its own verification clients.
-Other modules use only three declaration-only facades in `src/internal/`: `number_internal.h`
-for symbolic identities, precision conversion and scoped results; `number_format_internal.h`
-for native presentation; and `number_storage_internal.h` for lossless session records.
-These facades expose numerical handles and bounded views, rather than backend layouts or dispatch tables.
-Concrete storage remains private to its owning module.
-Applications include `number-t.h` and use the ordinary public ownership rules.
-The ordinary Number regression target builds without external numerical development libraries.
-Live GMP, MPFR and MPC comparisons remain available through `make -j1 bench-reference-tests`,
-with their original cases retained in a separate reference build; see [Testing MARS](testing.md#optional-reference-benchmarks).
-The main Makefile compiles the numerical objects directly into the MARS and Marscalc libraries.
-Shared build rules in `packaging/number.mk` select portable or native kernels for both the full
-repository and calculator-only source distributions; they also track each C source's actual header
-dependencies. The optional developer checks and comparative benchmarks have their own coordinators
-under `tests/number/native/` and `bench/number/native/`, as described in [Testing MARS](testing.md).
-The native handle has a new binary layout: rebuild C consumers against the current
-header and library, as described in the [build guide](building.md).
-
-The former GNU-backed implementation is retained under `bench/number/reference/`
-for independent numerical verification and comparative benchmarks. Current mathematical
-functions use the native modules above. References to GMP, MPFR or MPC in the
-comparison tables identify independent libraries; explicitly historical notes
-retain the implementation and profile labels recorded at that time. Historical
-timings remain separate from native implementation qualification.
-
-Native application snapshots, including [Marscalc sessions](marscalc.md#what-is-remembered),
-retain numeric representations independently of display text: exact fractions,
-native floating-point words, signed zeros and floating significands with their
-original precision. Restoring a snapshot does not re-evaluate expressions or
-resample a saved random value. Exact rational components remain exact even when
-the caller's current arithmetic precision is smaller than their denominators.
-Marscalc uses the same lossless records for its retained Undo and Redo values,
-including when those histories are restored after reopening the application.
-The storage codec is a controlled internal
-interface; `num_to_string()` remains the ordinary display conversion API.
-
-Native qfloat construction retains the complete supplied value with a 106-bit
-working precision, including any small low component. Cloning or increasing its
-precision preserves those supplied digits; subsequent arithmetic rounds its
+Constructing a number from `qfloat_t` retains the complete supplied value with a
+106-bit working precision. Cloning or increasing its precision preserves those
+supplied digits; subsequent arithmetic rounds its
 result to the selected working precision. Exact fractions keep their fraction
 spelling in `num_to_string()`, independently of a decimal presentation preference.
-Session records preserve every supplied binary component too, even when their
-exact sum needs more digits than the selected working precision.
 Owned mathematical constant snapshots use their selected decimal digit budget
 for ordinary output, including at 53 and 106 bits.
 
@@ -99,23 +61,12 @@ working precision before comparison; no tolerance is added. Complex equality
 compares both coordinates, while ordering requires real values. NaN is unequal
 to every value, including itself.
 
-The controlled numeric formatting interface also supports
-[Marscalc's explicit Frac presentation](marscalc.md#percentages-and-fractions).
-It recognises bounded rational approximations at the selected precision without
-changing the stored number or the public `num_to_string()` convention. Exact
-fractions keep their exact storage. Consumers can request mixed-number output:
-`17/6` is rendered as `2⅚` and `-17/6` as `-2⅚`, using exact integer quotient
-and remainder operations. Proper fractions and integers keep their usual
-spellings. This presentation also applies to inferred ratios; the inference
-does not convert the stored arithmetic value.
-
 Numeric [format masks](format.md#custom-masks) provide a separate fraction
 presentation: `0/0` selects an improper fraction, while `# 0/0` selects a mixed
 number. Their denominator fields control the approximation bound, up to 10000
-positions. Exact rationals are passed directly to the format engine; stored
-floating-point values use exact integer comparisons without narrowing, and
-named constants retain interval certification. These masks always choose a
-bounded approximation and do not apply Marscalc's Frac acceptance rules.
+positions. Exact rationals are formatted directly; other values receive a bounded
+rational approximation without changing the stored number. These masks use different
+acceptance rules from [Marscalc's Frac presentation](marscalc.md#percentages-and-fractions).
 
 ## Angle presentation
 
@@ -230,20 +181,6 @@ Output:
 rect(1/2) = 0.5
 ```
 
-It gives the library a single by-value public numeric handle that can represent:
-
-- exact arbitrary-width integers
-- exact reduced rational numbers
-- real floating-point values at the selected precision
-- complex values whose real and imaginary components retain their own exactness
-
-These operations use MARS's native numerical implementation. GMP, MPFR and MPC
-are optional independent references for numerical verification and benchmarking;
-they are not production arithmetic dependencies.
-
-The goal is to let callers work at the level of "a number" without having to
-manually pick a backend for every operation.
-
 ## Process Shutdown
 
 Most `number_t` values are ordinary owning values and should be released with
@@ -252,39 +189,28 @@ such as `NUM_ZERO`, `NUM_HALF`, `NUM_PI`, `NUM_INF`, `NUM_I`, and their related
 tables are intentionally immortal during normal execution so shared constants
 cannot be cleared accidentally by ordinary value destruction.
 
-Shared constant and coefficient data may remain available for the lifetime of
-the process. Applications must still release ordinary owned values or put their
-temporaries in a `NUM_SCOPE()`. No GNU numerical cache-cleanup call is required
-by the production implementation. Memory-tool verification is separate from
-ordinary accuracy tests; cache retention alone is not an ownership test.
+Applications must release ordinary owned values or put their temporaries in a
+`NUM_SCOPE()`. The built-in constants require no application cleanup.
 
 ## Public Representation
 
-`number_t` is a fixed-size public storage envelope:
-
-```c
-typedef struct _number_t {
-    uintptr_t storage[3];
-} number_t;
-```
-
-Callers may:
+Treat `number_t` as an opaque value. Callers may:
 
 - pass it by value
 - return it by value
 - store it on the stack
 
-but must treat the storage as opaque.
+Use the API to inspect or change a number; do not read or write its fields.
 
 ## Parsing Policy
 
-`num_create_from_string(...)` chooses the most suitable backend by syntax:
+`num_create_from_string(...)` interprets its input by syntax:
 
 - integer text -> exact integer
 - `a/b` fraction text, Unicode fraction glyphs, or stacked Unicode fractions
   -> exact rational
 - decimal or scientific real text -> multiprecision real
-- complex text -> internal complex representation, preserving exact real and
+- complex text -> a complex value, preserving exact real and
   imaginary parts where possible
 
 Rational inputs accept one leading `+` or `-`, including Unicode forms. Repeated
@@ -436,7 +362,7 @@ Return conventions in this area:
   return the current default precision directly.
 - `num_get_prec_bits(...)` and `num_get_prec_digits(...)` return the current
   value precision directly, or `0` when precision is not meaningful for the
-  current backend.
+  value.
 
 Exact integer and rational values remain exact rather than being rounded to the
 default floating precision.
@@ -449,12 +375,11 @@ Setter precision follows the current value where that makes sense:
   `num_set_qcomplex(...)` preserve an existing multiprecision destination's
   precision instead of silently dropping it to the source precision.
 - If the destination is already fixed precision, the matching fixed-precision
-  setter keeps that fixed-precision backend.
+  setter keeps that precision.
 
 ## Ownership Model
 
-`number_t` uses a by-value public API, but some values may manage heap-backed
-internal state.
+`number_t` uses a by-value API with explicit ownership.
 
 That means:
 
@@ -559,7 +484,7 @@ constant cleared safely
 
 ## Temporary Scopes
 
-`number_t` also supports optional temporary scopes for heap-backed results.
+`number_t` also supports optional temporary scopes for automatically releasing results.
 
 Outside any active scope, constructors and arithmetic helpers behave normally:
 
@@ -568,33 +493,14 @@ Outside any active scope, constructors and arithmetic helpers behave normally:
 
 Inside an active scope:
 
-- newly created heap-backed temporary results are reclaimed automatically by
+- newly created temporary results are reclaimed automatically by
   `num_scope_leave(...)`
 - scoped temporaries must not outlive the scope unless they are detached first
   with `num_scope_detach(...)`
 
-Arithmetic helpers that use an internal scope return their results to the
-caller's scope. This includes rounding, integer addition and multiplication,
-arguments, complex sign, pulse functions, Bessel K/Y and exact negative-constant shortcuts;
-their internal cleanup must neither free the returned result nor bypass the
-caller's automatic cleanup.
-Calculator angle conversions and the normal quantile follow the same rule through
-the controlled numerical interface, so repeated display and replay operations do
-not leave detached numeric temporaries behind.
-
-The active scope chain indexes backend and payload ownership. A fixed 256-slot
-direct index handles small live sets without per-entry allocation; colliding keys
-use a dictionary that also accommodates larger scopes.
-Registration, duplicate-owner checks, explicit destruction and detachment use
-indexed lookup rather than scanning all live temporary numbers. Scope teardown
-visits each remaining record once; leaving the outermost scope releases the
-index and its storage. Nested scopes retain the same ownership and lifetime rules.
-
-Detaching behaves differently depending on how the scoped value is stored:
-
-- plain heap-backed scoped values are transferred out of the scope directly
-- arena-backed scoped values are copied into an ordinary owning value so they
-  can survive scope teardown safely
+Function results remain valid until their owning scope ends or they are explicitly
+destroyed. Assign the result of `num_scope_detach(value)` to keep a value beyond its
+scope, then release it with `num_destroy()` when finished.
 
 Example with the public cleanup macro:
 
@@ -656,8 +562,7 @@ The intended fast pattern is:
 - keep rolling state or returned values as ordinary owned `number_t` values
 - destroy that rolling state explicitly when replacing it
 
-That avoids repeated detach/copy work and lets the scope reclaim the cheap
-temporary churn.
+This keeps long-lived values separate from temporaries that the scope releases together.
 
 ## Result-display categories
 
@@ -667,12 +572,11 @@ Numeric storage, mathematical exactness and preferred result display are separat
 `num_component_display(value, false)` inspects the real part and `true` inspects the imaginary part.
 Neither query allocates, rounds or changes ownership.
 
-Floating functions can retain compact exact storage for special values: `num_cos(NUM_ZERO)`
-returns the integer-backed immortal value one with floating display metadata. `NUM_ONE` itself
+Floating functions can return exact special values: `num_cos(NUM_ZERO)`
+returns exact one with a floating display category. `NUM_ONE` itself
 remains unchanged. Factorial, Fibonacci and partition results retain exact display. Factorial's
-gamma extension and ordinary gamma results use floating display. The native operator definitions
-advertise fixed or operand-dependent policies; arithmetic and powers use an explicit two-by-two
-exact/floating policy matrix. Exact/exact preserves the native result category: negative integer
+gamma extension and ordinary gamma results use floating display. Arithmetic on exact values
+preserves an exact result where possible: negative integer
 powers remain exact fractions, while numerical irrational results remain floating.
 
 Policies survive clones, precision changes and lossless numeric storage. Complex components retain
@@ -739,12 +643,6 @@ spreadsheet cell format masks and appending with `fmt_append()`.
 - `num_vsprintf(...)`
 - `num_to_string(...)`
 
-Native applications such as [MARS Lab](mars-lab.md#result-card-conventions) can
-request bounded scientific presentation of exceptionally large integers through
-the controlled formatting interface. That path uses a temporary rounded real
-value and leaves the exact operand intact. The ordinary conversions below retain
-their existing exact-integer behaviour.
-
 Return conventions:
 
 - `num_to_string(...)` returns a newly allocated `string_t *` that must be
@@ -758,8 +656,8 @@ Supported format specifiers:
 - `%N` — scientific form for floating-point and complex values, otherwise the
   ordinary exact form
 
-Both specifiers render an exactly zero complex value as `0`. A nonzero real
-value stored in a complex backend is formatted as its real component, without
+Both specifiers render an exactly zero complex value as `0`. A nonzero
+value with zero imaginary part is formatted as its real component, without
 a redundant zero imaginary suffix. Small nonzero imaginary components
 are not treated as zero; field width, padding and explicit sign flags still apply.
 
@@ -769,7 +667,7 @@ including when a precision is supplied. The explicit `N` presentation keeps its
 scientific output for non-real complex values. Complex values with any inexact
 component use numerical formatting at the requested precision.
 Use `num_real_part()` and `num_imag_part()` with `num_is_exact()` to check each
-component independently: the complex backend itself is not an exact scalar backend.
+component independently; `num_is_exact()` on a complex value does not classify its components individually.
 The [complex Taylor example](expression.md#taylor-coefficients-of-a-complex-function)
 computes and prints fractional coefficients through this path.
 
@@ -784,10 +682,9 @@ Examples:
 
 ## Comparisons
 
-`number_t` supports cross-backend equality by promoting operands to a sensible
-common representation.
+`number_t` compares compatible numerical values without requiring manual conversion.
 
-- `num_eq(a, b)` works across mixed backends
+- `num_eq(a, b)` works across integer, rational, real and complex values
 - ordering helpers:
   - `num_lt`
   - `num_le`
@@ -813,7 +710,7 @@ Return conventions in this area:
 
 ## Arithmetic and Functions
 
-The generic layer promotes compatible mixed backends before dispatch. Unless a
+Compatible numerical values can be combined directly. Unless a
 status or predicate return is stated explicitly, each operation returns a new
 owning `number_t`.
 
@@ -829,7 +726,7 @@ owning `number_t`.
 | `num_neg(x)` | Returns the additive inverse `-x`. |
 | `num_add_long(x, n)` | Adds the machine integer `n` without requiring the caller to construct a `number_t`. |
 | `num_mul_long(x, n)` | Multiplies by the machine integer `n`. |
-| `num_pow(x, y)` | Returns the principal value of `x` raised to the `y` power, including complex results for negative real bases and non-integer exponents on inexact backends. |
+| `num_pow(x, y)` | Returns the principal value of `x` raised to the `y` power, including complex results for negative real bases and non-integer exponents in inexact calculations. |
 | `num_pow_int(x, n)` | Raises `x` to an integer power; negative powers return the reciprocal of the corresponding positive power. |
 | `num_ldexp(x, n)` | Multiplies `x` by the exact binary scale `2^n`. |
 | `num_mul_pow10(x, n)` | Multiplies `x` by the decimal scale `10^n`. |
@@ -967,11 +864,11 @@ tan(π/4) = 1
 `num_root(number, order)` promotes a negative real radicand to a complex result
 when the selected principal root is not real.
 
-The arbitrary-precision `number_t` backends likewise promote real inputs across
+Arbitrary-precision `number_t` values likewise support complex results across
 the principal branch cuts of inverse circular and hyperbolic functions. Thus
 `num_asin(2)` and `num_acosh(1/2)` return complex principal values rather than
-discarding the imaginary component. The double and double-double backends keep
-their existing backend-specific precision and representation.
+discarding the imaginary component. Values constructed from `double` or `qfloat_t`
+retain their fixed-precision behaviour.
 
 For non-zero real `x` with `-1 < x < 1`, `num_acoth(x)` has real part `num_atanh(x)` and
 an imaginary part of magnitude `π/2`. Its sign follows the signed-zero rules of
@@ -985,7 +882,7 @@ when constructing complex inputs to select that composition's cut side.
 | `num_gamma(x)` | Evaluates Euler's gamma function `Γ(x)`. |
 | `num_lgamma(x)` | Evaluates the principal logarithm of `Γ(x)`. Positive-branch inverses: `num_lgammainv(y)` and `num_lgammainv_m1(y)`. |
 | `num_digamma(x)` | Evaluates `ψ(x)`, the logarithmic derivative of gamma; arbitrary-precision complex inputs retain the active precision and use recurrence and reflection across the complex plane. Selected inverse: `num_digammainv(y)`. |
-| `number_qdigamma(q, x)` | Evaluates the q-digamma `ψ_q(x)` while preserving the active real or complex backend. |
+| `number_qdigamma(q, x)` | Evaluates the q-digamma `ψ_q(x)` for real or complex values at their working precision. |
 | `num_qdigamma(q, x)` | Compatibility spelling for `number_qdigamma(q, x)`. |
 | `num_lambert_S(a, q, z, r, s, N)` | MARS-defined generalised Lambert sum; all six arguments are `number_t`. See the definition, domains and calculus in [the expression guide](expression.md#mars-defined-lambert-sum). Finite sections and convergent infinite sums preserve the selected real or complex precision. |
 | `num_trigamma(x)` | Evaluates `ψ⁽¹⁾(x)`, the derivative of digamma. Selected inverse: `num_trigammainv(y)`. |
@@ -1024,9 +921,9 @@ when constructing complex inputs to select that composition's cut side.
 | `num_dilog(x)` | Evaluates the dilogarithm `Li₂(x)`. Selected inverse: `num_diloginv(y)`. |
 | `num_clausen2(theta)` | Evaluates the Clausen function `Cl₂(theta)` at native precision. Selected inverse: `num_clausen2inv(y)`. |
 | `num_clausen(order, theta)` | Evaluates the positive integer-order Clausen family, with real arithmetic for real inputs. |
-| `num_polylog1(x)` | Evaluates the order-one polylogarithm `Li₁(x) = −Log(1−x)` on the active backend's principal branch. Selected inverse: `num_polylog1inv(y)`. |
+| `num_polylog1(x)` | Evaluates the order-one polylogarithm `Li₁(x) = −Log(1−x)` on its principal branch. Selected inverse: `num_polylog1inv(y)`. |
 | `num_polylog(s, x)` | Evaluates the polylogarithm `Liₛ(x)`. |
-| `number_lerch_phi(z, s, a)` | Evaluates the Lerch transcendent `Φ(z,s,a)` while preserving the active real or complex backend. |
+| `number_lerch_phi(z, s, a)` | Evaluates the Lerch transcendent `Φ(z,s,a)` for real or complex values at their working precision. |
 | `num_lerch_phi(z, s, a)` | Compatibility spelling for `number_lerch_phi(z, s, a)`. |
 | `num_harmonic_poly(degree, x)` | Evaluates the finite harmonic polynomial Hₙ(x) = Σₖ₌₁ⁿ xᵏ/k; the degree must be an exact non-negative integer. |
 | `num_legendre_chi(s, x)` | Evaluates Legendre's chi function `χₛ(x)`. |
@@ -1071,9 +968,8 @@ These functions choose a documented monotone real branch. They preserve the inpu
 and the caller's default precision. Results are owned `number_t` values; release
 them with `num_destroy()`.
 
-Forward and inverse functions use the ordinary scalar backend dispatch, including
-fixed double, double-double and multiprecision real and complex values. Their
-shared numerical refinement preserves the branch restrictions described below.
+Forward and inverse functions follow the ordinary precision rules for their inputs
+and preserve the branch restrictions described below.
 Inverse zeta shares its forward value and derivative through `num_zeta_pair()`.
 The Hurwitz exponent inverse likewise shares its forward value and order
 derivative (`num_zatahp()`) in one series and tail evaluation. Inverse factorial
@@ -1105,8 +1001,7 @@ The tetragamma inverse uses the ordinary third-order polygamma kernel for its
 Newton slope in the right half-plane, retaining Hurwitz continuation elsewhere.
 Positive integral Hurwitz orders from 2 through 32 use the same
 polygamma family when the shift has positive real part; other orders and shifts
-retain Euler–Maclaurin evaluation. These paths preserve the selected precision
-and use no cache of inverse arguments or results.
+retain Euler–Maclaurin evaluation. These paths preserve the selected precision.
 Higher polygamma orders also accept real values held in complex storage;
 multiprecision arguments retain their component precision.
 See the [historical inverse timings](benchmarks.md#historical-special-function-inverse-timings)
@@ -1184,9 +1079,6 @@ preimages can have Re(s) > 1. Complex targets have independently ordered upper a
 the negative index is not generally the conjugate of the positive-index result at the same complex target.
 This is height ordering, not continuation of numbered zeroes as the target varies.
 
-Native contours establish the ordinal before guarded arbitrary-precision refinement. Upper-half-plane
-searches select the requested height interval without isolating preceding or later preimages. Each zero's
-copied search rectangle is cached independently; a cached higher index never implies that lower entries exist.
 Current finite resources limit indices and imaginary heights to 512, the right search boundary to 64, target precision
 to 65536 bits, and contour observations to two million. Unresolved boundary roots (including the target −1/2 at s = 0), height ties,
 cancellation or failed refinement return NaN rather than another branch. Native elementary error
@@ -1369,8 +1261,7 @@ the native complex gamma implementation, retaining the participating precision.
 They check the remaining geometric tail and cancellation before accepting a result.
 The complex series excludes non-positive integer orders, limits `abs(x)` to 8 000,
 uses at most 100 000 terms and limits guarded work to 65536 bits. Unsupported
-inputs or unresolved cancellation return an invalid result. The fixed-precision
-qfloat backend retains its existing implementation.
+inputs or unresolved cancellation return an invalid result.
 
 #### Precision-preserving series and inverse functions
 
@@ -1419,12 +1310,6 @@ work. Analytic tail bounds, arithmetic allowances and independently wider
 agreement precede publication. This guarded policy is experimental and is not a
 universal correct-rounding certificate.
 
-A synchronised two-entry work cache retains checked sums and their error radii,
-using at most 32 KiB of significands. Keys include all captured inputs, their named
-interpretation and working precision. The owning coordinator still applies its
-original-source and wider-agreement checks. Cold and changing-input benchmarks
-measure the calculation separately from repeated use of a cached work result.
-
 Complex `num_gamma`, `num_lgamma` and `num_gammainv` retain their participating precision instead
 of converting to qcomplex. Gamma uses recurrence and a guarded Stirling expansion;
 log gamma tracks the logarithm's branch through that recurrence. Inverse gamma
@@ -1435,7 +1320,6 @@ Their Newton slopes use half-stage precision plus guard bits, while the final
 correction and residual retain the full accuracy checks. Intermediate stages apply
 a correction once half-stage accuracy is established. When a final iterate already passes both the correction and
 logarithmic-residual checks, it is retained without a redundant final gamma evaluation.
-Working storage is local apart from the bounded, synchronised coefficient cache.
 At higher precision, rising factorials use short polynomials with exact integer
 coefficients and reusable powers. An argument bound preserves the recurrence's
 complete-turn count. The Stirling correction uses rectangular splitting and
@@ -1443,18 +1327,6 @@ shortens coefficient precision using an absolute Bernoulli bound; complex powers
 and accumulators retain full working precision.
 A rejected input or unresolved calculation
 returns an invalid number rather than a lower-precision answer.
-
-The shared Bernoulli cache builds even coefficient prefixes from the
-[Bernoulli generating function](https://dlmf.nist.gov/24.2.E1), retaining 96 arithmetic
-guard bits and bounding the omitted convolution tail. Normalised coefficients,
-ordinary coefficients and the recurrence's inverse factorials share the existing
-eight-MiB limit. Oversized requests keep the direct integer-zeta formula. Hurwitz
-zeta and its order derivative share Lerch's guarded inverse powers for their finite
-sums; their Euler–Maclaurin tails and branch conventions are unchanged.
-Small convolution products and Euler–Maclaurin corrections use fewer significant
-bits, with absolute roundoff bounds derived from the accumulator scale and the
-normalised Bernoulli-coefficient bound. Rising products and final sums retain their
-full working precision outside the checked zeta-tail path described below.
 
 Real inverse erf and erfc use guarded native refinement that preserves very small
 complementary probabilities. Complex inverse
@@ -1471,21 +1343,6 @@ Real-valued angles held in multiprecision complex storage use the ordinary real
 kernel at their component precision. This also permits inverse continuation to
 start from a real anchor when the target's real part is outside the real inverse
 range.
-Moderate complex order-two arguments use native dilogarithm identities and
-the known logarithm of `exp(i*theta)` in the
-reduced strip, avoiding an unnecessarily expensive correctly rounded logarithm
-near the unit circle. Real angles and other orders retain their coefficient
-series. Even integer-zeta coefficients share the bounded Bernoulli prefix,
-while distant isolated requests keep direct evaluation. At 1024 bits and above,
-Clausen can prepare a known prefix of 32 through 1024 even-zeta coefficients
-using the exact positive tangent-number recurrence described by
-[Brent and Harvey](https://maths-people.anu.edu.au/brent/pd/rpb242.pdf).
-Guarded conversion also supplies normalised Bernoulli coefficients, and successive
-powers replace independent exponentiation for every zeta value. A directed
-logarithm estimates the useful prefix length; the series retains its existing
-convergence checks. The shared eight MiB cache bound, precision upgrades and
-ordinary fallbacks remain in force. Higher-precision entries are preserved,
-and small prefix extensions use the ordinary coefficient evaluator.
 The C API requires the order in `num_clausen`. In contrast, MARS Lab's
 one-argument input names `clausen(theta)` and `clausen2(theta)` both select
 order two; use `Cl(n,theta)` for another order. See the
@@ -1613,7 +1470,7 @@ integer orders give zero. Other zero limits return NaN, including purely
 imaginary non-zero orders and negative non-integral real orders.
 
 Bessel I and [Struve L](#modified-struve-l) share one guarded series engine
-and private multiprecision complex gamma calculation. Both input magnitudes
+and complex gamma values at the working precision. Both input magnitudes
 must be at most 1000. Work precision adds 96 bits plus
 `ceil(4*(abs(order)+abs(argument)))`, with additional bits near non-positive
 half-integers, and may not exceed 65536 bits. The forward sum stops by series
@@ -1720,7 +1577,7 @@ unscaled principal modified Struve function. It accepts real and complex
 orders and arguments, including exact integers and rationals, and uses the
 greater input precision; exact inputs contribute the current default
 precision. Inputs and the default precision setting are preserved. The result
-uses a multiprecision real or complex backend, except for exact zero limits.
+is a real or complex value at that precision, except for exact zero limits.
 The [qfloat](qfloat.md#modified-struve-l) and
 [qcomplex](qcomplex.md#modified-struve-l) entry points round this same kernel.
 
@@ -1739,10 +1596,7 @@ seeded where both gamma arguments have positive real parts,
 then summed backwards and forwards. Consequently reciprocal-gamma poles
 contribute zero coefficients, rather than making the function undefined.
 In particular, `L_(-m-1/2)(z) = I_(m+1/2)(z)` for integers `m >= 0`.
-Nearby orders retain their small, non-zero coefficients. Complex gamma factors
-use a private shifted Stirling expansion with a remainder bound, based on
-[DLMF 5.11](https://dlmf.nist.gov/5.11); they do not pass through fixed-precision
-complex gamma dispatch.
+Nearby orders retain their small, non-zero coefficients.
 
 At `z = 0`, the result is zero for `Re(order) > -1` and real orders
 `-3/2, -5/2, ...`; real order `-1` gives `2/pi`. Other zero limits return NaN,
@@ -1825,8 +1679,7 @@ conversion is used for its operands. Multi-result routines use an explicit
 component selector in scalar expressions; see the [expression guide](expression.md#value-only-functions-owning)
 for the callable spellings and examples.
 
-Binary arithmetic mixes supported backends automatically by promoting to a
-common target representation before dispatch.
+Binary arithmetic combines compatible numerical values automatically.
 
 `num_factors()` honours the current `computation_run()` control during trial
 division and repeated factor removal. Cancellation, a deadline or an exhausted
@@ -1923,7 +1776,7 @@ rounding and the remaining homogeneous error tail. The positive-real-part
 rising-factorial quotient has modulus at most one, so these errors also bound
 the weighted sum. A failed final error check retries the full-precision
 recurrence before writing an aliased output; other parameters retain their
-existing evaluator. No result cache is added.
+existing evaluator.
 
 Appell F₁, complex error functions, complex polylogarithms and integer-order Bessel K use directed
 upper and lower magnitude bounds for convergence checks where a square root
@@ -2077,10 +1930,7 @@ zero rising product; value-only calls omit derivative work. This also applies to
 [Hurwitz zeta](https://dlmf.nist.gov/25.11#iii). Riemann finite sums evaluate prime powers once and
 construct composite powers by multiplication, using a directly indexed sieve.
 Derivative sums also reuse the prime logarithms, constructing composite
-logarithms by addition. Integer logarithms are retained across evaluations in the
-shared coefficient cache, including rounded copies from higher working precision.
-Temporary power and logarithm storage together are
-bounded to eight MiB and 4096 indices; larger sums use direct evaluation.
+logarithms by addition.
 Above 512 working bits, their finite sums grow with
 precision instead of retaining a fixed 128-term length. Both value and derivative
 paths also extend the finite sum with the magnitude of the imaginary argument, so higher zero-search windows
@@ -2121,10 +1971,6 @@ recurrence does not divide by a factor that can vanish. Value-only integral
 orders retain the ordinary finite sum. The complex kernel uses direct powers for
 value-only machine-word orders; its ordinary derivative fallback shares each
 base logarithm between the term and its derivative.
-One checked finite-sum entry, using at most sixteen KiB of retained significands,
-is keyed by exact inputs, signed zeros, term count and verified precision.
-It preserves warmed calls; cold and changing-input benchmarks still execute
-the block calculation independently.
 Riemann zeta, real Hurwitz zeta at positive offsets and their order derivatives
 use native finite sums and checked Euler–Maclaurin tails. Positive integer and
 half-integer Hurwitz shifts can reduce to the Riemann family and finite
@@ -2136,9 +1982,8 @@ The shared kernel follows the
 library supplies a production fallback; unsupported inputs and exhausted guards
 return an invalid result without modifying the input.
 
-`num_zeta_pair(s, &derivative)` shares the finite sum and Euler–Maclaurin
-corrections between the value and its analytic derivative for native multiprecision
-arguments. Other backends use their ordinary value and derivative kernels.
+`num_zeta_pair(s, &derivative)` returns the zeta value and writes its analytic
+derivative to `derivative`. Use it when both results are needed.
 Both outputs belong to the caller and must be released independently. Passing
 NULL for the derivative requests only the value; invalid arguments and exhausted
 convergence guards retain the ordinary NaN behaviour.
@@ -2203,34 +2048,6 @@ A directed factorial bound uses `abs(B_(2n)) < 4*(2n)!/32^n`, retaining at least
 error below `2^(-work-32)`. Powers, terms and accumulators retain their full
 guarded precision. Working budgets outside 640–65536 bits and higher orders keep
 the original full coefficient precision. Real digamma uses the native real kernel.
-
-Clausen, zeta and polygamma reuse precision-aware, directly indexed coefficients
-and integer logarithms.
-Ordinary Bernoulli coefficients and their factorial-normalised equivalents are
-cached separately, avoiding repeated factorials in Euler–Maclaurin sums. Integer
-zeta coefficients are shared by Clausen evaluations. A mutex protects lazy
-precision upgrades; callers receive copies. Cached significands are bounded to
-eight MiB, plus fixed index metadata, and are released at process shutdown.
-Larger requests are calculated without retention, so cache limits do not cap accuracy.
-For guarded polygamma work in 1024–8320 bits, a directed factorial/power bound
-estimates the useful prefix length. Known prefixes of at most 1024 ordinary
-Bernoulli coefficients can be prepared from exact positive tangent numbers,
-without calculating unused zeta values, factorials or powers of pi. Existing
-higher-precision entries remain valid; unsupported preparation requests retain
-ordinary coefficient lookup.
-
-Hurwitz evaluations also retain `log(a+n)` for the most recently used exact
-offset `a`, independently of the varying exponent. Direct indexing avoids a
-search. A separate eight-MiB cache retains at most 4096 logarithms and 16384
-working bits, plus fixed metadata. Offset changes release its previous entries;
-signed zeros distinguish logarithmic branch-cut sides. A mutex protects copied
-values, while logarithms are calculated outside the lock. Larger requests use
-direct calculation. Both caches are released at process shutdown.
-
-Riemann zeta for a binary64 input uses native arithmetic at the participating
-precision. Its derivative, real Hurwitz variants and Clausen functions use the
-corresponding native kernels at that precision, rather than first performing a qfloat calculation. Other backends
-retain their own precision.
 
 ```c
 #include <stdio.h>

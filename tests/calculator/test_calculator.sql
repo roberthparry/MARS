@@ -1429,3 +1429,28 @@ INSERT INTO calculator_cases(name,operation,input,expected) VALUES
     ('binomial_complex','infix','binomial(1+2i,2)','-2+i')
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
 INSERT INTO calculator_cases(name,operation,input,expected) VALUES ('binomial_pi_infix','infix','binomial(pi,3)','1.28010813070188846598302147233865792744642152381882457614239652662698221046341805096957507868857727225372339887947196723934537708422511616903004332278779291766050606072363546502860494959677063109347242820223917914802662343742462909311780805935593583288604778681218295660306460255641897819730690150322516608483551283621412268887880681187608048514873127088212597'),('binomial_pi_rpn','rpn','=pi =3 binomial','1.28010813070188846598302147233865792744642152381882457614239652662698221046341805096957507868857727225372339887947196723934537708422511616903004332278779291766050606072363546502860494959677063109347242820223917914802662343742462909311780805935593583288604778681218295660306460255641897819730690150322516608483551283621412268887880681187608048514873127088212597') ON CONFLICT(name) DO UPDATE SET expected=excluded.expected;
+
+-- Phone reflow chooses columns from the actual available width and measured key minimum.
+CREATE TABLE IF NOT EXISTS calculator_phone_layout_cases (
+    name TEXT PRIMARY KEY,
+    operation TEXT NOT NULL DEFAULT 'phone_layout',
+    input TEXT NOT NULL,
+    expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 77 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.phone_layout','tools/mars_calc/tests/test_calculator.c','tests.test_calculator_phone_layout',
+     'calculator_phone_layout_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_phone_layout_cases(name,input,expected) VALUES
+    ('portrait_small','320 44','6'),
+    ('portrait_phone','369 44','6'),
+    ('below_landscape_minimum','571 44','6'),
+    ('exact_landscape_minimum','572 44','12'),
+    ('landscape_phone','720 50','12'),
+    ('large_keys_do_not_fit','720 60','6'),
+    ('landscape_wide','944 60','12'),
+    ('unknown_key_width','1024 0','6'),
+    ('large_width_does_not_overflow','4294967295 4294967295','6')
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected;

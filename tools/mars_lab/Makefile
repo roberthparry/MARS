@@ -54,6 +54,7 @@ LAB_OBJS := $(patsubst tools/mars_lab/src/%.c,$(LAB_BUILD_DIR)/%.o,$(LAB_SRCS))
 LAB_OBJS += $(APP_RESOURCE_OBJ)
 LAB_SERVER := $(LAB_BUILD_DIR)/mars_lab
 LAB_SHARED_LIB := $(LAB_BUILD_DIR)/$(notdir $(SHARED_LIB))
+LAB_NUMERICAL_LIB := $(LAB_BUILD_DIR)/$(MARSNUM_SONAME)
 LAB_SUPPORT_OBJS := $(filter-out $(LAB_BUILD_DIR)/app/lab_main.o,$(LAB_OBJS))
 LAB_TEST_SRCS := $(filter-out tools/mars_lab/tests/test_lab_cache_memory.c,$(sort $(wildcard tools/mars_lab/tests/*.c)))
 LAB_TEST_HEADERS := $(wildcard tools/mars_lab/tests/*.h)
@@ -398,9 +399,14 @@ $(LAB_SHARED_LIB): $(SHARED_LIB) tools/mars_lab/Makefile
 	@mkdir -p $(dir $@)
 	ln -sfr "$(SHARED_LIB)" "$@"
 
-$(LAB_SERVER): $(LAB_OBJS) $(LAB_SHARED_LIB) $(LAB_WASM) $(LAB_CODEC_WASM) $(IMAGE_WASM) | lab-typescript
+$(LAB_NUMERICAL_LIB): $(MARSNUM_RUNTIME_LIB) tools/mars_lab/Makefile
 	@mkdir -p $(dir $@)
-	$(CC) $(LDFLAGS) -Wl,-rpath,'$$ORIGIN' -o $@ $(LAB_OBJS) -L"$(LAB_BUILD_DIR)" -l:$(notdir $(SHARED_LIB)) $(LDLIBS)
+	ln -sfr "$(MARSNUM_RUNTIME_LIB)" "$@"
+
+$(LAB_SERVER): $(LAB_OBJS) $(LAB_SHARED_LIB) $(LAB_NUMERICAL_LIB) $(LAB_WASM) $(LAB_CODEC_WASM) $(IMAGE_WASM) | lab-typescript
+	@mkdir -p $(dir $@)
+	$(CC) $(LDFLAGS) -Wl,-rpath,'$$ORIGIN' -o $@ $(LAB_OBJS) -L"$(LAB_BUILD_DIR)" \
+	    -l:$(notdir $(SHARED_LIB)) -l:$(MARSNUM_SONAME) $(LDLIBS)
 
 $(LAB_TEST_DIR)/%.o: tools/mars_lab/tests/%.c $(LAB_TEST_HEADERS) $(TEST_SHARED_HEADERS) tools/mars_lab/Makefile Makefile
 	@mkdir -p $(dir $@) $(dir $@).deps

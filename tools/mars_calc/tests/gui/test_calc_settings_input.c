@@ -137,6 +137,8 @@ static void click(Display *display, int x, int y)
 {
     fake_motion(display, DefaultScreen(display), x, y, 0);
     fake_button(display, 1, True, 0);
+    XFlush(display);
+    usleep(50000);
     fake_button(display, 1, False, 0);
     XFlush(display);
     usleep(200000);
@@ -198,7 +200,8 @@ static int precision_custom_y(const XWindowAttributes *popup)
     return popup->y + popup->height - 51;
 }
 
-static bool precision_track_bounds_ready(Display *display, XWindowAttributes *bounds)
+static bool precision_track_bounds_ready(Display *display, XWindowAttributes *bounds, unsigned long *stamp,
+                                        int *thumb_x, int *thumb_y)
 {
     Window root, parent, *children = NULL;
     unsigned count = 0;
@@ -213,15 +216,20 @@ static bool precision_track_bounds_ready(Display *display, XWindowAttributes *bo
         int format;
         unsigned long items, remaining;
         unsigned char *bytes = NULL;
-        if (XGetWindowProperty(display, children[i], property, 0, 5, false, XA_CARDINAL,
+        if (XGetWindowProperty(display, children[i], property, 0, 8, false, XA_CARDINAL,
                                &type, &format, &items, &remaining, &bytes) == Success &&
-            type == XA_CARDINAL && format == 32 && items == 5) {
+            type == XA_CARDINAL && format == 32 && items == 8) {
             unsigned long *values = (unsigned long *)bytes;
             bounds->x = popup.x + (int)values[0];
             bounds->y = popup.y + (int)values[1];
             bounds->width = (int)values[2];
             bounds->height = (int)values[3];
-            found = bounds->width > 0 && bounds->height > 0 && values[4];
+            unsigned long now = (unsigned long)(g_get_monotonic_time() / 1000) & 0xffffffffUL;
+            *stamp = values[5];
+            *thumb_x = popup.x + (int)values[6];
+            *thumb_y = popup.y + (int)values[7];
+            found = bounds->width > 0 && bounds->height > 0 && values[4] &&
+                    ((now - *stamp) & 0xffffffffUL) < 200;
         }
         if (bytes)
             XFree(bytes);
@@ -231,16 +239,40 @@ static bool precision_track_bounds_ready(Display *display, XWindowAttributes *bo
     return found;
 }
 
-static bool precision_track_bounds(Display *display, XWindowAttributes *bounds)
+static bool precision_track_geometry(Display *display, XWindowAttributes *bounds, int *thumb_x, int *thumb_y)
 {
     gint64 deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    XWindowAttributes previous = {0};
+    unsigned long previous_stamp = 0;
+    int previous_thumb_x = 0, previous_thumb_y = 0;
     do {
-        if (precision_track_bounds_ready(display, bounds))
-            return true;
+        unsigned long stamp = 0;
+        int current_thumb_x = 0, current_thumb_y = 0;
+        if (precision_track_bounds_ready(display, bounds, &stamp, &current_thumb_x, &current_thumb_y)) {
+            /* Require two fresh, matching allocations rather than coordinates left by an earlier frame. */
+            if (stamp != previous_stamp && previous_stamp && bounds->x == previous.x && bounds->y == previous.y &&
+                bounds->width == previous.width && bounds->height == previous.height &&
+                current_thumb_x == previous_thumb_x && current_thumb_y == previous_thumb_y) {
+                if (thumb_x) *thumb_x = current_thumb_x;
+                if (thumb_y) *thumb_y = current_thumb_y;
+                return true;
+            }
+            previous = *bounds;
+            previous_stamp = stamp;
+            previous_thumb_x = current_thumb_x;
+            previous_thumb_y = current_thumb_y;
+        } else {
+            previous_stamp = 0;
+        }
         usleep(20000);
         observe_desktop();
     } while (g_get_monotonic_time() < deadline);
     return false;
+}
+
+static bool precision_track_bounds(Display *display, XWindowAttributes *bounds)
+{
+    return precision_track_geometry(display, bounds, NULL, NULL);
 }
 
 /* Precision text can resize or reposition its popup; target the current allocation for each input. */
@@ -249,7 +281,8 @@ static bool click_precision_track(Display *display, bool right)
     XWindowAttributes track = {0};
     if (!precision_track_bounds(display, &track))
         return false;
-    click(display, right ? track.x + track.width - 15 : track.x + 15, track.y + track.height / 2);
+    /* Stay outside the thumb even when it is close to an end of the track. */
+    click(display, right ? track.x + track.width - 2 : track.x + 1, track.y + track.height / 2);
     return true;
 }
 
@@ -388,10 +421,9 @@ static bool precision_track(Display *display)
     ok = expect_precision("Keyboard Home retains the slider's lower bound", 53) && ok;
     /* Press the thumb at the lower bound, then send genuine motion with the primary button held. */
     XWindowAttributes track = {0};
-    if (!precision_track_bounds(display, &track))
+    int thumb = 0, y = 0;
+    if (!precision_track_geometry(display, &track, &thumb, &y))
         return false;
-    int y = track.y + track.height / 2;
-    int thumb = track.x + 15;
     fake_motion(display, DefaultScreen(display), thumb, y, 0);
     fake_button(display, 1, True, 0);
     /* Let GTK establish its native thumb grab before XTEST starts moving the pointer. */
@@ -914,8 +946,10 @@ int main(int argc, char **argv)
     }
     click_settings(display, found);
     ok = expect(display, "Cog opens", 1) && ok;
-    ok = (overflow_only ? precision_overflow(display, true) :
-          precision_track(display) && precision_overflow(display, false)) && ok;
+    bool precision_ok = overflow_only ? precision_overflow(display, true) : precision_track(display);
+    if (precision_ok && !precision_only && !overflow_only)
+        precision_ok = precision_overflow(display, false);
+    ok = precision_ok && ok;
     if (precision_only || overflow_only) {
         ok = close_calculator(display, found, child) && ok;
         g_clear_object(&desktop_icon_identity);

@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#191d22">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Marscalc">
+    <link rel="apple-touch-icon" sizes="180x180" href="/marscalc-icon-r3.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <link rel="manifest" href="/manifest-r3.webmanifest">
+    <title>Marscalc</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body { margin: 0; width: 100%; min-width: 0; height: 100%; overflow: hidden; background: #191d22; }
+        body { height: 100dvh; display: flex; flex-direction: column;
+            padding: env(safe-area-inset-top) env(safe-area-inset-right)
+                     env(safe-area-inset-bottom) env(safe-area-inset-left); }
+        #viewport { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+        #stage { position: relative; overflow: clip; margin-inline: auto; width: 100%; height: 100%; }
+        iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: #191d22; }
+        #status { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;
+            background: #191d22; color: #f7f4e8; font: 18px system-ui, sans-serif; }
+        #status[hidden] { display: none; }
+    </style>
+</head>
+<body>
+    <main id="viewport" aria-label="Marscalc calculator">
+        <div id="status" role="status">Connecting to your calculator…</div>
+        <div id="stage"><iframe id="calculator" title="Marscalc" src="/desktop/" width="1024" height="900"></iframe></div>
+    </main>
+    <script>
+        "use strict";
+        const viewport = document.getElementById("viewport");
+        const stage = document.getElementById("stage");
+        const calculator = document.getElementById("calculator");
+        const status = document.getElementById("status");
+        let scheduled = false;
+        let observer;
+        let inputActive = false;
+        const bridge = { desired: null, accepted: null, sending: false, sentAt: 0,
+            changedAt: 0, loading: true, loadedAt: 0, reloadedAt: 0, timer: 0, controller: null,
+            landscapeMinimum: 720, maximumDimension: 4096, cancelTouch: () => {} };
+
+        function connected() {
+            const remote = calculator.contentWindow;
+            return !!(remote && remote.inputSocket && remote.inputSocket.readyState === 1);
+        }
+
+        function showStatus(message) {
+            status.textContent = message;
+            status.hidden = false;
+            // Keep the streamed frame renderable while native geometry is being confirmed.
+            stage.style.visibility = "visible";
+            stage.style.pointerEvents = "none";
+        }
+
+        function retryLayout(delay = 350) {
+            clearTimeout(bridge.timer);
+            bridge.timer = setTimeout(scheduleLayout, delay);
+        }
+
+        function reconnect() {
+            if (document.visibilityState !== "visible" || bridge.loading) return;
+            if (performance.now() - bridge.reloadedAt < 700) { retryLayout(700); return; }
+            bridge.cancelTouch();
+            if (bridge.controller) bridge.controller.abort();
+            bridge.loading = true;
+            bridge.reloadedAt = performance.now();
+            bridge.desired = bridge.accepted = null;
+            showStatus("Connecting to your calculator…");
+            calculator.src = "/desktop/";
+        }
+
+        async function requestSize() {
+            if (bridge.sending || !bridge.desired || !connected() || document.visibilityState !== "visible") return;
+            const target = bridge.desired;
+            bridge.sending = true;
+            bridge.sentAt = performance.now();
+            const controller = new AbortController();
+            bridge.controller = controller;
+            const timeout = setTimeout(() => controller.abort(), 2500);
+            try {
+                const reply = await fetch(`/size/${target.width}/${target.height}`,
+                    { method: "POST", cache: "no-store", signal: controller.signal });
+                if (!reply.ok) throw new Error("Calculator is starting");
+                const accepted = await reply.json();
+                if (bridge.desired === target) {
+                    bridge.accepted = accepted;
+                    if (target.columns === 12 && accepted.columns !== 12 && target.width < bridge.maximumDimension)
+                        bridge.landscapeMinimum = Math.min(bridge.maximumDimension, target.width + 96);
+                }
+            } catch (_) {
+                if (bridge.desired === target) bridge.accepted = null;
+            } finally {
+                clearTimeout(timeout);
+                if (bridge.controller === controller) bridge.controller = null;
+                bridge.sending = false;
+                scheduleLayout();
+                retryLayout();
+            }
+        }
+
+        function sizeMatches(main, target) {
+            const accepted = bridge.accepted;
+            return accepted && accepted.width === target.width && accepted.height === target.height &&
+                accepted.columns === target.columns && main.width >= target.width - 2 &&
+                main.width <= target.width + 32 && main.height >= target.height - 2;
+        }
+
+        function viewportChanged() {
+            scheduleLayout();
+            for (const delay of [100, 300, 900]) setTimeout(scheduleLayout, delay);
+        }
+
+        function orientationChanged() {
+            bridge.cancelTouch();
+            inputActive = false;
+            viewportChanged();
+        }
+
+        function installCoordinates(remote) {
+            const original = remote.getPositionsFromEvent;
+            remote.getPositionsFromEvent = (event, id) => {
+                const surface = remote.surfaces[id];
+                const presentation = surface && surface.phonePresentation;
+                if (!presentation) return original(event, id);
+                return original({ pageX: surface.x + (event.pageX - presentation.x) / presentation.scale,
+                    pageY: surface.y + (event.pageY - presentation.y) / presentation.scale }, id);
+            };
+        }
+
+        function presentSurface(surface, x, y, scale) {
+            surface.phonePresentation = { x, y, scale };
+            const transform = `translate(${x - surface.x}px, ${y - surface.y}px) scale(${scale})`;
+            if (surface.div.style.transformOrigin !== "0px 0px") surface.div.style.transformOrigin = "0px 0px";
+            if (surface.div.style.transform !== transform) surface.div.style.transform = transform;
+        }
+
+        function installTouchEvents(remote) {
+            let active;
+            const options = { capture: true, passive: false };
+            function nativeEvent(event, touch, surface) {
+                const changes = [{ identifier: touch.identifier, target: surface,
+                    pageX: touch.pageX, pageY: touch.pageY }];
+                changes.item = index => changes[index];
+                return { changedTouches: changes, timeStamp: event.timeStamp,
+                    shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, altKey: event.altKey,
+                    preventDefault: () => {} };
+            }
+            function forward(event) {
+                if (!active) return;
+                const touch = [...event.changedTouches].find(item => item.identifier === active.id);
+                if (!touch) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                const native = nativeEvent(event, touch, active.surface);
+                if (event.type === "touchmove") {
+                    remote.onTouchMove(native);
+                } else {
+                    if (event.type === "touchcancel") {
+                        native.changedTouches[0].pageX = -1000;
+                        native.changedTouches[0].pageY = -1000;
+                    }
+                    remote.onTouchEnd(native);
+                    for (const type of ["touchmove", "touchend", "touchcancel"])
+                        active.target.removeEventListener(type, forward, true);
+                    active = undefined;
+                    inputActive = false;
+                    scheduleLayout();
+                }
+            }
+            bridge.cancelTouch = () => {
+                if (!active) return;
+                if (connected()) {
+                    remote.onTouchEnd(nativeEvent({ timeStamp: performance.now() },
+                        { identifier: active.id, pageX: -1000, pageY: -1000 }, active.surface));
+                }
+                for (const type of ["touchmove", "touchend", "touchcancel"])
+                    active.target.removeEventListener(type, forward, true);
+                active = undefined;
+                inputActive = false;
+            };
+            remote.document.addEventListener("touchstart", event => {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                if (active || !event.changedTouches.length) return;
+                const touch = event.changedTouches[0];
+                const surface = remote.surfaces[remote.getSurfaceId(touch)];
+                if (!surface) return;
+                active = { id: touch.identifier, target: touch.target, surface: surface.div };
+                inputActive = true;
+                // GTK replaces paint nodes during a press, so release stays attached to the original target.
+                for (const type of ["touchmove", "touchend", "touchcancel"])
+                    active.target.addEventListener(type, forward, options);
+                remote.onTouchStart(nativeEvent(event, touch, surface.div));
+            }, options);
+        }
+
+        function layoutCalculator() {
+            scheduled = false;
+            if (document.visibilityState !== "visible" || inputActive || !viewport.clientWidth || !viewport.clientHeight) return;
+            const remote = calculator.contentWindow;
+            if (!connected()) {
+                showStatus("Connecting to your calculator…");
+                if (!bridge.loading && performance.now() - bridge.loadedAt > 900) reconnect();
+                retryLayout();
+                return;
+            }
+            const visible = Object.values(remote.surfaces || {}).filter(surface => surface.visible);
+            const main = visible.find(surface => !surface.transientParent);
+            const landscape = viewport.clientWidth > viewport.clientHeight;
+            if (main) {
+                // Native key minima use logical pixels. A compact landscape viewport still needs four rows.
+                const naturalWidth = Math.max(landscape ? bridge.landscapeMinimum : 320, viewport.clientWidth);
+                const naturalHeight = Math.max(landscape ? 320 : 480,
+                    Math.round(viewport.clientHeight * naturalWidth / viewport.clientWidth));
+                const limit = Math.min(1, bridge.maximumDimension / naturalWidth,
+                    bridge.maximumDimension / naturalHeight);
+                const width = Math.max(320, Math.floor(naturalWidth * limit));
+                const height = Math.max(landscape ? 240 : 480, Math.floor(naturalHeight * limit));
+                // Broadway constrains native windows to its frame. Grow the frame before requesting geometry.
+                const deviceScale = Math.max(1, Math.round(window.devicePixelRatio));
+                calculator.style.width = `${Math.max(1024 * deviceScale, width, main.width)}px`;
+                calculator.style.height = `${Math.max(900 * deviceScale, height, main.height)}px`;
+                const request = `${main.id}:${width}:${height}`;
+                if (!bridge.desired || bridge.desired.key !== request) {
+                    bridge.desired = { key: request, width, height, columns: landscape ? 12 : 6 };
+                    bridge.accepted = null;
+                    bridge.changedAt = performance.now();
+                    bridge.sentAt = 0;
+                }
+                if (!sizeMatches(main, bridge.desired)) {
+                    showStatus(landscape ? "Rotating calculator…" : "Connecting to your calculator…");
+                    if (!bridge.sending && performance.now() - bridge.sentAt > 300) requestSize();
+                    if (bridge.accepted && performance.now() - bridge.changedAt > 5000) reconnect();
+                    retryLayout();
+                    return;
+                }
+                bridge.changedAt = performance.now();
+                stage.style.visibility = "visible";
+                stage.style.pointerEvents = "";
+                status.hidden = true;
+                presentSurface(main, 0, 0, 1);
+                for (const popup of visible.filter(surface => surface !== main)) {
+                    const popupScale = Math.min(1, (main.width - 16) / popup.width, (main.height - 16) / popup.height);
+                    const x = Math.max(8, Math.min(popup.x - main.x, main.width - popup.width * popupScale - 8));
+                    const y = Math.max(8, Math.min(popup.y - main.y, main.height - popup.height * popupScale - 8));
+                    presentSurface(popup, x, y, popupScale);
+                }
+            }
+            // Auxiliary windows fit independently; only the calculator determines the keypad's scale.
+            const width = main ? main.width : 430;
+            const height = main ? main.height : 760;
+            const scale = Math.min(1, viewport.clientWidth / Math.max(1, width),
+                viewport.clientHeight / Math.max(1, height));
+            const deviceScale = Math.max(1, Math.round(window.devicePixelRatio));
+            calculator.style.width = `${Math.max(1024 * deviceScale, width)}px`;
+            calculator.style.height = `${Math.max(900 * deviceScale, height)}px`;
+            calculator.style.transform = `scale(${scale})`;
+            stage.style.width = `${Math.ceil(width * scale)}px`;
+            stage.style.height = `${Math.ceil(height * scale)}px`;
+        }
+
+        function scheduleLayout() {
+            if (scheduled) return;
+            scheduled = true;
+            requestAnimationFrame(layoutCalculator);
+        }
+
+        calculator.addEventListener("load", () => {
+            inputActive = false;
+            bridge.loading = false;
+            bridge.loadedAt = performance.now();
+            bridge.desired = bridge.accepted = null;
+            calculator.contentWindow.alert = message => {
+                if (String(message).toLowerCase().includes("disconnected")) retryLayout(100);
+                else console.warn(message);
+            };
+            const keyboard = calculator.contentDocument.querySelector("input");
+            if (keyboard) {
+                Object.assign(keyboard.style, { fontSize: "16px", position: "fixed", left: "0px", top: "0px",
+                    width: "1px", height: "1px", opacity: "0", pointerEvents: "none" });
+                keyboard.setAttribute("autocapitalize", "off");
+                keyboard.setAttribute("autocomplete", "off");
+                keyboard.spellcheck = false;
+            }
+            if (observer) observer.disconnect();
+            observer = new MutationObserver(scheduleLayout);
+            observer.observe(calculator.contentDocument.body, { childList: true, subtree: true, attributes: true });
+            installCoordinates(calculator.contentWindow);
+            installTouchEvents(calculator.contentWindow);
+            calculator.contentDocument.addEventListener("mousedown", () => { inputActive = true; }, true);
+            calculator.contentDocument.addEventListener("mouseup", () => {
+                inputActive = false;
+                scheduleLayout();
+            }, true);
+            scheduleLayout();
+        });
+        new ResizeObserver(scheduleLayout).observe(viewport);
+        window.addEventListener("resize", viewportChanged);
+        window.addEventListener("orientationchange", orientationChanged);
+        window.addEventListener("pageshow", viewportChanged);
+        if (window.screen.orientation) window.screen.orientation.addEventListener("change", orientationChanged);
+        if (window.visualViewport) window.visualViewport.addEventListener("resize", viewportChanged);
+        document.addEventListener("visibilitychange", () => {
+            bridge.cancelTouch();
+            if (document.visibilityState !== "visible") {
+                if (bridge.controller) bridge.controller.abort();
+                const remote = calculator.contentWindow;
+                if (remote) {
+                    remote.inputSocket = null;
+                    if (remote.ws) remote.ws.close();
+                }
+                bridge.desired = bridge.accepted = null;
+                bridge.loading = false;
+                return;
+            }
+            viewportChanged();
+        });
+        // A closing socket can await its peer without firing close; notice it even while the display is idle.
+        setInterval(() => {
+            if (document.visibilityState !== "visible" || connected()) return;
+            bridge.cancelTouch();
+            inputActive = false;
+            scheduleLayout();
+        }, 750);
+        scheduleLayout();
+    </script>
+</body>
+</html>

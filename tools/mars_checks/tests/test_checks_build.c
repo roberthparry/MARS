@@ -414,7 +414,7 @@ static void test_checks_reference_dependencies(void)
         string_free(header);
     }
     ok = test_build_reference_probe(root, "check-native-deps", false) && ok;
-    ok = test_build_reference_probe(root, "check-calculator-native-deps", false) && ok;
+    ok = test_build_reference_probe(root, "check-marsnum-native-deps", false) && ok;
     ok = test_build_reference_probe(root, "check-reference-deps", true) && ok;
     file_free(compiler);
     string_free(path);

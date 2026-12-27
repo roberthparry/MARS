@@ -8,7 +8,7 @@
  * Header probes ensure application APIs need no private grant and implementation headers reject
  * ungranted includes, including repeated includes and IntelliSense translation units.
  * Dependency checks reject absent maths headers and invalid archives with installation guidance.
- * A relocated native worker must use the shared library beside it, without loader environment overrides.
+ * A relocated native worker must use both shared libraries beside it, without loader environment overrides.
  */
 #include <sched.h>
 #include <stdio.h>
@@ -100,13 +100,17 @@ static bool shared_library_relocation(const char *directory)
     string_t *parent = slash ? string_substr(resolved_name, 0, (size_t)(slash - text)) : NULL;
     file_t *library_link = parent ? shared_library_file(string_c_str(parent), "libmars.so") : NULL;
     file_t *library_source = library_link ? file_resolve(library_link) : NULL;
+    file_t *numerical_link = parent ? shared_library_file(string_c_str(parent), "libmarsnum.so.0") : NULL;
+    file_t *numerical_source = numerical_link ? file_resolve(numerical_link) : NULL;
     file_t *folder = shared_library_file(directory, "relocated");
     bool ready = folder && file_create_directory(folder, 0700, false);
     file_t *binary = ready ? shared_library_file(file_path(folder), "mars_lab") : NULL;
     file_t *library = ready ? shared_library_file(file_path(folder), "libmars.so") : NULL;
+    file_t *numerical = ready ? shared_library_file(file_path(folder), "libmarsnum.so.0") : NULL;
     string_t *invalid = string_new_with("Invalid shared library fixture.\n");
-    ok = ok && resolved && library_source && binary && library && invalid &&
-         file_copy(resolved, binary, false) && file_chmod(binary, 0700) && file_write_all_text(library, invalid);
+    ok = ok && resolved && library_source && numerical_source && binary && library && numerical && invalid &&
+         file_copy(resolved, binary, false) && file_chmod(binary, 0700) &&
+         file_write_all_text(library, invalid) && file_write_all_text(numerical, invalid);
     const char *args[] = {binary ? file_path(binary) : "", "--worker-control", "10000", "0",
                           "mars_lab", "2+3", "x", "32", NULL};
     string_t *output = NULL;
@@ -116,6 +120,11 @@ static bool shared_library_relocation(const char *directory)
     string_free(output);
     output = NULL;
     ok = ok && file_copy(library_source, library, true) &&
+         lab_proc_run(args, directory, 15000, 65536, &output, &status) && status != 0 && output &&
+         string_find(output, "libmarsnum.so.0") >= 0;
+    string_free(output);
+    output = NULL;
+    ok = ok && file_copy(numerical_source, numerical, true) &&
          lab_proc_run(args, directory, 15000, 65536, &output, &status) && status == 0 && output &&
          string_find(output, "value        5\n") >= 0;
     if (!ok)
@@ -123,11 +132,14 @@ static bool shared_library_relocation(const char *directory)
                        output ? string_c_str(output) : "no output");
     string_free(output);
     string_free(invalid);
+    file_free(numerical);
     file_free(library);
     file_free(binary);
     file_free(folder);
     file_free(library_source);
     file_free(library_link);
+    file_free(numerical_source);
+    file_free(numerical_link);
     string_free(parent);
     string_free(resolved_name);
     file_free(resolved);
@@ -139,7 +151,7 @@ static bool shared_library_relocation(const char *directory)
 static void test_lab_shared_library_relocation(void)
 {
     TEST_ASSERT_TRUE(test_lab_isolated(shared_library_relocation),
-                     "relocated calculations require and load the adjacent shared library without loader overrides");
+                     "relocated calculations require both adjacent shared libraries without loader overrides");
 }
 
 static string_t *wasm_make(const char *const *args)

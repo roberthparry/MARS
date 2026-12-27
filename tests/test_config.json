@@ -26287,6 +26287,18 @@
       },
       "test_calculator_named_constants": true,
       "test_calculator_operation_precision": true,
+      "test_calculator_phone_layout": {
+        "below_landscape_minimum": true,
+        "enabled": true,
+        "exact_landscape_minimum": true,
+        "landscape_phone": true,
+        "landscape_wide": true,
+        "large_keys_do_not_fit": true,
+        "large_width_does_not_overflow": true,
+        "portrait_phone": true,
+        "portrait_small": true,
+        "unknown_key_width": true
+      },
       "test_calculator_postfix": {
         "angles": true,
         "constant": true,
@@ -26956,6 +26968,7 @@
     "tests": {
       "enabled": true,
       "test_benchmarks_api_coverage": true,
+      "test_benchmarks_appell_measurements": true,
       "test_benchmarks_catalogue": true,
       "test_benchmarks_checkpoint_diagnostic": true,
       "test_benchmarks_complex_inputs": true,
@@ -26972,6 +26985,10 @@
       "test_benchmarks_progress_terminal": true,
       "test_benchmarks_protocols": true,
       "test_benchmarks_reader_contention": true,
+      "test_benchmarks_reference_bit_not": true,
+      "test_benchmarks_reference_documentation": true,
+      "test_benchmarks_reference_measurements": true,
+      "test_benchmarks_reference_refresh": true,
       "test_benchmarks_retention_capacity": true,
       "test_benchmarks_retention_expiry": true,
       "test_benchmarks_retention_lock_and_migration": true,
@@ -27078,7 +27095,8 @@
     "tests": {
       "enabled": true,
       "test_checks_marscalc_shared": true,
-      "test_checks_marscalc_static": true
+      "test_checks_marscalc_static": true,
+      "test_checks_marsnum_full_shared": true
     }
   },
   "tools/mars_checks/tests/test_checks_parsers.c": {
@@ -27891,6 +27909,10 @@
     }
   },
   "tools/mars_lab/tests/test_lab_math_cylindrical_bessel_i.c": {
+    "readme_examples": {
+      "enabled": true,
+      "test_bessel_i_readme": true
+    },
     "tests": {
       "enabled": true,
       "test_bessel_i_aliases_and_renderings": true,
@@ -27903,6 +27925,10 @@
     }
   },
   "tools/mars_lab/tests/test_lab_math_cylindrical_bessel_y.c": {
+    "readme_examples": {
+      "enabled": true,
+      "test_bessel_y_readme": true
+    },
     "tests": {
       "enabled": true,
       "test_bessel_y_aliases": true,
@@ -27918,6 +27944,10 @@
     }
   },
   "tools/mars_lab/tests/test_lab_math_cylindrical_struve_h.c": {
+    "readme_examples": {
+      "enabled": true,
+      "test_struve_h_readme": true
+    },
     "tests": {
       "enabled": true,
       "test_struve_h_aliases_renderings_and_hermite_distinction": true,
@@ -27930,6 +27960,10 @@
     }
   },
   "tools/mars_lab/tests/test_lab_math_cylindrical_struve_l.c": {
+    "readme_examples": {
+      "enabled": true,
+      "test_struve_l_readme": true
+    },
     "tests": {
       "enabled": true,
       "test_struve_l_affine_primitives_differentiate_back": true,
@@ -28002,6 +28036,10 @@
     }
   },
   "tools/mars_lab/tests/test_lab_math_fourier_asinh.c": {
+    "readme_examples": {
+      "enabled": true,
+      "test_readme_asinh_pair": true
+    },
     "tests": {
       "enabled": true,
       "test_aliases_derivative_integral_and_sum": true,

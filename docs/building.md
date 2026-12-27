@@ -30,51 +30,63 @@ previous executable intact. `make test` stops immediately if its runner cannot
 execute; ordinary test failures still allow the remaining suites and README
 examples to run.
 
-## Calculator support libraries
+## Numerical runtime libraries
 
-The default `make` builds `libmarscalc.a` and `libmarscalc.so` alongside the existing
-`libmars.a` and `libmars.so`. Use `make marscalc-libs` to build just the static and
-shared forms of the calculator support library and their prerequisites. The outputs follow the selected build mode:
+The default `make` builds `libmarsnum.a` and `libmarsnum.so` alongside the existing
+`libmars.a` and `libmars.so`. Use `make marsnum-libs` to build just the static and
+shared forms of the numerical runtime and their prerequisites. The outputs follow the selected build mode:
 
 | Build mode | Static library | Shared library |
 | --- | --- | --- |
-| Default, or `DEBUG=0` | `build/release/libmarscalc.a` | `build/release/libmarscalc.so` |
-| `DEBUG=1` | `build/debug/libmarscalc.a` | `build/debug/libmarscalc.so` |
+| Default, or `DEBUG=0` | `build/release/libmarsnum.a` | `build/release/libmarsnum.so.0` |
+| `DEBUG=1` | `build/debug/libmarsnum.a` | `build/debug/libmarsnum.so.0` |
 
-This is the numerical calculator subset: qfloat, qcomplex, number, string,
+Each shared build also creates the linker symlink `libmarsnum.so`. The `.so.0` suffix identifies the current
+binary interface; incompatible interface changes require a new suffix and rebuilt applications.
+
+This numerical runtime contains qfloat, qcomplex, number, string,
 formatting and computation-control APIs, with array, dictionary, diagnostic and
-basic file support. It uses the existing public headers and function names; choose either
-`libmarscalc` or `libmars` when linking a programme. The symbolic expression engine,
+basic file support. It uses the existing public headers and function names; numerical clients link
+`libmarsnum`, while clients using full MARS and numerical APIs link both shared libraries. The symbolic expression engine,
 matrix, equation, calculus, quantity, quaternion and plotting modules are excluded,
 as are datetime, network, Lab application and almanac facilities. Use `libmars`
-when those APIs are required. `libmarscalc` does not currently provide an infix input
+when those APIs are required. `libmarsnum` does not currently provide an infix input
 parser or an RPN controller; these remain application responsibilities.
 
-The shared library has soname `libmarscalc.so` and does not depend on `libmars.so`.
+The shared library has soname `libmarsnum.so.0` and does not depend on `libmars.so`.
+Full `libmars.so` depends on this same numerical runtime rather than defining a second copy of its code.
+Its remaining modules supply symbolic, database, geographic and other full-MARS facilities. Full `libmars.a`
+remains a complete static archive: a static application does not need to list a second MARS archive.
 For a shared-library client, add the library directory with `-L`, link with
-`-lmarscalc`, and make that directory available to the dynamic loader, for example
+`-lmarsnum`, and make that directory available to the dynamic loader, for example
 through a development `rpath` or an installed library search path. For a static
-client, pass `libmarscalc.a` followed by `-lsodium -lm -pthread`, and `-lunistring`
+client, pass `libmarsnum.a` followed by `-lsodium -lm -pthread`, and `-lunistring`
 when Unicode support is enabled. Its numerical arithmetic does not require GMP,
 MPFR or MPC.
+
+For a full shared client, use `-lmars -lmarsnum` after the object files. `libmars.so` also records its runtime
+dependency on `libmarsnum.so.0`; both must be available beside one another or on the loader's search path.
+Processes can share the library's read-only code pages; precision settings, calculation state and mutable caches
+remain private to each process. Restart applications after replacing a compatible library.
 
 Full `libmars` also links the system libcurl. Its indirect dependencies depend on
 the distribution: the development machine's libcurl uses librtmp and GnuTLS,
 which load GMP. This is separate from MARS's native numerical arithmetic and does
 not require the GNU numerical development packages to build production MARS.
 
-`libmarscalc` has no jurisdiction or database dependency and does not require
+`libmarsnum` has no jurisdiction or database dependency and does not require
 SQLCipher. Number masks, percentages, colours and Unicode formatting remain
 available. Jurisdiction-based `currency` and `currency_*` presentations report
-an unsupported-format error; link full `libmars` for those facilities. Basic
+an unsupported-format error when only the numerical library is loaded; full `libmars` attaches those facilities
+to the shared formatter when loaded. Basic
 file stream, text, metadata and directory routines support output, preferences
 and calculator assets; compression, encryption and database APIs are excluded.
-Building or loading the calculator libraries
+Building or loading the numerical libraries
 does not create an application or test database. The shared library has no curl
 dependency, although the current native build still runs the common native
 dependency checks described below.
 
-`make install` installs both forms of the calculator library into the configured library
+`make install` installs both forms of the numerical library and the linker symlink into the configured library
 directory alongside `libmars`; `make uninstall` removes them. Both honour
 `DESTDIR` and the existing prefix settings. Independent static and shared client
 regressions run with the native checker tests; the static fixture links the
@@ -87,7 +99,7 @@ application at `tools/mars_calc/build/release/marscalc`. The window title is
 **Mars Desktop Calculator**. `make calculator-run` launches it; `DEBUG=1`
 selects the debug build. GTK 4.12 or newer development files are required;
 on Ubuntu install them with `sudo apt install libgtk-4-dev`. The calculator
-uses native widgets and links `libmarscalc`; it does not use WebKitGTK.
+uses native widgets and links `libmarsnum`; it does not use WebKitGTK.
 Its dependencies do not apply to an ordinary library build.
 
 The numerical controller tests are included in `make test` and can be run
@@ -97,8 +109,12 @@ compatibility with older session files and interrupted-save recovery. Real
 keyboard shortcuts and close/reopen behaviour are checked separately by
 `make -j1 test_calculator_gui`; run test targets sequentially.
 The shared test harness links full MARS for its test database and reporting;
-this is separate from the desktop executable, which links only `libmarscalc.a`
-for its MARS facilities. Independent static and shared library clients also run
+this is separate from the desktop executable, which loads only `libmarsnum.so.0`
+for its MARS facilities. The full-tree calculator build defaults to `CALC_LINK=shared`; `CALC_LINK=static`
+embeds the numerical archive instead. Changing this setting relinks the executable automatically.
+The shared build places a relative runtime symlink beside the executable and uses an `$ORIGIN` search path.
+`make install-calculator` installs the shared runtime into `LIBDIR` with a shared build; removing just the
+calculator leaves that common library available to other applications. Independent static and shared library clients also run
 without full MARS or a database dependency.
 The first prototype's entry modes, precision behaviour, skins, limitations
 and accompanying README output are described in the
@@ -123,7 +139,7 @@ its installation prefix. It requires `dpkg-dev`, `binutils` and
 `lintian` enables the optional package audit. `PACKAGE_VERSION` defaults to
 `0.1.0-1`; the output on amd64 is `marscalc_0.1.0-1_amd64.deb`.
 The package declares its runtime dependencies and includes desktop resources and licence
-metadata, with `libmarscalc.a` embedded in the executable. The build and package
+metadata, with `libmarsnum.a` embedded in the executable. The build and package
 contain no requirement for full MARS, SQLCipher or HTTP support. See the
 [Marscalc packaging instructions](marscalc.md#debian-and-ubuntu-packages) for
 installation, version overrides and switching from a manual installation.
@@ -810,10 +826,11 @@ before starting the browser client; the installed desktop launcher starts the
 native executable directly.
 
 The native Lab server and its calculation workers dynamically link to the matching
-`libmars.so`. The build places a relative library link beside the executable; its
+`libmars.so`, which loads the same `libmarsnum.so.0` used directly by Marscalc.
+The build places relative links to both libraries beside the executable; its
 `$ORIGIN` runtime search path finds that library independently of the working
 directory, without `LD_LIBRARY_PATH` or a system-wide installation. Keep the build
-tree together, or copy the executable and the resolved shared library together
+tree together, or copy the executable and both resolved shared libraries together
 when relocating them. Rebuild for API or ABI changes and restart Lab after updating
 the library; an existing process continues using its loaded copy. Browser
 WebAssembly modules remain separate builds and do not load the native shared library.

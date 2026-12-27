@@ -4,7 +4,7 @@
 
 The first native prototype is `tools/mars_calc/`, built as the executable
 `marscalc`. Its window title is **Mars Desktop Calculator**. It is a MARS tool
-using GTK 4 widgets and `libmarscalc`, with no embedded browser. The calculator
+using GTK 4 widgets and `libmarsnum`, with no embedded browser. The calculator
 build is opt-in and does not add GTK to the library build requirements. Later
 extraction into a separate project remains possible; the initial repository
 placement and desktop toolkit have been chosen.
@@ -345,8 +345,10 @@ the engine; their initial keypad and workflow scope is still to be agreed.
 Symbolic solving, plotting, almanac functions and the other Lab workspaces are
 not prerequisites for a useful first calculator.
 
-The build now provides `libmarscalc.a` and `libmarscalc.so` as the calculator subset;
-see [Calculator support libraries](../building.md#calculator-support-libraries) for its scope
+The build provides `libmarsnum.a` and versioned `libmarsnum.so.0`, with a `libmarsnum.so` linker symlink,
+as the numerical runtime. Local Marscalc and full `libmars.so` reuse the shared form; standalone deb/Snap
+builds embed the static form so the downloads remain self-contained.
+See [Numerical runtime libraries](../building.md#numerical-runtime-libraries) for its scope
 and linking requirements. It excludes the symbolic expression engine and its
 matrix, equation and calculus dependencies. Number masks, percentages and colours
 remain available without jurisdiction or SQLCipher; jurisdiction-aware currency
@@ -765,7 +767,7 @@ RPN powmod: 4
 ```
 
 Compile controller examples with `-Iinclude -Itools/mars_calc/include` and link
-the calculator core objects with `libmarscalc`; the full tool build provides the
+the calculator core objects with `libmarsnum`; the full tool build provides the
 additional file support used by preferences.
 
 The shared precision slider offers the Lab's 53-bit, 106-bit, 192-bit and

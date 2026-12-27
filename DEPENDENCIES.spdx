@@ -24,7 +24,7 @@ FilesAnalyzed: false
 PackageLicenseConcluded: NOASSERTION
 PackageLicenseDeclared: LGPL-2.0-or-later AND LGPL-2.1-or-later
 PackageCopyrightText: NOASSERTION
-PackageComment: Optional system-provided native toolkit for marscalc; not linked into libmars or libmarscalc.
+PackageComment: Optional system-provided native toolkit for marscalc; not linked into libmars or libmarsnum.
 
 PackageName: GLib
 SPDXID: SPDXRef-Package-GLib
