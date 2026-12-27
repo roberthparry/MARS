@@ -2639,13 +2639,15 @@ these paths at the requested precision.
 
 ### Native Number performance audit, 27 December 2026
 
-The latest paired observations for **647 native cases** are within the **1.01×** limit; the highest ratio is **0.9922×**. This combines full catalogue run **390** with subsequent 101-sample confirmations in runs **391–392**, rather than claiming one uninterrupted zero-loss sweep. **29 pairs retain timing-outlier flags**. These observations remain visible and are excluded from accepted baseline statistics; none of their flags or thresholds has been reset.
+The latest paired observations for **647 native cases** are within the **1.01×** limit; the highest ratio is **1.0072×**. The comparison combines the 101-sample sweep in run **397**, focused 101-sample confirmations in runs **398, 400 and 401**, and seven-sample zeta confirmation in run **405**. **19 pairs retain timing-outlier flags**. Their observations remain visible and are excluded from accepted baseline statistics; flags and thresholds have been preserved. These measurements qualify the recorded cases on this machine and include several successive confirmation cohorts.
 
-Full run 390 matched all 647 native direct-reference cases but recorded 14 timing misses. Run 391 rechecked every profile of those operations with 101 samples, clearing the original 14 misses and exposing two neighbouring real cases: `asinh` at 4096 bits and `pow_int` at 1024 bits. Alternating CPU-time measurements put `asinh` at 0.9531× MPFR and confirmed a 1.0496× cube deficit. The cubic policy now uses its existing bounded intermediate products at sixteen source words, retaining the exact-square shortcut at the smaller widths where it wins. The trial improved the 1024-bit catalogue cube by about 8%; both signs were checked against MPFR. Run 392 confirmed all twelve real `asinh`/`pow_int` precision cases without a timing flag.
+Run 397 recorded four timing misses. The first changes cleared those cases but exposed neighbouring root cases, so every root precision was checked again. Short `exp`/`expm1` now use the existing factorial coefficients with a conservative endpoint enclosure; unresolved midpoints retain the full series. Short inverse-angle work admits exact 128-bit affine forms across their full supported width. Integral floating Bessel orders enter the same bounded path as primitive integer orders. Cartesian sums share one exact accumulation call, while extended GCD borrows complete integer spans and reuses scalar multiplication and fused coefficient arithmetic.
 
-Short roots also reuse the exact two-word remainder plan instead of lifting an already short radicand to a 128-bit guarded root. A rotating current/trial/MPFR comparison over 45 norm cases improved the 53-bit catalogue `hypot` by about 12%, preserving the same nearest-even answer. The bounded-root oracle checked 206,578 assertions, including all four host rounding modes. Native and portable Number suites each passed **11,064 tests and seven README examples**.
+For full-word real roots through 1024 bits, an integer remainder enclosure removes an unnecessary guard limb. Wider complex roots propagate their existing error bound through the final quotient, allowing the smaller coordinate to round directly to the requested precision. Ambiguous cases retain the ordinary guarded path. Native and portable root oracles each passed **600,993 assertions**. Both Number backends passed **12,200 cases and seven README examples**, including all four host rounding modes, exact root midpoints, adjacent values, quadrants and extreme exponent spans. A further **276 independent Hurwitz and inverse regression checks** passed.
 
-Standalone `qfloat`/`qcomplex` accuracy mismatches and functions without independent reference measurements are outside the 647-case qualification. Full catalogue failures and timeouts remain visible below. Wall-clock samples varied under background indexing; the alternating CPU-clock diagnostics are additional evidence and have not replaced the recorded catalogue protocol.
+The two formerly timed-out 4096-bit inverse cases also passed their unchanged **15-second worker limit** in run **404**, with seven samples and the original warm-up and calibration protocol. Inverse Hurwitz shares the paired forward value and slope, and identical captured inputs share transient integer-base powers across the two guarded expansions. Their sums, endpoint terms, analytic tails and roundings remain separate. Its median fell to **874.59 ms** per call; inverse zeta-derivative took **1290.97 ms**. Earlier timeout outcomes, including the additional Hurwitz timeout in run 403, remain recorded.
+
+Standalone `qfloat`/`qcomplex` accuracy mismatches and functions without independent reference measurements are outside the 647-case qualification. The full catalogue's historical outcomes remain visible below. Wall-clock samples varied under background indexing; alternating CPU-clock diagnostics provide additional evidence alongside the recorded catalogue protocol. Aggregate test-suite timing warnings and portable-backend warnings also remain recorded; the numerical timing qualification uses the matched native benchmark pairs. Investigation of the largest aggregate warning compared the same 53 Lambert cases with a saved earlier build: both passed, taking 7.79 s previously and 4.81 s currently. That separate check supports the regression review and does not replace the paired benchmark measurements.
 
 <!-- MARS-OPTIMISED-NUMBER:BEGIN -->
 #### Confirmation of the observed timing misses
@@ -2654,22 +2656,16 @@ Ratios are **MARS time / reference time**. Every row retains both timings from t
 
 | Operation | Native profile | Precision | Earlier run | Earlier ratio | Latest run | Latest ratio |
 |---|---|---:|---:|---:|---:|---:|
-| mul | exact-fraction | Exact | 390 | 1.0858× | 391 | 0.7828× |
-| divmod_round | exact-integer | Exact | 390 | 1.0389× | 391 | 0.9298× |
-| factorial | exact-integer | Exact | 390 | 1.0790× | 391 | 0.9206× |
-| asinh | mpc | 2048 bits | 390 | 1.1720× | 391 | 0.3481× |
-| log10 | mpc | 256 bits | 390 | 1.4711× | 391 | 0.3736× |
-| sqrt | mpc | 512 bits | 390 | 2.3253× | 391 | 0.8620× |
-| asinh | mpfr | 4096 bits | 391 | 1.1719× | 392 | 0.9225× |
-| expm1 | mpfr | 768 bits | 390 | 1.9950× | 391 | 0.8127× |
-| floor | mpfr | 256 bits | 390 | 1.0272× | 391 | 0.6971× |
-| inv | mpfr | 4096 bits | 390 | 1.0180× | 391 | 0.9223× |
-| neg | mpfr | 2048 bits | 390 | 2.3607× | 391 | 0.5518× |
-| pow_int | mpfr | 768 bits | 390 | 1.1513× | 392 | 0.8054× |
-| pow_int | mpfr | 1024 bits | 391 | 1.0331× | 392 | 0.8451× |
-| atan2 | number-double | 53 bits | 390 | 1.1358× | 391 | 0.9003× |
-| bessel_Y | number-double | 53 bits | 390 | 1.1323× | 391 | 0.9657× |
-| hypot | number-double | 53 bits | 390 | 1.3314× | 391 | 0.5780× |
+| acos | number-double | 53 bits | 396 | 1.0186× | 397 | 0.3622× |
+| bessel_Y | number-double | 53 bits | 396 | 1.0844× | 397 | 0.9339× |
+| expm1 | number-double | 53 bits | 397 | 1.1502× | 398 | 0.1766× |
+| gcdext | exact-integer | Exact | 397 | 1.0738× | 398 | 0.8698× |
+| sub | mpc | 256 bits | 396 | 1.0289× | 397 | 0.9456× |
+| inv | mpfr | 768 bits | 397 | 1.0268× | 400 | 0.9238× |
+| sqrt | mpfr | 768 bits | 398 | 1.0524× | 401 | 0.9720× |
+| sqrt | mpfr | 1024 bits | 398 | 1.0855× | 401 | 0.8351× |
+| sqrt | mpfr | 4096 bits | 397 | 1.1254× | 401 | 0.9622× |
+| sqrt | mpc | 2048 bits | 399 | 1.0141× | 401 | 0.8990× |
 
 <!-- MARS-OPTIMISED-NUMBER:END -->
 
@@ -3787,673 +3783,673 @@ These comparisons use the latest completed observation for each case from run 39
 
 | Operation | Inputs | Precision | MARS | MPFR | MARS/MPFR | Run | Samples (MARS/reference) | Reference |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| Ei | 2.345678 | 53 bits | 5.0 µs | 16.1 µs | 0.308× | 390 | 7/7 | MPFR 4.2.2; direct |
-| abs | 0.7 | 53 bits | 11.6 ns | 31.2 ns | 0.372× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acos | 0.7 | 53 bits | 3.5 µs † | 4.0 µs | 0.892× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| acosh | 2.345 | 53 bits | 765.5 ns † | 1.4 µs | 0.550× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| add | 0.7, 0.7 | 53 bits | 28.0 ns | 34.5 ns | 0.811× | 390 | 7/7 | MPFR 4.2.2; direct |
-| addmul | 0.7, 0.7, 0.7 | 53 bits | 46.1 ns | 78.6 ns | 0.587× | 390 | 7/7 | MPFR 4.2.2; composition |
-| asin | 0.7 | 53 bits | 1.8 µs † | 3.3 µs | 0.543× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| asinh | 0.7 | 53 bits | 785.8 ns † | 1.5 µs | 0.528× † | 391 | 101/101 | MPFR 4.2.2; direct |
-| atan | 0.7 | 53 bits | 1.2 µs † | 2.8 µs | 0.432× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| atan2 | 0.5, -0.75 | 53 bits | 1.1 µs † | 1.2 µs | 0.900× † | 391 | 101/101 | MPFR 4.2.2; direct |
-| atanh | 0.7 | 53 bits | 764.4 ns † | 1.5 µs | 0.497× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| bessel_J | 2, 0.7 | 53 bits | 1.4 µs | 2.1 µs | 0.650× | 390 | 7/7 | MPFR 4.2.2; direct |
-| bessel_Y | 2, 0.7 | 53 bits | 8.3 µs | 8.6 µs | 0.966× | 391 | 101/101 | MPFR 4.2.2; direct |
-| beta | 2.3, 4.5 | 53 bits | 22.5 µs † | 70.6 µs | 0.319× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| ceil | 0.7 | 53 bits | 34.4 ns | 36.4 ns | 0.945× | 390 | 7/7 | MPFR 4.2.2; direct |
-| conj | 0.7 | 53 bits | 5.3 ns | 28.5 ns | 0.187× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cos | 0.7 | 53 bits | 577.6 ns | 730.7 ns | 0.790× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosec | 0.7 | 53 bits | 543.2 ns † | 1.2 µs | 0.458× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosech | 0.7 | 53 bits | 647.5 ns | 1.2 µs | 0.539× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosh | 0.7 | 53 bits | 508.3 ns | 976.9 ns | 0.520× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cot | 0.7 | 53 bits | 843.4 ns † | 1.5 µs | 0.552× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| coth | 0.7 | 53 bits | 911.6 ns † | 1.4 µs | 0.641× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| cubrt | 0.7 | 53 bits | 292.7 ns | 1.3 µs † | 0.221× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| digamma | 2.345 | 53 bits | 2.5 µs | 21.8 µs | 0.113× | 390 | 7/7 | MPFR 4.2.2; direct |
-| dilog | 0.7 | 53 bits | 2.9 µs | 12.0 µs | 0.241× | 390 | 7/7 | MPFR 4.2.2; direct |
-| div | 0.7, 0.7 | 53 bits | 26.0 ns | 52.1 ns | 0.499× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erf | 0.7 | 53 bits | 193.8 ns | 3.9 µs | 0.050× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erfc | 0.7 | 53 bits | 219.6 ns | 4.2 µs | 0.053× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp | 1.23456789 | 53 bits | 690.8 ns † | 1.1 µs | 0.619× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp10 | 0.7 | 53 bits | 785.5 ns | 2.8 µs | 0.279× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp2 | 0.7 | 53 bits | 693.9 ns | 1.4 µs | 0.491× | 390 | 7/7 | MPFR 4.2.2; direct |
-| expm1 | 0.7 | 53 bits | 962.3 ns | 1.0 µs | 0.928× | 391 | 101/101 | MPFR 4.2.2; direct |
-| floor | 0.7 | 53 bits | 25.5 ns | 32.0 ns | 0.798× | 391 | 101/101 | MPFR 4.2.2; direct |
-| gamma | 2.345 | 53 bits | 2.8 µs † | 7.4 µs | 0.375× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| hypot | 0.7, 1.2 | 53 bits | 153.8 ns | 266.1 ns | 0.578× | 391 | 101/101 | MPFR 4.2.2; direct |
-| inv | 0.7 | 53 bits | 18.5 ns | 95.0 ns | 0.194× | 391 | 101/101 | MPFR 4.2.2; direct |
-| lg | 2.345678 | 53 bits | 1.1 µs † | 2.9 µs | 0.369× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| lgamma | 2.345 | 53 bits | 1.5 µs † | 7.6 µs | 0.204× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| ln | 2.345678 | 53 bits | 454.2 ns | 1.2 µs | 0.370× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log | 2.345678 | 53 bits | 465.6 ns | 1.1 µs | 0.442× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log10 | 2.345678 | 53 bits | 1.2 µs † | 2.8 µs | 0.437× † | 391 | 101/101 | MPFR 4.2.2; direct |
-| log1p | 0.7 | 53 bits | 1.2 µs | 1.4 µs | 0.857× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log2 | 2.345678 | 53 bits | 1.0 µs | 1.3 µs | 0.753× | 390 | 7/7 | MPFR 4.2.2; direct |
-| mul | 0.7, 0.7 | 53 bits | 29.9 ns | 47.9 ns | 0.624× | 391 | 101/101 | MPFR 4.2.2; direct |
-| neg | 0.7 | 53 bits | 12.1 ns | 31.8 ns | 0.382× | 391 | 101/101 | MPFR 4.2.2; direct |
-| pow | 1.23456789, 3.5 | 53 bits | 392.8 ns | 2.4 µs | 0.162× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow_int | 1.23456789, 3 | 53 bits | 124.4 ns | 253.2 ns | 0.491× | 391 | 101/101 | MPFR 4.2.2; direct |
-| pow_integer | 1.23456789, 3 | 53 bits | 98.3 ns | 223.3 ns | 0.440× | 390 | 7/7 | MPFR 4.2.2; direct |
-| round | 0.7 | 53 bits | 28.4 ns | 43.5 ns | 0.653× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sec | 0.7 | 53 bits | 606.7 ns † | 955.9 ns | 0.635× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| sech | 0.7 | 53 bits | 572.7 ns † | 1.2 µs | 0.495× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| sin | 0.567 | 53 bits | 386.9 ns | 1.0 µs | 0.386× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sinh | 0.7 | 53 bits | 398.7 ns | 1.0 µs | 0.382× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sqr | 0.7 | 53 bits | 19.5 ns | 39.3 ns | 0.496× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sqrt | 1.23456789 | 53 bits | 21.5 ns | 47.7 ns | 0.451× | 391 | 101/101 | MPFR 4.2.2; direct |
-| sub | 0.7, 0.7 | 53 bits | 13.0 ns | 30.9 ns | 0.421× | 390 | 7/7 | MPFR 4.2.2; direct |
-| submul | 0.7, 0.7, 0.7 | 53 bits | 44.1 ns | 84.9 ns | 0.519× | 390 | 7/7 | MPFR 4.2.2; composition |
-| tan | 0.7 | 53 bits | 661.2 ns | 1.3 µs | 0.522× | 390 | 7/7 | MPFR 4.2.2; direct |
-| tanh | 0.7 | 53 bits | 689.9 ns † | 1.2 µs | 0.595× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 53 bits | 53.5 µs | 74.6 µs | 0.718× | 390 | 7/7 | MPFR 4.2.2; direct |
+| Ei | 2.345678 | 53 bits | 5.2 µs | 16.2 µs | 0.321× | 397 | 101/101 | MPFR 4.2.2; direct |
+| abs | 0.7 | 53 bits | 12.6 ns | 34.7 ns | 0.364× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acos | 0.7 | 53 bits | 1.4 µs † | 3.8 µs | 0.362× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| acosh | 2.345 | 53 bits | 887.9 ns † | 1.7 µs | 0.526× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| add | 0.7, 0.7 | 53 bits | 27.5 ns | 33.9 ns | 0.811× | 397 | 101/101 | MPFR 4.2.2; direct |
+| addmul | 0.7, 0.7, 0.7 | 53 bits | 45.4 ns | 136.1 ns | 0.334× | 397 | 101/101 | MPFR 4.2.2; composition |
+| asin | 0.7 | 53 bits | 1.6 µs † | 3.6 µs | 0.438× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| asinh | 0.7 | 53 bits | 926.5 ns † | 1.6 µs | 0.589× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan | 0.7 | 53 bits | 1.3 µs † | 3.1 µs | 0.413× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan2 | 0.5, -0.75 | 53 bits | 1.3 µs † | 1.3 µs | 0.957× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| atanh | 0.7 | 53 bits | 877.4 ns † | 1.7 µs | 0.520× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_J | 2, 0.7 | 53 bits | 1.6 µs | 2.5 µs | 0.646× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_Y | 2, 0.7 | 53 bits | 8.7 µs | 9.3 µs | 0.934× | 397 | 101/101 | MPFR 4.2.2; direct |
+| beta | 2.3, 4.5 | 53 bits | 26.8 µs † | 87.8 µs | 0.306× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| ceil | 0.7 | 53 bits | 29.0 ns | 47.8 ns | 0.606× | 397 | 101/101 | MPFR 4.2.2; direct |
+| conj | 0.7 | 53 bits | 6.3 ns | 34.9 ns | 0.180× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cos | 0.7 | 53 bits | 523.2 ns | 825.2 ns | 0.634× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosec | 0.7 | 53 bits | 622.4 ns † | 1.5 µs | 0.418× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosech | 0.7 | 53 bits | 577.9 ns | 1.3 µs | 0.444× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosh | 0.7 | 53 bits | 630.8 ns | 1.1 µs | 0.570× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cot | 0.7 | 53 bits | 814.7 ns † | 1.5 µs | 0.536× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| coth | 0.7 | 53 bits | 896.8 ns † | 1.4 µs | 0.623× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| cubrt | 0.7 | 53 bits | 293.6 ns | 506.3 ns | 0.580× | 397 | 101/101 | MPFR 4.2.2; direct |
+| digamma | 2.345 | 53 bits | 2.4 µs | 22.2 µs | 0.110× | 397 | 101/101 | MPFR 4.2.2; direct |
+| dilog | 0.7 | 53 bits | 3.3 µs | 15.1 µs | 0.221× | 397 | 101/101 | MPFR 4.2.2; direct |
+| div | 0.7, 0.7 | 53 bits | 28.7 ns | 46.7 ns | 0.614× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erf | 0.7 | 53 bits | 234.1 ns | 4.1 µs | 0.056× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erfc | 0.7 | 53 bits | 235.1 ns | 5.3 µs | 0.044× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp | 1.23456789 | 53 bits | 734.1 ns † | 1.0 µs | 0.707× † | 398 | 101/101 | MPFR 4.2.2; direct |
+| exp10 | 0.7 | 53 bits | 983.9 ns | 3.2 µs | 0.312× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp2 | 0.7 | 53 bits | 888.3 ns | 1.6 µs | 0.568× | 397 | 101/101 | MPFR 4.2.2; direct |
+| expm1 | 0.7 | 53 bits | 191.8 ns | 1.1 µs | 0.177× | 398 | 101/101 | MPFR 4.2.2; direct |
+| floor | 0.7 | 53 bits | 29.1 ns | 35.1 ns | 0.829× | 397 | 101/101 | MPFR 4.2.2; direct |
+| gamma | 2.345 | 53 bits | 3.2 µs † | 9.3 µs | 0.342× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| hypot | 0.7, 1.2 | 53 bits | 166.3 ns | 280.7 ns | 0.592× | 397 | 101/101 | MPFR 4.2.2; direct |
+| inv | 0.7 | 53 bits | 20.9 ns | 104.9 ns | 0.199× | 400 | 101/101 | MPFR 4.2.2; direct |
+| lg | 2.345678 | 53 bits | 1.1 µs † | 3.0 µs | 0.377× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| lgamma | 2.345 | 53 bits | 2.0 µs † | 8.6 µs | 0.232× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| ln | 2.345678 | 53 bits | 597.7 ns | 1.4 µs | 0.423× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log | 2.345678 | 53 bits | 574.5 ns | 1.4 µs | 0.399× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log10 | 2.345678 | 53 bits | 1.1 µs † | 3.0 µs | 0.368× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| log1p | 0.7 | 53 bits | 1.2 µs | 1.5 µs | 0.786× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log2 | 2.345678 | 53 bits | 1.1 µs | 1.6 µs | 0.670× | 397 | 101/101 | MPFR 4.2.2; direct |
+| mul | 0.7, 0.7 | 53 bits | 30.3 ns | 45.7 ns | 0.663× | 397 | 101/101 | MPFR 4.2.2; direct |
+| neg | 0.7 | 53 bits | 12.2 ns | 33.2 ns | 0.369× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow | 1.23456789, 3.5 | 53 bits | 401.1 ns | 2.6 µs | 0.154× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_int | 1.23456789, 3 | 53 bits | 114.8 ns | 290.5 ns | 0.395× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_integer | 1.23456789, 3 | 53 bits | 131.4 ns | 238.0 ns | 0.552× | 397 | 101/101 | MPFR 4.2.2; direct |
+| round | 0.7 | 53 bits | 30.7 ns | 44.4 ns | 0.693× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sec | 0.7 | 53 bits | 588.0 ns | 999.6 ns | 0.588× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sech | 0.7 | 53 bits | 570.9 ns † | 1.4 µs | 0.419× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| sin | 0.567 | 53 bits | 408.8 ns | 1.0 µs | 0.394× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sinh | 0.7 | 53 bits | 407.3 ns | 1.2 µs | 0.351× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sqr | 0.7 | 53 bits | 22.5 ns | 51.8 ns | 0.435× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sqrt | 1.23456789 | 53 bits | 18.9 ns | 47.4 ns | 0.399× | 401 | 101/101 | MPFR 4.2.2; direct |
+| sub | 0.7, 0.7 | 53 bits | 16.9 ns | 35.6 ns | 0.475× | 397 | 101/101 | MPFR 4.2.2; direct |
+| submul | 0.7, 0.7, 0.7 | 53 bits | 49.6 ns | 97.3 ns | 0.510× | 397 | 101/101 | MPFR 4.2.2; composition |
+| tan | 0.7 | 53 bits | 787.0 ns | 1.4 µs | 0.574× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tanh | 0.7 | 53 bits | 714.3 ns † | 1.4 µs | 0.517× † | 397 | 101/101 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 53 bits | 39.2 µs | 70.0 µs | 0.560× | 405 | 7/7 | MPFR 4.2.2; direct |
 
 ### Native Number real compared with MPFR
 
 | Operation | Inputs | Precision | MARS | MPFR | MARS/MPFR | Run | Samples (MARS/reference) | Reference |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| Ei | 2.345678 | 256 bits | 15.9 µs | 56.2 µs | 0.284× | 390 | 7/7 | MPFR 4.2.2; direct |
-| Ei | 2.345678 | 512 bits | 30.3 µs | 75.2 µs | 0.403× | 390 | 7/7 | MPFR 4.2.2; direct |
-| Ei | 2.345678 | 768 bits | 62.2 µs | 128.2 µs | 0.486× | 390 | 7/7 | MPFR 4.2.2; direct |
-| Ei | 2.345678 | 1024 bits | 104.3 µs | 180.9 µs | 0.577× | 390 | 7/7 | MPFR 4.2.2; direct |
-| Ei | 2.345678 | 2048 bits | 420.2 µs | 612.6 µs | 0.686× | 390 | 7/7 | MPFR 4.2.2; direct |
-| Ei | 2.345678 | 4096 bits | 2.079 ms | 2.245 ms | 0.926× | 390 | 7/7 | MPFR 4.2.2; direct |
-| abs | 0.7 | 256 bits | 13.2 ns | 30.4 ns | 0.434× | 390 | 7/7 | MPFR 4.2.2; direct |
-| abs | 0.7 | 512 bits | 14.6 ns | 53.6 ns | 0.273× | 390 | 7/7 | MPFR 4.2.2; direct |
-| abs | 0.7 | 768 bits | 14.6 ns | 36.6 ns | 0.398× | 390 | 7/7 | MPFR 4.2.2; direct |
-| abs | 0.7 | 1024 bits | 17.8 ns | 35.3 ns | 0.505× | 390 | 7/7 | MPFR 4.2.2; direct |
-| abs | 0.7 | 2048 bits | 22.1 ns | 48.9 ns | 0.453× | 390 | 7/7 | MPFR 4.2.2; direct |
-| abs | 0.7 | 4096 bits | 36.8 ns | 168.7 ns | 0.218× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acos | 0.7 | 256 bits | 6.7 µs | 15.7 µs | 0.426× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acos | 0.7 | 512 bits | 12.0 µs | 27.2 µs | 0.440× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acos | 0.7 | 768 bits | 15.3 µs | 38.0 µs | 0.403× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acos | 0.7 | 1024 bits | 20.6 µs | 51.8 µs | 0.397× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acos | 0.7 | 2048 bits | 74.5 µs | 125.1 µs | 0.595× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acos | 0.7 | 4096 bits | 224.3 µs | 331.3 µs | 0.677× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acosh | 2.345 | 256 bits | 3.2 µs | 5.6 µs | 0.563× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acosh | 2.345 | 512 bits | 5.8 µs | 10.0 µs | 0.585× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acosh | 2.345 | 768 bits | 10.4 µs | 14.8 µs | 0.703× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acosh | 2.345 | 1024 bits | 14.1 µs | 17.4 µs | 0.808× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acosh | 2.345 | 2048 bits | 39.4 µs | 48.5 µs | 0.811× | 390 | 7/7 | MPFR 4.2.2; direct |
-| acosh | 2.345 | 4096 bits | 119.1 µs | 126.3 µs | 0.943× | 390 | 7/7 | MPFR 4.2.2; direct |
-| add | 0.7, 0.7 | 256 bits | 26.3 ns | 56.8 ns | 0.463× | 390 | 7/7 | MPFR 4.2.2; direct |
-| add | 0.7, 0.7 | 512 bits | 29.2 ns | 63.7 ns | 0.459× | 390 | 7/7 | MPFR 4.2.2; direct |
-| add | 0.7, 0.7 | 768 bits | 31.3 ns | 70.9 ns | 0.442× | 390 | 7/7 | MPFR 4.2.2; direct |
-| add | 0.7, 0.7 | 1024 bits | 32.2 ns | 69.3 ns | 0.465× | 390 | 7/7 | MPFR 4.2.2; direct |
-| add | 0.7, 0.7 | 2048 bits | 43.2 ns | 113.0 ns | 0.382× | 390 | 7/7 | MPFR 4.2.2; direct |
-| add | 0.7, 0.7 | 4096 bits | 56.5 ns | 248.3 ns | 0.228× | 390 | 7/7 | MPFR 4.2.2; direct |
-| addmul | 0.7, 0.7, 0.7 | 256 bits | 97.1 ns | 140.4 ns | 0.692× | 390 | 7/7 | MPFR 4.2.2; composition |
-| addmul | 0.7, 0.7, 0.7 | 512 bits | 164.9 ns | 197.9 ns | 0.833× | 390 | 7/7 | MPFR 4.2.2; composition |
-| addmul | 0.7, 0.7, 0.7 | 768 bits | 294.2 ns | 344.6 ns | 0.854× | 390 | 7/7 | MPFR 4.2.2; composition |
-| addmul | 0.7, 0.7, 0.7 | 1024 bits | 347.5 ns | 468.8 ns | 0.741× | 390 | 7/7 | MPFR 4.2.2; composition |
-| addmul | 0.7, 0.7, 0.7 | 2048 bits | 813.1 ns | 1.3 µs | 0.631× | 390 | 7/7 | MPFR 4.2.2; composition |
-| addmul | 0.7, 0.7, 0.7 | 4096 bits | 1.5 µs | 2.9 µs | 0.501× | 390 | 7/7 | MPFR 4.2.2; composition |
-| asin | 0.7 | 256 bits | 5.1 µs | 16.1 µs | 0.317× | 390 | 7/7 | MPFR 4.2.2; direct |
-| asin | 0.7 | 512 bits | 9.7 µs | 28.8 µs | 0.337× | 390 | 7/7 | MPFR 4.2.2; direct |
-| asin | 0.7 | 768 bits | 12.7 µs | 38.0 µs | 0.335× | 390 | 7/7 | MPFR 4.2.2; direct |
-| asin | 0.7 | 1024 bits | 23.5 µs | 70.7 µs | 0.333× | 390 | 7/7 | MPFR 4.2.2; direct |
-| asin | 0.7 | 2048 bits | 64.4 µs | 118.8 µs | 0.542× | 390 | 7/7 | MPFR 4.2.2; direct |
-| asin | 0.7 | 4096 bits | 250.7 µs | 370.8 µs | 0.676× | 390 | 7/7 | MPFR 4.2.2; direct |
-| asinh | 0.7 | 256 bits | 3.1 µs | 6.0 µs | 0.526× | 392 | 101/101 | MPFR 4.2.2; direct |
-| asinh | 0.7 | 512 bits | 5.8 µs | 9.6 µs | 0.601× | 392 | 101/101 | MPFR 4.2.2; direct |
-| asinh | 0.7 | 768 bits | 9.4 µs | 15.9 µs | 0.590× | 392 | 101/101 | MPFR 4.2.2; direct |
-| asinh | 0.7 | 1024 bits | 14.6 µs | 20.5 µs | 0.709× | 392 | 101/101 | MPFR 4.2.2; direct |
-| asinh | 0.7 | 2048 bits | 38.0 µs | 49.8 µs | 0.764× | 392 | 101/101 | MPFR 4.2.2; direct |
-| asinh | 0.7 | 4096 bits | 120.2 µs | 130.3 µs | 0.922× | 392 | 101/101 | MPFR 4.2.2; direct |
-| atan | 0.7 | 256 bits | 3.0 µs | 13.1 µs | 0.229× | 390 | 7/7 | MPFR 4.2.2; direct |
-| atan | 0.7 | 512 bits | 7.9 µs | 25.1 µs | 0.317× | 390 | 7/7 | MPFR 4.2.2; direct |
-| atan | 0.7 | 768 bits | 9.2 µs | 31.7 µs | 0.289× | 390 | 7/7 | MPFR 4.2.2; direct |
-| atan | 0.7 | 1024 bits | 15.9 µs | 45.5 µs | 0.349× | 390 | 7/7 | MPFR 4.2.2; direct |
-| atan | 0.7 | 2048 bits | 64.8 µs | 124.0 µs | 0.523× | 390 | 7/7 | MPFR 4.2.2; direct |
-| atan | 0.7 | 4096 bits | 218.6 µs | 400.4 µs | 0.546× | 390 | 7/7 | MPFR 4.2.2; direct |
-| atan2 | 0.5, -0.75 | 256 bits | 5.0 µs | 16.2 µs | 0.310× | 391 | 101/101 | MPFR 4.2.2; direct |
-| atan2 | 0.5, -0.75 | 512 bits | 8.5 µs | 24.7 µs | 0.345× | 391 | 101/101 | MPFR 4.2.2; direct |
-| atan2 | 0.5, -0.75 | 768 bits | 11.4 µs | 33.5 µs | 0.340× | 391 | 101/101 | MPFR 4.2.2; direct |
-| atan2 | 0.5, -0.75 | 1024 bits | 19.4 µs | 47.1 µs | 0.411× | 391 | 101/101 | MPFR 4.2.2; direct |
-| atan2 | 0.5, -0.75 | 2048 bits | 59.7 µs | 113.2 µs | 0.527× | 391 | 101/101 | MPFR 4.2.2; direct |
-| atan2 | 0.5, -0.75 | 4096 bits | 233.0 µs | 451.6 µs | 0.516× | 391 | 101/101 | MPFR 4.2.2; direct |
-| atanh | 0.7 | 256 bits | 2.8 µs | 5.7 µs | 0.487× | 390 | 7/7 | MPFR 4.2.2; direct |
-| atanh | 0.7 | 512 bits | 5.2 µs | 10.2 µs | 0.510× | 390 | 7/7 | MPFR 4.2.2; direct |
-| atanh | 0.7 | 768 bits | 9.3 µs | 15.5 µs | 0.602× | 390 | 7/7 | MPFR 4.2.2; direct |
-| atanh | 0.7 | 1024 bits | 13.5 µs | 17.1 µs | 0.787× | 390 | 7/7 | MPFR 4.2.2; direct |
-| atanh | 0.7 | 2048 bits | 33.8 µs | 47.5 µs | 0.711× | 390 | 7/7 | MPFR 4.2.2; direct |
-| atanh | 0.7 | 4096 bits | 118.6 µs | 120.9 µs | 0.981× | 390 | 7/7 | MPFR 4.2.2; direct |
-| bessel_J | 2, 0.7 | 256 bits | 4.5 µs | 6.6 µs | 0.676× | 390 | 7/7 | MPFR 4.2.2; direct |
-| bessel_J | 2, 0.7 | 512 bits | 11.4 µs | 15.6 µs | 0.733× | 390 | 7/7 | MPFR 4.2.2; direct |
-| bessel_J | 2, 0.7 | 768 bits | 18.8 µs | 26.5 µs | 0.708× | 390 | 7/7 | MPFR 4.2.2; direct |
-| bessel_J | 2, 0.7 | 1024 bits | 41.4 µs | 50.9 µs | 0.814× | 390 | 7/7 | MPFR 4.2.2; direct |
-| bessel_J | 2, 0.7 | 2048 bits | 175.5 µs | 185.9 µs | 0.944× | 390 | 7/7 | MPFR 4.2.2; direct |
-| bessel_J | 2, 0.7 | 4096 bits | 750.4 µs | 844.8 µs | 0.888× | 390 | 7/7 | MPFR 4.2.2; direct |
-| bessel_Y | 2, 0.7 | 256 bits | 28.4 µs | 35.0 µs | 0.811× | 391 | 101/101 | MPFR 4.2.2; direct |
-| bessel_Y | 2, 0.7 | 512 bits | 53.3 µs | 68.6 µs | 0.777× | 391 | 101/101 | MPFR 4.2.2; direct |
-| bessel_Y | 2, 0.7 | 768 bits | 87.0 µs | 122.0 µs | 0.714× | 391 | 101/101 | MPFR 4.2.2; direct |
-| bessel_Y | 2, 0.7 | 1024 bits | 129.1 µs | 196.3 µs | 0.658× | 391 | 101/101 | MPFR 4.2.2; direct |
-| bessel_Y | 2, 0.7 | 2048 bits | 431.7 µs | 799.2 µs | 0.540× | 391 | 101/101 | MPFR 4.2.2; direct |
-| bessel_Y | 2, 0.7 | 4096 bits | 2.403 ms | 4.102 ms | 0.586× | 391 | 101/101 | MPFR 4.2.2; direct |
-| beta | 2.3, 4.5 | 256 bits | 88.4 µs | 115.2 µs | 0.768× | 390 | 7/7 | MPFR 4.2.2; direct |
-| beta | 2.3, 4.5 | 512 bits | 204.4 µs | 272.5 µs | 0.750× | 390 | 7/7 | MPFR 4.2.2; direct |
-| beta | 2.3, 4.5 | 768 bits | 353.1 µs | 568.6 µs | 0.621× | 390 | 7/7 | MPFR 4.2.2; direct |
-| beta | 2.3, 4.5 | 1024 bits | 605.1 µs | 837.8 µs | 0.722× | 390 | 7/7 | MPFR 4.2.2; direct |
-| beta | 2.3, 4.5 | 2048 bits | 1.932 ms | 2.997 ms | 0.645× | 390 | 7/7 | MPFR 4.2.2; direct |
-| beta | 2.3, 4.5 | 4096 bits | 11.907 ms | 16.173 ms | 0.736× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ceil | 0.7 | 256 bits | 22.4 ns | 47.7 ns | 0.470× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ceil | 0.7 | 512 bits | 24.9 ns | 48.2 ns | 0.516× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ceil | 0.7 | 768 bits | 26.9 ns | 50.5 ns | 0.532× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ceil | 0.7 | 1024 bits | 22.8 ns | 50.4 ns | 0.453× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ceil | 0.7 | 2048 bits | 23.4 ns | 70.0 ns | 0.334× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ceil | 0.7 | 4096 bits | 22.3 ns | 148.8 ns | 0.150× | 390 | 7/7 | MPFR 4.2.2; direct |
-| conj | 0.7 | 256 bits | 14.2 ns | 31.3 ns | 0.453× | 390 | 7/7 | MPFR 4.2.2; direct |
-| conj | 0.7 | 512 bits | 18.8 ns | 36.1 ns | 0.522× | 390 | 7/7 | MPFR 4.2.2; direct |
-| conj | 0.7 | 768 bits | 19.9 ns | 36.7 ns | 0.543× | 390 | 7/7 | MPFR 4.2.2; direct |
-| conj | 0.7 | 1024 bits | 20.4 ns | 48.4 ns | 0.423× | 390 | 7/7 | MPFR 4.2.2; direct |
-| conj | 0.7 | 2048 bits | 27.1 ns | 64.8 ns | 0.419× | 390 | 7/7 | MPFR 4.2.2; direct |
-| conj | 0.7 | 4096 bits | 39.4 ns | 150.9 ns | 0.261× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cos | 0.7 | 256 bits | 1.9 µs | 2.8 µs | 0.674× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cos | 0.7 | 512 bits | 4.3 µs | 5.1 µs | 0.848× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cos | 0.7 | 768 bits | 7.5 µs | 8.7 µs | 0.859× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cos | 0.7 | 1024 bits | 10.9 µs | 16.8 µs | 0.651× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cos | 0.7 | 2048 bits | 37.1 µs | 40.8 µs | 0.911× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cos | 0.7 | 4096 bits | 122.4 µs | 172.6 µs | 0.709× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosec | 0.7 | 256 bits | 2.3 µs | 3.2 µs | 0.703× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosec | 0.7 | 512 bits | 5.2 µs | 6.3 µs | 0.828× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosec | 0.7 | 768 bits | 8.8 µs | 10.8 µs | 0.808× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosec | 0.7 | 1024 bits | 13.0 µs | 16.7 µs | 0.774× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosec | 0.7 | 2048 bits | 39.8 µs | 46.6 µs | 0.854× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosec | 0.7 | 4096 bits | 137.3 µs | 190.6 µs | 0.720× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosech | 0.7 | 256 bits | 2.3 µs | 3.3 µs | 0.706× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosech | 0.7 | 512 bits | 5.3 µs | 6.6 µs | 0.805× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosech | 0.7 | 768 bits | 8.8 µs | 13.6 µs | 0.647× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosech | 0.7 | 1024 bits | 14.4 µs | 23.0 µs | 0.627× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosech | 0.7 | 2048 bits | 38.9 µs | 50.3 µs | 0.773× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosech | 0.7 | 4096 bits | 140.2 µs | 206.1 µs | 0.680× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosh | 0.7 | 256 bits | 2.0 µs | 2.7 µs | 0.737× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosh | 0.7 | 512 bits | 4.1 µs | 6.0 µs | 0.693× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosh | 0.7 | 768 bits | 8.4 µs | 12.3 µs | 0.684× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosh | 0.7 | 1024 bits | 11.8 µs | 16.8 µs | 0.701× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosh | 0.7 | 2048 bits | 36.0 µs | 49.0 µs | 0.734× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cosh | 0.7 | 4096 bits | 128.9 µs | 201.7 µs | 0.639× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cot | 0.7 | 256 bits | 3.0 µs | 4.4 µs | 0.679× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cot | 0.7 | 512 bits | 4.9 µs | 7.2 µs | 0.683× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cot | 0.7 | 768 bits | 8.9 µs | 11.9 µs | 0.746× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cot | 0.7 | 1024 bits | 14.1 µs | 19.6 µs | 0.722× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cot | 0.7 | 2048 bits | 40.0 µs | 48.5 µs | 0.825× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cot | 0.7 | 4096 bits | 148.7 µs | 202.6 µs | 0.734× | 390 | 7/7 | MPFR 4.2.2; direct |
-| coth | 0.7 | 256 bits | 2.7 µs | 4.8 µs | 0.561× | 390 | 7/7 | MPFR 4.2.2; direct |
-| coth | 0.7 | 512 bits | 5.1 µs | 6.9 µs | 0.736× | 390 | 7/7 | MPFR 4.2.2; direct |
-| coth | 0.7 | 768 bits | 9.3 µs | 12.3 µs | 0.757× | 390 | 7/7 | MPFR 4.2.2; direct |
-| coth | 0.7 | 1024 bits | 14.3 µs | 20.7 µs | 0.693× | 390 | 7/7 | MPFR 4.2.2; direct |
-| coth | 0.7 | 2048 bits | 44.7 µs | 61.3 µs | 0.728× | 390 | 7/7 | MPFR 4.2.2; direct |
-| coth | 0.7 | 4096 bits | 153.7 µs | 211.1 µs | 0.728× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cubrt | 0.7 | 256 bits | 655.3 ns | 900.9 ns | 0.727× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cubrt | 0.7 | 512 bits | 906.2 ns | 1.3 µs | 0.702× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cubrt | 0.7 | 768 bits | 1.2 µs | 1.5 µs | 0.781× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cubrt | 0.7 | 1024 bits | 1.6 µs | 2.3 µs | 0.676× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cubrt | 0.7 | 2048 bits | 3.8 µs | 4.7 µs | 0.818× | 390 | 7/7 | MPFR 4.2.2; direct |
-| cubrt | 0.7 | 4096 bits | 8.9 µs | 9.6 µs | 0.925× | 390 | 7/7 | MPFR 4.2.2; direct |
-| digamma | 2.345 | 256 bits | 28.0 µs | 116.5 µs | 0.240× | 390 | 7/7 | MPFR 4.2.2; direct |
-| digamma | 2.345 | 512 bits | 72.1 µs | 613.9 µs † | 0.117× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| digamma | 2.345 | 768 bits | 107.0 µs | 596.8 µs | 0.179× | 390 | 7/7 | MPFR 4.2.2; direct |
-| digamma | 2.345 | 1024 bits | 199.0 µs | 1.023 ms | 0.195× | 390 | 7/7 | MPFR 4.2.2; direct |
-| digamma | 2.345 | 2048 bits | 813.2 µs | 4.304 ms | 0.189× | 390 | 7/7 | MPFR 4.2.2; direct |
-| digamma | 2.345 | 4096 bits | 3.704 ms | 18.347 ms | 0.202× | 390 | 7/7 | MPFR 4.2.2; direct |
-| dilog | 0.7 | 256 bits | 21.9 µs | 89.8 µs | 0.243× | 390 | 7/7 | MPFR 4.2.2; direct |
-| dilog | 0.7 | 512 bits | 51.8 µs | 329.7 µs | 0.157× | 390 | 7/7 | MPFR 4.2.2; direct |
-| dilog | 0.7 | 768 bits | 97.0 µs | 586.3 µs | 0.166× | 390 | 7/7 | MPFR 4.2.2; direct |
-| dilog | 0.7 | 1024 bits | 156.9 µs | 974.2 µs | 0.161× | 390 | 7/7 | MPFR 4.2.2; direct |
-| dilog | 0.7 | 2048 bits | 553.4 µs | 4.394 ms | 0.126× | 390 | 7/7 | MPFR 4.2.2; direct |
-| dilog | 0.7 | 4096 bits | 2.354 ms | 20.042 ms | 0.117× | 390 | 7/7 | MPFR 4.2.2; direct |
-| div | 0.7, 0.7 | 256 bits | 47.5 ns | 339.7 ns | 0.140× | 390 | 7/7 | MPFR 4.2.2; direct |
-| div | 0.7, 0.7 | 512 bits | 52.9 ns | 687.0 ns | 0.077× | 390 | 7/7 | MPFR 4.2.2; direct |
-| div | 0.7, 0.7 | 768 bits | 53.8 ns | 1.1 µs | 0.048× | 390 | 7/7 | MPFR 4.2.2; direct |
-| div | 0.7, 0.7 | 1024 bits | 53.8 ns | 1.4 µs | 0.039× | 390 | 7/7 | MPFR 4.2.2; direct |
-| div | 0.7, 0.7 | 2048 bits | 52.6 ns | 3.7 µs | 0.014× | 390 | 7/7 | MPFR 4.2.2; direct |
-| div | 0.7, 0.7 | 4096 bits | 58.7 ns | 10.9 µs | 0.005× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erf | 0.7 | 256 bits | 11.3 µs | 18.8 µs | 0.598× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erf | 0.7 | 512 bits | 22.9 µs | 44.3 µs | 0.518× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erf | 0.7 | 768 bits | 52.6 µs | 78.9 µs | 0.666× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erf | 0.7 | 1024 bits | 77.3 µs | 121.8 µs | 0.635× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erf | 0.7 | 2048 bits | 315.7 µs | 549.2 µs | 0.575× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erf | 0.7 | 4096 bits | 1.410 ms | 2.192 ms | 0.643× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erfc | 0.7 | 256 bits | 11.2 µs | 18.5 µs | 0.607× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erfc | 0.7 | 512 bits | 22.4 µs | 45.4 µs | 0.494× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erfc | 0.7 | 768 bits | 49.2 µs | 81.6 µs | 0.602× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erfc | 0.7 | 1024 bits | 67.8 µs | 121.8 µs | 0.556× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erfc | 0.7 | 2048 bits | 328.2 µs | 559.7 µs | 0.586× | 390 | 7/7 | MPFR 4.2.2; direct |
-| erfc | 0.7 | 4096 bits | 1.363 ms | 2.167 ms | 0.629× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp | 1.23456789 | 256 bits | 2.3 µs | 2.9 µs | 0.783× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp | 1.23456789 | 512 bits | 5.4 µs | 6.4 µs | 0.853× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp | 1.23456789 | 768 bits | 9.1 µs | 11.8 µs | 0.771× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp | 1.23456789 | 1024 bits | 17.8 µs | 21.0 µs | 0.847× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp | 1.23456789 | 2048 bits | 37.5 µs | 59.0 µs | 0.636× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp | 1.23456789 | 4096 bits | 90.8 µs | 197.8 µs | 0.459× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp10 | 0.7 | 256 bits | 2.6 µs | 9.1 µs | 0.281× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp10 | 0.7 | 512 bits | 5.8 µs | 16.3 µs | 0.353× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp10 | 0.7 | 768 bits | 10.1 µs | 28.3 µs | 0.357× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp10 | 0.7 | 1024 bits | 12.0 µs | 38.0 µs | 0.317× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp10 | 0.7 | 2048 bits | 40.5 µs | 107.3 µs | 0.378× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp10 | 0.7 | 4096 bits | 112.6 µs | 325.4 µs | 0.346× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp2 | 0.7 | 256 bits | 2.3 µs | 3.3 µs | 0.699× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp2 | 0.7 | 512 bits | 5.3 µs | 7.5 µs | 0.703× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp2 | 0.7 | 768 bits | 10.2 µs | 57.9 µs † | 0.176× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp2 | 0.7 | 1024 bits | 12.1 µs | 17.9 µs | 0.677× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp2 | 0.7 | 2048 bits | 38.9 µs | 60.6 µs | 0.641× | 390 | 7/7 | MPFR 4.2.2; direct |
-| exp2 | 0.7 | 4096 bits | 99.9 µs | 208.4 µs | 0.479× | 390 | 7/7 | MPFR 4.2.2; direct |
-| expm1 | 0.7 | 256 bits | 2.7 µs | 2.8 µs | 0.951× | 391 | 101/101 | MPFR 4.2.2; direct |
-| expm1 | 0.7 | 512 bits | 4.9 µs | 5.8 µs | 0.841× | 391 | 101/101 | MPFR 4.2.2; direct |
-| expm1 | 0.7 | 768 bits | 8.3 µs | 10.2 µs | 0.813× | 391 | 101/101 | MPFR 4.2.2; direct |
-| expm1 | 0.7 | 1024 bits | 13.6 µs | 15.1 µs | 0.901× | 391 | 101/101 | MPFR 4.2.2; direct |
-| expm1 | 0.7 | 2048 bits | 54.5 µs | 67.2 µs | 0.811× | 391 | 101/101 | MPFR 4.2.2; direct |
-| expm1 | 0.7 | 4096 bits | 165.4 µs | 187.7 µs | 0.881× | 391 | 101/101 | MPFR 4.2.2; direct |
-| floor | 0.7 | 256 bits | 24.7 ns | 35.4 ns | 0.697× | 391 | 101/101 | MPFR 4.2.2; direct |
-| floor | 0.7 | 512 bits | 33.8 ns | 38.5 ns | 0.878× | 391 | 101/101 | MPFR 4.2.2; direct |
-| floor | 0.7 | 768 bits | 22.3 ns | 36.3 ns | 0.613× | 391 | 101/101 | MPFR 4.2.2; direct |
-| floor | 0.7 | 1024 bits | 23.8 ns | 34.6 ns | 0.687× | 391 | 101/101 | MPFR 4.2.2; direct |
-| floor | 0.7 | 2048 bits | 27.1 ns | 41.3 ns | 0.656× | 391 | 101/101 | MPFR 4.2.2; direct |
-| floor | 0.7 | 4096 bits | 25.5 ns | 126.1 ns | 0.203× | 391 | 101/101 | MPFR 4.2.2; direct |
-| gamma | 2.345 | 256 bits | 33.7 µs | 52.3 µs | 0.645× | 390 | 7/7 | MPFR 4.2.2; direct |
-| gamma | 2.345 | 512 bits | 70.4 µs | 97.5 µs | 0.722× | 390 | 7/7 | MPFR 4.2.2; direct |
-| gamma | 2.345 | 768 bits | 144.4 µs | 183.7 µs | 0.786× | 390 | 7/7 | MPFR 4.2.2; direct |
-| gamma | 2.345 | 1024 bits | 197.0 µs | 349.7 µs | 0.563× | 390 | 7/7 | MPFR 4.2.2; direct |
-| gamma | 2.345 | 2048 bits | 774.4 µs | 1.157 ms | 0.669× | 390 | 7/7 | MPFR 4.2.2; direct |
-| gamma | 2.345 | 4096 bits | 3.521 ms | 5.021 ms | 0.701× | 390 | 7/7 | MPFR 4.2.2; direct |
-| hypot | 0.7, 1.2 | 256 bits | 310.9 ns | 565.0 ns | 0.550× | 391 | 101/101 | MPFR 4.2.2; direct |
-| hypot | 0.7, 1.2 | 512 bits | 527.4 ns | 835.5 ns | 0.631× | 391 | 101/101 | MPFR 4.2.2; direct |
-| hypot | 0.7, 1.2 | 768 bits | 776.0 ns | 1.1 µs | 0.738× | 391 | 101/101 | MPFR 4.2.2; direct |
-| hypot | 0.7, 1.2 | 1024 bits | 1.0 µs | 1.5 µs | 0.662× | 391 | 101/101 | MPFR 4.2.2; direct |
-| hypot | 0.7, 1.2 | 2048 bits | 2.4 µs | 3.0 µs | 0.815× | 391 | 101/101 | MPFR 4.2.2; direct |
-| hypot | 0.7, 1.2 | 4096 bits | 6.7 µs | 9.8 µs | 0.684× | 391 | 101/101 | MPFR 4.2.2; direct |
-| inv | 0.7 | 256 bits | 141.1 ns | 184.5 ns | 0.765× | 391 | 101/101 | MPFR 4.2.2; direct |
-| inv | 0.7 | 512 bits | 223.7 ns | 252.5 ns | 0.886× | 391 | 101/101 | MPFR 4.2.2; direct |
-| inv | 0.7 | 768 bits | 326.9 ns | 366.6 ns | 0.892× | 391 | 101/101 | MPFR 4.2.2; direct |
-| inv | 0.7 | 1024 bits | 486.7 ns | 526.5 ns | 0.924× | 391 | 101/101 | MPFR 4.2.2; direct |
-| inv | 0.7 | 2048 bits | 1.3 µs | 1.5 µs | 0.904× | 391 | 101/101 | MPFR 4.2.2; direct |
-| inv | 0.7 | 4096 bits | 4.5 µs | 4.8 µs | 0.922× | 391 | 101/101 | MPFR 4.2.2; direct |
-| lg | 2.345678 | 256 bits | 2.5 µs | 10.8 µs | 0.235× | 390 | 7/7 | MPFR 4.2.2; direct |
-| lg | 2.345678 | 512 bits | 4.0 µs | 19.1 µs | 0.209× | 390 | 7/7 | MPFR 4.2.2; direct |
-| lg | 2.345678 | 768 bits | 7.1 µs | 28.6 µs | 0.247× | 390 | 7/7 | MPFR 4.2.2; direct |
-| lg | 2.345678 | 1024 bits | 11.5 µs | 40.3 µs | 0.285× | 390 | 7/7 | MPFR 4.2.2; direct |
-| lg | 2.345678 | 2048 bits | 36.0 µs | 99.5 µs | 0.361× | 390 | 7/7 | MPFR 4.2.2; direct |
-| lg | 2.345678 | 4096 bits | 116.8 µs | 238.1 µs | 0.490× | 390 | 7/7 | MPFR 4.2.2; direct |
-| lgamma | 2.345 | 256 bits | 31.5 µs | 37.6 µs | 0.837× | 390 | 7/7 | MPFR 4.2.2; direct |
-| lgamma | 2.345 | 512 bits | 67.5 µs | 98.4 µs | 0.686× | 390 | 7/7 | MPFR 4.2.2; direct |
-| lgamma | 2.345 | 768 bits | 126.2 µs | 179.8 µs | 0.702× | 390 | 7/7 | MPFR 4.2.2; direct |
-| lgamma | 2.345 | 1024 bits | 248.4 µs | 485.7 µs † | 0.511× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| lgamma | 2.345 | 2048 bits | 779.8 µs | 1.120 ms | 0.696× | 390 | 7/7 | MPFR 4.2.2; direct |
-| lgamma | 2.345 | 4096 bits | 3.525 ms | 4.559 ms | 0.773× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ln | 2.345678 | 256 bits | 2.4 µs | 4.6 µs | 0.529× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ln | 2.345678 | 512 bits | 4.0 µs | 8.7 µs | 0.454× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ln | 2.345678 | 768 bits | 7.8 µs | 15.2 µs | 0.510× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ln | 2.345678 | 1024 bits | 10.9 µs | 18.3 µs | 0.595× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ln | 2.345678 | 2048 bits | 30.9 µs | 53.1 µs | 0.582× | 390 | 7/7 | MPFR 4.2.2; direct |
-| ln | 2.345678 | 4096 bits | 112.4 µs | 120.1 µs | 0.935× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log | 2.345678 | 256 bits | 2.5 µs | 4.8 µs | 0.531× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log | 2.345678 | 512 bits | 3.6 µs | 8.4 µs | 0.433× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log | 2.345678 | 768 bits | 8.1 µs | 12.3 µs | 0.658× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log | 2.345678 | 1024 bits | 11.0 µs | 18.0 µs | 0.613× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log | 2.345678 | 2048 bits | 25.2 µs | 41.2 µs | 0.610× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log | 2.345678 | 4096 bits | 117.8 µs | 129.1 µs | 0.912× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log10 | 2.345678 | 256 bits | 3.0 µs | 11.9 µs | 0.249× | 391 | 101/101 | MPFR 4.2.2; direct |
-| log10 | 2.345678 | 512 bits | 4.0 µs | 18.9 µs | 0.210× | 391 | 101/101 | MPFR 4.2.2; direct |
-| log10 | 2.345678 | 768 bits | 6.5 µs | 28.1 µs | 0.229× | 391 | 101/101 | MPFR 4.2.2; direct |
-| log10 | 2.345678 | 1024 bits | 10.6 µs | 34.7 µs | 0.305× | 391 | 101/101 | MPFR 4.2.2; direct |
-| log10 | 2.345678 | 2048 bits | 27.4 µs | 86.2 µs | 0.318× | 391 | 101/101 | MPFR 4.2.2; direct |
-| log10 | 2.345678 | 4096 bits | 129.5 µs | 275.9 µs | 0.469× | 391 | 101/101 | MPFR 4.2.2; direct |
-| log1p | 0.7 | 256 bits | 2.8 µs | 5.0 µs | 0.558× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log1p | 0.7 | 512 bits | 4.8 µs | 8.8 µs | 0.545× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log1p | 0.7 | 768 bits | 9.0 µs | 13.5 µs | 0.668× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log1p | 0.7 | 1024 bits | 13.1 µs | 19.1 µs | 0.684× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log1p | 0.7 | 2048 bits | 34.4 µs | 41.3 µs | 0.834× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log1p | 0.7 | 4096 bits | 113.3 µs | 128.8 µs | 0.880× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log2 | 2.345678 | 256 bits | 2.7 µs | 5.4 µs | 0.501× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log2 | 2.345678 | 512 bits | 3.3 µs | 7.6 µs | 0.434× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log2 | 2.345678 | 768 bits | 6.6 µs | 12.8 µs | 0.513× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log2 | 2.345678 | 1024 bits | 10.6 µs | 18.5 µs | 0.575× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log2 | 2.345678 | 2048 bits | 35.0 µs | 51.6 µs | 0.678× | 390 | 7/7 | MPFR 4.2.2; direct |
-| log2 | 2.345678 | 4096 bits | 128.0 µs | 141.1 µs | 0.907× | 390 | 7/7 | MPFR 4.2.2; direct |
-| mul | 0.7, 0.7 | 256 bits | 83.5 ns | 98.1 ns | 0.851× | 391 | 101/101 | MPFR 4.2.2; direct |
-| mul | 0.7, 0.7 | 512 bits | 100.2 ns | 140.1 ns | 0.715× | 391 | 101/101 | MPFR 4.2.2; direct |
-| mul | 0.7, 0.7 | 768 bits | 154.9 ns | 294.5 ns | 0.526× | 391 | 101/101 | MPFR 4.2.2; direct |
-| mul | 0.7, 0.7 | 1024 bits | 224.2 ns | 372.3 ns | 0.602× | 391 | 101/101 | MPFR 4.2.2; direct |
-| mul | 0.7, 0.7 | 2048 bits | 705.5 ns | 1.0 µs | 0.675× | 391 | 101/101 | MPFR 4.2.2; direct |
-| mul | 0.7, 0.7 | 4096 bits | 1.4 µs | 3.3 µs | 0.439× | 391 | 101/101 | MPFR 4.2.2; direct |
-| neg | 0.7 | 256 bits | 23.9 ns | 35.5 ns | 0.674× | 391 | 101/101 | MPFR 4.2.2; direct |
-| neg | 0.7 | 512 bits | 14.7 ns | 33.6 ns | 0.438× | 391 | 101/101 | MPFR 4.2.2; direct |
-| neg | 0.7 | 768 bits | 19.6 ns | 37.0 ns | 0.530× | 391 | 101/101 | MPFR 4.2.2; direct |
-| neg | 0.7 | 1024 bits | 18.8 ns | 38.1 ns | 0.494× | 391 | 101/101 | MPFR 4.2.2; direct |
-| neg | 0.7 | 2048 bits | 27.7 ns | 50.1 ns | 0.552× | 391 | 101/101 | MPFR 4.2.2; direct |
-| neg | 0.7 | 4096 bits | 34.3 ns | 151.6 ns | 0.226× | 391 | 101/101 | MPFR 4.2.2; direct |
-| pow | 1.23456789, 3.5 | 256 bits | 825.5 ns | 8.6 µs | 0.097× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow | 1.23456789, 3.5 | 512 bits | 2.6 µs | 16.5 µs | 0.159× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow | 1.23456789, 3.5 | 768 bits | 3.9 µs | 28.0 µs | 0.140× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow | 1.23456789, 3.5 | 1024 bits | 6.5 µs | 38.4 µs | 0.168× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow | 1.23456789, 3.5 | 2048 bits | 17.1 µs | 103.4 µs | 0.165× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow | 1.23456789, 3.5 | 4096 bits | 48.7 µs | 342.8 µs | 0.142× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow_int | 1.23456789, 3 | 256 bits | 161.2 ns | 338.1 ns | 0.477× | 392 | 101/101 | MPFR 4.2.2; direct |
-| pow_int | 1.23456789, 3 | 512 bits | 300.8 ns | 424.1 ns | 0.709× | 392 | 101/101 | MPFR 4.2.2; direct |
-| pow_int | 1.23456789, 3 | 768 bits | 517.3 ns | 642.3 ns | 0.805× | 392 | 101/101 | MPFR 4.2.2; direct |
-| pow_int | 1.23456789, 3 | 1024 bits | 854.1 ns | 1.0 µs | 0.845× | 392 | 101/101 | MPFR 4.2.2; direct |
-| pow_int | 1.23456789, 3 | 2048 bits | 1.7 µs | 2.8 µs | 0.595× | 392 | 101/101 | MPFR 4.2.2; direct |
-| pow_int | 1.23456789, 3 | 4096 bits | 4.2 µs | 8.3 µs | 0.510× | 392 | 101/101 | MPFR 4.2.2; direct |
-| pow_integer | 1.23456789, 3 | 256 bits | 154.2 ns | 286.1 ns | 0.539× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow_integer | 1.23456789, 3 | 512 bits | 319.0 ns | 448.6 ns | 0.711× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow_integer | 1.23456789, 3 | 768 bits | 625.8 ns | 653.3 ns | 0.958× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow_integer | 1.23456789, 3 | 1024 bits | 920.1 ns | 1.0 µs | 0.903× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow_integer | 1.23456789, 3 | 2048 bits | 1.7 µs | 2.9 µs | 0.579× | 390 | 7/7 | MPFR 4.2.2; direct |
-| pow_integer | 1.23456789, 3 | 4096 bits | 4.7 µs | 9.0 µs | 0.516× | 390 | 7/7 | MPFR 4.2.2; direct |
-| round | 0.7 | 256 bits | 27.7 ns | 49.5 ns | 0.560× | 390 | 7/7 | MPFR 4.2.2; direct |
-| round | 0.7 | 512 bits | 28.4 ns | 55.9 ns | 0.509× | 390 | 7/7 | MPFR 4.2.2; direct |
-| round | 0.7 | 768 bits | 30.1 ns | 67.6 ns | 0.445× | 390 | 7/7 | MPFR 4.2.2; direct |
-| round | 0.7 | 1024 bits | 28.9 ns | 55.5 ns | 0.521× | 390 | 7/7 | MPFR 4.2.2; direct |
-| round | 0.7 | 2048 bits | 35.3 ns | 101.7 ns | 0.347× | 390 | 7/7 | MPFR 4.2.2; direct |
-| round | 0.7 | 4096 bits | 29.4 ns | 168.1 ns | 0.175× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sec | 0.7 | 256 bits | 2.4 µs | 2.8 µs | 0.860× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sec | 0.7 | 512 bits | 4.7 µs | 5.9 µs | 0.801× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sec | 0.7 | 768 bits | 7.1 µs | 8.7 µs | 0.810× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sec | 0.7 | 1024 bits | 10.7 µs | 12.9 µs | 0.830× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sec | 0.7 | 2048 bits | 46.0 µs | 48.8 µs | 0.943× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sec | 0.7 | 4096 bits | 131.4 µs | 191.6 µs | 0.686× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sech | 0.7 | 256 bits | 2.4 µs | 3.3 µs | 0.725× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sech | 0.7 | 512 bits | 4.6 µs | 6.6 µs | 0.694× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sech | 0.7 | 768 bits | 7.1 µs | 12.4 µs | 0.572× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sech | 0.7 | 1024 bits | 10.7 µs | 19.2 µs | 0.559× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sech | 0.7 | 2048 bits | 44.6 µs | 58.3 µs | 0.764× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sech | 0.7 | 4096 bits | 131.3 µs | 209.2 µs | 0.628× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sin | 0.567 | 256 bits | 2.0 µs | 3.0 µs | 0.669× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sin | 0.567 | 512 bits | 4.8 µs | 6.1 µs | 0.798× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sin | 0.567 | 768 bits | 9.8 µs | 11.0 µs | 0.891× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sin | 0.567 | 1024 bits | 13.1 µs | 16.7 µs | 0.785× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sin | 0.567 | 2048 bits | 43.9 µs | 50.6 µs | 0.868× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sin | 0.567 | 4096 bits | 158.7 µs | 188.7 µs | 0.841× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sinh | 0.7 | 256 bits | 2.0 µs | 2.7 µs | 0.760× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sinh | 0.7 | 512 bits | 4.9 µs | 6.4 µs | 0.773× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sinh | 0.7 | 768 bits | 9.6 µs | 12.2 µs | 0.785× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sinh | 0.7 | 1024 bits | 14.3 µs | 16.8 µs | 0.852× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sinh | 0.7 | 2048 bits | 41.6 µs | 54.3 µs | 0.765× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sinh | 0.7 | 4096 bits | 162.2 µs | 215.5 µs | 0.753× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sqr | 0.7 | 256 bits | 61.7 ns | 67.1 ns | 0.920× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sqr | 0.7 | 512 bits | 105.6 ns | 128.3 ns | 0.823× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sqr | 0.7 | 768 bits | 152.9 ns | 209.1 ns | 0.731× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sqr | 0.7 | 1024 bits | 226.6 ns | 299.2 ns | 0.757× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sqr | 0.7 | 2048 bits | 599.4 ns | 657.2 ns | 0.912× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sqr | 0.7 | 4096 bits | 1.5 µs | 2.2 µs | 0.683× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sqrt | 1.23456789 | 256 bits | 203.9 ns | 261.7 ns | 0.779× | 391 | 101/101 | MPFR 4.2.2; direct |
-| sqrt | 1.23456789 | 512 bits | 364.1 ns | 418.5 ns | 0.870× | 391 | 101/101 | MPFR 4.2.2; direct |
-| sqrt | 1.23456789 | 768 bits | 565.9 ns | 577.9 ns | 0.979× | 391 | 101/101 | MPFR 4.2.2; direct |
-| sqrt | 1.23456789 | 1024 bits | 682.6 ns | 740.6 ns | 0.922× | 391 | 101/101 | MPFR 4.2.2; direct |
-| sqrt | 1.23456789 | 2048 bits | 1.3 µs | 1.4 µs | 0.937× | 391 | 101/101 | MPFR 4.2.2; direct |
-| sqrt | 1.23456789 | 4096 bits | 3.5 µs | 4.1 µs | 0.863× | 391 | 101/101 | MPFR 4.2.2; direct |
-| sub | 0.7, 0.7 | 256 bits | 22.1 ns | 36.5 ns | 0.606× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sub | 0.7, 0.7 | 512 bits | 25.0 ns | 46.6 ns | 0.536× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sub | 0.7, 0.7 | 768 bits | 27.4 ns | 51.5 ns | 0.532× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sub | 0.7, 0.7 | 1024 bits | 26.7 ns | 56.9 ns | 0.469× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sub | 0.7, 0.7 | 2048 bits | 30.7 ns | 94.2 ns | 0.326× | 390 | 7/7 | MPFR 4.2.2; direct |
-| sub | 0.7, 0.7 | 4096 bits | 35.4 ns | 201.5 ns | 0.175× | 390 | 7/7 | MPFR 4.2.2; direct |
-| submul | 0.7, 0.7, 0.7 | 256 bits | 103.6 ns | 208.8 ns | 0.496× | 390 | 7/7 | MPFR 4.2.2; composition |
-| submul | 0.7, 0.7, 0.7 | 512 bits | 204.9 ns | 218.8 ns | 0.936× | 390 | 7/7 | MPFR 4.2.2; composition |
-| submul | 0.7, 0.7, 0.7 | 768 bits | 324.0 ns | 363.6 ns | 0.891× | 390 | 7/7 | MPFR 4.2.2; composition |
-| submul | 0.7, 0.7, 0.7 | 1024 bits | 399.5 ns | 448.6 ns | 0.890× | 390 | 7/7 | MPFR 4.2.2; composition |
-| submul | 0.7, 0.7, 0.7 | 2048 bits | 873.4 ns | 1.2 µs | 0.714× | 390 | 7/7 | MPFR 4.2.2; composition |
-| submul | 0.7, 0.7, 0.7 | 4096 bits | 1.5 µs | 3.1 µs | 0.475× | 390 | 7/7 | MPFR 4.2.2; composition |
-| tan | 0.7 | 256 bits | 3.4 µs | 3.6 µs | 0.930× | 390 | 7/7 | MPFR 4.2.2; direct |
-| tan | 0.7 | 512 bits | 5.4 µs | 7.0 µs | 0.767× | 390 | 7/7 | MPFR 4.2.2; direct |
-| tan | 0.7 | 768 bits | 8.9 µs | 13.3 µs | 0.672× | 390 | 7/7 | MPFR 4.2.2; direct |
-| tan | 0.7 | 1024 bits | 13.4 µs | 18.6 µs | 0.724× | 390 | 7/7 | MPFR 4.2.2; direct |
-| tan | 0.7 | 2048 bits | 64.2 µs | 140.5 µs † | 0.457× † | 390 | 7/7 | MPFR 4.2.2; direct |
-| tan | 0.7 | 4096 bits | 126.5 µs | 190.3 µs | 0.665× | 390 | 7/7 | MPFR 4.2.2; direct |
-| tanh | 0.7 | 256 bits | 2.7 µs | 2.9 µs | 0.939× | 390 | 7/7 | MPFR 4.2.2; direct |
-| tanh | 0.7 | 512 bits | 5.4 µs | 6.6 µs | 0.810× | 390 | 7/7 | MPFR 4.2.2; direct |
-| tanh | 0.7 | 768 bits | 10.7 µs | 11.9 µs | 0.901× | 390 | 7/7 | MPFR 4.2.2; direct |
-| tanh | 0.7 | 1024 bits | 14.7 µs | 17.5 µs | 0.841× | 390 | 7/7 | MPFR 4.2.2; direct |
-| tanh | 0.7 | 2048 bits | 44.7 µs | 49.8 µs | 0.897× | 390 | 7/7 | MPFR 4.2.2; direct |
-| tanh | 0.7 | 4096 bits | 137.0 µs | 201.9 µs | 0.679× | 390 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 256 bits | 163.7 µs | 982.5 µs | 0.167× | 390 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 512 bits | 296.6 µs | 4.438 ms | 0.067× | 390 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 768 bits | 473.9 µs | 12.661 ms | 0.037× | 390 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 1024 bits | 709.6 µs | 21.705 ms | 0.033× | 390 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 2048 bits | 3.577 ms | 133.002 ms | 0.027× | 390 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 4096 bits | 16.252 ms | 858.882 ms | 0.019× | 390 | 7/7 | MPFR 4.2.2; direct |
+| Ei | 2.345678 | 256 bits | 15.0 µs | 46.3 µs | 0.324× | 397 | 101/101 | MPFR 4.2.2; direct |
+| Ei | 2.345678 | 512 bits | 33.5 µs | 83.5 µs | 0.401× | 397 | 101/101 | MPFR 4.2.2; direct |
+| Ei | 2.345678 | 768 bits | 59.9 µs | 116.2 µs | 0.516× | 397 | 101/101 | MPFR 4.2.2; direct |
+| Ei | 2.345678 | 1024 bits | 117.6 µs | 185.7 µs | 0.634× | 397 | 101/101 | MPFR 4.2.2; direct |
+| Ei | 2.345678 | 2048 bits | 410.0 µs | 528.4 µs | 0.776× | 397 | 101/101 | MPFR 4.2.2; direct |
+| Ei | 2.345678 | 4096 bits | 2.010 ms | 2.260 ms | 0.890× | 397 | 101/101 | MPFR 4.2.2; direct |
+| abs | 0.7 | 256 bits | 14.6 ns | 35.6 ns | 0.410× | 397 | 101/101 | MPFR 4.2.2; direct |
+| abs | 0.7 | 512 bits | 15.7 ns | 35.6 ns | 0.439× | 397 | 101/101 | MPFR 4.2.2; direct |
+| abs | 0.7 | 768 bits | 14.7 ns | 34.4 ns | 0.428× | 397 | 101/101 | MPFR 4.2.2; direct |
+| abs | 0.7 | 1024 bits | 16.9 ns | 37.3 ns | 0.452× | 397 | 101/101 | MPFR 4.2.2; direct |
+| abs | 0.7 | 2048 bits | 19.1 ns | 43.7 ns | 0.437× | 397 | 101/101 | MPFR 4.2.2; direct |
+| abs | 0.7 | 4096 bits | 32.8 ns | 139.6 ns | 0.235× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acos | 0.7 | 256 bits | 6.9 µs | 18.5 µs | 0.374× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acos | 0.7 | 512 bits | 11.4 µs | 25.7 µs | 0.444× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acos | 0.7 | 768 bits | 14.2 µs | 34.9 µs | 0.409× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acos | 0.7 | 1024 bits | 22.1 µs | 55.8 µs | 0.396× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acos | 0.7 | 2048 bits | 67.5 µs | 115.2 µs | 0.586× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acos | 0.7 | 4096 bits | 219.0 µs | 395.6 µs | 0.554× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acosh | 2.345 | 256 bits | 3.3 µs | 6.1 µs | 0.543× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acosh | 2.345 | 512 bits | 5.4 µs | 9.2 µs | 0.593× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acosh | 2.345 | 768 bits | 9.0 µs | 13.5 µs | 0.664× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acosh | 2.345 | 1024 bits | 14.9 µs | 21.2 µs | 0.702× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acosh | 2.345 | 2048 bits | 35.9 µs | 42.8 µs | 0.840× | 397 | 101/101 | MPFR 4.2.2; direct |
+| acosh | 2.345 | 4096 bits | 124.6 µs | 133.1 µs | 0.936× | 397 | 101/101 | MPFR 4.2.2; direct |
+| add | 0.7, 0.7 | 256 bits | 29.4 ns | 61.7 ns | 0.475× | 397 | 101/101 | MPFR 4.2.2; direct |
+| add | 0.7, 0.7 | 512 bits | 27.4 ns | 61.3 ns | 0.448× | 397 | 101/101 | MPFR 4.2.2; direct |
+| add | 0.7, 0.7 | 768 bits | 29.3 ns | 65.9 ns | 0.445× | 397 | 101/101 | MPFR 4.2.2; direct |
+| add | 0.7, 0.7 | 1024 bits | 33.3 ns | 76.0 ns | 0.438× | 397 | 101/101 | MPFR 4.2.2; direct |
+| add | 0.7, 0.7 | 2048 bits | 38.9 ns | 97.4 ns | 0.400× | 397 | 101/101 | MPFR 4.2.2; direct |
+| add | 0.7, 0.7 | 4096 bits | 58.0 ns | 246.1 ns | 0.236× | 397 | 101/101 | MPFR 4.2.2; direct |
+| addmul | 0.7, 0.7, 0.7 | 256 bits | 130.3 ns | 171.7 ns | 0.759× | 397 | 101/101 | MPFR 4.2.2; composition |
+| addmul | 0.7, 0.7, 0.7 | 512 bits | 174.8 ns | 198.2 ns | 0.882× | 397 | 101/101 | MPFR 4.2.2; composition |
+| addmul | 0.7, 0.7, 0.7 | 768 bits | 265.7 ns | 324.9 ns | 0.818× | 397 | 101/101 | MPFR 4.2.2; composition |
+| addmul | 0.7, 0.7, 0.7 | 1024 bits | 394.8 ns | 425.6 ns | 0.928× | 397 | 101/101 | MPFR 4.2.2; composition |
+| addmul | 0.7, 0.7, 0.7 | 2048 bits | 696.3 ns | 1.0 µs | 0.682× | 397 | 101/101 | MPFR 4.2.2; composition |
+| addmul | 0.7, 0.7, 0.7 | 4096 bits | 1.6 µs | 3.4 µs | 0.473× | 397 | 101/101 | MPFR 4.2.2; composition |
+| asin | 0.7 | 256 bits | 4.7 µs | 17.1 µs | 0.272× | 397 | 101/101 | MPFR 4.2.2; direct |
+| asin | 0.7 | 512 bits | 9.0 µs | 25.8 µs | 0.349× | 397 | 101/101 | MPFR 4.2.2; direct |
+| asin | 0.7 | 768 bits | 13.3 µs | 39.1 µs | 0.340× | 397 | 101/101 | MPFR 4.2.2; direct |
+| asin | 0.7 | 1024 bits | 18.8 µs | 56.9 µs | 0.330× | 397 | 101/101 | MPFR 4.2.2; direct |
+| asin | 0.7 | 2048 bits | 62.1 µs | 120.0 µs | 0.517× | 397 | 101/101 | MPFR 4.2.2; direct |
+| asin | 0.7 | 4096 bits | 229.0 µs | 354.6 µs | 0.646× | 397 | 101/101 | MPFR 4.2.2; direct |
+| asinh | 0.7 | 256 bits | 3.1 µs | 5.9 µs | 0.533× | 397 | 101/101 | MPFR 4.2.2; direct |
+| asinh | 0.7 | 512 bits | 5.5 µs | 11.8 µs | 0.470× | 397 | 101/101 | MPFR 4.2.2; direct |
+| asinh | 0.7 | 768 bits | 9.7 µs | 14.3 µs | 0.676× | 397 | 101/101 | MPFR 4.2.2; direct |
+| asinh | 0.7 | 1024 bits | 14.7 µs | 19.1 µs | 0.770× | 397 | 101/101 | MPFR 4.2.2; direct |
+| asinh | 0.7 | 2048 bits | 36.0 µs | 42.9 µs | 0.840× | 397 | 101/101 | MPFR 4.2.2; direct |
+| asinh | 0.7 | 4096 bits | 125.2 µs | 135.3 µs | 0.925× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan | 0.7 | 256 bits | 3.5 µs | 13.8 µs | 0.255× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan | 0.7 | 512 bits | 10.1 µs | 23.9 µs | 0.422× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan | 0.7 | 768 bits | 11.4 µs | 33.2 µs | 0.344× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan | 0.7 | 1024 bits | 17.3 µs | 49.6 µs | 0.349× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan | 0.7 | 2048 bits | 59.2 µs | 110.3 µs | 0.536× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan | 0.7 | 4096 bits | 217.1 µs | 344.4 µs | 0.630× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan2 | 0.5, -0.75 | 256 bits | 5.0 µs | 15.5 µs | 0.325× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan2 | 0.5, -0.75 | 512 bits | 8.9 µs | 25.7 µs | 0.347× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan2 | 0.5, -0.75 | 768 bits | 14.0 µs | 39.0 µs | 0.360× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan2 | 0.5, -0.75 | 1024 bits | 18.2 µs | 49.3 µs | 0.370× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan2 | 0.5, -0.75 | 2048 bits | 58.7 µs | 112.0 µs | 0.524× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atan2 | 0.5, -0.75 | 4096 bits | 223.0 µs | 353.4 µs | 0.631× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atanh | 0.7 | 256 bits | 3.0 µs | 6.2 µs | 0.495× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atanh | 0.7 | 512 bits | 5.2 µs | 9.6 µs | 0.546× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atanh | 0.7 | 768 bits | 9.5 µs | 13.4 µs | 0.708× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atanh | 0.7 | 1024 bits | 13.6 µs | 18.7 µs | 0.731× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atanh | 0.7 | 2048 bits | 33.5 µs | 42.3 µs | 0.791× | 397 | 101/101 | MPFR 4.2.2; direct |
+| atanh | 0.7 | 4096 bits | 124.3 µs | 131.4 µs | 0.946× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_J | 2, 0.7 | 256 bits | 5.2 µs | 7.1 µs | 0.736× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_J | 2, 0.7 | 512 bits | 12.2 µs | 16.1 µs | 0.758× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_J | 2, 0.7 | 768 bits | 21.1 µs | 26.3 µs | 0.801× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_J | 2, 0.7 | 1024 bits | 43.7 µs | 46.5 µs | 0.939× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_J | 2, 0.7 | 2048 bits | 152.2 µs | 182.0 µs | 0.836× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_J | 2, 0.7 | 4096 bits | 814.7 µs | 930.3 µs | 0.876× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_Y | 2, 0.7 | 256 bits | 27.6 µs | 33.6 µs | 0.822× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_Y | 2, 0.7 | 512 bits | 52.9 µs | 70.4 µs | 0.750× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_Y | 2, 0.7 | 768 bits | 82.4 µs | 121.2 µs | 0.680× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_Y | 2, 0.7 | 1024 bits | 138.8 µs | 263.9 µs | 0.526× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_Y | 2, 0.7 | 2048 bits | 423.9 µs | 756.9 µs | 0.560× | 397 | 101/101 | MPFR 4.2.2; direct |
+| bessel_Y | 2, 0.7 | 4096 bits | 1.807 ms | 3.966 ms | 0.456× | 397 | 101/101 | MPFR 4.2.2; direct |
+| beta | 2.3, 4.5 | 256 bits | 97.3 µs | 123.6 µs | 0.787× | 397 | 101/101 | MPFR 4.2.2; direct |
+| beta | 2.3, 4.5 | 512 bits | 187.8 µs | 286.7 µs | 0.655× | 397 | 101/101 | MPFR 4.2.2; direct |
+| beta | 2.3, 4.5 | 768 bits | 319.2 µs | 494.7 µs | 0.645× | 397 | 101/101 | MPFR 4.2.2; direct |
+| beta | 2.3, 4.5 | 1024 bits | 659.4 µs | 814.7 µs | 0.809× | 397 | 101/101 | MPFR 4.2.2; direct |
+| beta | 2.3, 4.5 | 2048 bits | 1.965 ms | 3.111 ms | 0.632× | 397 | 101/101 | MPFR 4.2.2; direct |
+| beta | 2.3, 4.5 | 4096 bits | 10.134 ms | 16.730 ms | 0.606× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ceil | 0.7 | 256 bits | 25.4 ns | 47.9 ns | 0.530× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ceil | 0.7 | 512 bits | 24.6 ns | 46.2 ns | 0.532× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ceil | 0.7 | 768 bits | 23.2 ns | 51.2 ns | 0.454× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ceil | 0.7 | 1024 bits | 23.8 ns | 48.4 ns | 0.492× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ceil | 0.7 | 2048 bits | 27.5 ns | 92.0 ns | 0.299× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ceil | 0.7 | 4096 bits | 24.8 ns | 155.2 ns | 0.160× | 397 | 101/101 | MPFR 4.2.2; direct |
+| conj | 0.7 | 256 bits | 15.1 ns | 35.6 ns | 0.426× | 397 | 101/101 | MPFR 4.2.2; direct |
+| conj | 0.7 | 512 bits | 17.1 ns | 33.8 ns | 0.504× | 397 | 101/101 | MPFR 4.2.2; direct |
+| conj | 0.7 | 768 bits | 17.9 ns | 36.2 ns | 0.494× | 397 | 101/101 | MPFR 4.2.2; direct |
+| conj | 0.7 | 1024 bits | 18.8 ns | 37.6 ns | 0.501× | 397 | 101/101 | MPFR 4.2.2; direct |
+| conj | 0.7 | 2048 bits | 27.7 ns | 49.2 ns | 0.563× | 397 | 101/101 | MPFR 4.2.2; direct |
+| conj | 0.7 | 4096 bits | 36.2 ns | 150.2 ns | 0.241× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cos | 0.7 | 256 bits | 2.0 µs | 2.6 µs | 0.789× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cos | 0.7 | 512 bits | 4.0 µs | 4.8 µs | 0.842× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cos | 0.7 | 768 bits | 7.0 µs | 8.4 µs | 0.827× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cos | 0.7 | 1024 bits | 11.8 µs | 14.0 µs | 0.842× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cos | 0.7 | 2048 bits | 37.8 µs | 42.2 µs | 0.896× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cos | 0.7 | 4096 bits | 120.8 µs | 155.8 µs | 0.776× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosec | 0.7 | 256 bits | 2.6 µs | 3.6 µs | 0.731× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosec | 0.7 | 512 bits | 5.1 µs | 6.4 µs | 0.795× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosec | 0.7 | 768 bits | 8.6 µs | 11.1 µs | 0.779× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosec | 0.7 | 1024 bits | 13.5 µs | 16.5 µs | 0.819× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosec | 0.7 | 2048 bits | 39.2 µs | 48.3 µs | 0.811× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosec | 0.7 | 4096 bits | 121.9 µs | 165.1 µs | 0.738× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosech | 0.7 | 256 bits | 2.5 µs | 3.5 µs | 0.715× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosech | 0.7 | 512 bits | 5.1 µs | 6.5 µs | 0.793× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosech | 0.7 | 768 bits | 8.9 µs | 11.7 µs | 0.756× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosech | 0.7 | 1024 bits | 13.5 µs | 17.1 µs | 0.790× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosech | 0.7 | 2048 bits | 40.0 µs | 53.6 µs | 0.746× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosech | 0.7 | 4096 bits | 155.6 µs | 269.8 µs | 0.577× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosh | 0.7 | 256 bits | 2.4 µs | 3.0 µs | 0.802× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosh | 0.7 | 512 bits | 4.1 µs | 6.1 µs | 0.674× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosh | 0.7 | 768 bits | 7.4 µs | 11.5 µs | 0.641× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosh | 0.7 | 1024 bits | 11.8 µs | 16.0 µs | 0.740× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosh | 0.7 | 2048 bits | 41.3 µs | 52.0 µs | 0.794× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cosh | 0.7 | 4096 bits | 111.8 µs | 179.8 µs | 0.622× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cot | 0.7 | 256 bits | 2.9 µs | 4.1 µs | 0.698× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cot | 0.7 | 512 bits | 5.1 µs | 7.1 µs | 0.718× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cot | 0.7 | 768 bits | 8.8 µs | 11.5 µs | 0.768× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cot | 0.7 | 1024 bits | 13.7 µs | 18.0 µs | 0.760× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cot | 0.7 | 2048 bits | 41.3 µs | 50.4 µs | 0.819× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cot | 0.7 | 4096 bits | 124.8 µs | 178.1 µs | 0.701× | 397 | 101/101 | MPFR 4.2.2; direct |
+| coth | 0.7 | 256 bits | 2.7 µs | 3.7 µs | 0.727× | 397 | 101/101 | MPFR 4.2.2; direct |
+| coth | 0.7 | 512 bits | 5.0 µs | 6.9 µs | 0.728× | 397 | 101/101 | MPFR 4.2.2; direct |
+| coth | 0.7 | 768 bits | 8.5 µs | 12.2 µs | 0.699× | 397 | 101/101 | MPFR 4.2.2; direct |
+| coth | 0.7 | 1024 bits | 13.4 µs | 17.5 µs | 0.766× | 397 | 101/101 | MPFR 4.2.2; direct |
+| coth | 0.7 | 2048 bits | 40.8 µs | 54.6 µs | 0.747× | 397 | 101/101 | MPFR 4.2.2; direct |
+| coth | 0.7 | 4096 bits | 121.8 µs | 188.4 µs | 0.647× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cubrt | 0.7 | 256 bits | 722.1 ns | 910.4 ns | 0.793× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cubrt | 0.7 | 512 bits | 880.7 ns | 1.2 µs | 0.727× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cubrt | 0.7 | 768 bits | 1.3 µs | 1.6 µs | 0.818× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cubrt | 0.7 | 1024 bits | 1.5 µs | 1.9 µs | 0.792× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cubrt | 0.7 | 2048 bits | 3.1 µs | 3.8 µs | 0.820× | 397 | 101/101 | MPFR 4.2.2; direct |
+| cubrt | 0.7 | 4096 bits | 7.4 µs | 8.5 µs | 0.869× | 397 | 101/101 | MPFR 4.2.2; direct |
+| digamma | 2.345 | 256 bits | 28.5 µs | 119.3 µs | 0.239× | 397 | 101/101 | MPFR 4.2.2; direct |
+| digamma | 2.345 | 512 bits | 76.5 µs | 315.7 µs | 0.242× | 397 | 101/101 | MPFR 4.2.2; direct |
+| digamma | 2.345 | 768 bits | 130.5 µs | 627.4 µs | 0.208× | 397 | 101/101 | MPFR 4.2.2; direct |
+| digamma | 2.345 | 1024 bits | 213.0 µs | 1.074 ms | 0.198× | 397 | 101/101 | MPFR 4.2.2; direct |
+| digamma | 2.345 | 2048 bits | 665.9 µs | 4.406 ms | 0.151× | 397 | 101/101 | MPFR 4.2.2; direct |
+| digamma | 2.345 | 4096 bits | 2.900 ms | 21.083 ms | 0.138× | 397 | 101/101 | MPFR 4.2.2; direct |
+| dilog | 0.7 | 256 bits | 28.0 µs | 113.4 µs | 0.247× | 397 | 101/101 | MPFR 4.2.2; direct |
+| dilog | 0.7 | 512 bits | 49.7 µs | 280.2 µs | 0.177× | 397 | 101/101 | MPFR 4.2.2; direct |
+| dilog | 0.7 | 768 bits | 93.6 µs | 521.1 µs | 0.180× | 397 | 101/101 | MPFR 4.2.2; direct |
+| dilog | 0.7 | 1024 bits | 152.2 µs | 885.2 µs | 0.172× | 397 | 101/101 | MPFR 4.2.2; direct |
+| dilog | 0.7 | 2048 bits | 502.9 µs | 3.856 ms | 0.130× | 397 | 101/101 | MPFR 4.2.2; direct |
+| dilog | 0.7 | 4096 bits | 2.216 ms | 18.787 ms | 0.118× | 397 | 101/101 | MPFR 4.2.2; direct |
+| div | 0.7, 0.7 | 256 bits | 45.8 ns | 326.7 ns | 0.140× | 397 | 101/101 | MPFR 4.2.2; direct |
+| div | 0.7, 0.7 | 512 bits | 54.1 ns | 545.4 ns | 0.099× | 397 | 101/101 | MPFR 4.2.2; direct |
+| div | 0.7, 0.7 | 768 bits | 48.8 ns | 902.0 ns | 0.054× | 397 | 101/101 | MPFR 4.2.2; direct |
+| div | 0.7, 0.7 | 1024 bits | 48.7 ns | 1.3 µs | 0.038× | 397 | 101/101 | MPFR 4.2.2; direct |
+| div | 0.7, 0.7 | 2048 bits | 52.9 ns | 3.7 µs | 0.014× | 397 | 101/101 | MPFR 4.2.2; direct |
+| div | 0.7, 0.7 | 4096 bits | 61.7 ns | 11.6 µs | 0.005× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erf | 0.7 | 256 bits | 12.1 µs | 18.6 µs | 0.648× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erf | 0.7 | 512 bits | 23.6 µs | 45.8 µs | 0.516× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erf | 0.7 | 768 bits | 39.8 µs | 70.6 µs | 0.563× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erf | 0.7 | 1024 bits | 74.9 µs | 124.4 µs | 0.602× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erf | 0.7 | 2048 bits | 323.3 µs | 544.2 µs | 0.594× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erf | 0.7 | 4096 bits | 1.519 ms | 2.312 ms | 0.657× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erfc | 0.7 | 256 bits | 11.3 µs | 19.7 µs | 0.572× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erfc | 0.7 | 512 bits | 23.3 µs | 48.1 µs | 0.484× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erfc | 0.7 | 768 bits | 43.9 µs | 76.3 µs | 0.575× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erfc | 0.7 | 1024 bits | 76.1 µs | 123.8 µs | 0.615× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erfc | 0.7 | 2048 bits | 318.8 µs | 533.7 µs | 0.597× | 397 | 101/101 | MPFR 4.2.2; direct |
+| erfc | 0.7 | 4096 bits | 1.546 ms | 2.354 ms | 0.657× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp | 1.23456789 | 256 bits | 2.3 µs | 2.9 µs | 0.809× | 398 | 101/101 | MPFR 4.2.2; direct |
+| exp | 1.23456789 | 512 bits | 5.3 µs | 6.4 µs | 0.831× | 398 | 101/101 | MPFR 4.2.2; direct |
+| exp | 1.23456789 | 768 bits | 8.0 µs | 10.1 µs | 0.789× | 398 | 101/101 | MPFR 4.2.2; direct |
+| exp | 1.23456789 | 1024 bits | 14.1 µs | 16.0 µs | 0.881× | 398 | 101/101 | MPFR 4.2.2; direct |
+| exp | 1.23456789 | 2048 bits | 35.2 µs | 55.6 µs | 0.633× | 398 | 101/101 | MPFR 4.2.2; direct |
+| exp | 1.23456789 | 4096 bits | 96.2 µs | 192.3 µs | 0.500× | 398 | 101/101 | MPFR 4.2.2; direct |
+| exp10 | 0.7 | 256 bits | 2.7 µs | 9.4 µs | 0.284× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp10 | 0.7 | 512 bits | 5.5 µs | 17.7 µs | 0.308× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp10 | 0.7 | 768 bits | 9.0 µs | 23.5 µs | 0.386× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp10 | 0.7 | 1024 bits | 18.0 µs | 33.0 µs | 0.545× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp10 | 0.7 | 2048 bits | 37.4 µs | 103.0 µs | 0.363× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp10 | 0.7 | 4096 bits | 107.9 µs | 330.1 µs | 0.327× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp2 | 0.7 | 256 bits | 2.4 µs | 3.6 µs | 0.675× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp2 | 0.7 | 512 bits | 5.5 µs | 7.4 µs | 0.745× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp2 | 0.7 | 768 bits | 9.3 µs | 12.4 µs | 0.746× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp2 | 0.7 | 1024 bits | 13.3 µs | 17.8 µs | 0.748× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp2 | 0.7 | 2048 bits | 37.1 µs | 59.0 µs | 0.629× | 397 | 101/101 | MPFR 4.2.2; direct |
+| exp2 | 0.7 | 4096 bits | 106.9 µs | 205.8 µs | 0.520× | 397 | 101/101 | MPFR 4.2.2; direct |
+| expm1 | 0.7 | 256 bits | 1.8 µs | 3.2 µs | 0.563× | 398 | 101/101 | MPFR 4.2.2; direct |
+| expm1 | 0.7 | 512 bits | 5.0 µs | 5.8 µs | 0.869× | 398 | 101/101 | MPFR 4.2.2; direct |
+| expm1 | 0.7 | 768 bits | 8.1 µs | 9.8 µs | 0.820× | 398 | 101/101 | MPFR 4.2.2; direct |
+| expm1 | 0.7 | 1024 bits | 13.5 µs | 16.1 µs | 0.834× | 398 | 101/101 | MPFR 4.2.2; direct |
+| expm1 | 0.7 | 2048 bits | 40.4 µs | 50.3 µs | 0.803× | 398 | 101/101 | MPFR 4.2.2; direct |
+| expm1 | 0.7 | 4096 bits | 125.9 µs | 176.3 µs | 0.715× | 398 | 101/101 | MPFR 4.2.2; direct |
+| floor | 0.7 | 256 bits | 21.7 ns | 34.2 ns | 0.636× | 397 | 101/101 | MPFR 4.2.2; direct |
+| floor | 0.7 | 512 bits | 24.2 ns | 37.6 ns | 0.645× | 397 | 101/101 | MPFR 4.2.2; direct |
+| floor | 0.7 | 768 bits | 24.7 ns | 35.0 ns | 0.704× | 397 | 101/101 | MPFR 4.2.2; direct |
+| floor | 0.7 | 1024 bits | 32.3 ns | 34.1 ns | 0.949× | 397 | 101/101 | MPFR 4.2.2; direct |
+| floor | 0.7 | 2048 bits | 24.1 ns | 49.7 ns | 0.485× | 397 | 101/101 | MPFR 4.2.2; direct |
+| floor | 0.7 | 4096 bits | 23.1 ns | 119.9 ns | 0.193× | 397 | 101/101 | MPFR 4.2.2; direct |
+| gamma | 2.345 | 256 bits | 32.3 µs | 37.1 µs | 0.870× | 397 | 101/101 | MPFR 4.2.2; direct |
+| gamma | 2.345 | 512 bits | 70.7 µs | 96.3 µs | 0.734× | 397 | 101/101 | MPFR 4.2.2; direct |
+| gamma | 2.345 | 768 bits | 120.5 µs | 168.2 µs | 0.717× | 397 | 101/101 | MPFR 4.2.2; direct |
+| gamma | 2.345 | 1024 bits | 196.9 µs | 262.4 µs | 0.750× | 397 | 101/101 | MPFR 4.2.2; direct |
+| gamma | 2.345 | 2048 bits | 801.7 µs | 994.9 µs | 0.806× | 397 | 101/101 | MPFR 4.2.2; direct |
+| gamma | 2.345 | 4096 bits | 3.498 ms | 5.151 ms | 0.679× | 397 | 101/101 | MPFR 4.2.2; direct |
+| hypot | 0.7, 1.2 | 256 bits | 299.7 ns | 558.7 ns | 0.536× | 397 | 101/101 | MPFR 4.2.2; direct |
+| hypot | 0.7, 1.2 | 512 bits | 551.8 ns | 836.0 ns | 0.660× | 397 | 101/101 | MPFR 4.2.2; direct |
+| hypot | 0.7, 1.2 | 768 bits | 768.4 ns | 1.1 µs | 0.727× | 397 | 101/101 | MPFR 4.2.2; direct |
+| hypot | 0.7, 1.2 | 1024 bits | 1.0 µs | 1.4 µs | 0.753× | 397 | 101/101 | MPFR 4.2.2; direct |
+| hypot | 0.7, 1.2 | 2048 bits | 2.3 µs | 3.2 µs | 0.736× | 397 | 101/101 | MPFR 4.2.2; direct |
+| hypot | 0.7, 1.2 | 4096 bits | 5.8 µs | 9.0 µs | 0.643× | 397 | 101/101 | MPFR 4.2.2; direct |
+| inv | 0.7 | 256 bits | 143.2 ns | 169.0 ns | 0.847× | 400 | 101/101 | MPFR 4.2.2; direct |
+| inv | 0.7 | 512 bits | 220.3 ns | 257.3 ns | 0.856× | 400 | 101/101 | MPFR 4.2.2; direct |
+| inv | 0.7 | 768 bits | 336.9 ns | 364.7 ns | 0.924× | 400 | 101/101 | MPFR 4.2.2; direct |
+| inv | 0.7 | 1024 bits | 516.2 ns | 512.5 ns | 1.007× | 400 | 101/101 | MPFR 4.2.2; direct |
+| inv | 0.7 | 2048 bits | 1.3 µs | 1.3 µs | 0.960× | 400 | 101/101 | MPFR 4.2.2; direct |
+| inv | 0.7 | 4096 bits | 4.3 µs | 4.4 µs | 0.986× | 400 | 101/101 | MPFR 4.2.2; direct |
+| lg | 2.345678 | 256 bits | 2.8 µs | 11.6 µs | 0.238× | 397 | 101/101 | MPFR 4.2.2; direct |
+| lg | 2.345678 | 512 bits | 4.1 µs | 19.1 µs | 0.216× | 397 | 101/101 | MPFR 4.2.2; direct |
+| lg | 2.345678 | 768 bits | 6.3 µs | 25.6 µs | 0.245× | 397 | 101/101 | MPFR 4.2.2; direct |
+| lg | 2.345678 | 1024 bits | 10.1 µs | 33.7 µs | 0.299× | 397 | 101/101 | MPFR 4.2.2; direct |
+| lg | 2.345678 | 2048 bits | 28.5 µs | 87.1 µs | 0.327× | 397 | 101/101 | MPFR 4.2.2; direct |
+| lg | 2.345678 | 4096 bits | 114.4 µs | 240.9 µs | 0.475× | 397 | 101/101 | MPFR 4.2.2; direct |
+| lgamma | 2.345 | 256 bits | 37.0 µs | 49.2 µs | 0.752× | 397 | 101/101 | MPFR 4.2.2; direct |
+| lgamma | 2.345 | 512 bits | 70.3 µs | 97.6 µs | 0.720× | 397 | 101/101 | MPFR 4.2.2; direct |
+| lgamma | 2.345 | 768 bits | 112.0 µs | 160.9 µs | 0.696× | 397 | 101/101 | MPFR 4.2.2; direct |
+| lgamma | 2.345 | 1024 bits | 194.6 µs | 255.1 µs | 0.763× | 397 | 101/101 | MPFR 4.2.2; direct |
+| lgamma | 2.345 | 2048 bits | 709.5 µs | 1.048 ms | 0.677× | 397 | 101/101 | MPFR 4.2.2; direct |
+| lgamma | 2.345 | 4096 bits | 3.270 ms | 4.702 ms | 0.696× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ln | 2.345678 | 256 bits | 2.7 µs | 5.2 µs | 0.515× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ln | 2.345678 | 512 bits | 3.9 µs | 8.8 µs | 0.443× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ln | 2.345678 | 768 bits | 6.1 µs | 11.5 µs | 0.529× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ln | 2.345678 | 1024 bits | 9.6 µs | 16.9 µs | 0.568× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ln | 2.345678 | 2048 bits | 27.3 µs | 42.6 µs | 0.641× | 397 | 101/101 | MPFR 4.2.2; direct |
+| ln | 2.345678 | 4096 bits | 111.2 µs | 118.0 µs | 0.942× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log | 2.345678 | 256 bits | 3.0 µs | 5.2 µs | 0.579× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log | 2.345678 | 512 bits | 4.5 µs | 10.4 µs | 0.433× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log | 2.345678 | 768 bits | 6.0 µs | 11.4 µs | 0.529× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log | 2.345678 | 1024 bits | 9.6 µs | 16.0 µs | 0.600× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log | 2.345678 | 2048 bits | 26.9 µs | 42.5 µs | 0.632× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log | 2.345678 | 4096 bits | 111.1 µs | 115.7 µs | 0.961× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log10 | 2.345678 | 256 bits | 2.7 µs | 11.7 µs | 0.233× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log10 | 2.345678 | 512 bits | 4.3 µs | 19.1 µs | 0.227× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log10 | 2.345678 | 768 bits | 6.4 µs | 25.3 µs | 0.254× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log10 | 2.345678 | 1024 bits | 10.1 µs | 33.5 µs | 0.301× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log10 | 2.345678 | 2048 bits | 28.2 µs | 87.1 µs | 0.323× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log10 | 2.345678 | 4096 bits | 111.9 µs | 243.3 µs | 0.460× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log1p | 0.7 | 256 bits | 3.0 µs | 5.2 µs | 0.581× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log1p | 0.7 | 512 bits | 4.6 µs | 9.1 µs | 0.503× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log1p | 0.7 | 768 bits | 9.6 µs | 14.5 µs | 0.662× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log1p | 0.7 | 1024 bits | 12.4 µs | 17.5 µs | 0.707× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log1p | 0.7 | 2048 bits | 35.1 µs | 42.9 µs | 0.817× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log1p | 0.7 | 4096 bits | 112.1 µs | 122.1 µs | 0.918× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log2 | 2.345678 | 256 bits | 2.7 µs | 5.3 µs | 0.515× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log2 | 2.345678 | 512 bits | 4.2 µs | 9.6 µs | 0.438× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log2 | 2.345678 | 768 bits | 8.1 µs | 14.3 µs | 0.568× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log2 | 2.345678 | 1024 bits | 10.2 µs | 17.0 µs | 0.600× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log2 | 2.345678 | 2048 bits | 28.3 µs | 43.2 µs | 0.656× | 397 | 101/101 | MPFR 4.2.2; direct |
+| log2 | 2.345678 | 4096 bits | 112.9 µs | 119.7 µs | 0.944× | 397 | 101/101 | MPFR 4.2.2; direct |
+| mul | 0.7, 0.7 | 256 bits | 74.3 ns | 82.8 ns | 0.897× | 397 | 101/101 | MPFR 4.2.2; direct |
+| mul | 0.7, 0.7 | 512 bits | 114.4 ns | 147.0 ns | 0.778× | 397 | 101/101 | MPFR 4.2.2; direct |
+| mul | 0.7, 0.7 | 768 bits | 158.8 ns | 265.8 ns | 0.598× | 397 | 101/101 | MPFR 4.2.2; direct |
+| mul | 0.7, 0.7 | 1024 bits | 206.7 ns | 448.2 ns | 0.461× | 397 | 101/101 | MPFR 4.2.2; direct |
+| mul | 0.7, 0.7 | 2048 bits | 572.5 ns | 972.9 ns | 0.588× | 397 | 101/101 | MPFR 4.2.2; direct |
+| mul | 0.7, 0.7 | 4096 bits | 1.3 µs | 2.9 µs | 0.463× | 397 | 101/101 | MPFR 4.2.2; direct |
+| neg | 0.7 | 256 bits | 14.4 ns | 34.7 ns | 0.415× | 397 | 101/101 | MPFR 4.2.2; direct |
+| neg | 0.7 | 512 bits | 21.8 ns | 35.4 ns | 0.616× | 397 | 101/101 | MPFR 4.2.2; direct |
+| neg | 0.7 | 768 bits | 16.6 ns | 38.2 ns | 0.434× | 397 | 101/101 | MPFR 4.2.2; direct |
+| neg | 0.7 | 1024 bits | 16.3 ns | 35.5 ns | 0.459× | 397 | 101/101 | MPFR 4.2.2; direct |
+| neg | 0.7 | 2048 bits | 19.8 ns | 48.0 ns | 0.412× | 397 | 101/101 | MPFR 4.2.2; direct |
+| neg | 0.7 | 4096 bits | 33.6 ns | 143.6 ns | 0.234× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow | 1.23456789, 3.5 | 256 bits | 876.8 ns | 9.1 µs | 0.097× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow | 1.23456789, 3.5 | 512 bits | 2.4 µs | 16.1 µs | 0.149× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow | 1.23456789, 3.5 | 768 bits | 3.7 µs | 26.1 µs | 0.141× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow | 1.23456789, 3.5 | 1024 bits | 5.8 µs | 35.1 µs | 0.166× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow | 1.23456789, 3.5 | 2048 bits | 15.9 µs | 95.9 µs | 0.166× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow | 1.23456789, 3.5 | 4096 bits | 50.1 µs | 343.1 µs | 0.146× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_int | 1.23456789, 3 | 256 bits | 164.6 ns | 311.9 ns | 0.528× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_int | 1.23456789, 3 | 512 bits | 312.6 ns | 487.9 ns | 0.641× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_int | 1.23456789, 3 | 768 bits | 530.7 ns | 660.4 ns | 0.804× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_int | 1.23456789, 3 | 1024 bits | 759.5 ns | 1.1 µs | 0.704× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_int | 1.23456789, 3 | 2048 bits | 1.6 µs | 2.7 µs | 0.593× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_int | 1.23456789, 3 | 4096 bits | 4.5 µs | 9.7 µs | 0.465× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_integer | 1.23456789, 3 | 256 bits | 162.2 ns | 322.1 ns | 0.504× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_integer | 1.23456789, 3 | 512 bits | 358.9 ns | 437.5 ns | 0.820× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_integer | 1.23456789, 3 | 768 bits | 540.5 ns | 654.8 ns | 0.825× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_integer | 1.23456789, 3 | 1024 bits | 772.8 ns | 885.9 ns | 0.872× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_integer | 1.23456789, 3 | 2048 bits | 1.9 µs | 3.2 µs | 0.590× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_integer | 1.23456789, 3 | 4096 bits | 4.4 µs | 9.5 µs | 0.468× | 397 | 101/101 | MPFR 4.2.2; direct |
+| round | 0.7 | 256 bits | 25.2 ns | 45.1 ns | 0.558× | 397 | 101/101 | MPFR 4.2.2; direct |
+| round | 0.7 | 512 bits | 27.6 ns | 47.9 ns | 0.576× | 397 | 101/101 | MPFR 4.2.2; direct |
+| round | 0.7 | 768 bits | 27.1 ns | 51.7 ns | 0.524× | 397 | 101/101 | MPFR 4.2.2; direct |
+| round | 0.7 | 1024 bits | 33.5 ns | 49.3 ns | 0.681× | 397 | 101/101 | MPFR 4.2.2; direct |
+| round | 0.7 | 2048 bits | 26.6 ns | 56.1 ns | 0.475× | 397 | 101/101 | MPFR 4.2.2; direct |
+| round | 0.7 | 4096 bits | 27.7 ns | 155.5 ns | 0.178× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sec | 0.7 | 256 bits | 2.2 µs | 2.6 µs | 0.846× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sec | 0.7 | 512 bits | 4.7 µs | 5.8 µs | 0.811× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sec | 0.7 | 768 bits | 7.8 µs | 9.7 µs | 0.806× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sec | 0.7 | 1024 bits | 12.2 µs | 13.9 µs | 0.878× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sec | 0.7 | 2048 bits | 39.6 µs | 42.6 µs | 0.929× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sec | 0.7 | 4096 bits | 126.0 µs | 183.7 µs | 0.686× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sech | 0.7 | 256 bits | 2.2 µs | 3.9 µs | 0.566× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sech | 0.7 | 512 bits | 4.5 µs | 6.7 µs | 0.667× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sech | 0.7 | 768 bits | 7.9 µs | 11.9 µs | 0.658× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sech | 0.7 | 1024 bits | 11.6 µs | 16.2 µs | 0.712× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sech | 0.7 | 2048 bits | 37.5 µs | 50.4 µs | 0.744× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sech | 0.7 | 4096 bits | 126.4 µs | 203.7 µs | 0.621× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sin | 0.567 | 256 bits | 2.1 µs | 3.0 µs | 0.680× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sin | 0.567 | 512 bits | 4.9 µs | 6.0 µs | 0.821× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sin | 0.567 | 768 bits | 8.1 µs | 10.2 µs | 0.790× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sin | 0.567 | 1024 bits | 11.7 µs | 14.5 µs | 0.810× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sin | 0.567 | 2048 bits | 37.6 µs | 42.9 µs | 0.876× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sin | 0.567 | 4096 bits | 124.9 µs | 181.2 µs | 0.689× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sinh | 0.7 | 256 bits | 2.1 µs | 3.1 µs | 0.681× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sinh | 0.7 | 512 bits | 4.8 µs | 6.4 µs | 0.744× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sinh | 0.7 | 768 bits | 8.1 µs | 11.3 µs | 0.719× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sinh | 0.7 | 1024 bits | 12.5 µs | 14.5 µs | 0.861× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sinh | 0.7 | 2048 bits | 35.9 µs | 54.2 µs | 0.663× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sinh | 0.7 | 4096 bits | 131.2 µs | 198.4 µs | 0.661× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sqr | 0.7 | 256 bits | 66.5 ns | 72.3 ns | 0.919× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sqr | 0.7 | 512 bits | 102.3 ns | 126.9 ns | 0.806× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sqr | 0.7 | 768 bits | 153.1 ns | 201.6 ns | 0.760× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sqr | 0.7 | 1024 bits | 200.1 ns | 273.4 ns | 0.732× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sqr | 0.7 | 2048 bits | 588.9 ns | 612.6 ns | 0.961× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sqr | 0.7 | 4096 bits | 1.4 µs | 1.9 µs | 0.763× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sqrt | 1.23456789 | 256 bits | 188.6 ns | 257.6 ns | 0.732× | 401 | 101/101 | MPFR 4.2.2; direct |
+| sqrt | 1.23456789 | 512 bits | 336.6 ns | 390.2 ns | 0.863× | 401 | 101/101 | MPFR 4.2.2; direct |
+| sqrt | 1.23456789 | 768 bits | 504.2 ns | 518.7 ns | 0.972× | 401 | 101/101 | MPFR 4.2.2; direct |
+| sqrt | 1.23456789 | 1024 bits | 548.8 ns | 657.1 ns | 0.835× | 401 | 101/101 | MPFR 4.2.2; direct |
+| sqrt | 1.23456789 | 2048 bits | 1.2 µs | 1.3 µs | 0.874× | 401 | 101/101 | MPFR 4.2.2; direct |
+| sqrt | 1.23456789 | 4096 bits | 3.0 µs | 3.1 µs | 0.962× | 401 | 101/101 | MPFR 4.2.2; direct |
+| sub | 0.7, 0.7 | 256 bits | 25.4 ns | 40.0 ns | 0.636× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sub | 0.7, 0.7 | 512 bits | 22.4 ns | 43.4 ns | 0.516× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sub | 0.7, 0.7 | 768 bits | 26.6 ns | 51.4 ns | 0.518× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sub | 0.7, 0.7 | 1024 bits | 24.6 ns | 52.3 ns | 0.470× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sub | 0.7, 0.7 | 2048 bits | 31.1 ns | 86.0 ns | 0.362× | 397 | 101/101 | MPFR 4.2.2; direct |
+| sub | 0.7, 0.7 | 4096 bits | 32.4 ns | 199.4 ns | 0.162× | 397 | 101/101 | MPFR 4.2.2; direct |
+| submul | 0.7, 0.7, 0.7 | 256 bits | 114.7 ns | 182.5 ns | 0.629× | 397 | 101/101 | MPFR 4.2.2; composition |
+| submul | 0.7, 0.7, 0.7 | 512 bits | 174.9 ns | 210.1 ns | 0.832× | 397 | 101/101 | MPFR 4.2.2; composition |
+| submul | 0.7, 0.7, 0.7 | 768 bits | 286.2 ns | 357.6 ns | 0.800× | 397 | 101/101 | MPFR 4.2.2; composition |
+| submul | 0.7, 0.7, 0.7 | 1024 bits | 359.1 ns | 395.3 ns | 0.908× | 397 | 101/101 | MPFR 4.2.2; composition |
+| submul | 0.7, 0.7, 0.7 | 2048 bits | 707.5 ns | 1.1 µs | 0.660× | 397 | 101/101 | MPFR 4.2.2; composition |
+| submul | 0.7, 0.7, 0.7 | 4096 bits | 1.5 µs | 2.9 µs | 0.500× | 397 | 101/101 | MPFR 4.2.2; composition |
+| tan | 0.7 | 256 bits | 3.1 µs | 3.8 µs | 0.832× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tan | 0.7 | 512 bits | 4.8 µs | 6.9 µs | 0.697× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tan | 0.7 | 768 bits | 8.2 µs | 11.3 µs | 0.732× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tan | 0.7 | 1024 bits | 12.3 µs | 15.6 µs | 0.790× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tan | 0.7 | 2048 bits | 40.2 µs | 48.7 µs | 0.824× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tan | 0.7 | 4096 bits | 126.1 µs | 188.9 µs | 0.668× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tanh | 0.7 | 256 bits | 2.8 µs | 3.3 µs | 0.834× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tanh | 0.7 | 512 bits | 4.7 µs | 6.0 µs | 0.774× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tanh | 0.7 | 768 bits | 8.5 µs | 11.2 µs | 0.754× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tanh | 0.7 | 1024 bits | 12.4 µs | 15.4 µs | 0.805× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tanh | 0.7 | 2048 bits | 40.7 µs | 51.9 µs | 0.784× | 397 | 101/101 | MPFR 4.2.2; direct |
+| tanh | 0.7 | 4096 bits | 136.7 µs | 196.9 µs | 0.694× | 397 | 101/101 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 256 bits | 148.5 µs | 905.6 µs | 0.164× | 405 | 7/7 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 512 bits | 221.5 µs | 3.989 ms | 0.056× | 405 | 7/7 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 768 bits | 444.5 µs | 9.635 ms | 0.046× | 405 | 7/7 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 1024 bits | 706.8 µs | 18.814 ms | 0.038× | 405 | 7/7 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 2048 bits | 3.013 ms | 112.588 ms | 0.027× | 405 | 7/7 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 4096 bits | 14.418 ms | 777.038 ms | 0.019× | 405 | 7/7 | MPFR 4.2.2; direct |
 
 ### Native Number complex compared with MPC
 
 | Operation | Inputs | Precision | MARS | MPC | MARS/MPC | Run | Samples (MARS/reference) | Reference |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| acos | 0.7+0.125i | 256 bits | 13.7 µs | 60.2 µs | 0.227× | 390 | 7/7 | MPC 1.3.1; direct |
-| acos | 0.7+0.125i | 512 bits | 24.4 µs | 104.1 µs | 0.234× | 390 | 7/7 | MPC 1.3.1; direct |
-| acos | 0.7+0.125i | 768 bits | 30.5 µs | 129.1 µs | 0.236× | 390 | 7/7 | MPC 1.3.1; direct |
-| acos | 0.7+0.125i | 1024 bits | 49.0 µs | 90.1 µs | 0.544× | 390 | 7/7 | MPC 1.3.1; direct |
-| acos | 0.7+0.125i | 2048 bits | 116.4 µs | 173.4 µs | 0.671× | 390 | 7/7 | MPC 1.3.1; direct |
-| acos | 0.7+0.125i | 4096 bits | 408.1 µs | 558.3 µs | 0.731× | 390 | 7/7 | MPC 1.3.1; direct |
-| acosh | 2.345+0.125i | 256 bits | 10.4 µs | 44.4 µs | 0.234× | 390 | 7/7 | MPC 1.3.1; direct |
-| acosh | 2.345+0.125i | 512 bits | 19.6 µs | 87.9 µs | 0.223× | 390 | 7/7 | MPC 1.3.1; direct |
-| acosh | 2.345+0.125i | 768 bits | 31.2 µs | 146.8 µs | 0.213× | 390 | 7/7 | MPC 1.3.1; direct |
-| acosh | 2.345+0.125i | 1024 bits | 47.1 µs | 74.0 µs | 0.637× | 390 | 7/7 | MPC 1.3.1; direct |
-| acosh | 2.345+0.125i | 2048 bits | 121.2 µs | 421.8 µs | 0.287× | 390 | 7/7 | MPC 1.3.1; direct |
-| acosh | 2.345+0.125i | 4096 bits | 438.7 µs | 505.6 µs | 0.868× | 390 | 7/7 | MPC 1.3.1; direct |
-| add | 0.7+0.125i, 0.7+0.125i | 256 bits | 122.8 ns | 173.9 ns | 0.707× | 390 | 7/7 | MPC 1.3.1; direct |
-| add | 0.7+0.125i, 0.7+0.125i | 512 bits | 120.8 ns | 148.2 ns | 0.815× | 390 | 7/7 | MPC 1.3.1; direct |
-| add | 0.7+0.125i, 0.7+0.125i | 768 bits | 117.0 ns | 156.0 ns | 0.750× | 390 | 7/7 | MPC 1.3.1; direct |
-| add | 0.7+0.125i, 0.7+0.125i | 1024 bits | 151.0 ns | 221.0 ns | 0.683× | 390 | 7/7 | MPC 1.3.1; direct |
-| add | 0.7+0.125i, 0.7+0.125i | 2048 bits | 120.0 ns | 318.9 ns | 0.376× | 390 | 7/7 | MPC 1.3.1; direct |
-| add | 0.7+0.125i, 0.7+0.125i | 4096 bits | 179.9 ns | 736.1 ns | 0.244× | 390 | 7/7 | MPC 1.3.1; direct |
-| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 256 bits | 575.5 ns | 695.5 ns | 0.827× | 390 | 7/7 | MPC 1.3.1; composition |
-| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 512 bits | 581.5 ns | 909.9 ns | 0.639× | 390 | 7/7 | MPC 1.3.1; composition |
-| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 768 bits | 596.1 ns | 1.3 µs | 0.452× | 390 | 7/7 | MPC 1.3.1; composition |
-| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 1024 bits | 982.0 ns | 2.9 µs | 0.335× | 390 | 7/7 | MPC 1.3.1; composition |
-| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 2048 bits | 1.4 µs | 2.9 µs | 0.484× | 390 | 7/7 | MPC 1.3.1; composition |
-| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 4096 bits | 3.1 µs | 6.7 µs | 0.464× | 390 | 7/7 | MPC 1.3.1; composition |
-| asin | 0.7+0.125i | 256 bits | 10.5 µs | 62.1 µs | 0.170× | 390 | 7/7 | MPC 1.3.1; direct |
-| asin | 0.7+0.125i | 512 bits | 22.8 µs | 87.2 µs | 0.262× | 390 | 7/7 | MPC 1.3.1; direct |
-| asin | 0.7+0.125i | 768 bits | 25.8 µs | 117.0 µs | 0.221× | 390 | 7/7 | MPC 1.3.1; direct |
-| asin | 0.7+0.125i | 1024 bits | 41.5 µs | 157.5 µs | 0.263× | 390 | 7/7 | MPC 1.3.1; direct |
-| asin | 0.7+0.125i | 2048 bits | 390.4 µs † | 484.4 µs | 0.806× † | 390 | 7/7 | MPC 1.3.1; direct |
-| asin | 0.7+0.125i | 4096 bits | 389.3 µs | 526.9 µs | 0.739× | 390 | 7/7 | MPC 1.3.1; direct |
-| asinh | 0.7+0.125i | 256 bits | 17.0 µs | 47.9 µs | 0.354× | 391 | 101/101 | MPC 1.3.1; direct |
-| asinh | 0.7+0.125i | 512 bits | 23.6 µs | 102.7 µs | 0.230× | 391 | 101/101 | MPC 1.3.1; direct |
-| asinh | 0.7+0.125i | 768 bits | 35.0 µs | 108.4 µs | 0.322× | 391 | 101/101 | MPC 1.3.1; direct |
-| asinh | 0.7+0.125i | 1024 bits | 58.2 µs | 151.1 µs | 0.385× | 391 | 101/101 | MPC 1.3.1; direct |
-| asinh | 0.7+0.125i | 2048 bits | 121.4 µs | 348.8 µs | 0.348× | 391 | 101/101 | MPC 1.3.1; direct |
-| asinh | 0.7+0.125i | 4096 bits | 407.7 µs | 1.012 ms | 0.403× | 391 | 101/101 | MPC 1.3.1; direct |
-| atan | 0.7+0.125i | 256 bits | 10.5 µs | 46.9 µs | 0.223× | 390 | 7/7 | MPC 1.3.1; direct |
-| atan | 0.7+0.125i | 512 bits | 14.4 µs | 69.6 µs | 0.207× | 390 | 7/7 | MPC 1.3.1; direct |
-| atan | 0.7+0.125i | 768 bits | 26.1 µs | 102.5 µs | 0.254× | 390 | 7/7 | MPC 1.3.1; direct |
-| atan | 0.7+0.125i | 1024 bits | 34.9 µs | 146.5 µs | 0.238× | 390 | 7/7 | MPC 1.3.1; direct |
-| atan | 0.7+0.125i | 2048 bits | 139.8 µs | 436.3 µs | 0.320× | 390 | 7/7 | MPC 1.3.1; direct |
-| atan | 0.7+0.125i | 4096 bits | 409.5 µs | 965.4 µs | 0.424× | 390 | 7/7 | MPC 1.3.1; direct |
-| atanh | 0.7+0.125i | 256 bits | 8.4 µs | 42.5 µs | 0.198× | 390 | 7/7 | MPC 1.3.1; direct |
-| atanh | 0.7+0.125i | 512 bits | 16.4 µs | 74.1 µs | 0.222× | 390 | 7/7 | MPC 1.3.1; direct |
-| atanh | 0.7+0.125i | 768 bits | 23.3 µs | 105.6 µs | 0.221× | 390 | 7/7 | MPC 1.3.1; direct |
-| atanh | 0.7+0.125i | 1024 bits | 37.7 µs | 155.4 µs | 0.242× | 390 | 7/7 | MPC 1.3.1; direct |
-| atanh | 0.7+0.125i | 2048 bits | 101.7 µs | 338.4 µs | 0.301× | 390 | 7/7 | MPC 1.3.1; direct |
-| atanh | 0.7+0.125i | 4096 bits | 358.5 µs | 971.1 µs | 0.369× | 390 | 7/7 | MPC 1.3.1; direct |
-| conj | 0.7+0.125i | 256 bits | 50.4 ns | 73.5 ns | 0.686× | 390 | 7/7 | MPC 1.3.1; direct |
-| conj | 0.7+0.125i | 512 bits | 58.2 ns | 74.8 ns | 0.779× | 390 | 7/7 | MPC 1.3.1; direct |
-| conj | 0.7+0.125i | 768 bits | 59.9 ns | 82.1 ns | 0.730× | 390 | 7/7 | MPC 1.3.1; direct |
-| conj | 0.7+0.125i | 1024 bits | 58.2 ns | 89.8 ns | 0.648× | 390 | 7/7 | MPC 1.3.1; direct |
-| conj | 0.7+0.125i | 2048 bits | 71.6 ns | 203.0 ns | 0.353× | 390 | 7/7 | MPC 1.3.1; direct |
-| conj | 0.7+0.125i | 4096 bits | 84.2 ns | 392.7 ns | 0.214× | 390 | 7/7 | MPC 1.3.1; direct |
-| cos | 0.7+0.125i | 256 bits | 5.2 µs | 17.1 µs | 0.303× | 390 | 7/7 | MPC 1.3.1; direct |
-| cos | 0.7+0.125i | 512 bits | 9.4 µs | 15.7 µs | 0.599× | 390 | 7/7 | MPC 1.3.1; direct |
-| cos | 0.7+0.125i | 768 bits | 15.4 µs | 26.3 µs | 0.587× | 390 | 7/7 | MPC 1.3.1; direct |
-| cos | 0.7+0.125i | 1024 bits | 21.2 µs | 34.5 µs | 0.614× | 390 | 7/7 | MPC 1.3.1; direct |
-| cos | 0.7+0.125i | 2048 bits | 68.3 µs | 121.1 µs | 0.564× | 390 | 7/7 | MPC 1.3.1; direct |
-| cos | 0.7+0.125i | 4096 bits | 188.1 µs | 402.2 µs | 0.468× | 390 | 7/7 | MPC 1.3.1; direct |
-| cosh | 0.7+0.125i | 256 bits | 5.4 µs | 8.2 µs | 0.661× | 390 | 7/7 | MPC 1.3.1; direct |
-| cosh | 0.7+0.125i | 512 bits | 9.7 µs | 15.1 µs | 0.643× | 390 | 7/7 | MPC 1.3.1; direct |
-| cosh | 0.7+0.125i | 768 bits | 15.3 µs | 23.2 µs | 0.658× | 390 | 7/7 | MPC 1.3.1; direct |
-| cosh | 0.7+0.125i | 1024 bits | 20.9 µs | 82.6 µs | 0.254× | 390 | 7/7 | MPC 1.3.1; direct |
-| cosh | 0.7+0.125i | 2048 bits | 67.0 µs | 94.3 µs | 0.710× | 390 | 7/7 | MPC 1.3.1; direct |
-| cosh | 0.7+0.125i | 4096 bits | 183.8 µs | 303.2 µs | 0.606× | 390 | 7/7 | MPC 1.3.1; direct |
-| div | 0.7+0.125i, 0.7+0.125i | 256 bits | 695.3 ns | 6.6 µs | 0.105× | 390 | 7/7 | MPC 1.3.1; direct |
-| div | 0.7+0.125i, 0.7+0.125i | 512 bits | 795.6 ns | 9.1 µs | 0.088× | 390 | 7/7 | MPC 1.3.1; direct |
-| div | 0.7+0.125i, 0.7+0.125i | 768 bits | 1.0 µs | 15.8 µs | 0.064× | 390 | 7/7 | MPC 1.3.1; direct |
-| div | 0.7+0.125i, 0.7+0.125i | 1024 bits | 1.2 µs | 19.4 µs | 0.064× | 390 | 7/7 | MPC 1.3.1; direct |
-| div | 0.7+0.125i, 0.7+0.125i | 2048 bits | 5.4 µs † | 61.8 µs | 0.087× † | 390 | 7/7 | MPC 1.3.1; direct |
-| div | 0.7+0.125i, 0.7+0.125i | 4096 bits | 15.0 µs † | 172.1 µs | 0.087× † | 390 | 7/7 | MPC 1.3.1; direct |
-| exp | 1.23456789+0.125i | 256 bits | 6.3 µs | 10.5 µs | 0.602× | 390 | 7/7 | MPC 1.3.1; direct |
-| exp | 1.23456789+0.125i | 512 bits | 9.8 µs | 21.0 µs | 0.468× | 390 | 7/7 | MPC 1.3.1; direct |
-| exp | 1.23456789+0.125i | 768 bits | 16.4 µs | 40.3 µs | 0.407× | 390 | 7/7 | MPC 1.3.1; direct |
-| exp | 1.23456789+0.125i | 1024 bits | 24.0 µs | 61.8 µs | 0.388× | 390 | 7/7 | MPC 1.3.1; direct |
-| exp | 1.23456789+0.125i | 2048 bits | 72.4 µs | 166.1 µs | 0.436× | 390 | 7/7 | MPC 1.3.1; direct |
-| exp | 1.23456789+0.125i | 4096 bits | 148.0 µs | 628.3 µs | 0.236× | 390 | 7/7 | MPC 1.3.1; direct |
-| inv | 0.7+0.125i | 256 bits | 931.6 ns | 2.0 µs | 0.469× | 391 | 101/101 | MPC 1.3.1; direct |
-| inv | 0.7+0.125i | 512 bits | 1.1 µs | 2.2 µs | 0.499× | 391 | 101/101 | MPC 1.3.1; direct |
-| inv | 0.7+0.125i | 768 bits | 1.9 µs | 3.0 µs | 0.621× | 391 | 101/101 | MPC 1.3.1; direct |
-| inv | 0.7+0.125i | 1024 bits | 1.7 µs | 3.0 µs | 0.569× | 391 | 101/101 | MPC 1.3.1; direct |
-| inv | 0.7+0.125i | 2048 bits | 3.6 µs | 5.2 µs | 0.693× | 391 | 101/101 | MPC 1.3.1; direct |
-| inv | 0.7+0.125i | 4096 bits | 9.5 µs | 11.7 µs | 0.814× | 391 | 101/101 | MPC 1.3.1; direct |
-| lg | 2.345678+0.125i | 256 bits | 12.5 µs | 33.7 µs | 0.370× | 390 | 7/7 | MPC 1.3.1; direct |
-| lg | 2.345678+0.125i | 512 bits | 16.4 µs | 49.8 µs | 0.330× | 390 | 7/7 | MPC 1.3.1; direct |
-| lg | 2.345678+0.125i | 768 bits | 24.5 µs | 62.6 µs | 0.392× | 390 | 7/7 | MPC 1.3.1; direct |
-| lg | 2.345678+0.125i | 1024 bits | 42.1 µs | 88.4 µs | 0.476× | 390 | 7/7 | MPC 1.3.1; direct |
-| lg | 2.345678+0.125i | 2048 bits | 114.1 µs | 207.1 µs | 0.551× | 390 | 7/7 | MPC 1.3.1; direct |
-| lg | 2.345678+0.125i | 4096 bits | 355.1 µs | 583.1 µs | 0.609× | 390 | 7/7 | MPC 1.3.1; direct |
-| ln | 2.345678+0.125i | 256 bits | 11.3 µs | 20.0 µs | 0.565× | 390 | 7/7 | MPC 1.3.1; direct |
-| ln | 2.345678+0.125i | 512 bits | 14.3 µs | 31.7 µs | 0.449× | 390 | 7/7 | MPC 1.3.1; direct |
-| ln | 2.345678+0.125i | 768 bits | 23.7 µs | 51.5 µs | 0.459× | 390 | 7/7 | MPC 1.3.1; direct |
-| ln | 2.345678+0.125i | 1024 bits | 37.3 µs | 61.7 µs | 0.605× | 390 | 7/7 | MPC 1.3.1; direct |
-| ln | 2.345678+0.125i | 2048 bits | 124.6 µs | 168.4 µs | 0.740× | 390 | 7/7 | MPC 1.3.1; direct |
-| ln | 2.345678+0.125i | 4096 bits | 356.1 µs | 450.4 µs | 0.790× | 390 | 7/7 | MPC 1.3.1; direct |
-| log | 2.345678+0.125i | 256 bits | 10.6 µs | 123.8 µs † | 0.086× † | 390 | 7/7 | MPC 1.3.1; direct |
-| log | 2.345678+0.125i | 512 bits | 14.6 µs | 28.7 µs | 0.510× | 390 | 7/7 | MPC 1.3.1; direct |
-| log | 2.345678+0.125i | 768 bits | 31.3 µs | 41.5 µs | 0.755× | 390 | 7/7 | MPC 1.3.1; direct |
-| log | 2.345678+0.125i | 1024 bits | 32.2 µs | 59.1 µs | 0.546× | 390 | 7/7 | MPC 1.3.1; direct |
-| log | 2.345678+0.125i | 2048 bits | 115.9 µs | 169.3 µs | 0.684× | 390 | 7/7 | MPC 1.3.1; direct |
-| log | 2.345678+0.125i | 4096 bits | 358.4 µs | 454.4 µs | 0.789× | 390 | 7/7 | MPC 1.3.1; direct |
-| log10 | 2.345678+0.125i | 256 bits | 10.2 µs | 27.4 µs | 0.374× | 391 | 101/101 | MPC 1.3.1; direct |
-| log10 | 2.345678+0.125i | 512 bits | 15.5 µs | 44.2 µs | 0.352× | 391 | 101/101 | MPC 1.3.1; direct |
-| log10 | 2.345678+0.125i | 768 bits | 30.5 µs | 63.1 µs | 0.484× | 391 | 101/101 | MPC 1.3.1; direct |
-| log10 | 2.345678+0.125i | 1024 bits | 39.4 µs | 85.8 µs | 0.459× | 391 | 101/101 | MPC 1.3.1; direct |
-| log10 | 2.345678+0.125i | 2048 bits | 110.6 µs | 231.6 µs | 0.478× | 391 | 101/101 | MPC 1.3.1; direct |
-| log10 | 2.345678+0.125i | 4096 bits | 486.4 µs | 767.3 µs | 0.634× | 391 | 101/101 | MPC 1.3.1; direct |
-| mul | 0.7+0.125i, 0.7+0.125i | 256 bits | 337.2 ns | 401.7 ns | 0.839× | 391 | 101/101 | MPC 1.3.1; direct |
-| mul | 0.7+0.125i, 0.7+0.125i | 512 bits | 384.0 ns | 775.0 ns | 0.495× | 391 | 101/101 | MPC 1.3.1; direct |
-| mul | 0.7+0.125i, 0.7+0.125i | 768 bits | 722.4 ns | 1.2 µs | 0.580× | 391 | 101/101 | MPC 1.3.1; direct |
-| mul | 0.7+0.125i, 0.7+0.125i | 1024 bits | 631.5 ns | 2.2 µs | 0.286× | 391 | 101/101 | MPC 1.3.1; direct |
-| mul | 0.7+0.125i, 0.7+0.125i | 2048 bits | 1.2 µs | 2.7 µs | 0.441× | 391 | 101/101 | MPC 1.3.1; direct |
-| mul | 0.7+0.125i, 0.7+0.125i | 4096 bits | 2.8 µs | 7.5 µs | 0.379× | 391 | 101/101 | MPC 1.3.1; direct |
-| neg | 0.7+0.125i | 256 bits | 57.9 ns | 85.5 ns | 0.678× | 391 | 101/101 | MPC 1.3.1; direct |
-| neg | 0.7+0.125i | 512 bits | 61.9 ns | 80.8 ns | 0.766× | 391 | 101/101 | MPC 1.3.1; direct |
-| neg | 0.7+0.125i | 768 bits | 58.6 ns | 91.4 ns | 0.641× | 391 | 101/101 | MPC 1.3.1; direct |
-| neg | 0.7+0.125i | 1024 bits | 62.7 ns | 109.1 ns | 0.575× | 391 | 101/101 | MPC 1.3.1; direct |
-| neg | 0.7+0.125i | 2048 bits | 72.2 ns | 229.7 ns | 0.314× | 391 | 101/101 | MPC 1.3.1; direct |
-| neg | 0.7+0.125i | 4096 bits | 92.2 ns | 442.3 ns | 0.208× | 391 | 101/101 | MPC 1.3.1; direct |
-| pow | 1.23456789+0.125i, 3.5+0.125i | 256 bits | 27.3 µs | 34.0 µs | 0.804× | 390 | 7/7 | MPC 1.3.1; direct |
-| pow | 1.23456789+0.125i, 3.5+0.125i | 512 bits | 31.5 µs | 64.1 µs | 0.492× | 390 | 7/7 | MPC 1.3.1; direct |
-| pow | 1.23456789+0.125i, 3.5+0.125i | 768 bits | 52.6 µs | 104.1 µs | 0.505× | 390 | 7/7 | MPC 1.3.1; direct |
-| pow | 1.23456789+0.125i, 3.5+0.125i | 1024 bits | 86.3 µs | 152.8 µs | 0.565× | 390 | 7/7 | MPC 1.3.1; direct |
-| pow | 1.23456789+0.125i, 3.5+0.125i | 2048 bits | 196.6 µs | 381.8 µs | 0.515× | 390 | 7/7 | MPC 1.3.1; direct |
-| pow | 1.23456789+0.125i, 3.5+0.125i | 4096 bits | 710.4 µs | 1.519 ms | 0.468× | 390 | 7/7 | MPC 1.3.1; direct |
-| pow_int | 1.23456789+0.125i, 3 | 256 bits | 1.1 µs | 1.5 µs | 0.717× | 391 | 101/101 | MPC 1.3.1; direct |
-| pow_int | 1.23456789+0.125i, 3 | 512 bits | 1.3 µs | 2.4 µs | 0.536× | 391 | 101/101 | MPC 1.3.1; direct |
-| pow_int | 1.23456789+0.125i, 3 | 768 bits | 1.6 µs | 3.1 µs | 0.530× | 391 | 101/101 | MPC 1.3.1; direct |
-| pow_int | 1.23456789+0.125i, 3 | 1024 bits | 2.2 µs | 3.2 µs | 0.692× | 391 | 101/101 | MPC 1.3.1; direct |
-| pow_int | 1.23456789+0.125i, 3 | 2048 bits | 4.2 µs | 6.7 µs | 0.618× | 391 | 101/101 | MPC 1.3.1; direct |
-| pow_int | 1.23456789+0.125i, 3 | 4096 bits | 9.7 µs | 20.6 µs | 0.472× | 391 | 101/101 | MPC 1.3.1; direct |
-| pow_integer | 1.23456789+0.125i, 3 | 256 bits | 965.0 ns | 1.5 µs | 0.650× | 390 | 7/7 | MPC 1.3.1; direct |
-| pow_integer | 1.23456789+0.125i, 3 | 512 bits | 1.3 µs | 2.0 µs | 0.630× | 390 | 7/7 | MPC 1.3.1; direct |
-| pow_integer | 1.23456789+0.125i, 3 | 768 bits | 1.5 µs | 2.5 µs | 0.593× | 390 | 7/7 | MPC 1.3.1; direct |
-| pow_integer | 1.23456789+0.125i, 3 | 1024 bits | 2.0 µs | 3.4 µs | 0.585× | 390 | 7/7 | MPC 1.3.1; direct |
-| pow_integer | 1.23456789+0.125i, 3 | 2048 bits | 4.1 µs | 6.3 µs | 0.648× | 390 | 7/7 | MPC 1.3.1; direct |
-| pow_integer | 1.23456789+0.125i, 3 | 4096 bits | 9.4 µs | 18.3 µs | 0.516× | 390 | 7/7 | MPC 1.3.1; direct |
-| sin | 0.567+0.125i | 256 bits | 6.1 µs | 18.1 µs | 0.335× | 390 | 7/7 | MPC 1.3.1; direct |
-| sin | 0.567+0.125i | 512 bits | 10.0 µs | 16.4 µs | 0.612× | 390 | 7/7 | MPC 1.3.1; direct |
-| sin | 0.567+0.125i | 768 bits | 13.8 µs | 22.7 µs | 0.606× | 390 | 7/7 | MPC 1.3.1; direct |
-| sin | 0.567+0.125i | 1024 bits | 21.2 µs | 36.1 µs | 0.587× | 390 | 7/7 | MPC 1.3.1; direct |
-| sin | 0.567+0.125i | 2048 bits | 67.4 µs | 117.9 µs | 0.572× | 390 | 7/7 | MPC 1.3.1; direct |
-| sin | 0.567+0.125i | 4096 bits | 190.6 µs | 397.5 µs | 0.479× | 390 | 7/7 | MPC 1.3.1; direct |
-| sinh | 0.7+0.125i | 256 bits | 4.4 µs | 8.7 µs | 0.508× | 390 | 7/7 | MPC 1.3.1; direct |
-| sinh | 0.7+0.125i | 512 bits | 10.1 µs | 14.6 µs | 0.695× | 390 | 7/7 | MPC 1.3.1; direct |
-| sinh | 0.7+0.125i | 768 bits | 25.3 µs † | 26.8 µs | 0.943× † | 390 | 7/7 | MPC 1.3.1; direct |
-| sinh | 0.7+0.125i | 1024 bits | 24.8 µs | 87.7 µs | 0.283× | 390 | 7/7 | MPC 1.3.1; direct |
-| sinh | 0.7+0.125i | 2048 bits | 68.2 µs | 96.5 µs | 0.707× | 390 | 7/7 | MPC 1.3.1; direct |
-| sinh | 0.7+0.125i | 4096 bits | 188.7 µs | 315.4 µs | 0.598× | 390 | 7/7 | MPC 1.3.1; direct |
-| sqr | 0.7+0.125i | 256 bits | 351.5 ns | 686.3 ns | 0.512× | 390 | 7/7 | MPC 1.3.1; direct |
-| sqr | 0.7+0.125i | 512 bits | 401.4 ns | 780.8 ns | 0.514× | 390 | 7/7 | MPC 1.3.1; direct |
-| sqr | 0.7+0.125i | 768 bits | 384.5 ns | 955.2 ns | 0.403× | 390 | 7/7 | MPC 1.3.1; direct |
-| sqr | 0.7+0.125i | 1024 bits | 519.7 ns | 930.1 ns | 0.559× | 390 | 7/7 | MPC 1.3.1; direct |
-| sqr | 0.7+0.125i | 2048 bits | 1.1 µs | 1.8 µs | 0.593× | 390 | 7/7 | MPC 1.3.1; direct |
-| sqr | 0.7+0.125i | 4096 bits | 2.9 µs | 4.4 µs | 0.668× | 390 | 7/7 | MPC 1.3.1; direct |
-| sqrt | 1.23456789+0.125i | 256 bits | 1.4 µs | 1.4 µs | 0.953× | 391 | 101/101 | MPC 1.3.1; direct |
-| sqrt | 1.23456789+0.125i | 512 bits | 2.0 µs | 2.3 µs | 0.862× | 391 | 101/101 | MPC 1.3.1; direct |
-| sqrt | 1.23456789+0.125i | 768 bits | 2.2 µs | 2.3 µs | 0.992× | 391 | 101/101 | MPC 1.3.1; direct |
-| sqrt | 1.23456789+0.125i | 1024 bits | 2.8 µs | 3.1 µs | 0.899× | 391 | 101/101 | MPC 1.3.1; direct |
-| sqrt | 1.23456789+0.125i | 2048 bits | 5.1 µs | 5.6 µs | 0.913× | 391 | 101/101 | MPC 1.3.1; direct |
-| sqrt | 1.23456789+0.125i | 4096 bits | 13.3 µs | 14.9 µs | 0.892× | 391 | 101/101 | MPC 1.3.1; direct |
-| sub | 0.7+0.125i, 0.7+0.125i | 256 bits | 80.0 ns | 91.5 ns | 0.874× | 390 | 7/7 | MPC 1.3.1; direct |
-| sub | 0.7+0.125i, 0.7+0.125i | 512 bits | 115.7 ns | 134.1 ns | 0.863× | 390 | 7/7 | MPC 1.3.1; direct |
-| sub | 0.7+0.125i, 0.7+0.125i | 768 bits | 86.0 ns | 104.0 ns | 0.827× | 390 | 7/7 | MPC 1.3.1; direct |
-| sub | 0.7+0.125i, 0.7+0.125i | 1024 bits | 87.1 ns | 140.3 ns | 0.621× | 390 | 7/7 | MPC 1.3.1; direct |
-| sub | 0.7+0.125i, 0.7+0.125i | 2048 bits | 84.0 ns | 289.4 ns | 0.290× | 390 | 7/7 | MPC 1.3.1; direct |
-| sub | 0.7+0.125i, 0.7+0.125i | 4096 bits | 102.0 ns | 739.2 ns | 0.138× | 390 | 7/7 | MPC 1.3.1; direct |
-| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 256 bits | 464.2 ns | 540.3 ns | 0.859× | 390 | 7/7 | MPC 1.3.1; composition |
-| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 512 bits | 491.3 ns | 794.8 ns | 0.618× | 390 | 7/7 | MPC 1.3.1; composition |
-| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 768 bits | 659.2 ns | 1.3 µs | 0.510× | 390 | 7/7 | MPC 1.3.1; composition |
-| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 1024 bits | 838.3 ns | 1.9 µs | 0.436× | 390 | 7/7 | MPC 1.3.1; composition |
-| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 2048 bits | 1.5 µs | 3.1 µs | 0.497× | 390 | 7/7 | MPC 1.3.1; composition |
-| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 4096 bits | 3.7 µs | 7.6 µs | 0.489× | 390 | 7/7 | MPC 1.3.1; composition |
-| tan | 0.7+0.125i | 256 bits | 6.3 µs | 12.7 µs | 0.496× | 390 | 7/7 | MPC 1.3.1; direct |
-| tan | 0.7+0.125i | 512 bits | 10.1 µs | 19.1 µs | 0.530× | 390 | 7/7 | MPC 1.3.1; direct |
-| tan | 0.7+0.125i | 768 bits | 15.9 µs | 28.3 µs | 0.563× | 390 | 7/7 | MPC 1.3.1; direct |
-| tan | 0.7+0.125i | 1024 bits | 24.0 µs | 44.3 µs | 0.543× | 390 | 7/7 | MPC 1.3.1; direct |
-| tan | 0.7+0.125i | 2048 bits | 75.8 µs | 137.5 µs | 0.551× | 390 | 7/7 | MPC 1.3.1; direct |
-| tan | 0.7+0.125i | 4096 bits | 192.8 µs | 466.4 µs | 0.413× | 390 | 7/7 | MPC 1.3.1; direct |
-| tanh | 0.7+0.125i | 256 bits | 6.5 µs | 28.1 µs | 0.232× | 390 | 7/7 | MPC 1.3.1; direct |
-| tanh | 0.7+0.125i | 512 bits | 10.3 µs | 17.6 µs | 0.583× | 390 | 7/7 | MPC 1.3.1; direct |
-| tanh | 0.7+0.125i | 768 bits | 16.3 µs | 80.0 µs | 0.204× | 390 | 7/7 | MPC 1.3.1; direct |
-| tanh | 0.7+0.125i | 1024 bits | 24.1 µs | 56.8 µs | 0.425× | 390 | 7/7 | MPC 1.3.1; direct |
-| tanh | 0.7+0.125i | 2048 bits | 78.8 µs | 117.6 µs | 0.670× | 390 | 7/7 | MPC 1.3.1; direct |
-| tanh | 0.7+0.125i | 4096 bits | 196.4 µs | 420.7 µs | 0.467× | 390 | 7/7 | MPC 1.3.1; direct |
+| acos | 0.7+0.125i | 256 bits | 14.1 µs | 60.3 µs | 0.233× | 397 | 101/101 | MPC 1.3.1; direct |
+| acos | 0.7+0.125i | 512 bits | 20.2 µs | 85.1 µs | 0.237× | 397 | 101/101 | MPC 1.3.1; direct |
+| acos | 0.7+0.125i | 768 bits | 27.0 µs | 112.4 µs | 0.241× | 397 | 101/101 | MPC 1.3.1; direct |
+| acos | 0.7+0.125i | 1024 bits | 41.7 µs | 79.6 µs | 0.524× | 397 | 101/101 | MPC 1.3.1; direct |
+| acos | 0.7+0.125i | 2048 bits | 121.4 µs | 184.3 µs | 0.659× | 397 | 101/101 | MPC 1.3.1; direct |
+| acos | 0.7+0.125i | 4096 bits | 384.8 µs | 491.9 µs | 0.782× | 397 | 101/101 | MPC 1.3.1; direct |
+| acosh | 2.345+0.125i | 256 bits | 11.8 µs | 49.3 µs | 0.240× | 397 | 101/101 | MPC 1.3.1; direct |
+| acosh | 2.345+0.125i | 512 bits | 16.8 µs | 79.9 µs | 0.210× | 397 | 101/101 | MPC 1.3.1; direct |
+| acosh | 2.345+0.125i | 768 bits | 26.3 µs | 91.2 µs | 0.289× | 397 | 101/101 | MPC 1.3.1; direct |
+| acosh | 2.345+0.125i | 1024 bits | 41.9 µs | 75.0 µs | 0.559× | 397 | 101/101 | MPC 1.3.1; direct |
+| acosh | 2.345+0.125i | 2048 bits | 121.8 µs | 347.2 µs | 0.351× | 397 | 101/101 | MPC 1.3.1; direct |
+| acosh | 2.345+0.125i | 4096 bits | 392.7 µs | 458.8 µs | 0.856× | 397 | 101/101 | MPC 1.3.1; direct |
+| add | 0.7+0.125i, 0.7+0.125i | 256 bits | 119.0 ns | 129.5 ns | 0.919× | 397 | 101/101 | MPC 1.3.1; direct |
+| add | 0.7+0.125i, 0.7+0.125i | 512 bits | 131.6 ns | 137.7 ns | 0.956× | 397 | 101/101 | MPC 1.3.1; direct |
+| add | 0.7+0.125i, 0.7+0.125i | 768 bits | 119.0 ns | 196.1 ns | 0.607× | 397 | 101/101 | MPC 1.3.1; direct |
+| add | 0.7+0.125i, 0.7+0.125i | 1024 bits | 109.1 ns | 164.2 ns | 0.664× | 397 | 101/101 | MPC 1.3.1; direct |
+| add | 0.7+0.125i, 0.7+0.125i | 2048 bits | 118.0 ns | 325.5 ns | 0.363× | 397 | 101/101 | MPC 1.3.1; direct |
+| add | 0.7+0.125i, 0.7+0.125i | 4096 bits | 136.2 ns | 563.9 ns | 0.242× | 397 | 101/101 | MPC 1.3.1; direct |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 256 bits | 447.1 ns | 551.1 ns | 0.811× | 397 | 101/101 | MPC 1.3.1; composition |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 512 bits | 560.0 ns | 866.7 ns | 0.646× | 397 | 101/101 | MPC 1.3.1; composition |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 768 bits | 607.5 ns | 1.3 µs | 0.480× | 397 | 101/101 | MPC 1.3.1; composition |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 1024 bits | 698.5 ns | 1.9 µs | 0.366× | 397 | 101/101 | MPC 1.3.1; composition |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 2048 bits | 1.4 µs | 3.0 µs | 0.461× | 397 | 101/101 | MPC 1.3.1; composition |
+| addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 4096 bits | 2.8 µs | 5.8 µs | 0.487× | 397 | 101/101 | MPC 1.3.1; composition |
+| asin | 0.7+0.125i | 256 bits | 10.9 µs | 61.5 µs | 0.177× | 397 | 101/101 | MPC 1.3.1; direct |
+| asin | 0.7+0.125i | 512 bits | 19.5 µs | 91.3 µs | 0.214× | 397 | 101/101 | MPC 1.3.1; direct |
+| asin | 0.7+0.125i | 768 bits | 25.5 µs | 117.4 µs | 0.217× | 397 | 101/101 | MPC 1.3.1; direct |
+| asin | 0.7+0.125i | 1024 bits | 38.9 µs | 159.5 µs | 0.244× | 397 | 101/101 | MPC 1.3.1; direct |
+| asin | 0.7+0.125i | 2048 bits | 116.9 µs | 361.9 µs | 0.323× | 397 | 101/101 | MPC 1.3.1; direct |
+| asin | 0.7+0.125i | 4096 bits | 344.9 µs | 491.2 µs | 0.702× | 397 | 101/101 | MPC 1.3.1; direct |
+| asinh | 0.7+0.125i | 256 bits | 13.1 µs | 48.6 µs | 0.269× | 397 | 101/101 | MPC 1.3.1; direct |
+| asinh | 0.7+0.125i | 512 bits | 22.4 µs | 86.1 µs | 0.260× | 397 | 101/101 | MPC 1.3.1; direct |
+| asinh | 0.7+0.125i | 768 bits | 33.9 µs | 99.4 µs | 0.341× | 397 | 101/101 | MPC 1.3.1; direct |
+| asinh | 0.7+0.125i | 1024 bits | 49.7 µs | 142.0 µs | 0.350× | 397 | 101/101 | MPC 1.3.1; direct |
+| asinh | 0.7+0.125i | 2048 bits | 131.0 µs | 364.0 µs | 0.360× | 397 | 101/101 | MPC 1.3.1; direct |
+| asinh | 0.7+0.125i | 4096 bits | 370.8 µs | 927.1 µs | 0.400× | 397 | 101/101 | MPC 1.3.1; direct |
+| atan | 0.7+0.125i | 256 bits | 9.9 µs | 44.4 µs | 0.222× | 397 | 101/101 | MPC 1.3.1; direct |
+| atan | 0.7+0.125i | 512 bits | 16.4 µs | 77.0 µs | 0.213× | 397 | 101/101 | MPC 1.3.1; direct |
+| atan | 0.7+0.125i | 768 bits | 23.8 µs | 95.4 µs | 0.250× | 397 | 101/101 | MPC 1.3.1; direct |
+| atan | 0.7+0.125i | 1024 bits | 37.3 µs | 135.4 µs | 0.275× | 397 | 101/101 | MPC 1.3.1; direct |
+| atan | 0.7+0.125i | 2048 bits | 110.2 µs | 344.1 µs | 0.320× | 397 | 101/101 | MPC 1.3.1; direct |
+| atan | 0.7+0.125i | 4096 bits | 373.3 µs | 918.8 µs | 0.406× | 397 | 101/101 | MPC 1.3.1; direct |
+| atanh | 0.7+0.125i | 256 bits | 8.3 µs | 44.5 µs | 0.186× | 397 | 101/101 | MPC 1.3.1; direct |
+| atanh | 0.7+0.125i | 512 bits | 16.4 µs | 73.6 µs | 0.223× | 397 | 101/101 | MPC 1.3.1; direct |
+| atanh | 0.7+0.125i | 768 bits | 21.3 µs | 91.0 µs | 0.234× | 397 | 101/101 | MPC 1.3.1; direct |
+| atanh | 0.7+0.125i | 1024 bits | 34.5 µs | 138.4 µs | 0.249× | 397 | 101/101 | MPC 1.3.1; direct |
+| atanh | 0.7+0.125i | 2048 bits | 120.3 µs | 311.0 µs | 0.387× | 397 | 101/101 | MPC 1.3.1; direct |
+| atanh | 0.7+0.125i | 4096 bits | 326.3 µs | 891.5 µs | 0.366× | 397 | 101/101 | MPC 1.3.1; direct |
+| conj | 0.7+0.125i | 256 bits | 55.8 ns | 73.7 ns | 0.757× | 397 | 101/101 | MPC 1.3.1; direct |
+| conj | 0.7+0.125i | 512 bits | 57.3 ns | 71.2 ns | 0.804× | 397 | 101/101 | MPC 1.3.1; direct |
+| conj | 0.7+0.125i | 768 bits | 54.8 ns | 81.2 ns | 0.674× | 397 | 101/101 | MPC 1.3.1; direct |
+| conj | 0.7+0.125i | 1024 bits | 58.7 ns | 90.9 ns | 0.645× | 397 | 101/101 | MPC 1.3.1; direct |
+| conj | 0.7+0.125i | 2048 bits | 67.3 ns | 188.3 ns | 0.357× | 397 | 101/101 | MPC 1.3.1; direct |
+| conj | 0.7+0.125i | 4096 bits | 79.3 ns | 392.7 ns | 0.202× | 397 | 101/101 | MPC 1.3.1; direct |
+| cos | 0.7+0.125i | 256 bits | 4.8 µs | 15.6 µs | 0.311× | 397 | 101/101 | MPC 1.3.1; direct |
+| cos | 0.7+0.125i | 512 bits | 9.3 µs | 14.9 µs | 0.623× | 397 | 101/101 | MPC 1.3.1; direct |
+| cos | 0.7+0.125i | 768 bits | 15.1 µs | 25.6 µs | 0.589× | 397 | 101/101 | MPC 1.3.1; direct |
+| cos | 0.7+0.125i | 1024 bits | 21.8 µs | 36.1 µs | 0.604× | 397 | 101/101 | MPC 1.3.1; direct |
+| cos | 0.7+0.125i | 2048 bits | 62.9 µs | 114.6 µs | 0.549× | 397 | 101/101 | MPC 1.3.1; direct |
+| cos | 0.7+0.125i | 4096 bits | 183.6 µs | 403.9 µs | 0.455× | 397 | 101/101 | MPC 1.3.1; direct |
+| cosh | 0.7+0.125i | 256 bits | 5.4 µs | 8.3 µs | 0.649× | 397 | 101/101 | MPC 1.3.1; direct |
+| cosh | 0.7+0.125i | 512 bits | 9.2 µs | 13.4 µs | 0.689× | 397 | 101/101 | MPC 1.3.1; direct |
+| cosh | 0.7+0.125i | 768 bits | 14.3 µs | 20.9 µs | 0.683× | 397 | 101/101 | MPC 1.3.1; direct |
+| cosh | 0.7+0.125i | 1024 bits | 21.1 µs | 87.8 µs | 0.241× | 397 | 101/101 | MPC 1.3.1; direct |
+| cosh | 0.7+0.125i | 2048 bits | 64.7 µs | 88.3 µs | 0.733× | 397 | 101/101 | MPC 1.3.1; direct |
+| cosh | 0.7+0.125i | 4096 bits | 195.3 µs | 301.3 µs | 0.648× | 397 | 101/101 | MPC 1.3.1; direct |
+| div | 0.7+0.125i, 0.7+0.125i | 256 bits | 670.6 ns | 6.3 µs | 0.106× | 397 | 101/101 | MPC 1.3.1; direct |
+| div | 0.7+0.125i, 0.7+0.125i | 512 bits | 762.6 ns | 9.3 µs | 0.082× | 397 | 101/101 | MPC 1.3.1; direct |
+| div | 0.7+0.125i, 0.7+0.125i | 768 bits | 908.7 ns | 14.6 µs | 0.062× | 397 | 101/101 | MPC 1.3.1; direct |
+| div | 0.7+0.125i, 0.7+0.125i | 1024 bits | 1.1 µs | 20.0 µs | 0.056× | 397 | 101/101 | MPC 1.3.1; direct |
+| div | 0.7+0.125i, 0.7+0.125i | 2048 bits | 4.8 µs | 44.4 µs | 0.107× | 397 | 101/101 | MPC 1.3.1; direct |
+| div | 0.7+0.125i, 0.7+0.125i | 4096 bits | 11.8 µs † | 120.2 µs | 0.098× † | 397 | 101/101 | MPC 1.3.1; direct |
+| exp | 1.23456789+0.125i | 256 bits | 6.4 µs | 9.7 µs | 0.668× | 398 | 101/101 | MPC 1.3.1; direct |
+| exp | 1.23456789+0.125i | 512 bits | 9.9 µs | 20.6 µs | 0.480× | 398 | 101/101 | MPC 1.3.1; direct |
+| exp | 1.23456789+0.125i | 768 bits | 14.3 µs | 32.9 µs | 0.435× | 398 | 101/101 | MPC 1.3.1; direct |
+| exp | 1.23456789+0.125i | 1024 bits | 20.7 µs | 51.6 µs | 0.402× | 398 | 101/101 | MPC 1.3.1; direct |
+| exp | 1.23456789+0.125i | 2048 bits | 51.2 µs | 171.0 µs | 0.299× | 398 | 101/101 | MPC 1.3.1; direct |
+| exp | 1.23456789+0.125i | 4096 bits | 148.7 µs | 646.6 µs | 0.230× | 398 | 101/101 | MPC 1.3.1; direct |
+| inv | 0.7+0.125i | 256 bits | 763.0 ns | 1.6 µs | 0.464× | 400 | 101/101 | MPC 1.3.1; direct |
+| inv | 0.7+0.125i | 512 bits | 1.0 µs | 2.0 µs | 0.505× | 400 | 101/101 | MPC 1.3.1; direct |
+| inv | 0.7+0.125i | 768 bits | 1.2 µs | 2.3 µs | 0.523× | 400 | 101/101 | MPC 1.3.1; direct |
+| inv | 0.7+0.125i | 1024 bits | 1.5 µs | 2.8 µs | 0.555× | 400 | 101/101 | MPC 1.3.1; direct |
+| inv | 0.7+0.125i | 2048 bits | 3.3 µs | 5.0 µs | 0.650× | 400 | 101/101 | MPC 1.3.1; direct |
+| inv | 0.7+0.125i | 4096 bits | 8.6 µs | 10.6 µs | 0.805× | 400 | 101/101 | MPC 1.3.1; direct |
+| lg | 2.345678+0.125i | 256 bits | 8.8 µs | 25.0 µs | 0.351× | 397 | 101/101 | MPC 1.3.1; direct |
+| lg | 2.345678+0.125i | 512 bits | 15.1 µs | 48.2 µs | 0.313× | 397 | 101/101 | MPC 1.3.1; direct |
+| lg | 2.345678+0.125i | 768 bits | 24.8 µs | 57.8 µs | 0.430× | 397 | 101/101 | MPC 1.3.1; direct |
+| lg | 2.345678+0.125i | 1024 bits | 42.7 µs | 85.7 µs | 0.498× | 397 | 101/101 | MPC 1.3.1; direct |
+| lg | 2.345678+0.125i | 2048 bits | 111.6 µs | 203.4 µs | 0.548× | 397 | 101/101 | MPC 1.3.1; direct |
+| lg | 2.345678+0.125i | 4096 bits | 356.2 µs | 638.5 µs | 0.558× | 397 | 101/101 | MPC 1.3.1; direct |
+| ln | 2.345678+0.125i | 256 bits | 8.1 µs | 16.7 µs | 0.485× | 397 | 101/101 | MPC 1.3.1; direct |
+| ln | 2.345678+0.125i | 512 bits | 14.8 µs | 32.0 µs | 0.461× | 397 | 101/101 | MPC 1.3.1; direct |
+| ln | 2.345678+0.125i | 768 bits | 23.1 µs | 41.5 µs | 0.557× | 397 | 101/101 | MPC 1.3.1; direct |
+| ln | 2.345678+0.125i | 1024 bits | 40.4 µs | 65.3 µs | 0.619× | 397 | 101/101 | MPC 1.3.1; direct |
+| ln | 2.345678+0.125i | 2048 bits | 108.9 µs | 155.0 µs | 0.703× | 397 | 101/101 | MPC 1.3.1; direct |
+| ln | 2.345678+0.125i | 4096 bits | 328.3 µs | 413.9 µs | 0.793× | 397 | 101/101 | MPC 1.3.1; direct |
+| log | 2.345678+0.125i | 256 bits | 7.7 µs | 16.8 µs | 0.462× | 397 | 101/101 | MPC 1.3.1; direct |
+| log | 2.345678+0.125i | 512 bits | 14.6 µs | 31.9 µs | 0.457× | 397 | 101/101 | MPC 1.3.1; direct |
+| log | 2.345678+0.125i | 768 bits | 22.9 µs | 38.4 µs | 0.596× | 397 | 101/101 | MPC 1.3.1; direct |
+| log | 2.345678+0.125i | 1024 bits | 35.3 µs | 57.7 µs | 0.613× | 397 | 101/101 | MPC 1.3.1; direct |
+| log | 2.345678+0.125i | 2048 bits | 107.9 µs | 156.4 µs | 0.690× | 397 | 101/101 | MPC 1.3.1; direct |
+| log | 2.345678+0.125i | 4096 bits | 335.1 µs | 420.7 µs | 0.797× | 397 | 101/101 | MPC 1.3.1; direct |
+| log10 | 2.345678+0.125i | 256 bits | 9.2 µs | 25.8 µs | 0.356× | 397 | 101/101 | MPC 1.3.1; direct |
+| log10 | 2.345678+0.125i | 512 bits | 15.0 µs | 45.0 µs | 0.334× | 397 | 101/101 | MPC 1.3.1; direct |
+| log10 | 2.345678+0.125i | 768 bits | 23.4 µs | 54.6 µs | 0.429× | 397 | 101/101 | MPC 1.3.1; direct |
+| log10 | 2.345678+0.125i | 1024 bits | 37.1 µs | 75.4 µs | 0.492× | 397 | 101/101 | MPC 1.3.1; direct |
+| log10 | 2.345678+0.125i | 2048 bits | 113.3 µs | 205.7 µs | 0.551× | 397 | 101/101 | MPC 1.3.1; direct |
+| log10 | 2.345678+0.125i | 4096 bits | 341.4 µs | 549.8 µs | 0.621× | 397 | 101/101 | MPC 1.3.1; direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 256 bits | 318.9 ns | 402.6 ns | 0.792× | 397 | 101/101 | MPC 1.3.1; direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 512 bits | 379.1 ns | 669.1 ns | 0.567× | 397 | 101/101 | MPC 1.3.1; direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 768 bits | 496.3 ns | 1.1 µs | 0.461× | 397 | 101/101 | MPC 1.3.1; direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 1024 bits | 577.0 ns | 1.7 µs | 0.343× | 397 | 101/101 | MPC 1.3.1; direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 2048 bits | 1.2 µs | 2.8 µs | 0.431× | 397 | 101/101 | MPC 1.3.1; direct |
+| mul | 0.7+0.125i, 0.7+0.125i | 4096 bits | 2.5 µs | 5.9 µs | 0.425× | 397 | 101/101 | MPC 1.3.1; direct |
+| neg | 0.7+0.125i | 256 bits | 61.3 ns | 76.2 ns | 0.804× | 397 | 101/101 | MPC 1.3.1; direct |
+| neg | 0.7+0.125i | 512 bits | 63.9 ns | 72.3 ns | 0.884× | 397 | 101/101 | MPC 1.3.1; direct |
+| neg | 0.7+0.125i | 768 bits | 49.7 ns | 74.1 ns | 0.670× | 397 | 101/101 | MPC 1.3.1; direct |
+| neg | 0.7+0.125i | 1024 bits | 53.8 ns | 90.6 ns | 0.594× | 397 | 101/101 | MPC 1.3.1; direct |
+| neg | 0.7+0.125i | 2048 bits | 60.7 ns | 191.5 ns | 0.317× | 397 | 101/101 | MPC 1.3.1; direct |
+| neg | 0.7+0.125i | 4096 bits | 68.0 ns | 341.7 ns | 0.199× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 256 bits | 21.8 µs | 34.7 µs | 0.627× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 512 bits | 30.7 µs | 61.5 µs | 0.499× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 768 bits | 51.3 µs | 92.7 µs | 0.554× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 1024 bits | 77.6 µs | 131.8 µs | 0.588× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 2048 bits | 214.5 µs | 407.2 µs | 0.527× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 4096 bits | 618.1 µs | 1.279 ms | 0.483× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_int | 1.23456789+0.125i, 3 | 256 bits | 987.1 ns | 1.5 µs | 0.666× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_int | 1.23456789+0.125i, 3 | 512 bits | 1.1 µs | 1.9 µs | 0.584× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_int | 1.23456789+0.125i, 3 | 768 bits | 1.8 µs | 2.4 µs | 0.764× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_int | 1.23456789+0.125i, 3 | 1024 bits | 1.8 µs | 3.5 µs | 0.507× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_int | 1.23456789+0.125i, 3 | 2048 bits | 4.1 µs | 6.5 µs | 0.638× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_int | 1.23456789+0.125i, 3 | 4096 bits | 8.8 µs | 17.4 µs | 0.504× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_integer | 1.23456789+0.125i, 3 | 256 bits | 992.2 ns | 1.7 µs | 0.579× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_integer | 1.23456789+0.125i, 3 | 512 bits | 1.1 µs | 1.9 µs | 0.576× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_integer | 1.23456789+0.125i, 3 | 768 bits | 1.4 µs | 3.3 µs | 0.437× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_integer | 1.23456789+0.125i, 3 | 1024 bits | 2.1 µs | 3.2 µs | 0.642× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_integer | 1.23456789+0.125i, 3 | 2048 bits | 4.3 µs | 6.5 µs | 0.668× | 397 | 101/101 | MPC 1.3.1; direct |
+| pow_integer | 1.23456789+0.125i, 3 | 4096 bits | 8.9 µs | 17.6 µs | 0.506× | 397 | 101/101 | MPC 1.3.1; direct |
+| sin | 0.567+0.125i | 256 bits | 4.9 µs | 16.7 µs | 0.293× | 397 | 101/101 | MPC 1.3.1; direct |
+| sin | 0.567+0.125i | 512 bits | 8.6 µs | 14.0 µs | 0.612× | 397 | 101/101 | MPC 1.3.1; direct |
+| sin | 0.567+0.125i | 768 bits | 13.9 µs | 23.9 µs | 0.582× | 397 | 101/101 | MPC 1.3.1; direct |
+| sin | 0.567+0.125i | 1024 bits | 24.0 µs | 37.0 µs | 0.651× | 397 | 101/101 | MPC 1.3.1; direct |
+| sin | 0.567+0.125i | 2048 bits | 73.1 µs | 100.5 µs | 0.728× | 397 | 101/101 | MPC 1.3.1; direct |
+| sin | 0.567+0.125i | 4096 bits | 174.2 µs | 367.7 µs | 0.474× | 397 | 101/101 | MPC 1.3.1; direct |
+| sinh | 0.7+0.125i | 256 bits | 5.0 µs | 7.8 µs | 0.637× | 397 | 101/101 | MPC 1.3.1; direct |
+| sinh | 0.7+0.125i | 512 bits | 8.9 µs | 12.6 µs | 0.708× | 397 | 101/101 | MPC 1.3.1; direct |
+| sinh | 0.7+0.125i | 768 bits | 14.1 µs | 20.9 µs | 0.677× | 397 | 101/101 | MPC 1.3.1; direct |
+| sinh | 0.7+0.125i | 1024 bits | 22.6 µs | 91.3 µs | 0.247× | 397 | 101/101 | MPC 1.3.1; direct |
+| sinh | 0.7+0.125i | 2048 bits | 58.0 µs | 82.0 µs | 0.708× | 397 | 101/101 | MPC 1.3.1; direct |
+| sinh | 0.7+0.125i | 4096 bits | 169.7 µs | 303.1 µs | 0.560× | 397 | 101/101 | MPC 1.3.1; direct |
+| sqr | 0.7+0.125i | 256 bits | 305.4 ns | 581.4 ns | 0.525× | 397 | 101/101 | MPC 1.3.1; direct |
+| sqr | 0.7+0.125i | 512 bits | 342.0 ns | 716.1 ns | 0.478× | 397 | 101/101 | MPC 1.3.1; direct |
+| sqr | 0.7+0.125i | 768 bits | 417.3 ns | 941.1 ns | 0.443× | 397 | 101/101 | MPC 1.3.1; direct |
+| sqr | 0.7+0.125i | 1024 bits | 511.4 ns | 977.4 ns | 0.523× | 397 | 101/101 | MPC 1.3.1; direct |
+| sqr | 0.7+0.125i | 2048 bits | 1.1 µs | 1.7 µs | 0.614× | 397 | 101/101 | MPC 1.3.1; direct |
+| sqr | 0.7+0.125i | 4096 bits | 2.2 µs | 4.4 µs | 0.503× | 397 | 101/101 | MPC 1.3.1; direct |
+| sqrt | 1.23456789+0.125i | 256 bits | 1.2 µs | 1.2 µs | 0.962× | 401 | 101/101 | MPC 1.3.1; direct |
+| sqrt | 1.23456789+0.125i | 512 bits | 1.6 µs | 1.8 µs | 0.912× | 401 | 101/101 | MPC 1.3.1; direct |
+| sqrt | 1.23456789+0.125i | 768 bits | 1.9 µs | 2.3 µs | 0.852× | 401 | 101/101 | MPC 1.3.1; direct |
+| sqrt | 1.23456789+0.125i | 1024 bits | 2.3 µs | 3.0 µs | 0.778× | 401 | 101/101 | MPC 1.3.1; direct |
+| sqrt | 1.23456789+0.125i | 2048 bits | 4.8 µs | 5.4 µs | 0.899× | 401 | 101/101 | MPC 1.3.1; direct |
+| sqrt | 1.23456789+0.125i | 4096 bits | 11.9 µs | 13.0 µs | 0.915× | 401 | 101/101 | MPC 1.3.1; direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 256 bits | 78.8 ns | 83.4 ns | 0.946× | 397 | 101/101 | MPC 1.3.1; direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 512 bits | 80.5 ns | 93.3 ns | 0.863× | 397 | 101/101 | MPC 1.3.1; direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 768 bits | 83.6 ns | 100.5 ns | 0.831× | 397 | 101/101 | MPC 1.3.1; direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 1024 bits | 92.2 ns | 136.6 ns | 0.675× | 397 | 101/101 | MPC 1.3.1; direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 2048 bits | 87.1 ns | 250.5 ns | 0.348× | 397 | 101/101 | MPC 1.3.1; direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 4096 bits | 100.7 ns | 540.0 ns | 0.186× | 397 | 101/101 | MPC 1.3.1; direct |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 256 bits | 429.0 ns | 517.6 ns | 0.829× | 397 | 101/101 | MPC 1.3.1; composition |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 512 bits | 453.2 ns | 823.4 ns | 0.550× | 397 | 101/101 | MPC 1.3.1; composition |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 768 bits | 676.8 ns | 1.2 µs | 0.554× | 397 | 101/101 | MPC 1.3.1; composition |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 1024 bits | 800.8 ns | 2.0 µs | 0.394× | 397 | 101/101 | MPC 1.3.1; composition |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 2048 bits | 1.7 µs | 3.1 µs | 0.534× | 397 | 101/101 | MPC 1.3.1; composition |
+| submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 4096 bits | 3.0 µs | 6.4 µs | 0.465× | 397 | 101/101 | MPC 1.3.1; composition |
+| tan | 0.7+0.125i | 256 bits | 5.9 µs | 11.5 µs | 0.518× | 397 | 101/101 | MPC 1.3.1; direct |
+| tan | 0.7+0.125i | 512 bits | 10.4 µs | 18.8 µs | 0.552× | 397 | 101/101 | MPC 1.3.1; direct |
+| tan | 0.7+0.125i | 768 bits | 15.8 µs | 28.5 µs | 0.553× | 397 | 101/101 | MPC 1.3.1; direct |
+| tan | 0.7+0.125i | 1024 bits | 24.8 µs | 45.4 µs | 0.545× | 397 | 101/101 | MPC 1.3.1; direct |
+| tan | 0.7+0.125i | 2048 bits | 66.1 µs | 118.8 µs | 0.556× | 397 | 101/101 | MPC 1.3.1; direct |
+| tan | 0.7+0.125i | 4096 bits | 194.0 µs | 439.3 µs | 0.442× | 397 | 101/101 | MPC 1.3.1; direct |
+| tanh | 0.7+0.125i | 256 bits | 6.3 µs | 25.8 µs | 0.242× | 397 | 101/101 | MPC 1.3.1; direct |
+| tanh | 0.7+0.125i | 512 bits | 10.4 µs | 17.7 µs | 0.586× | 397 | 101/101 | MPC 1.3.1; direct |
+| tanh | 0.7+0.125i | 768 bits | 16.0 µs | 70.7 µs | 0.227× | 397 | 101/101 | MPC 1.3.1; direct |
+| tanh | 0.7+0.125i | 1024 bits | 25.4 µs | 41.1 µs | 0.618× | 397 | 101/101 | MPC 1.3.1; direct |
+| tanh | 0.7+0.125i | 2048 bits | 68.8 µs | 99.9 µs | 0.689× | 397 | 101/101 | MPC 1.3.1; direct |
+| tanh | 0.7+0.125i | 4096 bits | 208.8 µs | 349.3 µs | 0.598× | 397 | 101/101 | MPC 1.3.1; direct |
 
 ### Native Number integers compared with GMP
 
 | Operation | Inputs | Precision | MARS | GMP | MARS/GMP | Run | Samples (MARS/reference) | Reference |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| abs | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">-9712853409152031141207811585727780469484705121206232579607434236969009533618825<br/>97201918971499157056640605432269691427807258223374967278846596194834524005116336<br/>17514882293623272276764857474830401626415841035971458657442133370777607803464071<br/>101158385124186229995073045427448918227959893082282919863982307657776</span> | Exact | 15.9 ns | 34.2 ns | 0.465× | 390 | 7/7 | GMP 6.3.0; direct |
-| add | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 28.5 ns | 63.7 ns | 0.447× | 390 | 7/7 | GMP 6.3.0; direct |
-| addmul | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662, <br/>5</span> | Exact | 60.9 ns | 75.5 ns | 0.806× | 390 | 7/7 | GMP 6.3.0; composition |
-| bit_and | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 26.6 ns | 36.8 ns | 0.723× | 390 | 7/7 | GMP 6.3.0; direct |
-| bit_not | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776</span> | Exact | 42.8 ns | 63.7 ns | 0.671× | 390 | 7/7 | GMP 6.3.0; composition |
-| bit_or | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 30.8 ns | 38.0 ns | 0.811× | 390 | 7/7 | GMP 6.3.0; direct |
-| bit_xor | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 29.8 ns | 39.9 ns | 0.748× | 390 | 7/7 | GMP 6.3.0; direct |
-| div | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>340282366920938463463374607431768211454</span> | Exact | 157.9 ns | 183.3 ns | 0.861× | 390 | 7/7 | GMP 6.3.0; direct |
-| divexact | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>340282366920938463463374607431768211454</span> | Exact | 196.3 ns | 212.5 ns | 0.924× | 390 | 7/7 | GMP 6.3.0; direct |
-| divmod | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 245.8 ns | 278.8 ns | 0.882× | 390 | 7/7 | GMP 6.3.0; direct |
-| divmod_round | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662, <br/>0</span> | Exact | 259.2 ns | 278.8 ns | 0.930× | 391 | 101/101 | GMP 6.3.0; direct |
-| factorial | 5000 | Exact | 128.1 µs | 139.2 µs | 0.921× | 391 | 101/101 | GMP 6.3.0; direct |
-| fibonacci | 10000 | Exact | 4.4 µs | 5.8 µs | 0.751× | 390 | 7/7 | GMP 6.3.0; direct |
-| gcd | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 2.4 µs | 3.3 µs | 0.714× | 390 | 7/7 | GMP 6.3.0; direct |
-| gcdext | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 3.3 µs | 3.7 µs | 0.877× | 390 | 7/7 | GMP 6.3.0; direct |
-| is_prime | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">68647976601306097149819007990813932172694353001433054093944634591855431833976560<br/>52122559640661454554977296311391480858037121987999716643812574028291115057151</span> | Exact | 58.6 µs | 511.5 µs | 0.115× | 390 | 7/7 | GMP 6.3.0; direct |
-| lcm | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 2.9 µs | 3.6 µs | 0.793× | 390 | 7/7 | GMP 6.3.0; direct |
-| mod | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 261.7 ns | 276.5 ns | 0.946× | 390 | 7/7 | GMP 6.3.0; direct |
-| mul | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 161.9 ns | 194.5 ns | 0.832× | 391 | 101/101 | GMP 6.3.0; direct |
-| neg | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776</span> | Exact | 17.7 ns | 37.8 ns | 0.469× | 391 | 101/101 | GMP 6.3.0; direct |
-| next_prime | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 3.833 ms | 4.893 ms | 0.783× | 390 | 7/7 | GMP 6.3.0; direct |
-| pow | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>5</span> | Exact | 1.8 µs | 2.5 µs | 0.712× | 390 | 7/7 | GMP 6.3.0; direct |
-| pow_int | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>5</span> | Exact | 1.9 µs | 2.9 µs | 0.660× | 391 | 101/101 | GMP 6.3.0; direct |
-| powmod | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662, <br/>68647976601306097149819007990813932172694353001433054093944634591855431833976560<br/>52122559640661454554977296311391480858037121987999716643812574028291115057151</span> | Exact | 65.5 µs | 116.2 µs | 0.564× | 390 | 7/7 | GMP 6.3.0; direct |
-| shl | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>257</span> | Exact | 25.3 ns | 59.5 ns | 0.424× | 390 | 7/7 | GMP 6.3.0; direct |
-| shr | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>257</span> | Exact | 24.5 ns | 39.8 ns | 0.615× | 390 | 7/7 | GMP 6.3.0; direct |
-| sqr | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776</span> | Exact | 168.6 ns | 235.9 ns | 0.715× | 390 | 7/7 | GMP 6.3.0; direct |
-| sub | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 24.8 ns | 54.0 ns | 0.459× | 390 | 7/7 | GMP 6.3.0; direct |
-| submul | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662, <br/>5</span> | Exact | 53.2 ns | 67.0 ns | 0.795× | 390 | 7/7 | GMP 6.3.0; composition |
+| abs | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">-9712853409152031141207811585727780469484705121206232579607434236969009533618825<br/>97201918971499157056640605432269691427807258223374967278846596194834524005116336<br/>17514882293623272276764857474830401626415841035971458657442133370777607803464071<br/>101158385124186229995073045427448918227959893082282919863982307657776</span> | Exact | 16.4 ns | 35.9 ns | 0.457× | 397 | 101/101 | GMP 6.3.0; direct |
+| add | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 37.4 ns | 54.9 ns | 0.682× | 397 | 101/101 | GMP 6.3.0; direct |
+| addmul | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662, <br/>5</span> | Exact | 56.3 ns | 65.3 ns | 0.863× | 397 | 101/101 | GMP 6.3.0; composition |
+| bit_and | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 22.5 ns | 34.4 ns | 0.654× | 397 | 101/101 | GMP 6.3.0; direct |
+| bit_not | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776</span> | Exact | 39.4 ns | 58.5 ns | 0.673× | 397 | 101/101 | GMP 6.3.0; composition |
+| bit_or | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 28.8 ns | 38.4 ns | 0.749× | 397 | 101/101 | GMP 6.3.0; direct |
+| bit_xor | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 28.8 ns | 46.0 ns | 0.626× | 397 | 101/101 | GMP 6.3.0; direct |
+| div | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>340282366920938463463374607431768211454</span> | Exact | 153.4 ns | 168.5 ns | 0.911× | 397 | 101/101 | GMP 6.3.0; direct |
+| divexact | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>340282366920938463463374607431768211454</span> | Exact | 162.6 ns | 182.7 ns | 0.890× | 397 | 101/101 | GMP 6.3.0; direct |
+| divmod | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 215.9 ns | 333.2 ns | 0.648× | 397 | 101/101 | GMP 6.3.0; direct |
+| divmod_round | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662, <br/>0</span> | Exact | 270.0 ns | 268.2 ns | 1.007× | 397 | 101/101 | GMP 6.3.0; direct |
+| factorial | 5000 | Exact | 119.5 µs | 132.1 µs | 0.905× | 397 | 101/101 | GMP 6.3.0; direct |
+| fibonacci | 10000 | Exact | 4.1 µs | 5.6 µs | 0.730× | 397 | 101/101 | GMP 6.3.0; direct |
+| gcd | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 2.3 µs | 3.0 µs | 0.741× | 397 | 101/101 | GMP 6.3.0; direct |
+| gcdext | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 2.9 µs | 3.4 µs | 0.870× | 398 | 101/101 | GMP 6.3.0; direct |
+| is_prime | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">68647976601306097149819007990813932172694353001433054093944634591855431833976560<br/>52122559640661454554977296311391480858037121987999716643812574028291115057151</span> | Exact | 53.1 µs | 472.6 µs | 0.112× | 397 | 101/101 | GMP 6.3.0; direct |
+| lcm | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 2.6 µs | 3.2 µs | 0.804× | 397 | 101/101 | GMP 6.3.0; direct |
+| mod | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 233.1 ns | 232.4 ns | 1.003× | 397 | 101/101 | GMP 6.3.0; direct |
+| mul | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 142.9 ns | 181.4 ns | 0.788× | 397 | 101/101 | GMP 6.3.0; direct |
+| neg | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776</span> | Exact | 16.3 ns | 36.6 ns | 0.445× | 397 | 101/101 | GMP 6.3.0; direct |
+| next_prime | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 3.737 ms | 4.260 ms | 0.877× | 397 | 101/101 | GMP 6.3.0; direct |
+| pow | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>5</span> | Exact | 2.0 µs | 2.8 µs | 0.713× | 397 | 101/101 | GMP 6.3.0; direct |
+| pow_int | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>5</span> | Exact | 1.9 µs | 2.7 µs | 0.711× | 397 | 101/101 | GMP 6.3.0; direct |
+| powmod | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662, <br/>68647976601306097149819007990813932172694353001433054093944634591855431833976560<br/>52122559640661454554977296311391480858037121987999716643812574028291115057151</span> | Exact | 67.9 µs | 118.9 µs | 0.571× | 397 | 101/101 | GMP 6.3.0; direct |
+| shl | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>257</span> | Exact | 27.4 ns | 47.0 ns | 0.583× | 397 | 101/101 | GMP 6.3.0; direct |
+| shr | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>257</span> | Exact | 25.9 ns | 43.1 ns | 0.602× | 397 | 101/101 | GMP 6.3.0; direct |
+| sqr | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776</span> | Exact | 161.5 ns | 219.1 ns | 0.737× | 397 | 101/101 | GMP 6.3.0; direct |
+| sub | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 24.8 ns | 56.3 ns | 0.441× | 397 | 101/101 | GMP 6.3.0; direct |
+| submul | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662, <br/>5</span> | Exact | 57.7 ns | 63.5 ns | 0.908× | 397 | 101/101 | GMP 6.3.0; composition |
 
 ### Native Number fractions compared with GMP
 
 | Operation | Inputs | Precision | MARS | GMP | MARS/GMP | Run | Samples (MARS/reference) | Reference |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| abs | $\frac{\begin{array}{l}\text{-9712853409152031141207811585727780469484705121206232579607434236969009533618825} \\ \text{97201918971499157056640605432269691427807258223374967278846596194834524005116336} \\ \text{17514882293623272276764857474830401626415841035971458657442133370777607803464071} \\ \text{101158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$ | Exact | 22.2 ns | 110.0 ns | 0.202× | 390 | 7/7 | GMP 6.3.0; direct |
-| add | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$ | Exact | 3.5 µs | 5.3 µs | 0.666× | 390 | 7/7 | GMP 6.3.0; direct |
-| addmul | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$<br/><br/>**Input 3**<br/>5 | Exact | 3.5 µs | 5.2 µs | 0.670× | 390 | 7/7 | GMP 6.3.0; composition |
-| div | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$ | Exact | 4.6 µs | 6.5 µs | 0.711× | 390 | 7/7 | GMP 6.3.0; direct |
-| inv | $\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$ | Exact | 34.7 ns | 119.3 ns | 0.291× | 391 | 101/101 | GMP 6.3.0; direct |
-| mul | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$ | Exact | 2.2 µs | 2.8 µs | 0.783× | 391 | 101/101 | GMP 6.3.0; direct |
-| neg | $\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$ | Exact | 27.3 ns | 112.9 ns | 0.242× | 391 | 101/101 | GMP 6.3.0; direct |
-| pow | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>5 | Exact | 2.8 µs | 3.4 µs | 0.814× | 390 | 7/7 | GMP 6.3.0; direct |
-| pow_int | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>5 | Exact | 2.9 µs | 4.6 µs | 0.622× | 391 | 101/101 | GMP 6.3.0; direct |
-| sqr | $\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$ | Exact | 271.5 ns | 383.2 ns | 0.708× | 390 | 7/7 | GMP 6.3.0; direct |
-| sub | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$ | Exact | 2.8 µs | 4.2 µs | 0.676× | 390 | 7/7 | GMP 6.3.0; direct |
-| submul | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$<br/><br/>**Input 3**<br/>5 | Exact | 3.1 µs | 4.4 µs | 0.698× | 390 | 7/7 | GMP 6.3.0; composition |
+| abs | $\frac{\begin{array}{l}\text{-9712853409152031141207811585727780469484705121206232579607434236969009533618825} \\ \text{97201918971499157056640605432269691427807258223374967278846596194834524005116336} \\ \text{17514882293623272276764857474830401626415841035971458657442133370777607803464071} \\ \text{101158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$ | Exact | 22.9 ns | 109.6 ns | 0.209× | 397 | 101/101 | GMP 6.3.0; direct |
+| add | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$ | Exact | 3.0 µs | 4.2 µs | 0.711× | 397 | 101/101 | GMP 6.3.0; direct |
+| addmul | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$<br/><br/>**Input 3**<br/>5 | Exact | 3.3 µs | 4.7 µs | 0.709× | 397 | 101/101 | GMP 6.3.0; composition |
+| div | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$ | Exact | 4.5 µs | 6.4 µs | 0.715× | 397 | 101/101 | GMP 6.3.0; direct |
+| inv | $\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$ | Exact | 28.2 ns | 99.7 ns | 0.283× | 400 | 101/101 | GMP 6.3.0; direct |
+| mul | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$ | Exact | 2.3 µs | 2.7 µs | 0.866× | 397 | 101/101 | GMP 6.3.0; direct |
+| neg | $\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$ | Exact | 23.6 ns | 101.1 ns | 0.234× | 397 | 101/101 | GMP 6.3.0; direct |
+| pow | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>5 | Exact | 2.9 µs | 3.7 µs | 0.776× | 397 | 101/101 | GMP 6.3.0; direct |
+| pow_int | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>5 | Exact | 2.8 µs | 3.6 µs | 0.792× | 397 | 101/101 | GMP 6.3.0; direct |
+| sqr | $\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$ | Exact | 255.5 ns | 369.5 ns | 0.691× | 397 | 101/101 | GMP 6.3.0; direct |
+| sub | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$ | Exact | 2.8 µs | 4.1 µs | 0.698× | 397 | 101/101 | GMP 6.3.0; direct |
+| submul | **Input 1**<br/>$\frac{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}{\begin{array}{l}\text{68647976601306097149819007990813932172694353001433054093944634591855431833976560} \\ \text{52122559640661454554977296311391480858037121987999716643812574028291115057151}\end{array}}$<br/><br/>**Input 2**<br/>$\frac{\begin{array}{l}\text{12498846048367045926370716602609982839721641429222959125376462582674869403443996} \\ \text{972648628699047686839582654905384579341977328653591547736951147466435189662}\end{array}}{\begin{array}{l}\text{97128534091520311412078115857277804694847051212062325796074342369690095336188259} \\ \text{72019189714991570566406054322696914278072582233749672788465961948345240051163361} \\ \text{75148822936232722767648574748304016264158410359714586574421333707776078034640711} \\ \text{01158385124186229995073045427448918227959893082282919863982307657776}\end{array}}$<br/><br/>**Input 3**<br/>5 | Exact | 3.3 µs | 4.6 µs | 0.700× | 397 | 101/101 | GMP 6.3.0; composition |
 
 ### Comparison run provenance
 
@@ -4461,9 +4457,11 @@ Each row above uses both timings from its stated run. Source fingerprints identi
 
 | Run | Started (UTC) | MARS library SHA-256 | MARS worker SHA-256 | Reference worker SHA-256 |
 |---:|---|---|---|---|
-| 390 | 2026-12-26T23:38:05.016Z | `283884bb6267edc72bc65f9130f24f1b82d2cd44a05395889063b240a2c04c84` | `53dd210661e70536f53ae7c4cfe1db6790e945ec6eb17cb255d0e2d5268dc1ff` | `6ae3ae76efec060a8621abcd1c13a559c98a4e5f4618ef3ff4202aaee36b1907` |
-| 391 | 2026-12-27T00:03:15.762Z | `ee5abd42458f679b229879ba62a95d257f109eb996230b66422a631d26f4cd62` | `5de817db3110ba71c868e65a98f1179b2b37144660670f6906630cb66dabe732` | `9edd4c0287247c24413f7e0a3a30ee717b7a35ab9269b89c4393f5a97f7c9998` |
-| 392 | 2026-12-27T00:17:08.265Z | `a10276a75f2b3f71679adaada932c07fd30d45667cb3d1b581411d27eac6cd41` | `362fc0d3393727bba42730e055c35f05b8aacf5744fb0a348d487339267d1a66` | `f48d2fe1c9d56e6618486bdacebbb70ba3ce3226c28173a0ae124c90c15c0da9` |
+| 397 | 2026-12-27T01:13:18.368Z | `a5126f7651dfec644b146de90f44cf169065fce74fe0d4d312b20c0b97e52590` | `d4b3ccc2e29ca244c7c272bdcdf2b5a7e61ea77454ff821784f9d8accb895e77` | `ccb874fb51b11092a36a888471e9ced4c433dbd5285e975181674b1ad0163b8a` |
+| 398 | 2026-12-27T01:45:16.003Z | `a61092785df9c05fdc6e3bad9aa5ef57350c3e7f1fbd3ffc703f098cca21c2d6` | `6435d2fa7c7f688bae966e5627ceda97f2f43c892236b630484df85a0f4bf74e` | `58ee2691a3e7cbd491e0b2c795177bcf01e51ecf8c97cb11c07f56162dfb3758` |
+| 400 | 2026-12-27T02:18:59.703Z | `f9504a10c2cf93e5893e7ab2f24f7a35e283f50f5e332783e9398642cb07b699` | `6f4a6cf53ce265c76c1aaf26b66572cfe889dc196ad3c1dffe4718f33f998cf9` | `b53d3793447039052ce152af531154baef281d7712d1e08bb2e47746c05b23fc` |
+| 401 | 2026-12-27T02:19:40.367Z | `f9504a10c2cf93e5893e7ab2f24f7a35e283f50f5e332783e9398642cb07b699` | `6f4a6cf53ce265c76c1aaf26b66572cfe889dc196ad3c1dffe4718f33f998cf9` | `b53d3793447039052ce152af531154baef281d7712d1e08bb2e47746c05b23fc` |
+| 405 | 2026-12-27T02:36:15.295Z | `05c7e1fb8bb242ad7ee6fc13c77471235ad616e09d9318e09990ea39e7781915` | `7379008bbcf3874bba8204dd1c4c9e75c71b16e19831bdc0927118504bb8ae19` | `9095669541ddef84335948d26fd98fa004a392cca48721a2e656ad1cb9101eb5` |
 
 <!-- MARS-BENCHMARKS:END -->
 

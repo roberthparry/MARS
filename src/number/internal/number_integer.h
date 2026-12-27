@@ -412,11 +412,13 @@ uint64_t num_integer_sqrt_pair(uint64_t low, uint64_t high);
 size_t num_integer_sqrt_floor_words(uint64_t *root, const number_integer_view_t *input);
 
 /**
- * @brief Round a normalised non-negative square root directly to a coarser binary grid.
+ * @brief Round a normalised non-negative square root directly onto a selected binary grid.
  * @param input Borrowed unchanged least-significant-first words with input[count-1] at least 2^62.
  * @param count Even input length of at least two words; no address is retained.
- * @param discarded Number of low root bits removed, from one through 128 and at most count*32.
- * @param source_tail True when the input has an additional positive fractional tail smaller than one.
+ * @param discarded Number of low root bits removed, from zero through 128 and at most count*32.
+ * Zero selects an ordinary rounded integer root and requires an exact integer radicand.
+ * @param source_tail True when the input has an additional positive fractional tail smaller than one;
+ * must be false when discarded is zero.
  * @param[out] root Required disjoint writable count/2+1-word span; only the returned span is initialised.
  * @return Significant nearest-even rounded length of sqrt(input+tail)/2^discarded, including zero,
  * or SIZE_MAX with EINVAL/ENOMEM/EOVERFLOW. Invalid arguments and allocation failure leave output

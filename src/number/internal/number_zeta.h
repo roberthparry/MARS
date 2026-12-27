@@ -117,6 +117,22 @@ bool numc_hurwitz_work_parts(const numf_t *const source[2], const numf_t *const 
                              size_t working, numf_t *value[2], numf_t *slope[2]);
 
 /**
+ * @brief Evaluate two guarded positive-shift Hurwitz expansions, sharing identical-point lattice powers.
+ * @param inputs Borrowed two-element captured exponent view, with the wider working budget second;
+ * original-offset rules match numc_hurwitz_work_parts(). No source or offset is retained or changed.
+ * @param shifts Borrowed two-element array of strictly positive finite real shifts, unchanged.
+ * @param[out] values Required fresh two-by-two destination for numf_free() owners by expansion and coordinate.
+ * @param[out] slopes Optional distinct fresh two-by-two destination for derivative owners; NULL omits slopes.
+ * @return True after assigning every requested owner, or false preserving destinations with the errors of
+ * numc_hurwitz_work_parts(). For integer and half-integer shifts, identical exponent captures may borrow
+ * the wider expansion's transient powers. Separate sums, endpoints, tails and final roundings remain;
+ * unequal exponent captures share nothing. Other shifts retain the ordinary recurrence. No result is
+ * memoised, temporary addresses do not escape, and immutable independent calls are reentrant.
+ */
+bool numc_hurwitz_work_pair(const number_zeta_work_t inputs[2], const numf_t *const shifts[2],
+                             numf_t *values[2][2], numf_t *slopes[2][2]);
+
+/**
  * @brief Evaluate a principal Hurwitz value and optional analytic slope at a finite complex shift.
  * @param source Borrowed finite real and imaginary exponent coordinates, unchanged and never retained.
  * @param offset Borrowed separately captured original exponent-minus-one coordinates; zero is the pole.

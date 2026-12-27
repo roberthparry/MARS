@@ -681,6 +681,46 @@ static void *scalar_pair_workspace(void *context)
     return request->status > 0 ? request : NULL;
 }
 
+static long double short_factorial_polynomial(long double square, bool cosine, unsigned terms)
+{
+    const uint64_t (*coefficients)[2] = cosine ? even_inverse_factorials : odd_inverse_factorials;
+    long double polynomial = (long double)coefficients[terms - 1][1] * 0x1p-64L;
+    for (unsigned k = terms - 1; k; --k)
+        polynomial = (long double)coefficients[k - 1][1] * 0x1p-64L - square * polynomial;
+    return polynomial;
+}
+
+/* Original binary64 significands and their one binary halving are exact in64-bit long double.
+ * On |t|<1/2, the existing degree17/16 factorial polynomials omit less than2^-67 relative
+ * error. Truncating their coefficients to64 bits loses less than one unit per coefficient;
+ * weighted Horner majorants on |t*t|<1/4 keep each factor within8u, u=2^-63, in every host mode.
+ * Sinh(t)+(cosh(t)-1) has cancellation factor below2. At most one expm1 doubling and the
+ * optional unit addition for exp keep the complete relative error below64u. A128u radius,
+ * represented by56 relative bits, contains those errors and the complete native centre.
+ * Only identical final interval endpoints are accepted; close midpoints retain fixed-point work. */
+static int short_exponential_enclosed(numf_math_t operation, const numf_t *source,
+                                       size_t precision, numf_t **result)
+{
+    if (LDBL_MANT_DIG != 64 || precision > 53 || (operation != NUMF_EXP && operation != NUMF_EXPM1))
+        return 0;
+    numf_view_t view;
+    if (!numf_borrow(source, &view)) return -1;
+    if (view.count != 1 || 64u - (unsigned)__builtin_clzll(view.words[0]) > 53) return 0;
+    __int128 top = (__int128)view.scale + 64u - (unsigned)__builtin_clzll(view.words[0]);
+    if (top < -16 || top > 0) return 0;
+    bool halved = top == 0;
+    long double x = ldexpl((long double)view.words[0], (int)view.scale - halved);
+    if (view.negative) x = -x;
+    long double square = x * x;
+    long double odd = short_factorial_polynomial(-square, false, 8);
+    long double even = short_factorial_polynomial(-square, true, 8);
+    long double value = x * (1 + square * odd) + square * even;
+    if (halved) value *= 2 + value;
+    if (operation == NUMF_EXP) value += 1;
+    double high = (double)value, low = (double)(value - (long double)high);
+    return numf_round_qfloat_interval((qfloat_t){high, low}, 56, precision, result);
+}
+
 int numf_series_certified(numf_math_t operation, const numf_t *x, size_t precision, numf_t **result)
 {
     static const unsigned char selectors[NUMF_MATH_COUNT] = {
@@ -706,6 +746,8 @@ int numf_series_certified(numf_math_t operation, const numf_t *x, size_t precisi
     };
     if ((unsigned)operation >= NUMF_MATH_COUNT || (!selectors[operation] && !pairings[operation]))
         return 0;
+    int native = short_exponential_enclosed(operation, x, precision, result);
+    if (native) return native;
     __int128 top = numf_top(x);
     if (pairings[operation] && !(pairings[operation] & 4) && top > 8)
         return numf_circular_phase_enclosed(operation, x, precision, result);
@@ -1391,15 +1433,6 @@ static int scaled_exponential_certified(numf_math_t operation, const numf_t *sou
     numf_workspace_run_sized(scaled_exponential_workspace, &request, 4096);
     if (request.status > 0) *result = request.result;
     return request.status;
-}
-
-static long double short_factorial_polynomial(long double square, bool cosine, unsigned terms)
-{
-    const uint64_t (*coefficients)[2] = cosine ? even_inverse_factorials : odd_inverse_factorials;
-    long double polynomial = (long double)coefficients[terms - 1][1] * 0x1p-64L;
-    for (unsigned k = terms - 1; k; --k)
-        polynomial = (long double)coefficients[k - 1][1] * 0x1p-64L - square * polynomial;
-    return polynomial;
 }
 
 /* On |x|<1/2, truncating the existing coefficients to their high64 bits loses <2^-64 each;

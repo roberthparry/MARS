@@ -46,3 +46,15 @@ typedef enum _number_inverse_kind_t {
  */
 number_t number_inverse_continued(number_t target, number_t parameter,
                                    number_inverse_kind_t kind, size_t precision);
+
+/**
+ * @brief Share independently guarded Hurwitz value and exponent-slope work for inverse refinement.
+ * @param exponent Borrowed original exponent, unchanged and never retained.
+ * @param shift Borrowed original shift, unchanged and never retained.
+ * @param[out] slope Required fresh destination for an independent num_destroy() owner; unchanged on failure.
+ * @return Independent value owner released with num_destroy(), or invalid with EINVAL, EDOM, ERANGE or an
+ * allocation error. Finite positive-real shifts share both expansions and their wider agreement; other inputs
+ * retain the ordinary public families' limits and domain rules. Caller precision, scopes and host rounding
+ * remain unchanged; independent immutable calls are reentrant and no temporary-region storage escapes.
+ */
+number_t number_inverse_hurwitz_pair(number_t exponent, number_t shift, number_t *slope);

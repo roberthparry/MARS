@@ -42,7 +42,7 @@ static void short_ratio_view(unsigned __int128 magnitude, bool negative, size_t 
 }
 
 /* Native rounding affects the anchor bucket alone. The shared-scale leading words give a residual
- * below1/16. Checked dyadic spans make both linear forms exact at working precision. One quotient,
+ * below1/16. Checked dyadic spans make both linear forms exact in128 bits. One quotient,
  * the existing short atan series and the guarded quadrant-anchor addition fit the enclosing caller's conservative
  * 2^14*working-ulp budget, including its original-source capture. */
 int numf_atan2_short_views(const numf_view_t *y, const numf_view_t *x, size_t working, numf_t **result)
@@ -55,7 +55,7 @@ int numf_atan2_short_views(const numf_view_t *y, const numf_view_t *x, size_t wo
         y_top - x_top < -4 || y_top - x_top > 4) return 0;
     int64_t low = sources[0].scale < sources[1].scale ? sources[0].scale : sources[1].scale;
     __int128 high = y_top > x_top ? y_top : x_top;
-    if (high - low + 5 > working) return 0;
+    if (high - low + 5 > 128) return 0;
     bool y_negative = sources[0].negative, x_negative = sources[1].negative;
     sources[0].negative = sources[1].negative = false;
     /* The same alignment needed by the exact linear forms also supplies a bounded seed.

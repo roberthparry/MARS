@@ -124,6 +124,14 @@ size_t num_integer_shift_left_span(uint64_t *output, const uint64_t *input, size
     unsigned bits = added % 64;
     if (whole)
         memset(output, 0, whole * sizeof(uint64_t));
+    if (count == 1) {
+        uint64_t word = input[0];
+        output[whole] = word << bits;
+        if (!bits) return used;
+        uint64_t carry = word >> (64 - bits);
+        output[used] = carry;
+        return used + (carry != 0);
+    }
     if (bits) {
         uint64_t carry = num_integer_shift_left_carry(output + whole, input, count, bits);
         output[used] = carry;

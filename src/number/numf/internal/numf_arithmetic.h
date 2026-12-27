@@ -86,21 +86,23 @@ numf_t *numf_sum_shifted_views(const numf_view_t *high, const numf_view_t *low, 
                                bool subtract, bool negative, size_t precision);
 
 /**
- * @brief Accumulate two validated finite dyadics exactly in caller-owned word scratch.
- * @param left Borrowed canonical left view, unchanged; words must outlive the returned view.
- * @param right Borrowed canonical right view with the same lifetime requirement.
- * @param subtract Subtract the right operand when true; otherwise add it.
- * @param scratch Independent writable word storage, never retained beyond the returned view; NULL if capacity is zero.
- * @param capacity Number of writable words; insufficient alignment space declines without an allocation.
- * @param[out] result Required view, changed only on acceptance and borrowing scratch or a source's words.
- * @return One on exact accumulation, zero if capacity cannot span both exponents, or minus one on
+ * @brief Accumulate both coordinates of two validated finite dyadic pairs exactly.
+ * @param sources Four borrowed canonical views in real/imaginary left, real/imaginary right order;
+ * their words must outlive the returned views. Sources are unchanged and never retained.
+ * @param subtract Subtract the right coordinates when true; otherwise add them.
+ * @param scratch Independent writable storage for twice capacity words; NULL when capacity is zero.
+ * Each accepted view may borrow its own capacity-word half or the original source words.
+ * @param capacity Writable words per coordinate; insufficient alignment space declines without allocation.
+ * @param[out] result Two required views, meaningful together only on acceptance. A declined or failed
+ * call may leave one view populated; no owning allocation is transferred in any case.
+ * @return One when both exact coordinates are available, zero if capacity is insufficient, or minus one on
  * integer-kernel failure. No rounding, ownership transfer, default or host-mode change occurs. Exact
  * cancellation produces positive zero; adding two signed zeros follows nearest-even scalar rules.
- * A zero-capacity call can accept source-preserving or cancelling sums without scratch; other sums decline unchanged.
- * The accepted view expires with its source/scratch storage; independent calls are reentrant.
+ * A zero-capacity call accepts source-preserving or cancelling pairs without scratch; other pairs decline.
+ * Accepted views expire with their source/scratch storage; independent calls are reentrant.
  */
-int numf_sum_exact_views(const numf_view_t *left, const numf_view_t *right, bool subtract,
-                          uint64_t *scratch, size_t capacity, numf_view_t *result);
+int numf_sum_exact_pair_views(const numf_view_t sources[4], bool subtract,
+                               uint64_t *scratch, size_t capacity, numf_view_t result[2]);
 
 /**
  * @brief Round exact words with a wide intermediate scale, checking range after final normalisation.

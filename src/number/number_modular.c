@@ -10,6 +10,7 @@
  */
 #include <errno.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "number-t.h"
 #define MARS_NUMBER_CORE_INTERNAL_ACCESS
@@ -49,22 +50,21 @@ static bool reduce_coefficient(number_t a, number_t b, uint64_t *storage, size_t
                                 number_t *gcd, number_t *coefficient)
 {
     size_t count = na > nb ? na : nb, stride = 2 * count + 2;
-    for (size_t i = 0; i < na; ++i)
-        storage[i] = num_word(&a, i);
-    for (size_t i = 0; i < nb; ++i)
-        storage[stride + i] = num_word(&b, i);
+    number_integer_view_t left, right;
+    if (!num_integer_borrow(&a, &left) || !num_integer_borrow(&b, &right)) return false;
+    if (na) memcpy(storage, left.words, na * sizeof(*storage));
+    if (nb) memcpy(storage + stride, right.words, nb * sizeof(*storage));
     numz_gcdext_view_t view = numz_gcdext_magnitudes(storage, na, nb);
     if (!gcd && (view.gcd_count != 1 || view.gcd[0] != 1)) {
         errno = EDOM;
         return false;
     }
-    bool negative = view.negative != (num_sign(a) < 0);
+    bool negative = view.negative != left.negative;
     if (gcd) {
         *gcd = num_integer_from_words(view.gcd, view.gcd_count, false);
     } else if (negative && view.coefficient_count) {
         uint64_t *modulus = storage + 9 * stride, *difference = modulus + stride;
-        for (size_t i = 0; i < nb; ++i)
-            modulus[i] = num_word(&b, i);
+        if (nb) memcpy(modulus, right.words, nb * sizeof(*modulus));
         bool sign;
         view.coefficient_count = numz_multiply_difference(difference, modulus, nb,
                                                           view.coefficient, view.coefficient_count, &sign);
@@ -136,10 +136,9 @@ int num_gcdext(const number_t a, const number_t b,
         ok = num_is_valid(y);
     } else if (ok && num_sign(b)) {
         /* The Bezout identity makes this quotient exact; no independent remainder is required. */
-        number_t product = num_mul(a, x), difference = num_sub(gcd, product);
+        number_t difference = num_submul(gcd, a, x);
         if (num_is_valid(difference)) y = num_divexact(difference, b);
         ok = num_is_valid(y);
-        num_destroy(&product);
         num_destroy(&difference);
     } else if (ok) {
         y = num_new();

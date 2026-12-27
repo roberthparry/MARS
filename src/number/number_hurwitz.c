@@ -24,6 +24,8 @@
 #include "number_scope.h"
 #define MARS_NUMBER_ZETA_INTERNAL_ACCESS
 #include "number_zeta.h"
+#define MARS_NUMBER_INVERSE_INTERNAL_ACCESS
+#include "number_inverse.h"
 
 typedef struct {
     numr_t scalar, zero;
@@ -33,8 +35,9 @@ typedef struct {
 typedef struct {
     number_t exponent, shift;
     size_t precision;
-    bool derivative, cartesian;
+    bool derivative, cartesian, paired;
     unsigned integral;
+    void *paired_result;
 } request_t;
 
 static void original(number_t source, original_t *view)
@@ -67,28 +70,42 @@ static bool capture(const original_t *exponent, const original_t *shift, size_t 
     return ok;
 }
 
-static bool expansion(const request_t *request, const original_t *exponent, const original_t *shift,
-                       size_t working, numf_t *result[2])
+static bool expansions(const request_t *request, const original_t *exponent, const original_t *shift,
+                        size_t working, numf_t *result[2][2], numf_t *derivative[2][2])
 {
-    numf_t *input[6] = {0}, *value[2] = {0}, *slope[2] = {0};
-    bool ok = capture(exponent, shift, working, input);
+    numf_t *input[2][6] = {{0}}, *value[2][2] = {{0}}, *slope[2][2] = {{0}};
+    bool differentiated = request->derivative || derivative;
+    bool ok = capture(exponent, shift, working, input[0]) &&
+              capture(exponent, shift, working + 32, input[1]);
     if (ok) {
-        const numf_t *source[] = {input[0], input[1]}, *offset[] = {input[2], input[3]};
-        if (numf_top(input[5]) == INT64_MIN && numf_sign(input[4]) > 0)
-            ok = numc_hurwitz_work_parts(source, offset, input[4], working, value,
-                                         request->derivative ? slope : NULL);
-        else {
-            const numf_t *point[] = {input[4], input[5]};
-            ok = numc_hurwitz_complex_work_parts(source, offset, point, working, value,
-                                                 request->derivative ? slope : NULL);
+        number_zeta_work_t views[2];
+        for (unsigned i = 0; i < 2; ++i)
+            views[i] = (number_zeta_work_t){.source = {input[i][0], input[i][1]},
+                .offset = {input[i][2], input[i][3]}, .working = working + 32 * i};
+        if (numf_top(input[0][5]) == INT64_MIN && numf_sign(input[0][4]) > 0 &&
+            numf_top(input[1][5]) == INT64_MIN && numf_sign(input[1][4]) > 0) {
+            const numf_t *shifts[] = {input[0][4], input[1][4]};
+            ok = numc_hurwitz_work_pair(views, shifts, value, differentiated ? slope : NULL);
+        } else {
+            for (unsigned i = 0; ok && i < 2; ++i) {
+                const numf_t *point[] = {input[i][4], input[i][5]};
+                ok = numc_hurwitz_complex_work_parts(views[i].source, views[i].offset, point,
+                                                     views[i].working, value[i], differentiated ? slope[i] : NULL);
+            }
         }
     }
-    numf_t **chosen = request->derivative ? slope : value;
-    for (unsigned c = 0; ok && c < 2; ++c) {
-        result[c] = numf_with_precision(chosen[c], request->precision);
-        ok = result[c] != NULL;
+    for (unsigned i = 0; i < 2; ++i) {
+        numf_t **chosen = request->derivative ? slope[i] : value[i];
+        for (unsigned c = 0; ok && c < 2; ++c) {
+            result[i][c] = numf_with_precision(chosen[c], request->precision);
+            ok = result[i][c] != NULL;
+            if (ok && derivative) {
+                derivative[i][c] = numf_with_precision(slope[i][c], request->precision);
+                ok = derivative[i][c] != NULL;
+            }
+        }
+        numf_clear(input[i], 6); numf_clear(value[i], 2); numf_clear(slope[i], 2);
     }
-    numf_clear(input, 6); numf_clear(value, 2); numf_clear(slope, 2);
     return ok;
 }
 
@@ -144,7 +161,7 @@ static bool initial_work(const request_t *request, const original_t *source, con
 
 static void *evaluate(void *context)
 {
-    const request_t *request = context;
+    request_t *request = context;
     original_t source = {0};
     original(request->exponent, &source);
     original_t shift_source = {0};
@@ -157,7 +174,7 @@ static void *evaluate(void *context)
     size_t working = request->precision + (request->integral ? 64 : 48);
     if (!request->integral && !initial_work(request, &source, shift, &working)) return NULL;
     while (working + 32 <= 32768) {
-        numf_t *lower[2] = {0}, *higher[2] = {0};
+        numf_t *lower[2] = {0}, *higher[2] = {0}, *lower_slope[2] = {0}, *higher_slope[2] = {0};
         bool ok = true, accepted = false;
         void *result = NULL;
         if (request->integral) {
@@ -176,23 +193,39 @@ static void *evaluate(void *context)
                 ok = higher[1] != NULL;
             }
         } else {
-            ok = expansion(request, &source, &shift_source, working, lower) &&
-                 expansion(request, &source, &shift_source, working + 32, higher);
+            numf_t *values[2][2] = {{0}}, *slopes[2][2] = {{0}};
+            ok = expansions(request, &source, &shift_source, working, values, request->paired ? slopes : NULL);
+            for (unsigned c = 0; c < 2; ++c) {
+                lower[c] = values[0][c]; higher[c] = values[1][c];
+                lower_slope[c] = slopes[0][c]; higher_slope[c] = slopes[1][c];
+            }
             accepted = ok && !numf_order(lower[0], higher[0]) && !numf_order(lower[1], higher[1]);
+            if (accepted && request->paired)
+                accepted = !numf_order(lower_slope[0], higher_slope[0]) &&
+                           !numf_order(lower_slope[1], higher_slope[1]) &&
+                           (numf_top(higher_slope[0]) != INT64_MIN || numf_top(higher_slope[1]) != INT64_MIN);
             /* Exact zero identities are settled before this worker. Agreement of two zero
              * residues alone cannot establish a zero for original non-identity inputs. */
             if (accepted && numf_top(higher[0]) == INT64_MIN && numf_top(higher[1]) == INT64_MIN) accepted = false;
         }
         if (ok && accepted) {
             if (!request->cartesian) {
-                if (numf_escape(higher)) { result = higher[0]; higher[0] = NULL; }
+                if (numf_escape(higher) && (!request->paired || numf_escape(higher_slope))) {
+                    result = higher[0]; higher[0] = NULL;
+                    if (request->paired) { request->paired_result = higher_slope[0]; higher_slope[0] = NULL; }
+                }
                 else ok = false;
             } else {
                 result = numc_capture_floats(higher[0], higher[1]);
+                if (result && request->paired) {
+                    request->paired_result = numc_capture_floats(higher_slope[0], higher_slope[1]);
+                    if (!request->paired_result) { numc_free(result); result = NULL; }
+                }
                 ok = result != NULL;
             }
         }
         numf_clear(lower, 2); numf_clear(higher, 2);
+        numf_clear(lower_slope, 2); numf_clear(higher_slope, 2);
         if (!ok) return NULL;
         if (accepted) return result;
         working += working < 512 ? 64 : working / 2;
@@ -311,4 +344,36 @@ number_t num_zetah(const number_t exponent, const number_t shift)
 number_t num_zatahp(const number_t exponent, const number_t shift)
 {
     return forward(exponent, shift, true);
+}
+
+/* Inverse corrections retain both independently verified outputs of the same finite expansion. */
+number_t number_inverse_hurwitz_pair(number_t exponent, number_t shift, number_t *slope)
+{
+    if (!slope || !num_is_valid(exponent) || !num_is_valid(shift)) { errno = EINVAL; return (number_t){0}; }
+    bool ordinary = num_is_finite(exponent) && num_is_finite(shift) && num_is_real(shift) &&
+                    num_sign(shift) > 0 && !num_eq(exponent, NUM_ONE) &&
+                    !(num_is_real(exponent) && num_is_integer(exponent) && num_le(exponent, NUM_ZERO));
+    if (!ordinary) {
+        number_t value = forward(exponent, shift, false);
+        number_t derivative = num_is_valid(value) ? forward(exponent, shift, true) : (number_t){0};
+        if (!num_is_valid(derivative)) { num_destroy(&value); return (number_t){0}; }
+        *slope = derivative;
+        return value;
+    }
+    size_t precision = num_get_prec_bits(exponent), other = num_get_prec_bits(shift);
+    if (other > precision) precision = other;
+    if (!precision) precision = num_get_default_prec_bits();
+    if (precision > 8192) { errno = ERANGE; return (number_t){0}; }
+    request_t request = {.exponent = exponent, .shift = shift, .precision = precision, .paired = true,
+        .cartesian = num_backend_of(&exponent)->kind == NUMBER_COMPLEX ||
+                     num_backend_of(&shift)->kind == NUMBER_COMPLEX};
+    void *raw = numf_workspace_run(evaluate, &request);
+    number_t value = request.cartesian ? num_complex_publish(raw) : num_float_publish(raw);
+    number_t derivative = request.cartesian ? num_complex_publish(request.paired_result) :
+                                             num_float_publish(request.paired_result);
+    if (!num_is_valid(value) || !num_is_valid(derivative)) {
+        num_destroy(&value); num_destroy(&derivative); return (number_t){0};
+    }
+    *slope = derivative;
+    return value;
 }

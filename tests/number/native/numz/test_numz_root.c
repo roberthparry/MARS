@@ -237,7 +237,10 @@ static void check_rounded_square_roots(void)
     require(num_integer_sqrt_rounded_words(input, SIZE_MAX - 1, 64, false, output) == SIZE_MAX &&
             errno == EOVERFLOW);
     require(output[0] == guard && output[1] == guard && output[2] == guard);
-    require(num_integer_sqrt_rounded_words(input, 2, 0, false, output) == SIZE_MAX && errno == EINVAL);
+    require(num_integer_sqrt_rounded_words(input, 2, 0, false, output) == 1 &&
+            output[0] == (UINT64_C(1) << 63) && output[1] == guard && output[2] == guard);
+    output[0] = guard;
+    require(num_integer_sqrt_rounded_words(input, 2, 0, true, output) == SIZE_MAX && errno == EINVAL);
     require(num_integer_sqrt_rounded_words(input, 2, 65, false, output) == SIZE_MAX && errno == EINVAL);
     require(num_integer_sqrt_rounded_words(input, 2, 129, false, output) == SIZE_MAX && errno == EINVAL);
     mpz_clears(input_value, centre, floor_root, remainder, NULL);
@@ -611,11 +614,66 @@ static void check_precision_control(mpz_ptr input, mpz_ptr reference)
 #endif
 }
 
+/* A full-word output grid retains the same exact quarter-unit midpoint, including carry growth. */
+static void check_unshifted_square_roots(void)
+{
+    uint64_t previous_state = state;
+    static const size_t counts[] = {2, 4, 6, 8, 10, 12, 16, 18, 20, 24, 26, 30, 32, 34, 48, 64, 128, 256};
+    const uint64_t guard = UINT64_C(0xa825e3df749bb32f);
+    mpz_t input, expected, remainder, seed;
+    mpz_inits(input, expected, remainder, seed, NULL);
+    for (size_t shape = 0; shape < sizeof counts / sizeof *counts; ++shape) {
+        size_t count = counts[shape], n = count / 2;
+        wide_count = count;
+        for (unsigned trial = 0; trial < 192; ++trial) {
+            uint64_t words[256], original[256], root[130];
+            for (size_t i = 0; i < count; ++i) words[i] = random_word();
+            if (trial % 4 == 0) {
+                words[count - 1] |= UINT64_C(1) << 62;
+                mpz_import(input, count, -1, sizeof(*words), 0, 0, words);
+            } else {
+                if (trial < 4)
+                    for (size_t i = 0; i < n; ++i) words[i] = UINT64_MAX;
+                words[n - 1] |= UINT64_C(1) << 63;
+                mpz_import(seed, n, -1, sizeof(*words), 0, 0, words);
+                mpz_mul(input, seed, seed);
+                mpz_add(input, input, seed);
+                if (trial % 4 == 1) mpz_sub_ui(input, input, 1);
+                if (trial % 4 == 3) mpz_add_ui(input, input, 1);
+                size_t written = 0;
+                mpz_export(words, &written, -1, sizeof(*words), 0, 0, input);
+                require(written == count);
+            }
+            memcpy(original, words, count * sizeof(*words));
+            for (size_t i = 0; i < n + 2; ++i) root[i] = guard;
+            mpz_sqrtrem(expected, remainder, input);
+            if (mpz_cmp(remainder, expected) > 0) mpz_add_ui(expected, expected, 1);
+            size_t used = num_integer_sqrt_rounded_words(words, count, 0, false, root);
+            require(used == mpz_size(expected));
+            for (size_t i = 0; i < used; ++i) require(root[i] == mpz_getlimbn(expected, (mp_size_t)i));
+            require(root[n + 1] == guard && !memcmp(words, original, count * sizeof(*words)));
+            errno = 0;
+            root[0] = guard;
+            require(num_integer_sqrt_rounded_words(words, count, 0, true, root) == SIZE_MAX && errno == EINVAL);
+            require(root[0] == guard);
+        }
+    }
+    mpz_clears(input, expected, remainder, seed, NULL);
+    state = previous_state;
+}
+
 /* Verify exact output independently of the floating-point rounding mode used by a seed. */
 int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "rounded_sqrt")) {
         check_rounded_square_roots();
+        int saved_mode = fegetround();
+        const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+        for (size_t mode = 0; mode < sizeof modes / sizeof *modes; ++mode) {
+            require(fesetround(modes[mode]) == 0);
+            check_unshifted_square_roots();
+        }
+        require(fesetround(saved_mode) == 0);
         printf("PASS isolated rounded square roots: %zu assertions\n", assertions);
         return 0;
     }
@@ -638,6 +696,7 @@ int main(int argc, char **argv)
         check_general_root_midpoints();
         check_normalised_enclosures();
         check_rounded_square_roots();
+        check_unshifted_square_roots();
         uint64_t coarse_boundary[] = {UINT64_C(0x3b046134cae77ead), UINT64_C(0xcd7d57698358bb10),
                                       UINT64_C(0xe8c665e90ddece66), UINT64_C(0x418751ae254e2a7a)};
         check_quad(coarse_boundary, input, reference);

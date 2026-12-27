@@ -56,7 +56,7 @@ static bool power_fixture_equal(number_t actual, number_t expected, bool complex
     return equal;
 }
 
-/* Native component sums round once, including signed zeros, without changing source owners or host mode. */
+/* Native Cartesian operations retain independent answers without changing source owners or host mode. */
 static void test_complex_sum_fixture(const test_database_case_t *row, const char *input)
 {
     string_t *text = string_new_with(input);
@@ -79,8 +79,9 @@ static void test_complex_sum_fixture(const test_database_case_t *row, const char
         bool multiply = !strcmp(operation, "complex_multiply"), square = !strcmp(operation, "complex_square");
         bool divide = !strcmp(operation, "complex_divide"), reciprocal = !strcmp(operation, "complex_reciprocal");
         bool power = !strcmp(operation, "complex_general_power");
-        bool acosh = !strcmp(operation, "complex_acosh");
-        number_t result = acosh ? num_acosh(left) : power ? num_pow(left, right) : reciprocal ? num_inv(right) :
+        bool acosh = !strcmp(operation, "complex_acosh"), root = !strcmp(operation, "complex_square_root");
+        number_t result = root ? num_sqrt(left) : acosh ? num_acosh(left) :
+            power ? num_pow(left, right) : reciprocal ? num_inv(right) :
             divide ? num_div(left, right) :
             multiply ? num_mul(left, right) : square ? num_sqr(left) :
             !strcmp(operation, "complex_add") ? num_add(left, right) : num_sub(left, right);
@@ -97,7 +98,7 @@ static void test_complex_sum_fixture(const test_database_case_t *row, const char
                     num_get_default_prec_bits() == precision && unchanged;
         num_destroy(&result);
         for (unsigned part = 0; part < 2; ++part) {
-            if (!multiply && !square && !divide && !reciprocal && !power && !acosh) {
+            if (!multiply && !square && !divide && !reciprocal && !power && !acosh && !root) {
                 number_t scalar = !strcmp(operation, "complex_add") ?
                     num_add(left_parts[part], right_parts[part]) : num_sub(left_parts[part], right_parts[part]);
                 equal = power_fixture_equal(scalar, expected_parts[part], false) && equal;
@@ -386,7 +387,8 @@ void test_number_arithmetic_oracle_case(const void *data)
         !strcmp(string_c_str(row->operation), "complex_divide") ||
         !strcmp(string_c_str(row->operation), "complex_reciprocal") ||
         !strcmp(string_c_str(row->operation), "complex_general_power") ||
-        !strcmp(string_c_str(row->operation), "complex_acosh")) {
+        !strcmp(string_c_str(row->operation), "complex_acosh") ||
+        !strcmp(string_c_str(row->operation), "complex_square_root")) {
         test_complex_sum_fixture(row, end + 1);
         num_set_default_prec_bits(saved);
         return;
@@ -398,7 +400,7 @@ void test_number_arithmetic_oracle_case(const void *data)
                       !strcmp(string_c_str(row->operation), "real_elementary");
     static number_t (*const functions[])(number_t) = {
         num_log, num_log1p, num_log2, num_log10, num_asinh, num_acosh, num_atanh,
-        num_erf, num_erfc, num_exp, num_expm1, num_gamma, num_lgamma, num_cubrt
+        num_erf, num_erfc, num_exp, num_expm1, num_gamma, num_lgamma, num_cubrt, num_acos, num_asin, num_sqrt
     };
     if (elementary && (unsigned long)exponent >= sizeof functions / sizeof *functions) {
         TEST_ASSERT_TRUE(false, "select a recorded elementary family");

@@ -423,7 +423,8 @@ static finite_pair_t logarithm(finite_pair_t z, size_t p)
 
 /* A caller with validated component views need not borrow and classify those same inputs again. */
 static finite_pair_t square_root_from_norm(finite_pair_t z, numf_t *magnitude, size_t p,
-                                            bool real_negative, bool imaginary_negative)
+                                            bool real_negative, bool imaginary_negative,
+                                            size_t output_precision, bool *small_rounded)
 {
     numf_t *v[6] = {magnitude};
     finite_pair_t result = {0};
@@ -434,7 +435,15 @@ static finite_pair_t square_root_from_norm(finite_pair_t z, numf_t *magnitude, s
     v[1] = NULL;
     v[3] = v[2] ? numf_sqrt(v[2], p) : NULL;
     if (v[3]) {
-        v[4] = numf_binary(z.i, v[3], NUMF_DIVIDE, p);
+        /* The stable norm/root chain and captured numerator give less than 256 working ulps
+         * of relative quotient error. Carry that bound through the final division so the smaller
+         * component can round directly to its requested precision. Ambiguity keeps the old path. */
+        int enclosed = output_precision >= 1024 ?
+            numf_quotient_enclosed(z.i, v[3], p - 8, output_precision, v + 4) : 0;
+        if (!enclosed)
+            v[4] = numf_binary(z.i, v[3], NUMF_DIVIDE, p);
+        if (small_rounded)
+            *small_rounded = enclosed > 0;
         /* Exact scaling by one half commutes with nearest-even quotient rounding. Leave the
          * larger root unchanged and halve the smaller quotient rather than doubling/restoring it. */
         if (real_negative && imaginary_negative)
@@ -452,7 +461,7 @@ static finite_pair_t square_root_from_norm(finite_pair_t z, numf_t *magnitude, s
 /* General compositions retain a separately rounded norm and their established intermediate policy. */
 static finite_pair_t square_root_parts(finite_pair_t z, size_t p, bool real_negative, bool imaginary_negative)
 {
-    return square_root_from_norm(z, norm(z, p), p, real_negative, imaginary_negative);
+    return square_root_from_norm(z, norm(z, p), p, real_negative, imaginary_negative, 0, NULL);
 }
 
 /* The bounded exact norm selects its own supported significand and exponent spans, even at a
@@ -1484,13 +1493,28 @@ static int square_root_enclosed(const numc_t *value, numf_math_t operation, size
      * halving exactly and taking the second root leave the large component below4u; division
      * gives the small component below6u. The retained32u endpoint enclosure covers both. */
     numf_t *magnitude = root_work_norm(input, views, working);
+    bool small_rounded = false;
     finite_pair_t evaluated = square_root_from_norm(input, magnitude, working,
-                                                    views[0].negative, views[1].negative), rounded = {0};
+                                                    views[0].negative, views[1].negative,
+                                                    precision, &small_rounded), rounded = {0};
     clear(&owned);
     status = -1;
     if (valid(evaluated)) {
-        int real = numf_round_relative(evaluated.r, 5, precision, &rounded.r);
-        int imaginary = real > 0 ? numf_round_relative(evaluated.i, 5, precision, &rounded.i) : real;
+        int real;
+        if (small_rounded && views[0].negative) {
+            rounded.r = evaluated.r;
+            evaluated.r = NULL;
+            real = 1;
+        } else
+            real = numf_round_relative(evaluated.r, 5, precision, &rounded.r);
+        int imaginary = real;
+        if (real > 0) {
+            if (small_rounded && !views[0].negative) {
+                rounded.i = evaluated.i;
+                evaluated.i = NULL;
+            } else
+                imaginary = numf_round_relative(evaluated.i, 5, precision, &rounded.i);
+        }
         status = real < 0 || imaginary < 0 ? -1 : real && imaginary;
     }
     clear(&evaluated);
@@ -2405,16 +2429,16 @@ numc_t *numc_elementary(const numc_t *value, numf_math_t operation, size_t preci
             if (status) return status > 0 ? take_pair(&rounded) : NULL;
         }
     }
-    /* Compact roots avoid workspace setup. Larger roots reuse bounded temporary owners, while
+    /* The compact native correction avoids workspace setup. Other roots reuse temporary owners, while
      * the same endpoint enclosure and guarded fallback decide acceptance at every precision. */
-    if (operation == NUMF_MATH_SQRT && precision <= 256 && !numc_is_real(value)) {
+    if (operation == NUMF_MATH_SQRT && precision <= 80 && !numc_is_real(value)) {
         finite_pair_t rounded = {0};
-        int status = square_root_enclosed(value, operation, precision, &rounded);
+        int status = short_square_root_enclosed(value, precision, &rounded);
         if (status)
             return status > 0 ? take_pair(&rounded) : NULL;
     }
     elementary_work_t work = {value, operation, precision};
-    if (operation == NUMF_MATH_SQRT && precision > 256)
+    if (operation == NUMF_MATH_SQRT)
         return numf_workspace_run_sized(evaluate_workspace, &work, precision <= 8192 ? 16384 : 131072);
     return numf_workspace_run(evaluate_workspace, &work);
 }

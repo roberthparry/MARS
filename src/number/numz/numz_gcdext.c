@@ -13,12 +13,14 @@
 #include <limits.h>
 #include <string.h>
 
+#define MARS_NUMZ_WORDS_INTERNAL_ACCESS
+#include "numz_words.h"
 #define MARS_NUMZ_DIVIDE_INTERNAL_ACCESS
 #include "numz_divide.h"
-#define MARS_NUMZ_GCD_INTERNAL_ACCESS
-#include "numz_gcd.h"
 #define MARS_NUMZ_MULTIPLY_INTERNAL_ACCESS
 #include "numz_multiply.h"
+#define MARS_NUMZ_GCD_INTERNAL_ACCESS
+#include "numz_gcd.h"
 
 static size_t normalised_count(const uint64_t *words, size_t count)
 {
@@ -41,12 +43,7 @@ static size_t multiply_word(uint64_t *output, const uint64_t *input, size_t coun
 {
     if (!multiplier || !count)
         return 0;
-    uint64_t carry = 0;
-    for (size_t i = 0; i < count; ++i) {
-        __uint128_t product = (__uint128_t)input[i] * multiplier + carry;
-        output[i] = (uint64_t)product;
-        carry = (uint64_t)(product >> 64);
-    }
+    uint64_t carry = numz_words_mul_word(output, input, count, multiplier);
     output[count] = carry;
     return count + (carry != 0);
 }

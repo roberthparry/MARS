@@ -1141,7 +1141,90 @@ bool numc_zeta_work_parts(const numf_t *const source[2], const numf_t *const off
     return true;
 }
 
-/* Positive shifts reuse the ordinary zeta recurrence after replacing only the finite bases. */
+/* Integer and half-integer shifts reduce to a Riemann sum and at most sixteen exact-base
+ * corrections. In the bounded strip, 64 extra bits cover the finite positive-base powers,
+ * their logarithmic derivatives and the 2^s multiplier before the ordinary final capture.
+ * Pole neighbourhoods retain the original shifted expansion and its offset-aware budgeting. */
+static int lattice_hurwitz(const numf_t *const inputs[2], const numf_t *const offsets[2],
+                            const numf_view_t *shift, size_t working, numf_t *value[2], numf_t *slope[2],
+                            zeta_cache_t *cache)
+{
+    if (working < 512 || working > 32768 - 64 || shift->count != 1)
+        return 0;
+    bool half = shift->scale == -1 && shift->words[0] <= 33;
+    bool integer = shift->scale >= 0 && shift->scale <= 4 &&
+                   shift->words[0] <= (UINT64_C(16) >> shift->scale);
+    if (!half && !integer)
+        return 0;
+    double real = numf_to_double(inputs[0]), imaginary = numf_to_double(inputs[1]);
+    __int128 offset_top = numf_top(offsets[0]), imaginary_top = numf_top(offsets[1]);
+    if (!isfinite(real) || !isfinite(imaginary) || real < -4 || real > 8 || fabs(imaginary) > 16 ||
+        (offset_top < -4 && imaginary_top < -4))
+        return 0;
+    unsigned terms = half ? (unsigned)(shift->words[0] / 2) :
+                            (unsigned)(shift->words[0] << shift->scale) - 1;
+    size_t precision = working + 64;
+    zeta_request_t riemann = {.source = inputs, .offset = offsets, .working = precision,
+                              .value_only = slope == NULL, .cache = cache};
+    if (!numf_workspace_run(evaluate, &riemann))
+        return -1;
+    numc_zeta_pair_t source = {{(numf_t *)inputs[0], (numf_t *)inputs[1]}};
+    if (numf_top(source.part[1]) == INT64_MIN) source.part[1] = NULL;
+    numc_zeta_pair_t sum = numc_zeta_pair_with_long(&riemann.value, 1, NUMF_MULTIPLY, precision);
+    numc_zeta_pair_t derivative = slope ?
+        numc_zeta_pair_with_long(&riemann.slope, 1, NUMF_MULTIPLY, precision) : (numc_zeta_pair_t){0};
+    bool ok = valid(&sum) && (!slope || valid(&derivative));
+    for (unsigned k = 0; ok && k < terms; ++k) {
+        unsigned base = half ? 2 * k + 1 : k + 1;
+        const numf_t *logarithm = base == 1 ? NULL : numf_zeta_logarithm(base, precision);
+        numc_zeta_pair_t term = base == 1 ? numc_zeta_pair_small(1, precision) :
+            logarithm ? power(&source, base, logarithm, precision) : (numc_zeta_pair_t){0};
+        numc_zeta_pair_t change = slope && logarithm && valid(&term) ?
+            numc_zeta_pair_scale(&term, logarithm, precision) : (numc_zeta_pair_t){0};
+        ok = valid(&term) && replace(&sum, numc_zeta_pair_binary(&sum, &term, NUMF_SUBTRACT, precision)) &&
+             (!slope || !logarithm || (valid(&change) && replace(&derivative,
+                 numc_zeta_pair_binary(&derivative, &change, NUMF_ADD, precision))));
+        numc_zeta_pair_clear(&term); numc_zeta_pair_clear(&change);
+    }
+    if (ok && half) {
+        const numf_t *ln2 = numf_zeta_logarithm(2, precision);
+        numc_zeta_pair_t base = numc_zeta_pair_small(1, precision);
+        if (base.part[0]) base.part[0] = numf_scaled_take(base.part[0], -1, false);
+        numc_zeta_pair_t factor = valid(&base) ?
+            numc_dirichlet_power(&source, &base, NULL, precision) : (numc_zeta_pair_t){0};
+        if (slope && ln2 && valid(&factor)) {
+            numc_zeta_pair_t change = numc_zeta_pair_scale(&sum, ln2, precision);
+            ok = valid(&change) && replace(&derivative,
+                numc_zeta_pair_binary(&derivative, &change, NUMF_ADD, precision)) &&
+                replace(&derivative, numc_zeta_pair_product(&factor, &derivative, precision)) &&
+                replace(&derivative, numc_zeta_pair_binary(&derivative, &riemann.slope, NUMF_SUBTRACT, precision));
+            numc_zeta_pair_clear(&change);
+        } else if (slope) ok = false;
+        ok = ok && valid(&factor) && replace(&sum, numc_zeta_pair_product(&factor, &sum, precision)) &&
+             replace(&sum, numc_zeta_pair_binary(&sum, &riemann.value, NUMF_SUBTRACT, precision));
+        numc_zeta_pair_clear(&base); numc_zeta_pair_clear(&factor);
+    }
+    numf_t *rounded[2][2] = {{0}};
+    if (ok && !sum.part[1]) sum.part[1] = numf_small(0, precision);
+    if (ok && slope && !derivative.part[1]) derivative.part[1] = numf_small(0, precision);
+    ok = ok && sum.part[1] && (!slope || derivative.part[1]);
+    for (unsigned c = 0; ok && c < 2; ++c) {
+        rounded[0][c] = numf_with_precision(sum.part[c], working);
+        if (slope) rounded[1][c] = numf_with_precision(derivative.part[c], working);
+        ok = rounded[0][c] && (!slope || rounded[1][c]) && numf_escape(rounded[0] + c) &&
+             (!slope || numf_escape(rounded[1] + c));
+    }
+    numc_zeta_pair_clear(&sum); numc_zeta_pair_clear(&derivative);
+    numc_zeta_pair_clear(&riemann.value); numc_zeta_pair_clear(&riemann.slope);
+    if (ok) for (unsigned c = 0; c < 2; ++c) {
+        value[c] = rounded[0][c]; rounded[0][c] = NULL;
+        if (slope) { slope[c] = rounded[1][c]; rounded[1][c] = NULL; }
+    }
+    numf_clear(rounded[0], 2); numf_clear(rounded[1], 2);
+    return ok ? 1 : -1;
+}
+
+/* Positive lattice shifts use finite identities; other shifts retain their ordinary bounded recurrence. */
 bool numc_hurwitz_work_parts(const numf_t *const source[2], const numf_t *const offset[2], const numf_t *shift,
                              size_t working, numf_t *value[2], numf_t *slope[2])
 {
@@ -1151,6 +1234,8 @@ bool numc_hurwitz_work_parts(const numf_t *const source[2], const numf_t *const 
     if (!numf_borrow(shift, &view)) return false;
     if (!view.count || view.negative) { errno = EDOM; return false; }
     if (numf_top(shift) > 128) { errno = ERANGE; return false; }
+    int lattice = lattice_hurwitz(source, offset, &view, working, value, slope, NULL);
+    if (lattice) return lattice > 0;
     zeta_request_t request = {.source = source, .offset = offset, .shift = shift, .working = working,
                               .value_only = slope == NULL};
     if (!numf_workspace_run(evaluate, &request)) return false;
@@ -1176,12 +1261,23 @@ static void *refinement_work(void *context)
     if (share) {
         /* The non-real rectangle needs at most working/6+584 terms. The extended positive
          * real interval adds at most4096/4 to working/8+8, below working/6+1100. */
-        cache.capacity = high->working / 6 + 1100;
+        cache.capacity = (high->working + 64) / 6 + 1100;
         cache.terms = calloc(cache.capacity, sizeof(*cache.terms));
         if (!cache.terms) return NULL;
         low->cache = high->cache = &cache;
     }
-    bool ok = evaluate(high) && evaluate(low);
+    bool ok = true;
+    for (unsigned i = 2; ok && i-- > 0;) {
+        zeta_request_t *part = request->work + i;
+        int lattice = 0;
+        if (part->shift) {
+            numf_view_t shift;
+            if (!numf_borrow(part->shift, &shift)) { ok = false; break; }
+            lattice = lattice_hurwitz(part->source, part->offset, &shift, part->working,
+                                        part->value.part, part->value_only ? NULL : part->slope.part, part->cache);
+        }
+        ok = lattice > 0 || (!lattice && evaluate(part));
+    }
     for (size_t k = 2; k < cache.used; ++k) numc_zeta_pair_clear(&cache.terms[k].power);
     free(cache.terms);
     if (!ok) {
@@ -1192,8 +1288,9 @@ static void *refinement_work(void *context)
     return ok ? request : NULL;
 }
 
-/* Share transient original-point powers while retaining two separately rounded expansions and outputs. */
-bool numc_zeta_work_pair(const number_zeta_work_t inputs[2], numf_t *values[2][2], numf_t *slopes[2][2])
+/* Both zeta families retain the same validation, temporary ownership and all-or-nothing publication. */
+static bool work_pair(const number_zeta_work_t inputs[2], const numf_t *const shifts[2],
+                        numf_t *values[2][2], numf_t *slopes[2][2])
 {
     if (!inputs || !values || values == slopes || inputs[1].working < inputs[0].working) {
         errno = EINVAL;
@@ -1202,9 +1299,17 @@ bool numc_zeta_work_pair(const number_zeta_work_t inputs[2], numf_t *values[2][2
     zeta_refinement_t request = {0};
     for (unsigned i = 0; i < 2; ++i) {
         const number_zeta_work_t *input = inputs + i;
-        if (!work_valid(input->source, input->offset, input->working, input->pole_working)) return false;
+        if (!work_valid(input->source, input->offset, input->working, shifts ? 0 : input->pole_working))
+            return false;
+        if (shifts) {
+            numf_view_t shift;
+            if (!shifts[i] || !numf_borrow(shifts[i], &shift)) { errno = EINVAL; return false; }
+            if (!shift.count || shift.negative) { errno = EDOM; return false; }
+            if (numf_top(shifts[i]) > 128) { errno = ERANGE; return false; }
+        }
         request.work[i] = (zeta_request_t){.source = input->source, .offset = input->offset,
-            .working = input->working, .pole_working = input->pole_working, .value_only = slopes == NULL};
+            .working = input->working, .pole_working = shifts ? 0 : input->pole_working,
+            .shift = shifts ? shifts[i] : NULL, .value_only = slopes == NULL};
     }
     if (!numf_workspace_run(refinement_work, &request)) return false;
     for (unsigned i = 0; i < 2; ++i) {
@@ -1214,4 +1319,18 @@ bool numc_zeta_work_pair(const number_zeta_work_t inputs[2], numf_t *values[2][2
         }
     }
     return true;
+}
+
+/* Hurwitz lattice identities share original-point powers just as the Riemann refinement does. */
+bool numc_hurwitz_work_pair(const number_zeta_work_t inputs[2], const numf_t *const shifts[2],
+                             numf_t *values[2][2], numf_t *slopes[2][2])
+{
+    if (!shifts) { errno = EINVAL; return false; }
+    return work_pair(inputs, shifts, values, slopes);
+}
+
+/* Share transient original-point powers while retaining two separately rounded expansions and outputs. */
+bool numc_zeta_work_pair(const number_zeta_work_t inputs[2], numf_t *values[2][2], numf_t *slopes[2][2])
+{
+    return work_pair(inputs, NULL, values, slopes);
 }

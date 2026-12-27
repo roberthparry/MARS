@@ -2108,16 +2108,13 @@ static int capture_sum_pair(size_t prefix, const numf_view_t sources[4], const n
 
 /* Non-trivial alignment alone reserves scratch. Source-preserving sums retain their original views. */
 static __attribute__((noinline)) int sum_pair_scratch(size_t prefix, const numf_view_t sources[4], bool subtract,
-                                                      size_t precision, numf_view_t sums[2], const int statuses[2],
+                                                      size_t precision, numf_view_t sums[2],
                                                       void **parent, numf_t **real, numf_t **imaginary,
                                                       numf_literal_t zeros[2])
 {
-    uint64_t scratch[2][260];
-    for (unsigned part = 0; part < 2; ++part) {
-        if (statuses[part]) continue;
-        int status = numf_sum_exact_views(sources + part, sources + part + 2, subtract, scratch[part], 260, sums + part);
-        if (status < 1) return status;
-    }
+    uint64_t scratch[520];
+    int status = numf_sum_exact_pair_views(sources, subtract, scratch, 260, sums);
+    if (status < 1) return status;
     int literal = sum_pair_zero(sums, precision, zeros);
     return literal ? literal : capture_sum_pair(prefix, sources, sums, precision, parent, real, imaginary);
 }
@@ -2127,13 +2124,10 @@ int numf_allocate_sum_pair(size_t prefix, const numf_view_t sources[4], bool sub
                             void **parent, numf_t **real, numf_t **imaginary, numf_literal_t zeros[2])
 {
     numf_view_t sums[2];
-    int statuses[2];
-    for (unsigned part = 0; part < 2; ++part) {
-        statuses[part] = numf_sum_exact_views(sources + part, sources + part + 2, subtract, NULL, 0, sums + part);
-        if (statuses[part] < 0) return -1;
-    }
-    if (!statuses[0] || !statuses[1])
-        return sum_pair_scratch(prefix, sources, subtract, precision, sums, statuses, parent, real, imaginary, zeros);
+    int status = numf_sum_exact_pair_views(sources, subtract, NULL, 0, sums);
+    if (status < 0) return -1;
+    if (!status)
+        return sum_pair_scratch(prefix, sources, subtract, precision, sums, parent, real, imaginary, zeros);
     int literal = sum_pair_zero(sums, precision, zeros);
     return literal ? literal : capture_sum_pair(prefix, sources, sums, precision, parent, real, imaginary);
 }

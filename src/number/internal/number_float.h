@@ -327,6 +327,21 @@ int numf_round_interval_words(const uint64_t *lower, const uint64_t *upper, size
 int numf_round_relative(const numf_t *value, unsigned error_bits, size_t precision, numf_t **result);
 
 /**
+ * @brief Round a quotient with a caller-proved relative uncertainty in its finite operands.
+ * @param numerator Borrowed finite numerator, unchanged and never retained.
+ * @param denominator Borrowed non-zero finite denominator, unchanged and never retained.
+ * @param relative_error_bits The true mathematical quotient differs from the stored operands' exact
+ * quotient by at most 2^-relative_error_bits times its magnitude. The caller must prove this bound.
+ * @param precision Valid requested significant binary precision, with nearest-even rounding.
+ * @param[out] result Required fresh destination changed only on acceptance; release with numf_free().
+ * @return One if the entire propagated enclosure rounds identically, zero for unsupported or ambiguous
+ * cases, or minus one with EINVAL/EDOM/ENOMEM/EOVERFLOW on failure. A declined result retains no owner;
+ * callers may use their ordinary guarded computation. Independent immutable calls are reentrant.
+ */
+int numf_quotient_enclosed(const numf_t *numerator, const numf_t *denominator, size_t relative_error_bits,
+                            size_t precision, numf_t **result);
+
+/**
  * @brief Round a finite approximation using a caller-proved absolute binary error radius.
  * @param value Borrowed live stored finite approximation, unchanged and never retained.
  * @param error Signed exponent e of a proved absolute radius2^e, within the supported int64 scale range.

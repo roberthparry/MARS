@@ -535,6 +535,68 @@ void num_integer_sqrt_normalised_estimate_words(uint64_t *root, const uint64_t *
     (void)isqrt_blocks(input, count, root, NULL, workspace, ROOT_TERMINAL_ESTIMATE);
 }
 
+static size_t adjust_root(uint64_t *root, size_t count, int direction)
+{
+    if (direction < 0) {
+        for (size_t i = 0; i < count; ++i)
+            if (root[i]--) break;
+    } else if (direction > 0) {
+        size_t i = 0;
+        while (i < count && !++root[i]) ++i;
+        if (i == count) root[count++] = 1;
+    }
+    return count;
+}
+
+/* Compare a signed three-word prefix with either sign of a non-zero two-word magnitude. */
+static int root_prefix_order(int64_t high, unsigned __int128 low, unsigned __int128 magnitude, bool negative)
+{
+    int64_t other_high = negative ? -1 : 0;
+    unsigned __int128 other_low = negative ? -magnitude : magnitude;
+    return high != other_high ? (high > other_high ? 1 : -1) : (low > other_low) - (low < other_low);
+}
+
+/* Let S be the terminal upper root, q its low k-word block and T the retained divided remainder.
+ * Then N-S*S=T-q*q. For even n, writing q=u*B^(k-1)+v bounds its square, in units B^(n-2),
+ * between u*u and u*u+2*u+1. For odd n that prefix lies between floor(u*u/B) and that value+3.
+ * T's discarded prefix is below one such unit. Two further endpoint units cover the prefix of S
+ * and the quarter-unit in (S+/-1/2)^2. Thus separated signed-prefix intervals settle S-1, S or S+1
+ * using just one word square. Ambiguous intervals retain the complete exact low-square correction.
+ * This entry admits only integer radicands; a truncated fractional source uses the guarded path. */
+static size_t root_unshifted(const uint64_t *input, size_t count, uint64_t *root,
+                              uint64_t *remainder, uint64_t *workspace)
+{
+    size_t n = count / 2;
+    bool estimate = count > 8;
+    (void)isqrt_blocks(input, count, root, remainder, workspace,
+                       estimate ? ROOT_TERMINAL_ESTIMATE : ROOT_EXACT);
+    if (estimate) {
+        size_t k = n / 2, h = n - k;
+        const uint64_t *high_rest = workspace, *quotient = workspace + h + 1 + n + 1;
+        unsigned __int128 word = quotient[k - 1], product = word * word;
+        unsigned __int128 deficit = h == k ? 2 * word + 1 : 3;
+        if (h != k) product >>= 64;
+        unsigned __int128 prefix = (unsigned __int128)high_rest[h - 1] << 64 | high_rest[h - 2];
+        unsigned __int128 centre = prefix - product;
+        int64_t high = (int64_t)high_rest[h] - (prefix < product);
+        unsigned __int128 lower = centre - (deficit + 2), upper = centre + 3;
+        int64_t lower_high = high - (centre < deficit + 2), upper_high = high + (upper < centre);
+        unsigned __int128 bound = (unsigned __int128)root[n - 1] << 64 | root[n - 2];
+        if (root_prefix_order(upper_high, upper, bound, true) < 0)
+            return adjust_root(root, n, -1);
+        if (root_prefix_order(lower_high, lower, bound, false) > 0)
+            return adjust_root(root, n, 1);
+        if (root_prefix_order(lower_high, lower, bound, true) > 0 &&
+            root_prefix_order(upper_high, upper, bound, false) < 0)
+            return n;
+        finish_isqrt_blocks(input, count, root, remainder, workspace);
+    }
+    int order = remainder[n] ? 1 : 0;
+    for (size_t i = n; !order && i-- > 0;)
+        order = (remainder[i] > root[i]) - (remainder[i] < root[i]);
+    return adjust_root(root, n, order > 0);
+}
+
 /* Certify either a floor prefix or nearest-even result before spending work on an exact final remainder. */
 static size_t root_prefix(const uint64_t *input, size_t count, unsigned discarded, bool source_tail,
                           uint64_t *root, bool nearest, uint64_t *remainder, uint64_t *scratch)
@@ -575,14 +637,7 @@ static size_t root_prefix(const uint64_t *input, size_t count, unsigned discarde
         numz_shift_right_words_discard(root, root, used, part);
     while (used && !root[used - 1])
         --used;
-    if (upward) {
-        size_t i = 0;
-        while (i < used && !++root[i])
-            ++i;
-        if (i == used)
-            root[used++] = 1;
-    }
-    return used;
+    return adjust_root(root, used, upward);
 }
 
 /* The extra low root word certifies the floor prefix except at a bounded integer boundary. */
@@ -595,7 +650,7 @@ size_t numz_isqrt_floor_prefix(const uint64_t *input, size_t count, uint64_t *ro
 size_t num_integer_sqrt_rounded_words(const uint64_t *input, size_t count, unsigned discarded,
                                       bool source_tail, uint64_t *root)
 {
-    if (!input || !root || count < 2 || (count & 1) || !discarded || discarded > 128 ||
+    if (!input || !root || count < 2 || (count & 1) || discarded > 128 || (!discarded && source_tail) ||
         (discarded > 64 && count < 4)) {
         errno = EINVAL;
         return SIZE_MAX;
@@ -622,7 +677,8 @@ size_t num_integer_sqrt_rounded_words(const uint64_t *input, size_t count, unsig
     uint64_t *storage = automatic ? local : malloc(words * sizeof(*storage));
     if (!storage)
         return SIZE_MAX;
-    size_t used = root_prefix(input, count, discarded, source_tail, root, true, storage, storage + n + 1);
+    size_t used = discarded ? root_prefix(input, count, discarded, source_tail, root, true, storage, storage + n + 1) :
+                              root_unshifted(input, count, root, storage, storage + n + 1);
     if (storage != local)
         free(storage);
     return used;

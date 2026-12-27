@@ -347,9 +347,23 @@ static number_t shifted(number_t value, uint64_t shift)
     return number_shl_floor(value, (long)shift);
 }
 
+/* Canonical finite spans share exact identity checks. Direct short comparisons avoid a library
+ * scan; the remaining middle span is inspected only after both end words agree. */
+static bool same_significand(const numf_view_t *a, const numf_view_t *b)
+{
+    if (a->count != b->count) return false;
+    if (a->words == b->words) return true;
+    size_t count = a->count;
+    if (!count) return true;
+    if (a->words[0] != b->words[0] || a->words[count - 1] != b->words[count - 1]) return false;
+    if (count <= 2) return true;
+    if (count <= 4) return a->words[1] == b->words[1] && a->words[count - 2] == b->words[count - 2];
+    return !memcmp(a->words + 1, b->words + 1, (count - 2) * sizeof(*a->words));
+}
+
 /* Scalar and Cartesian captures share exact alignment and signed accumulation before owner allocation. */
-int numf_sum_exact_views(const numf_view_t *a, const numf_view_t *b, bool subtract,
-                          uint64_t *work, size_t capacity, numf_view_t *result)
+static int sum_exact_views(const numf_view_t *a, const numf_view_t *b, bool subtract,
+                            uint64_t *work, size_t capacity, numf_view_t *result)
 {
     bool b_negative = b->negative != subtract;
     if (!a->count || !b->count) {
@@ -357,9 +371,7 @@ int numf_sum_exact_views(const numf_view_t *a, const numf_view_t *b, bool subtra
         result->negative = a->count ? a->negative : b->count ? b_negative : a->negative && b_negative;
         return 1;
     }
-    if (a->scale == b->scale && a->count == b->count &&
-        (a->words == b->words || (a->count == 1 ? a->words[0] == b->words[0] :
-                                 !memcmp(a->words, b->words, a->count * sizeof(*a->words))))) {
+    if (a->scale == b->scale && same_significand(a, b)) {
         if (a->negative == b_negative && a->scale == INT64_MAX) { errno = EOVERFLOW; return -1; }
         *result = *a;
         if (a->negative != b_negative) {
@@ -394,6 +406,15 @@ int numf_sum_exact_views(const numf_view_t *a, const numf_view_t *b, bool subtra
     return 1;
 }
 
+/* Both coordinates share the exact scalar rules within one owning-module call. */
+int numf_sum_exact_pair_views(const numf_view_t sources[4], bool subtract,
+                               uint64_t *work, size_t capacity, numf_view_t result[2])
+{
+    int status = sum_exact_views(sources, sources + 2, subtract, work, capacity, result);
+    return status > 0 ? sum_exact_views(sources + 1, sources + 3, subtract,
+                                        work ? work + capacity : NULL, capacity, result + 1) : status;
+}
+
 /* General exponent gaps retain their automatic alignment storage outside the fused neighbour path. */
 static __attribute__((noinline)) numf_t *sum_separated(const numf_view_t *a, const numf_view_t *b,
                                                        bool subtract, size_t precision)
@@ -420,7 +441,7 @@ static __attribute__((noinline)) numf_t *sum_separated(const numf_view_t *a, con
     if (!work)
         return NULL;
     numf_view_t exact;
-    numf_t *value = numf_sum_exact_views(a, b, subtract, work, capacity, &exact) > 0 ?
+    numf_t *value = sum_exact_views(a, b, subtract, work, capacity, &exact) > 0 ?
         numf_from_words(exact.words, exact.count, exact.scale, exact.negative, precision) : NULL;
     if (work != local)
         free(work);
@@ -591,10 +612,9 @@ static numf_t *multiply_words(const numf_view_t *a, const numf_view_t *b, size_t
     __int128 scale = (__int128)a->scale + b->scale;
     /* Independently captured equal significands admit the square kernel at every width.
      * Retain each scale and sign: opposite signs or different binary exponents still multiply normally. */
+    bool square = same_significand(a, b);
     numf_view_t shared;
-    if (a->count == b->count && a->words != b->words && a->words[0] == b->words[0] &&
-        a->words[a->count - 1] == b->words[b->count - 1] &&
-        !memcmp(a->words, b->words, a->count * sizeof *a->words)) {
+    if (square && a->count >= 16 && a->words != b->words) {
         shared = *b;
         shared.words = a->words;
         b = &shared;
@@ -611,7 +631,7 @@ static numf_t *multiply_words(const numf_view_t *a, const numf_view_t *b, size_t
     uint64_t local[128], *work = capacity <= 128 ? local : malloc(capacity * sizeof(uint64_t));
     if (!work)
         return NULL;
-    size_t count = num_integer_product_span(work, a->words, a->count, b->words, b->count);
+    size_t count = num_integer_product_span(work, a->words, a->count, square ? a->words : b->words, b->count);
     numf_t *value = count != SIZE_MAX ? numf_round_scaled_words(work, count, scale, negative, precision, 0) : NULL;
     if (work != local)
         free(work);
@@ -881,11 +901,16 @@ int64_t numf_word_ratio_exponent(const numf_view_t *a, const numf_view_t *b)
 #endif
 
 static numf_t *divide_prepared(const numf_view_t *a, const numf_view_t *b, __int128 binary_scale,
-                               size_t precision, bool bounded, int *status)
+                               size_t precision, bool bounded, uint64_t propagated_radius, int *status)
 {
     *status = -1;
     size_t working = precision + (bounded ? 64 : 0);
-    int64_t exponent = numf_word_ratio_exponent(a, b), shift = (int64_t)working - exponent;
+    /* A unit over a multiword odd magnitude is strictly inside its leading binade.
+     * Its exact exponent needs no aligned leading-word comparison. Unnormalised private
+     * views and all other ratios retain the general comparison, including power-of-two ties. */
+    bool unit = a->count == 1 && a->words[0] == 1 && b->count > 1 && (b->words[0] & 1);
+    int64_t exponent = unit ? 1 - (int64_t)significant_bits(b) : numf_word_ratio_exponent(a, b);
+    int64_t shift = (int64_t)working - exponent;
     __int128 result_scale = binary_scale + exponent - (__int128)working;
     if (bounded && (shift < 0 || result_scale < INT64_MIN || result_scale > INT64_MAX)) {
         *status = 0;
@@ -933,8 +958,10 @@ static numf_t *divide_prepared(const numf_view_t *a, const numf_view_t *b, __int
         uint64_t radius = 2 * (nx - ny + 2) + 4;
         size_t quotient_bits = (nq - 1) * 64 + 64 - (unsigned)__builtin_clzll(quotient[nq - 1]);
         const uint64_t half = UINT64_C(1) << 63;
-        if (quotient_bits == working && (quotient[0] < half - 1 || quotient[0] > half + radius)) {
+        if (quotient_bits == working &&
+            (quotient[0] < half - 1 - propagated_radius || quotient[0] > half + radius + propagated_radius)) {
             /* Exactly one guard word is discarded. The true quotient lies in [Q-radius,Q+1].
+             * A caller-proved source uncertainty widens both ends by propagated_radius.
              * Away from the guard midpoint every value in this interval rounds as Q does, even
              * if the interval crosses a retained integer boundary. Near a midpoint, retain the
              * complete endpoint proof below, including exact ties and carries to a new binade. */
@@ -951,6 +978,12 @@ static numf_t *divide_prepared(const numf_view_t *a, const numf_view_t *b, __int
             result = numf_capture_rounded_words(quotient + 1, used, result_scale + 64,
                                                 a->negative != b->negative, precision);
             *status = result ? 1 : -1;
+            goto finish;
+        }
+        /* Source uncertainty needs the expanded enclosure above. An unresolved result retains
+         * its caller's ordinary guarded computation rather than dropping that uncertainty. */
+        if (propagated_radius) {
+            *status = 0;
             goto finish;
         }
         /* The short quotient is an upper bound within two units per digit; the extra unit
@@ -1010,20 +1043,49 @@ finish:
     return result;
 }
 
+/* Keep a proved source-error radius in the quotient's guard word, allocating only an accepted result. */
+int numf_quotient_enclosed(const numf_t *numerator, const numf_t *denominator, size_t relative_error_bits,
+                            size_t precision, numf_t **result)
+{
+    if (!numerator || !denominator || !result || !num_precision_valid(precision)) {
+        errno = EINVAL;
+        return -1;
+    }
+    numf_view_t a, b;
+    if (!numf_borrow(numerator, &a) || !numf_borrow(denominator, &b))
+        return -1;
+    if (!b.count) {
+        errno = EDOM;
+        return -1;
+    }
+    if (!a.count || precision < 384 || b.count < 6)
+        return 0;
+    /* The scaled exact quotient is below 2^(precision+64). Twice its relative error
+     * therefore fits this integral radius; one unit also covers sub-unit radii. */
+    __int128 power = (__int128)precision + 65 - relative_error_bits;
+    if (power >= 62)
+        return 0;
+    uint64_t radius = UINT64_C(1) << (power > 0 ? (unsigned)power : 0);
+    int status;
+    numf_t *rounded = divide_prepared(&a, &b, (__int128)a.scale - b.scale, precision, true, radius, &status);
+    if (status > 0)
+        *result = rounded;
+    return status;
+}
+
 /* One guard word encloses the triangular quotient error; exact endpoint rounding certifies acceptance. */
 static numf_t *divide_general(const numf_view_t *a, const numf_view_t *b, __int128 scale, size_t precision)
 {
     /* Equal canonical significands leave an exact power of two. Reject by end words before scanning. */
-    if (a->count == b->count && a->words[a->count - 1] == b->words[b->count - 1] &&
-        a->words[0] == b->words[0] && !memcmp(a->words, b->words, a->count * sizeof(uint64_t)))
+    if (same_significand(a, b))
         return numf_capture_word(1, scale, a->negative != b->negative, precision);
     int status;
     if (precision >= 384 && b->count >= 6) {
-        numf_t *result = divide_prepared(a, b, scale, precision, true, &status);
+        numf_t *result = divide_prepared(a, b, scale, precision, true, 0, &status);
         if (status)
             return result;
     }
-    return divide_prepared(a, b, scale, precision, false, &status);
+    return divide_prepared(a, b, scale, precision, false, 0, &status);
 }
 
 /* A word denominator needs only the retained numerator prefix and one scalar remainder. If the
@@ -1358,15 +1420,20 @@ static numf_t *sqrt_guarded_words(const numf_view_t *input, size_t bits, bool od
                                     false, precision, sticky ? 1 : 0);
 }
 
-/* At least eight low root bits absorb the widest bounded quotient's surplus. Add a guard word
- * only when the requested precision leaves too few bits in its final word. The shared kernel
+/* Medium exact word grids use the shared low-square enclosure without an extra root limb.
+ * Other shapes keep at least eight low root bits to absorb the bounded quotient's surplus;
+ * add a guard word only when the last word leaves too few bits. The shared kernel
  * accepts the complete integer enclosure;
  * ambiguous bounded quotients recompute exactly, while ordinary correction reuses its division state. */
 static numf_t *sqrt_wide_words(const numf_view_t *input, size_t bits, bool odd,
                                int64_t exponent, size_t precision)
 {
     size_t count = precision / 64 + 1;
-    if (count >= 16 && count * 64 - precision < 8)
+    bool full_grid = precision <= 1024 && precision % 64 == 0 &&
+                     (__int128)bits <= 2 * (__int128)precision - 1 + odd;
+    if (full_grid)
+        count = precision / 64;
+    else if (count >= 16 && count * 64 - precision < 8)
         ++count;
     if (count > (SIZE_MAX / sizeof(uint64_t) - 2) / 3) {
         errno = EOVERFLOW;

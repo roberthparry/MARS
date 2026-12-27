@@ -882,18 +882,31 @@ static number_t second_kind(number_t order, number_t argument, bool modified)
     return number_scope_result(&scope, result);
 }
 
-/* Homogeneous primitive-order and ordinary positive real calls need no temporary public components.
+/* Primitive or ordinary integral orders and positive real calls need no temporary public components.
  * The admitted interval is inside the resource region; other inputs retain the general coordinator. */
 static bool second_kind_real_fast(number_t order, number_t argument, bool modified, number_t *answer)
 {
     const number_backend_t *a = num_backend_of(&order), *b = num_backend_of(&argument);
-    if (!a || !b || !a->primitive || b->kind != NUMBER_FLOAT) return false;
+    if (!a || !b || b->kind != NUMBER_FLOAT) return false;
     const numf_t *value = num_payload(&argument);
     size_t precision;
     if (!numf_positive_ordinary_precision(value, 9, &precision)) return false;
-    unsigned __int128 pattern = a->native_bits(&order);
-    bool negative = a->primitive_signed && ((__int128)pattern < 0);
-    unsigned __int128 absolute = negative ? 0 - pattern : pattern;
+    bool negative;
+    unsigned __int128 absolute;
+    size_t order_precision = 0;
+    if (a->primitive) {
+        unsigned __int128 pattern = a->native_bits(&order);
+        negative = a->primitive_signed && ((__int128)pattern < 0);
+        absolute = negative ? 0 - pattern : pattern;
+    } else if (a->kind == NUMBER_FLOAT) {
+        const numf_t *source = num_payload(&order);
+        numf_view_t view;
+        if (numf_is_named(source) || !numf_borrow(source, &view) || view.count > 1 ||
+            view.scale < 0 || view.scale > 9) return false;
+        absolute = view.count ? (unsigned __int128)view.words[0] << view.scale : 0;
+        negative = view.negative;
+        order_precision = view.precision;
+    } else return false;
     if (absolute > 1000) {
         errno = EOVERFLOW;
         *answer = (number_t){0};
@@ -901,6 +914,7 @@ static bool second_kind_real_fast(number_t order, number_t argument, bool modifi
     }
     size_t standard = num_get_default_prec_bits();
     if (standard > precision) precision = standard;
+    if (order_precision > precision) precision = order_precision;
     if (precision > 63000) { errno = EOVERFLOW; *answer = (number_t){0}; return true; }
     unsigned long magnitude = (unsigned long)absolute;
     if (magnitude == 1) {
