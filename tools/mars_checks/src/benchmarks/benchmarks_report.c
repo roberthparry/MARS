@@ -144,7 +144,7 @@ static bool benchmark_backend_table(sqlite_t *db, long run, const char *backend,
     return ok && step == SQLITE_STEP_DONE;
 }
 
-static string_t *benchmark_document(sqlite_t *db, long run, const char *module)
+static string_t *benchmark_document(sqlite_t *db, long run, bool latest, const char *module)
 {
     sqlite_stmt_t *info = sqlite_stmt_prepare(db,
         "SELECT started_utc, cpu, system, compiler, build_flags, requested_samples, clock "
@@ -197,14 +197,15 @@ static string_t *benchmark_document(sqlite_t *db, long run, const char *module)
         }
         if (selected) ok = benchmark_backend_table(db, run, backends[i].key, heading, out);
     }
-    if (ok) ok = benchmark_report_references(db, run, module, out);
+    if (ok) ok = benchmark_report_references(db, run, latest, module, out);
     if (!ok) { string_free(out); return NULL; }
     return out;
 }
 
-/* Publish only marked benchmark sections, using a single stored run for every table. */
+/* Preserve the full catalogue while allowing automatic refreshes to include later paired confirmations. */
 int benchmark_report(const string_t *root, sqlite_t *db, long run, bool update)
 {
+    bool latest_comparisons = update && !run;
     if (!run) {
         const char *query = update
             ? "SELECT max(b.id) FROM benchmark_run AS b WHERE b.status = 'complete' AND b.filter = '' "
@@ -217,7 +218,7 @@ int benchmark_report(const string_t *root, sqlite_t *db, long run, bool update)
     }
     if (!run) { fputs("No completed benchmark run is available.\n", stderr); return 1; }
     if (!update) {
-        string_t *out = benchmark_document(db, run, "all");
+        string_t *out = benchmark_document(db, run, false, "all");
         bool ok = out && fputs(string_c_str(out), stdout) != EOF;
         string_free(out);
         return ok ? 0 : 1;
@@ -234,7 +235,7 @@ int benchmark_report(const string_t *root, sqlite_t *db, long run, bool update)
     bool ok = true;
     for (unsigned i = 0; ok && i < 4; ++i) {
         string_t *path = checks_path(root, guides[i].path), *source = checks_read(path);
-        string_t *content = benchmark_document(db, run, guides[i].module);
+        string_t *content = benchmark_document(db, run, latest_comparisons, guides[i].module);
         const char *text = source ? string_c_str(source) : "";
         const char *begin = strstr(text, "<!-- MARS-BENCHMARKS:BEGIN -->");
         const char *end = begin ? strstr(begin, "<!-- MARS-BENCHMARKS:END -->") : NULL;
@@ -265,6 +266,8 @@ int benchmark_report(const string_t *root, sqlite_t *db, long run, bool update)
     if (!file_remove_directory(staging)) ok = false;
     file_free(staging);
     if (!ok) fputs("Cannot refresh benchmark tables: check markers, completed run and document permissions.\n", stderr);
+    else if (latest_comparisons)
+        printf("Benchmark tables refreshed from run %ld; comparisons include newer completed pairs.\n", run);
     else printf("Benchmark tables refreshed from run %ld.\n", run);
     return ok ? 0 : 1;
 }

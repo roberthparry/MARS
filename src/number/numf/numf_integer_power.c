@@ -57,12 +57,13 @@ int numf_integer_power_bounded(const numf_t *source, unsigned long exponent, siz
         return *result ? 1 : -1;
     }
     int64_t square_scale;
-    if (exponent == 3 && value.count > 10 && value.count <= 16 &&
+    if (exponent == 3 && value.count > 10 && value.count <= 15 &&
         !__builtin_mul_overflow(value.scale, INT64_C(2), &square_scale)) {
-        /* The exact square needs at most 32 words. The shared finite multiplier then
+        /* The exact square needs at most 30 words. The shared finite multiplier then
          * certifies and rounds its product with the original source exactly once, avoiding
-         * a rounded intermediate square, a copied seed and a second power enclosure. */
-        uint64_t square[32];
+         * a rounded intermediate square, a copied seed and a second power enclosure.
+         * At sixteen source words, the narrower enclosed products below are cheaper. */
+        uint64_t square[30];
         size_t count = num_integer_product_span(square, value.words, value.count, value.words, value.count);
         if (count == SIZE_MAX) return -1;
         numf_view_t squared = {.words = square, .count = count, .scale = square_scale};

@@ -177,15 +177,17 @@ bool benchmark_clock_now(uint64_t *value);
 bool benchmark_format_duration(string_t *out, double ns);
 
 /**
- * @brief Append saved, same-run independent-library comparisons to a module's Markdown.
+ * @brief Append saved independent-library comparisons, keeping each measured pair in its own run.
  * @param db Borrowed readable benchmark database; never mutated.
  * @param run Completed run identifier shared by native and reference observations.
+ * @param latest Include the newest completed observation per case from this run onwards in the same environment.
+ * New failures and unavailable references supersede older successes. False restricts the report to this run.
  * @param module Borrowed all, number, qfloat or qcomplex document selector.
  * @param out Borrowed writable output string.
  * @return True on success, false on SQL/allocation failure. Historical runs without comparison
  * data receive an explicit explanation rather than inferred timings. No mathematics is executed.
  */
-bool benchmark_report_references(sqlite_t *db, long run, const char *module, string_t *out);
+bool benchmark_report_references(sqlite_t *db, long run, bool latest, const char *module, string_t *out);
 
 /**
  * @brief Look up an immutable timing protocol by its command-line mode.
@@ -352,7 +354,9 @@ int benchmark_retention_command(const string_t *root, sqlite_t *db, int argc, ch
  * catalogue when update is true. Individual failures remain visible in that run's report.
  * @param[in] update True replaces the managed tables; false writes the complete report to stdout.
  * @return Zero on success or one on missing data, malformed markers, or I/O failure.
- * @note Table refreshes never execute benchmarks or mix measurements from different runs.
+ * @note Reports never execute benchmarks. An automatic refresh retains the full catalogue and selects newer
+ * completed same-environment comparisons, keeping both timings of each pair in the same run. Explicit run numbers
+ * restrict every table to that historical run. Outcomes, source fingerprints and original flags remain visible.
  */
 int benchmark_report(const string_t *root, sqlite_t *db, long run, bool update);
 

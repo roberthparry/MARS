@@ -1589,8 +1589,8 @@ numf_t *numf_sqrt_view(const numf_view_t *source, size_t precision)
     __int128 top = (__int128)input.scale + bits - 1;
     bool odd = (top & 1) != 0;
     int64_t exponent = (int64_t)((top - odd) / 2);
-    if (precision <= 53 && input.count <= 2)
-        return sqrt_guarded_words(&input, bits, odd, exponent, precision, 128);
+    /* Short roots share the exact two-word remainder plan below. Lifting them to a
+     * guarded 128-bit root adds work before the same final nearest-even decision. */
     if (precision > 64 && precision < 512 && (precision & (precision - 1))) {
         size_t root_bits = (precision / 64 + 1) * 64;
         return sqrt_guarded_words(&input, bits, odd, exponent, precision, root_bits);

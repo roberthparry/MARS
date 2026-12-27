@@ -1214,6 +1214,98 @@ static void test_benchmarks_reference_documentation(void)
     TEST_ASSERT_TRUE(ok, "Markdown publishes same-run reference timings and ratios without inventing mismatched or zero ratios");
 }
 
+static void test_benchmarks_reference_refresh(void)
+{
+    string_t *root = test_checks_root(), *out = NULL;
+    bool ok = benchmark_test_stats_fixture(root);
+    sqlite_t *db = benchmark_test_open(root);
+    ok = db && sqlite_exec_cstr(db,
+        "UPDATE benchmark_run SET reference_sha256='original-reference' WHERE id=1;\n"
+        "INSERT INTO benchmark_result(run_id,operation,backend,bits,arguments,complex_mask,sequence,\n"
+        "outcome,median_ns,sample_count) VALUES\n"
+        "(1,'add','mpfr',256,'0.7,0.7',0,20,'pass',100,7),\n"
+        "(1,'sub','mpfr',256,'0.7,0.7',0,21,'pass',80,7),\n"
+        "(1,'neg','mpfr',256,'0.7',0,22,'pass',25,7),\n"
+        "(1,'mul','exact-fraction',0,'1/3,1/5',0,23,'pass',3000,7);\n"
+        "INSERT INTO benchmark_reference_result(run_id,operation,backend,bits,library,version,method,"
+        "outcome,median_ns,sample_count) VALUES\n"
+        "(1,'add','mpfr',256,'MPFR','original-real','direct','pass',50,7),\n"
+        "(1,'sub','mpfr',256,'MPFR','original-real','direct','pass',100,7),\n"
+        "(1,'neg','mpfr',256,'MPFR','original-real','direct','pass',50,7),\n"
+        "(1,'mul','exact-fraction',0,'GMP','original-rational','direct','pass',2000,7);\n"
+        /* A complete catalogue remains the source of the main timing tables. */
+        "INSERT OR IGNORE INTO benchmark_result(run_id,operation,backend,bits,arguments,complex_mask,sequence,outcome)\n"
+        "SELECT 1,o.name,p.backend,p.bits,o.arguments,o.complex_mask,100,'unsupported'\n"
+        "FROM benchmark_operation o CROSS JOIN benchmark_profile p;\n"
+        "UPDATE benchmark_result SET outcome='unsupported' WHERE run_id=1 AND outcome='pending';\n"
+        "INSERT INTO benchmark_run(id,status,machine,cpu,system,compiler,build_flags,library_sha256,\n"
+        "executable_sha256,reference_sha256,requested_samples,case_timeout_seconds,clock,filter)\n"
+        "SELECT 3,'complete',machine,cpu,system,compiler,build_flags,'new-library','new-worker','new-reference',\n"
+        "9,3,clock,'filtered confirmation' FROM benchmark_run WHERE id=1;\n"
+        "INSERT INTO benchmark_run(id,status,machine,cpu,system,compiler,build_flags,library_sha256,\n"
+        "executable_sha256,reference_sha256,requested_samples,case_timeout_seconds,clock,filter)\n"
+        "SELECT 4,'complete','different machine',cpu,system,compiler,build_flags,library_sha256,executable_sha256,\n"
+        "reference_sha256,9,3,clock,'incompatible environment' FROM benchmark_run WHERE id=3;\n"
+        "INSERT INTO benchmark_run(id,status,machine,cpu,system,compiler,build_flags,library_sha256,\n"
+        "executable_sha256,reference_sha256,requested_samples,case_timeout_seconds,clock,filter)\n"
+        "SELECT 5,'interrupted',machine,cpu,system,compiler,build_flags,library_sha256,executable_sha256,\n"
+        "reference_sha256,9,3,clock,'unfinished confirmation' FROM benchmark_run WHERE id=3;\n"
+        "INSERT INTO benchmark_run(id,status,machine,cpu,system,compiler,build_flags,library_sha256,\n"
+        "executable_sha256,reference_sha256,requested_samples,case_timeout_seconds,clock,filter)\n"
+        "SELECT 6,'complete',machine,cpu,system,compiler,build_flags,library_sha256,executable_sha256,\n"
+        "reference_sha256,9,3,'different timing protocol','incompatible protocol' FROM benchmark_run WHERE id=3;\n"
+        "INSERT INTO benchmark_result(run_id,operation,backend,bits,arguments,complex_mask,sequence,outcome,\n"
+        "median_ns,sample_count,timing_outlier) VALUES\n"
+        "(3,'add','mpfr',256,'0.7,0.7',0,1,'pass',40,9,1),\n"
+        "(3,'sub','mpfr',256,'0.7,0.7',0,2,'pass',60,9,0),\n"
+        "(3,'neg','mpfr',256,'0.7',0,3,'pass',20,9,0),\n"
+        "(3,'mul','exact-fraction',0,'1/3,1/5',0,4,'timeout',NULL,0,0),\n"
+        "(4,'add','mpfr',256,'0.7,0.7',0,1,'pass',1,9,0),\n"
+        "(5,'add','mpfr',256,'0.7,0.7',0,1,'pass',1,9,0),\n"
+        "(6,'add','mpfr',256,'0.7,0.7',0,1,'pass',1,9,0);\n"
+        "INSERT INTO benchmark_reference_result(run_id,operation,backend,bits,library,version,method,outcome,\n"
+        "median_ns,sample_count) VALUES\n"
+        "(3,'add','mpfr',256,'MPFR','new-real','direct','pass',100,9),\n"
+        "(3,'sub','mpfr',256,'MPFR','new-real','direct','mismatch',160,9),\n"
+        "(3,'mul','exact-fraction',0,'GMP','unavailable','unavailable','unsupported',NULL,0),\n"
+        "(4,'add','mpfr',256,'MPFR','wrong-machine','direct','pass',10000,9),\n"
+        "(5,'add','mpfr',256,'MPFR','unfinished','direct','pass',10000,9),\n"
+        "(6,'add','mpfr',256,'MPFR','wrong-protocol','direct','pass',10000,9)") && ok;
+    sqlite_close(db);
+    static const char *const paths[] = {"docs/benchmarks.md", "docs/number.md", "docs/qfloat.md", "docs/qcomplex.md"};
+    const char *document = "prefix\n<!-- MARS-BENCHMARKS:BEGIN -->old\n<!-- MARS-BENCHMARKS:END -->\nsuffix\n";
+    for (unsigned i = 0; ok && i < 4; ++i) ok = test_checks_write(root, paths[i], document);
+    const char *update[] = {"update-docs"};
+    ok = ok && benchmark_test_command(root, update, 1, 0, NULL);
+    string_t *path = checks_path(root, "docs/number.md"), *text = checks_read(path);
+    const char *comparisons = text ? strstr(string_c_str(text), "### Independent library comparisons") : NULL;
+    ok = comparisons && string_find(text, "Benchmark run **1**") >= 0 &&
+        strstr(comparisons, "0.400× † | 3 | 9/9 | MPFR new-real; direct") &&
+        strstr(comparisons, "MPFR new-real; direct; accuracy mismatch") &&
+        strstr(comparisons, "timeout | unsupported | — | 3 | 0/0 |") &&
+        strstr(comparisons, "unavailable | — | 3 | 9/0 |") &&
+        strstr(comparisons, "`new-library` | `new-worker` | `new-reference`") &&
+        !strstr(comparisons, "2.000×") && !strstr(comparisons, "0.375×") &&
+        !strstr(comparisons, "original-real") && !strstr(comparisons, "wrong-machine") &&
+        !strstr(comparisons, "unfinished") && !strstr(comparisons, "wrong-protocol") && ok;
+    string_free(text); string_free(path);
+    const char *report[] = {"report", "1"}, *historical[] = {"update-docs", "1"};
+    ok = ok && benchmark_test_command(root, report, 2, 0, &out) &&
+        string_find(out, "2.000×") >= 0 && string_find(out, "new-real") < 0 &&
+        benchmark_test_command(root, historical, 2, 0, NULL);
+    string_free(out);
+    path = checks_path(root, "docs/number.md"); text = checks_read(path);
+    ok = text && string_find(text, "2.000×") >= 0 && string_find(text, "new-real") < 0 && ok;
+    string_free(text); string_free(path);
+    db = benchmark_test_open(root);
+    ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_result") == 10 &&
+        benchmark_test_integer(db, "SELECT timing_outlier FROM benchmark_result WHERE run_id=3 AND operation='add'") == 1 &&
+        benchmark_test_integer(db, "SELECT count(*) FROM benchmark_reference_result WHERE outcome='mismatch'") == 1 && ok;
+    sqlite_close(db);
+    ok = test_checks_finish(root) && ok;
+    TEST_ASSERT_TRUE(ok, "automatic refresh selects completed same-environment pairs without hiding new failures or flags");
+}
+
 static void test_benchmarks_reference_measurements(void)
 {
     string_t *worker = string_sprintf("%s-reference", MARS_CHECKS_PROGRAM_PATH);
@@ -1907,6 +1999,7 @@ void test_checks_benchmark_cases(void)
     TEST_RUN_IN_GROUP(test_benchmarks_reference_measurements, tests, "benchmark,reference,precision");
     TEST_RUN_IN_GROUP(test_benchmarks_reference_bit_not, tests, "benchmark,reference,integer");
     TEST_RUN_IN_GROUP(test_benchmarks_reference_documentation, tests, "benchmark,reference,markdown");
+    TEST_RUN_IN_GROUP(test_benchmarks_reference_refresh, tests, "benchmark,reference,markdown");
     TEST_RUN_IN_GROUP(test_benchmarks_expression_coverage, tests, "benchmark,expression,coverage");
     TEST_RUN_IN_GROUP(test_benchmarks_measurements, tests, "benchmark,timing");
     TEST_RUN_IN_GROUP(test_benchmarks_protocols, tests, "benchmark,timing,protocol");
