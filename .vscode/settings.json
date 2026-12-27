@@ -196,6 +196,14 @@
     },
     "makefile.buildLog": "",
     "terminal.integrated.scrollback": 10000,
+    "C_Cpp.files.exclude": {
+        "**/number2/history": true,
+        "**/number2/build": true
+    },
+    "files.watcherExclude": {
+        "**/number2/history/**": true,
+        "**/number2/build/**": true
+    },
     "C_Cpp.default.compilerPath": "/usr/bin/gcc",
     "editor.inlineSuggest.enabled": false,
     "C_Cpp.errorSquiggles": "disabled"

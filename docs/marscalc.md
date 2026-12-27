@@ -154,15 +154,17 @@ skin and RPN mode, with the Φ(z) keypad shortcut available.
 [![Help searched for normal_cdf in the Earth skin, showing its function-reference entry and green keypad tick](images/marscalc/functions.png)](images/marscalc/functions.png)
 
 About names Rob Parry as the creator and copyright holder, alongside the selected
-skin's icon, source build identifier, licence and project link. **Credits** groups
-the numerical, desktop, supporting-library and data acknowledgements.
+skin's icon, source build identifier, licence and project link. **Credits** names
+MARS as the native numerical engine and groups desktop, supporting-library and
+data acknowledgements. Development-only numerical references and earlier backends
+remain acknowledged in the distributed notices.
 The artwork entry is brief: skin artwork is adapted from
 NASA, ESA and other credited sources. Full image credits, source links and adaptation
 details are retained in the [distributed copyright notice](../packaging/marscalc/copyright),
 installed under `share/doc/marscalc/copyright` beneath the installation prefix.
 The SVGs retain their source descriptions; the original photographs are not bundled.
 Its **System** page includes the executable location, GTK version
-and numerical library names. These system libraries retain their own licences;
+and native MARS arithmetic engine. The supporting system libraries retain their own licences;
 the About window's MIT licence identifies Marscalc itself.
 A build identifier ending in `-modified` indicates uncommitted changes to tracked
 files at build time.
