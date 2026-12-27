@@ -3180,7 +3180,7 @@ decimal-digit units, a conversion preview and Apply/Cancel controls. Enter appli
 the draft; Escape or clicking outside dismisses it without changing precision.
 Custom entries accept 53–262,144 bits or 17–78,913 requested decimal digits;
 decimal requests select whole bits whose displayed digit count matches the request. This is the current application
-ceiling, not MPFR's theoretical limit. Existing calculation time limits still apply.
+ceiling for the native number module. Existing calculation time limits still apply.
 The current result stays visible while a calculation is pending.
 A compact “Updating…” status appears in the card header until the latest result arrives;
 its tooltip explains that the displayed result belongs to the previous calculation.

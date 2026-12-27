@@ -59,7 +59,7 @@ their timing ratios must be assessed against the required speed budget separatel
 
 Direct API calls and explicit library compositions are distinguished. For example,
 `addmul` and `submul` retain ordinary two-step rounding rather than substituting a
-single-rounding fused operation. GMP probable-prime timing uses 25 repetitions;
+single-rounding fused operation. GMP probable-prime timing passes the repetition parameter 25;
 it is not a substitute for `prove_prime`. Missing equivalent APIs or unavailable
 comparators are recorded as unsupported rather than timed through MARS itself.
 The significant-width `bit_not` comparison composes GMP's signed complement with
@@ -79,7 +79,7 @@ Their operands lie within the documented selected branches; Hurwitz parameters
 remain real and only the target receives the complex perturbation. Forward
 composition checks for these exact benchmark operands live in the number
 regressions and run outside benchmark timing. A disposable-database test exercises
-all 21 operations through double, qfloat, qcomplex, MPFR and MPC measurements,
+all 21 operations through double, qfloat, qcomplex and native real/complex multiprecision profiles,
 checking result status, precision and retention of every sample. This catalogue
 coverage does not imply a measured speed improvement; published comparisons
 require matched runs using the same inputs and precision.
@@ -109,10 +109,12 @@ arithmetic and reciprocals using exact rational operands. These profiles have ze
 precision bits in storage because their results are exact, rather than rounded to a
 floating-point precision.
 
-Probable-prime timing comparisons currently use Number's 32 fixed Miller–Rabin witnesses
-and GMP's probable-prime routine with its repetition parameter set to 25. The policies
-differ: that GMP parameter does not mean 25 plain Miller–Rabin rounds. These timings
-compare the public calls and must not be interpreted as equal witness-count measurements.
+Native-word primality uses the documented deterministic witness set. Larger Number
+candidates use Baillie–PSW followed by one additional reproducible Miller–Rabin
+witness. The GMP comparison calls its probable-prime routine with the repetition
+parameter set to 25; this also selects its BPSW-based policy, rather than 25 plain
+Miller–Rabin rounds. These timings compare the public calls, including each
+library's candidate screening, and do not establish a primality proof.
 
 Appell F2, F3 and F4 complex workloads perturb the parameters and first argument
 by 0.125i, retaining a real second argument. This keeps the defining-series bounds
@@ -248,7 +250,8 @@ separate cache effects from calculation speed:
   ordinal zero, eligible real parts increase by exactly 1/128; each subsequent
   sample increases them again by 1/128. The stored arguments are the original
   base values. The complex-argument mask identifies eligible operands when
-  present; otherwise every operand changes. Number-double, qfloat, qcomplex, MPFR and MPC
+  present; otherwise every operand changes. Number-double, qfloat, qcomplex and
+  native real/complex multiprecision
   profiles of non-integer-only operations support this protocol; unrestricted integer and
   fraction profiles remain excluded. Fixed complex profiles retain their imaginary parts.
   Domain failures are recorded.
@@ -398,7 +401,13 @@ succeeded. A run with failures or timeouts returns a non-zero command status but
 retains its measurements; its reports show those outcomes explicitly. Review
 the failures and recorded timing warnings before refreshing the published tables.
 
-### Special-function inverse timings
+### Historical special-function inverse timings
+
+The run history in this section retains its original backend labels and
+implementation descriptions, including MPFR/MPC work in the earlier numerical
+implementation. Current production arithmetic is native; the historical `mpfr`
+and `mpc` selection keys now name native MARS profiles. The independent library
+comparison tables below identify current measurements and their reference libraries.
 
 The gamma-family catalogue includes `gammainv_m1` and `lgammainv_m1` alongside
 their principal branches. Regression checks measure all 21 inverse operations
@@ -1553,8 +1562,8 @@ These comparisons use the latest completed observation for each case from run 39
 | mul | 0.7, 0.7 | 53 bits | 30.3 ns | 45.7 ns | 0.663× | 397 | 101/101 | MPFR 4.2.2; direct |
 | neg | 0.7 | 53 bits | 12.2 ns | 33.2 ns | 0.369× | 397 | 101/101 | MPFR 4.2.2; direct |
 | pow | 1.23456789, 3.5 | 53 bits | 401.1 ns | 2.6 µs | 0.154× | 397 | 101/101 | MPFR 4.2.2; direct |
-| pow_int | 1.23456789, 3 | 53 bits | 114.8 ns | 290.5 ns | 0.395× | 397 | 101/101 | MPFR 4.2.2; direct |
-| pow_integer | 1.23456789, 3 | 53 bits | 131.4 ns | 238.0 ns | 0.552× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_int | 1.23456789, 3 | 53 bits | 113.0 ns | 292.6 ns | 0.386× | 406 | 101/101 | MPFR 4.2.2; direct |
+| pow_integer | 1.23456789, 3 | 53 bits | 136.9 ns | 291.2 ns | 0.470× | 407 | 101/101 | MPFR 4.2.2; direct |
 | round | 0.7 | 53 bits | 30.7 ns | 44.4 ns | 0.693× | 397 | 101/101 | MPFR 4.2.2; direct |
 | sec | 0.7 | 53 bits | 588.0 ns | 999.6 ns | 0.588× | 397 | 101/101 | MPFR 4.2.2; direct |
 | sech | 0.7 | 53 bits | 570.9 ns † | 1.4 µs | 0.419× † | 397 | 101/101 | MPFR 4.2.2; direct |
@@ -2236,7 +2245,7 @@ These comparisons use the latest completed observation for each case from run 39
 | mod | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 233.1 ns | 232.4 ns | 1.003× | 397 | 101/101 | GMP 6.3.0; direct |
 | mul | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 142.9 ns | 181.4 ns | 0.788× | 397 | 101/101 | GMP 6.3.0; direct |
 | neg | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776</span> | Exact | 16.3 ns | 36.6 ns | 0.445× | 397 | 101/101 | GMP 6.3.0; direct |
-| next_prime | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 3.737 ms | 4.260 ms | 0.877× | 397 | 101/101 | GMP 6.3.0; direct |
+| next_prime | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 4.312 ms | 4.923 ms | 0.876× | 408 | 101/101 | GMP 6.3.0; direct |
 | pow | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>5</span> | Exact | 2.0 µs | 2.8 µs | 0.713× | 397 | 101/101 | GMP 6.3.0; direct |
 | pow_int | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>5</span> | Exact | 1.9 µs | 2.7 µs | 0.711× | 397 | 101/101 | GMP 6.3.0; direct |
 | powmod | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662, <br/>68647976601306097149819007990813932172694353001433054093944634591855431833976560<br/>52122559640661454554977296311391480858037121987999716643812574028291115057151</span> | Exact | 67.9 µs | 118.9 µs | 0.571× | 397 | 101/101 | GMP 6.3.0; direct |
@@ -2274,6 +2283,9 @@ Each row above uses both timings from its stated run. Source fingerprints identi
 | 400 | 2026-12-27T02:18:59.703Z | `f9504a10c2cf93e5893e7ab2f24f7a35e283f50f5e332783e9398642cb07b699` | `6f4a6cf53ce265c76c1aaf26b66572cfe889dc196ad3c1dffe4718f33f998cf9` | `b53d3793447039052ce152af531154baef281d7712d1e08bb2e47746c05b23fc` |
 | 401 | 2026-12-27T02:19:40.367Z | `f9504a10c2cf93e5893e7ab2f24f7a35e283f50f5e332783e9398642cb07b699` | `6f4a6cf53ce265c76c1aaf26b66572cfe889dc196ad3c1dffe4718f33f998cf9` | `b53d3793447039052ce152af531154baef281d7712d1e08bb2e47746c05b23fc` |
 | 405 | 2026-12-27T02:36:15.295Z | `05c7e1fb8bb242ad7ee6fc13c77471235ad616e09d9318e09990ea39e7781915` | `7379008bbcf3874bba8204dd1c4c9e75c71b16e19831bdc0927118504bb8ae19` | `9095669541ddef84335948d26fd98fa004a392cca48721a2e656ad1cb9101eb5` |
+| 406 | 2026-12-27T02:52:05.723Z | `05c7e1fb8bb242ad7ee6fc13c77471235ad616e09d9318e09990ea39e7781915` | `7379008bbcf3874bba8204dd1c4c9e75c71b16e19831bdc0927118504bb8ae19` | `9095669541ddef84335948d26fd98fa004a392cca48721a2e656ad1cb9101eb5` |
+| 407 | 2026-12-27T02:58:34.510Z | `05c7e1fb8bb242ad7ee6fc13c77471235ad616e09d9318e09990ea39e7781915` | `7379008bbcf3874bba8204dd1c4c9e75c71b16e19831bdc0927118504bb8ae19` | `9095669541ddef84335948d26fd98fa004a392cca48721a2e656ad1cb9101eb5` |
+| 408 | 2026-12-27T03:03:34.220Z | `05c7e1fb8bb242ad7ee6fc13c77471235ad616e09d9318e09990ea39e7781915` | `7379008bbcf3874bba8204dd1c4c9e75c71b16e19831bdc0927118504bb8ae19` | `9095669541ddef84335948d26fd98fa004a392cca48721a2e656ad1cb9101eb5` |
 
 <!-- MARS-BENCHMARKS:END -->
 

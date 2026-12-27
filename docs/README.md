@@ -90,12 +90,16 @@ This directory contains the longer module documentation for MARS.
 
 ## Acknowledgements
 
-`number_t` uses the GNU multiprecision libraries internally for its exact and
-multiprecision backends:
+`number_t` supplies native exact integer, rational, real and complex arithmetic.
+Optional numerical reference tests and comparative benchmarks use the GNU
+multiprecision libraries, which also supported the earlier implementation:
 
-- [GMP](https://gmplib.org/) for integer and rational arithmetic
-- [MPFR](https://www.mpfr.org/) for correctly rounded multiprecision floats
-- [MPC](https://www.multiprecision.org/mpc/) for multiprecision complex numbers
+- [GMP](https://gmplib.org/) for independent integer and rational references
+- [MPFR](https://www.mpfr.org/) for correctly rounded real references
+- [MPC](https://www.multiprecision.org/mpc/) for complex references
+
+Their development packages are optional for production builds and ordinary tests.
+See [Building](building.md) and [Testing MARS](testing.md#optional-reference-benchmarks).
 
 `sqlite_t` uses [SQLCipher](https://www.zetetic.net/sqlcipher/) for encrypted
 SQLite-compatible storage.

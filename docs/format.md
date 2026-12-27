@@ -263,7 +263,7 @@ without evaluating, substituting or rewriting mathematics. See the
 Named multiprecision mathematical constants retain their identities during
 `n` / `N` and numeric-mask rendering. The number module uses outward-rounded
 bounds to certify the final decimal result, avoiding an extra rounding error
-from its binary snapshot. Direct MPFR constants and derived constants share
+from its binary snapshot. Native named constants and derived constants share
 this path. Ordinary computed values continue to display their stored
 approximations. Explicit field precisions and masks retain their existing
 10,000-place limits; default native number output uses the number's digit budget.
@@ -991,7 +991,7 @@ Serial zero displays 1900-01-00. Negative and out-of-range calendar serials
 produce `########`. The format code has no workbook setting for a 1904 epoch.
 
 Decimal precision is bounded at 10000 places; civil years are 1–9999 and
-fractional seconds support up to nine places. Fraction masks use exact GMP
+fractional seconds support up to nine places. Fraction masks use exact native
 continued fractions, with up to 10000 denominator placeholders or fixed-denominator
 digits. Numerators expand beyond their placeholder width when necessary.
 Decimal coefficients are bounded at 100,000 digits and

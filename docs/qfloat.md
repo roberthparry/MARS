@@ -530,7 +530,7 @@ followed by a second solve. Final iterative refinement and its stopping rules st
 
 The J function uses qfloat arithmetic. The Y function delegates to the
 [guarded number-layer evaluator](number.md#bessel-y) and rounds its
-multiprecision result to double-double precision. Integer orders use MPFR;
+multiprecision result to double-double precision. Integer orders use native real kernels;
 non-integer orders use the J/Y connection formula with extra precision near
 integer orders. Orders must have magnitude at most 1000. Non-integer orders
 also require arguments at most 1000; integer orders support larger finite
@@ -689,7 +689,7 @@ components, use guarded native arithmetic and round the result to double-double.
 There is no decimal-string conversion and no change to the caller's precision.
 Invalid real domains, non-finite inputs or unresolved iterations return NaN.
 The shared evaluator reuses forward values and slopes for zeta, Hurwitz zeta,
-factorial and sinc refinement. See the [measured inverse timings](benchmarks.md#special-function-inverse-timings)
+factorial and sinc refinement. See the [historical inverse timings](benchmarks.md#historical-special-function-inverse-timings)
 for matched comparisons, including the 106-bit qfloat profile.
 For example, `qf_factorialinv(qf_from_double(120))` returns 5, while
 `qf_invsinc(QF_ZERO)` returns 1 for the normalised sinc branch.
@@ -802,7 +802,7 @@ branches, undefined zero limits, exhausted convergence or cancellation guards,
 and number-layer exponent overflow or underflow return NaN. Final conversion
 to qfloat can overflow to infinity or underflow to zero. These are unscaled
 values; there is no asymptotic large-argument implementation. The numerical
-kernel uses MPFR/MPC internally, as does `qf_bessel_K`.
+kernel uses MARS's native number-layer arithmetic, as does `qf_bessel_K`.
 
 ```c
 #include <stdio.h>

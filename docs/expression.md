@@ -239,7 +239,7 @@ Eulerian polynomials. An absolute tail bound controls convergence, independently
 of cancellation. Invalid parameters, poles or exhausted convergence limits
 return NaN. This definition supplies no additional analytic continuation in `q`.
 
-Non-positive orders use reusable MPFR/MPC working values, with a direct real
+Non-positive orders use reusable native real and complex working values, with a direct real
 double-double path for positive real bases. For weights zero and one and
 orders from -4 through zero, sufficiently small decaying tails can be
 interchanged with a power series whose finite or infinite geometric moments

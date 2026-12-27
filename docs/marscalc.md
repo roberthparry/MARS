@@ -6,12 +6,11 @@ adjustable multiprecision arithmetic, real and complex numbers, exact fractions
 and the same fourteen skins as MARS Lab. Close it normally and reopen to continue
 with the same calculation, stack, memory and unfinished entry.
 
-The numerical foundations of `libmarscalc` include [GNU GMP](https://gmplib.org/)
-for exact integers (`mpz_t`) and rational fractions (`mpq_t`),
-[GNU MPFR](https://www.mpfr.org/) for multiprecision real floating-point arithmetic,
-and [GNU MPC](https://www.multiprecision.org/mpc/) for multiprecision complex floating-point arithmetic.
-MARS provides additional numerical functions, representations and calculator facilities on top of these libraries.
-MPZ and MPQ are parts of GMP, rather than separate library dependencies.
+`libmarscalc` uses MARS's native [number module](number.md) for exact integers,
+rational fractions and multiprecision real and complex arithmetic. Production
+calculator builds do not require GMP, MPFR or MPC. Those libraries remain available
+as independent references in optional verification and comparative benchmarks;
+their earlier role is retained in the [third-party notices](../THIRD_PARTY_NOTICES.md).
 
 [![Marscalc's compact full keypad in its default Saturn skin, RPN mode and 97-digit precision](images/marscalc/startup-saturn.png)](images/marscalc/startup-saturn.png)
 
@@ -24,10 +23,13 @@ framed to the visible popover. Click an image to inspect its original resolution
 On Ubuntu, install the development files with `sudo apt install libgtk-4-dev`.
 GTK 4.12 or newer is required for building; an up-to-date executable can be
 installed using the runtime libraries alone. The calculator's other development
-packages are `build-essential`, `pkg-config`, `libgmp-dev`, `libmpfr-dev`,
-`libmpc-dev`, `libunistring-dev` and `libsodium-dev`. Install `librsvg2-common`
+packages are `build-essential`, `pkg-config`, `libunistring-dev` and
+`libsodium-dev`. GMP, MPFR and MPC development packages are needed only when
+requesting the optional reference checks. Install `librsvg2-common`
 for SVG icons and skins when building on a minimal system. Its build does not require
 SQLCipher, libcurl or the Lab tools. See [Building](building.md) for the wider project.
+These requirements describe current source builds; published installers retain
+the dependencies recorded for their own build.
 
 From the project root:
 
@@ -759,8 +761,8 @@ and **i**, using the same button size as the rest of the keypad.
 The same constants remain available through
 **ƒ(x)** when their buttons are hidden. They are calculated natively; no fixed
 decimal strings limit their precision.
-All six real mathematical constants use native MPFR identities. Direct MPFR
-routines supply π, e, γ, G and ζ(3); φ uses certified outward-rounded bounds.
+All six real mathematical constants use the number module's native identities
+and precision-aware kernels. Outward-rounded bounds certify their decimal rendering.
 Their final decimal displays are certified separately from their stored binary
 approximations. Checks cover the full 262,144-bit ceiling, retaining the existing
 maximum custom setting of 78,913 decimal digits.
@@ -1562,8 +1564,8 @@ chooser, Help menu, icon and default font map. Separate Help checks verify
 catalogue search, shortcut navigation, About information, all shared skins,
 window reuse and release of Help and About when their parent closes. Real-input
 checks also open Help with F1 and dismiss it with Escape.
-Worker transactions release their local
-MPFR caches; window teardown unregisters its display-wide styles, and final
+Worker transactions release their local calculation state;
+window teardown unregisters its display-wide styles, and final
 GTK shutdown releases the main thread's default Pango font map.
 
 Keypad action kinds and worker jobs use direct dispatch tables. Keyboard shortcuts,

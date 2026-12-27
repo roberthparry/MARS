@@ -478,7 +478,7 @@ The density inverses use the closed forms
 `sqrt(-2*Log(y)-log(2*pi))` and `sqrt(-2*y-log(2*pi))`, with the principal
 logarithm and square root selecting the documented continuation branch.
 Iterative inverses reuse checked endpoint derivatives between continuation steps;
-see the [measured inverse timings](benchmarks.md#special-function-inverse-timings),
+see the [historical inverse timings](benchmarks.md#historical-special-function-inverse-timings),
 including the 106-bit qcomplex profile.
 For example, `qc_polylog1inv(QC_ZERO)` returns zero and
 `qc_factorialinv(qc_make(qf_from_double(120), QF_ZERO))` returns 5.
@@ -556,7 +556,7 @@ and rounds its real and imaginary components to qfloat precision. Complex branch
 values are preserved rather than routing every real argument through the
 positive-argument-only qfloat wrapper. The public result remains `qcomplex_t`;
 the working multiprecision representation is internal to the number layer.
-Integer-order evaluations reuse MPC scratch values throughout the harmonic
+Integer-order evaluations reuse native complex working values throughout the harmonic
 series and recurrence before rounding the completed value to double-double
 components.
 
@@ -694,7 +694,7 @@ parameters, undefined zero limits and exhausted guards return `QC_NAN`.
 
 The normal CDF uses `erfc(-z/sqrt(2))/2`, including the real qfloat path, to
 retain small negative-tail probabilities. Generic `number_t` calls to the
-Gaussian PDF, log PDF and CDF use native MPC when complex multiprecision is
+Gaussian PDF, log PDF and CDF use native complex arithmetic when multiprecision is
 requested rather than rounding through this fixed-precision interface.
 
 ### Utility
@@ -769,7 +769,7 @@ qcomplex_t qc_lambert_Wn(int branch, qcomplex_t z);
 - **Gamma and polygamma:** Implemented using high-precision algorithms (e.g., Lanczos, asymptotic expansions) to maintain as much precision as possible for both real and complex arguments.
 - **Lambert W, incomplete gamma, exponential integrals, polylogarithms and the hypergeometric families:** Use iterative or dynamically converged series/continued-fraction methods adapted for complex arguments, with careful attention to branch cuts and principal values. Appell F₁ delegates to the two-variable Lauricella F_D implementation.
 - **Parsing and formatting:** Parsing from string and printf-style formatting are supported for all complex numbers, with full control over decimal/scientific notation and alignment.
-- **Numeric boundary:** Storage and core arithmetic use `qfloat_t`. The qcomplex module has no direct MPFR/MPC includes or calls, but the delegated special functions depend indirectly on those libraries through `number_t`. Multiprecision work stays behind the number module's public API; it does not change the public qcomplex representation.
+- **Numeric boundary:** Storage and core arithmetic use `qfloat_t`. Delegated special functions use MARS's native `number_t` implementation; production calculations have no GMP/MPFR/MPC arithmetic dependency. Multiprecision work stays behind the number module's public API; it does not change the public qcomplex representation. External numerical libraries are optional references for verification and benchmarks.
 
 If you need details about the implementation of a specific function or want to know about accuracy in a particular region of the complex plane, see the source code or contact the maintainers.
 

@@ -61,10 +61,11 @@ The native handle has a new binary layout: rebuild C consumers against the curre
 header and library, as described in the [build guide](building.md).
 
 The former GNU-backed implementation is retained under `bench/number/reference/`
-for independent numerical verification and comparative benchmarks. Backend-specific
-notes below that refer to GMP, MPFR or MPC describe that archived implementation.
-They do not introduce a production dependency on those libraries. Historical
-timings remain recorded separately from native implementation qualification.
+for independent numerical verification and comparative benchmarks. Current mathematical
+functions use the native modules above. References to GMP, MPFR or MPC in the
+comparison tables identify independent libraries; explicitly historical notes
+retain the implementation and profile labels recorded at that time. Historical
+timings remain separate from native implementation qualification.
 
 Native application snapshots, including [Marscalc sessions](marscalc.md#what-is-remembered),
 retain numeric representations independently of display text: exact fractions,
@@ -1044,7 +1045,7 @@ when constructing complex inputs to select that composition's cut side.
 | `num_hypergeometric_pFq(upper, p, lower, q, x)` | Evaluates the generalised hypergeometric function with `p` upper and `q` lower parameters. |
 
 Lambert W preserves the participating numerical precision on complex branches as
-well as real ones. MPFR/MPC values use guarded refinement; `qfloat_t` and
+well as real ones. Native multiprecision values use guarded refinement; `qfloat_t` and
 `qcomplex_t` retain their fixed double-double precision. For example, `W₋₁(5)`
 is complex, and applying `w eʷ` recovers 5 to working precision. Neither the
 number module nor the calculator substitutes a 31-digit intermediate for this
@@ -1098,9 +1099,8 @@ logarithm. Complex continuation also uses this real refinement to establish
 its starting value, retaining its existing complex value and slope evaluations.
 Complex continuation retains the checked derivative at an accepted endpoint for
 the next predictor. Rejected trial steps cannot replace that endpoint derivative.
-Forward and slope evaluations share their wrapped argument, and ordinary MPFR
-intermediates are copied without allocating another number. Symbolic constants
-retain their precision-dependent materialisation.
+Forward and slope evaluations share their original argument and native working
+values. Symbolic constants retain their precision-dependent materialisation.
 The tetragamma inverse uses the ordinary third-order polygamma kernel for its
 Newton slope in the right half-plane, retaining Hurwitz continuation elsewhere.
 Positive integral Hurwitz orders from 2 through 32 use the same
@@ -1109,7 +1109,7 @@ retain Euler–Maclaurin evaluation. These paths preserve the selected precision
 and use no cache of inverse arguments or results.
 Higher polygamma orders also accept real values held in complex storage;
 multiprecision arguments retain their component precision.
-See the [matched inverse timings](benchmarks.md#special-function-inverse-timings)
+See the [historical inverse timings](benchmarks.md#historical-special-function-inverse-timings)
 for measured real and complex comparisons.
 
 | API | Real target | Returned branch |
@@ -1355,17 +1355,16 @@ on the entire remaining positive tail and the shared relative series criterion,
 requiring more than the requested precision plus 16 bits of exponent separation.
 The computation is bounded to 200 000 series terms; exhaustion or an
 unrepresentable working precision returns an invalid numeric result rather than
-silently reverting to cancellation-prone subtraction. Ordinary MPFR exponent-range
+silently reverting to cancellation-prone subtraction. Native finite exponent-range
 underflow and overflow still apply.
 
 In this region, `num_gammainc_upper` and `num_gammainc_Q` can also use the lower
-series and a guarded complement. They retain 64 extra bits and accept that route
-only when subtraction loses fewer than 32 bits; otherwise they use MPFR's direct
-upper-tail calculation. An unregularised upper-tail call no longer calculates
-an unused complete gamma value. Outside this region the direct upper calculation
-and complete-minus-upper calculation remain available.
+series and a guarded complement. Unresolved cancellation retains the native direct
+upper-tail calculation, including its continued-fraction path. An unregularised
+upper-tail call omits an unused complete gamma value. Outside this region the
+direct upper calculation and complete-minus-upper calculation remain available.
 
-Complex lower, upper, P and Q calculations use MPC series, principal powers and
+Complex lower, upper, P and Q calculations use native series, principal powers and
 the native complex gamma implementation, retaining the participating precision.
 They check the remaining geometric tail and cancellation before accepting a result.
 The complex series excludes non-positive integer orders, limits `abs(x)` to 8 000,
@@ -1399,80 +1398,34 @@ outside their parameter, precision or convergence bounds. Bounded `0F0` and
 `1F0` inputs use their exponential and binomial identities instead of summation;
 terminating polynomials and denominator poles retain their original handling.
 
-`number_lerch_phi` and `num_lerch_phi` use native arithmetic for real and complex
-arguments in `abs(z) < 1`, with the existing zero-argument, zero-order and Hurwitz
-zeta reductions. Integer orders use integer powers. Negative integer orders
-`s = -m`, with `1 <= m <= 64`, `abs(z) <= 15/16` and `abs(a) <= 16`, first
-attempt the finite rational form `P_m(z)/(1-z)^(m+1)`. Applying `a + z*d/dz`
-to the [defining series](https://dlmf.nist.gov/25.14.E1) gives a descending
-polynomial coefficient recurrence, without numerical differentiation. Short dyadic
-components use exact Gaussian-integer coefficients and rational division; wider
-components use guarded MPC arithmetic. Input conversion is repeated at the required
-guarded precision, including exact rational operands. A bound covering coefficient
-growth, the denominator and cancellation checks the final relative accuracy.
-Unsupported inputs and unresolved cancellation retain the checked defining-series
-fallback. Integer-power fallback terms also avoid reciprocal operations that cancel
-each other. The caller prepares ordinary-series powers only if a specialised attempt fails.
+`number_lerch_phi` and its `num_lerch_phi` alias use native arithmetic for real and
+complex arguments. Non-positive integer orders through minus 64 use rational
+generating functions derived from the [defining series](https://dlmf.nist.gov/25.14.E1).
+Exact inputs retain exact rational results; ordinary stored inputs round at the
+final quotient. Zero argument, zero order and unit argument use the corresponding
+power, geometric and Hurwitz-zeta identities.
 
-At 512–8192 bits, moderate
-non-integral orders and offsets (both of modulus at most 16) and
-`0.01 <= abs(z) <= 0.9` use finite weighted binomial blocks. Each block sums 64
-consecutive terms around one inverse-power anchor, using the
-[binomial expansion](https://dlmf.nist.gov/4.6.E7) and shared geometric moments.
-The first 64 terms retain their principal powers; later blocks stay in the right
-half-plane. Binomial-weighted moments are generated once per call and reused
-by Horner evaluation at each block centre, then released afterwards. Explicit bounds
-cover the binomial remainder, defining-series tail and accumulated absolute
-roundoff, including shortened moment arithmetic. Unresolved cases fall back to
-the ordinary series. One checked result, keyed by exact arguments, signed zeros
-and verified precision, retains at most 16 KiB of significands under a mutex;
-this avoids repeating unchanged calculations. Cold and changing-input timings
-must be measured separately from that reuse.
+Other admitted inputs require `abs(z) < 0.99` and `abs(s), abs(a) <= 128`.
+Non-positive real shifts are excluded. The general disk calculation uses at most
+65536 terms and supports result precisions through 8192 bits. It retains the
+greatest stored input precision, or the default when all inputs are exact.
+Original exact and named inputs are recaptured during guarded refinement.
+Unsupported inputs and exhausted convergence or cancellation guards return NaN.
 
-Geometric weights at equal distances from the centre share even and odd moment
-recurrences, halving their updates. Guarded coefficient products share the
-native series multiplication helper. The common one-half bound on block radii
-also permits progressively shorter moment and binomial-coefficient arithmetic.
-Stored coefficients retain at least the precision required by every later
-Horner block; accumulation and the final relative error check keep their
-guarded precision.
-Geometric weights use GMP fixed-point integers, with 96 fractional guard bits
-beyond the current moment precision. Their updates contract by a squared distance
-below one; the bounded truncation error fits inside the existing absolute error
-allowance. Integer sums preserve cancellation until conversion to a floating-point
-moment, and weights that reach zero need no later updates. This applies to both
-real and complex weights; it does not depend on a previous result being cached.
-Block precision accounts for the inverse-power anchor and its phase as well as
-`z^k`, so negative orders retain the bits needed for growing powers. The real
-defining-series path likewise includes that growth when planning coefficient precision.
+The native defining series shares immutable shifted-power generations with the
+zeta family. Bounded integer grids can accumulate coefficients and their errors
+without a floating-point owner per term; other cases retain native floating-point
+work. Analytic tail bounds, arithmetic allowances and independently wider
+agreement precede publication. This guarded policy is experimental and is not a
+universal correct-rounding certificate.
 
-Real inputs with positive offsets outside the binomial-block path use MPFR inverse powers and Horner
-accumulation, with the same explicit roundoff checks. For non-negative orders,
-the real defining-series term ratio is bounded directly by `abs(z)`; negative
-orders retain a decreasing bound for the additional power factor. This avoids
-complex arithmetic for real sums without weakening the stopping condition.
+A synchronised two-entry work cache retains checked sums and their error radii,
+using at most 32 KiB of significands. Keys include all captured inputs, their named
+interpretation and working precision. The owning coordinator still applies its
+original-source and wider-agreement checks. Cold and changing-input benchmarks
+measure the calculation separately from repeated use of a cached work result.
 
-The ordinary series for general orders reuses shifted
-inverse powers across calls: the additional power cache retains
-one exact offset/order pair, at most 4 096 entries, 16384 bits per entry and eight
-MiB of significands. Entries are copied under a mutex, higher precision can serve
-lower requests with the same exact key, and changing either key releases the old
-entries. This bounds memory use in a persistent server. First use still calculates
-the required powers; subsequent calls can reuse them. Guarded logarithms are shared
-when the order changes. As `z^k` decreases, non-integral powers use fewer significant
-bits; a separate absolute error bound for every weighted power remains part of the
-convergence check. At larger precisions, sixteen-term Horner blocks reduce full-width complex products,
-with directed magnitude bounds controlling the same geometric remainder. Each
-block also uses its required coefficient precision for Horner evaluation, including
-rounded copies of the argument and power; their rounding errors remain in the bound. If
-cancellation exhausts that allowance, the calculation retries
-at uniform precision. Convergence and accumulated rounding checks apply to both
-cached and uncached evaluations. The native benchmark
-`build/release/bench/number/bench_number_lerch` measures separate fresh-process
-calls and calls changing all three arguments, rather than timing repeated cache
-hits as evidence of algorithmic speed.
-
-Complex `num_gamma`, `num_lgamma` and `num_gammainv` retain MPC precision instead
+Complex `num_gamma`, `num_lgamma` and `num_gammainv` retain their participating precision instead
 of converting to qcomplex. Gamma uses recurrence and a guarded Stirling expansion;
 log gamma tracks the logarithm's branch through that recurrence. Inverse gamma
 refines the established logarithmic branch with increasing precision and checks
@@ -1503,8 +1456,8 @@ bits, with absolute roundoff bounds derived from the accumulator scale and the
 normalised Bernoulli-coefficient bound. Rising products and final sums retain their
 full working precision outside the checked zeta-tail path described below.
 
-Double-backed inverse erf and erfc use cheap starting estimates followed by libc
-Halley refinement; very small complementary probabilities use MPFR. Complex inverse
+Real inverse erf and erfc use guarded native refinement that preserves very small
+complementary probabilities. Complex inverse
 secant and cosecant use guarded logarithmic identities with the same principal
 branches. Legendre chi reuses small blocks of powers, with a geometric remainder
 bound determining the required terms. Appell F₁ also recognises the exact reduction
@@ -1552,7 +1505,7 @@ and non-finite inputs return NaN. Each call returns an owning number.
 ### Bessel Y
 
 `num_bessel_Y(order, argument)` returns an owning principal Bessel function
-of the second kind, including Y₀. Real and complex inputs use MPFR/MPC at
+of the second kind, including Y₀. Real and complex inputs use native arithmetic at
 the greatest input precision; exact inputs contribute the current default
 precision. The calculation does not change the input values or the default
 precision setting. Positive real arguments and real orders return real
@@ -1566,7 +1519,7 @@ from below gives the lower-bank limit. For integer `n`,
 At the origin, negative half-integer orders have the finite value zero.
 Other origin values, including Y₀, return NaN.
 
-Integer orders and real arguments use MPFR. Complex integer-order values
+Integer orders and real arguments use native real kernels. Complex integer-order values
 use the logarithmic and harmonic-number series, avoiding division by
 `sin(pi*order)`. Non-integer orders use the J/Y connection formula and the
 native arbitrary-precision I series, with rotations towards the right
@@ -1621,8 +1574,8 @@ The result uses the greatest input precision, with exact inputs contributing
 the current default precision, including exact Cartesian components. Evaluation
 adds working precision for cancellation and proximity to integer orders, then
 rounds the result back to the requested precision. Integer orders use harmonic
-series for K₀ and K₁ followed by recurrence. These calculations reuse local MPC
-scratch values, avoiding numeric wrapper allocations inside the series loop.
+series for K₀ and K₁ followed by recurrence. These calculations reuse native
+working values throughout the series and recurrence.
 Non-integer orders use two reduced
 I-series with gamma factors. Each series is limited to 20000 iterations; failure
 to converge returns NaN. The near-integer guard also rejects an unrepresentable
@@ -1881,16 +1834,16 @@ work budget returns `NULL` and discards partial factors. Without a control,
 factorisation is unrestricted and a difficult composite can take a long time;
 operand size alone does not predict its cost.
 
-Appell F₁ is the two-variable member of `num_lauricella_F(...)`. Its MPFR and
-MPC paths group the defining double series by total degree and generate the
+Appell F₁ is the two-variable member of `num_lauricella_F(...)`. Its native real and
+complex paths group the defining double series by total degree and generate the
 coefficients with a three-term recurrence. This avoids nested summation and
 retains the participating precision for real and complex parameters. The
 convergent-series domain is `|x|, |y| < 0.95`. A non-positive integer `a`, or terminating upper parameters
 on both nonzero axes, also permits finite polynomial evaluation outside that region when the total degree
 is below 100000. Poles, exhausted iteration or
 cancellation guards, and work above 65536 bits return NaN. General pFq and
-higher-dimensional Lauricella calls use the native qfloat or qcomplex
-implementation after ordinary `number_t` promotion.
+higher-dimensional Lauricella calls retain native multiprecision through the
+ordinary `number_t` precision and promotion rules.
 
 Complex Bessel J shares the guarded cylindrical series used for Bessel I and
 Struve H/L. Complex Lommel s uses its defining power series and differentiates
@@ -1919,7 +1872,7 @@ Purely imaginary inputs also retain that recurrence below 1536 working bits,
 where their real series terms are cheaper than constructing the split tree.
 Shared guarded products use two real multiplications when one operand is real,
 retaining either input's permitted aliasing. The supported complex magnitude is
-at most 140, subject to a 65536-bit work limit. Real erf/erfc use MPFR at the
+at most 140, subject to a 65536-bit work limit. Real erf/erfc use native arithmetic at the
 participating precision. Real and complex inverse erf/erfc refine an initial
 estimate with checked Halley iteration, increasing working precision as the
 estimate improves, and verify the final forward residual. The precision schedule
@@ -1934,19 +1887,19 @@ erfc works directly with small complementary probabilities. Non-convergence
 returns NaN, rather than an unchecked finite result. Real endpoint values
 retain their signed infinities.
 
-MPFR inverse gamma similarly increases Newton working precision in stages and
+Native real inverse gamma similarly increases Newton working precision in stages and
 checks the final logarithmic gamma residual. It retains the existing real branch
 selection; an approximate seed never determines the returned accuracy. Newton's
 slope uses half the current working precision plus 32 guard bits: its rounding
 error is multiplied by the small residual. The correction and final logarithmic
 residual still have to satisfy the full result-precision checks.
 
-For non-negative integer orders of at least two, MPFR and MPC Legendre chi use
+For non-negative integer orders of at least two, native real and complex Legendre chi use
 the direct odd-power series inside `|z| < 0.95`. A geometric tail bound and a
 roundoff check control convergence. Outside this region the existing
 polylogarithm continuation remains available.
 
-MPFR [Appell F₁](https://dlmf.nist.gov/16.13) uses real arithmetic throughout. Both real and complex paths sum
+Real [Appell F₁](https://dlmf.nist.gov/16.13) uses native real arithmetic throughout. Both real and complex paths sum
 by total degree and advance their linear coefficients by addition, refreshing
 them every 64 terms. Shifted upper and lower parameters retain all their input
 bits and every permitted integer shift, while simple dyadic parameters avoid
@@ -1960,7 +1913,7 @@ products use three real multiplications inside the existing absolute roundoff
 allowance. Terminating numerators use their finite degree rather than the infinite-series radius restriction.
 Lower-parameter poles and cancellation checks remain enforced.
 
-For those short rising-factorial quotients, both MPFR and MPC kernels can reduce
+For those short rising-factorial quotients, both native real and complex kernels can reduce
 the precision of late coefficient states at 1024–8320 working bits. The checked
 region requires `|x|, |y| <= 7/16`, `|b1| + |b2| <= 8` and
 `|x+y| + |x*y| <= 7/8`, using conservative magnitude bounds. Initial terms,
@@ -1987,7 +1940,7 @@ at 384 through 16384 result bits when the transformed argument has modulus at
 most 0.9. Short powers are reused within each block; late blocks use fewer
 relative bits under an explicit absolute roundoff allowance. Directed geometric
 tails and cancellation checks validate each result. Real dilogarithms use the
-same native block evaluator and retain MPFR outside this region. The complex
+same native block evaluator and retain ordinary native continuation outside this region. The complex
 continuation chooses a smaller reflected argument before inversion when
 available, avoiding repeated reciprocal transformations near the unit circle.
 
@@ -2112,8 +2065,8 @@ The generic special-function layer includes `num_zeta(s)` and `num_zetap(s)`
 for the Riemann zeta function and its derivative, together with
 `num_zetah(s, a)` and `num_zatahp(s, a)` for the Hurwitz zeta function and its
 partial derivative with respect to `s`. The trailing `p` denotes a derivative.
-Dispatch preserves the active `number_t` backend, including qfloat, qcomplex,
-MPFR and MPC values.
+Dispatch preserves the participating native real or complex precision, including
+values constructed from qfloat and qcomplex inputs.
 
 The native Euler–Maclaurin zeta paths share a scaled recurrence for the combined
 rising product and endpoint power. Its quadratic factor advances by finite
@@ -2142,7 +2095,7 @@ advance together through the quadratic recurrence; zeros require no relative-err
 division. Factors and final sums retain their full precision. The shortened path
 commits only after convergence and a successful propagated-error check; unsupported
 parameters, large intermediate magnitudes and exhausted bounds retain the original
-full-state recurrence. Real MPFR kernels and value-only calls retain their ordinary
+full-state recurrence. Native real kernels and value-only calls retain their ordinary
 full-state recurrence, avoiding the extra checking overhead on those paths.
 
 For moderate Hurwitz parameters, the finite shifted sum groups thirty-two
@@ -2172,18 +2125,19 @@ One checked finite-sum entry, using at most sixteen KiB of retained significands
 is keyed by exact inputs, signed zeros, term count and verified precision.
 It preserves warmed calls; cold and changing-input benchmarks still execute
 the block calculation independently.
-For finite positive non-integer real arguments up to 64, working precision of
-1024–8192 bits selects an MPFR Euler–Maclaurin kernel. Real Hurwitz zeta at positive
-offsets and real order derivatives also use MPFR finite sums and tail recurrences.
-Their bounded shifted-power cache keeps its shared exact-key representation.
-Integer arguments, other real arguments and other precisions
-retain MPFR's direct zeta calculation. An unsuccessful native evaluation falls
-back to MPFR without modifying the input. The shared kernel follows the
-[Euler–Maclaurin representation](https://dlmf.nist.gov/25.2#iii); selection changes
-the algorithm, not the precision or real result type.
+Riemann zeta, real Hurwitz zeta at positive offsets and their order derivatives
+use native finite sums and checked Euler–Maclaurin tails. Positive integer and
+half-integer Hurwitz shifts can reduce to the Riemann family and finite
+corrections. Identical captured points share transient powers across separately
+guarded expansions; their sums, endpoint terms and tails remain separate.
+Other supported arguments retain native continuation or recurrence paths.
+The shared kernel follows the
+[Euler–Maclaurin representation](https://dlmf.nist.gov/25.2#iii). No reference
+library supplies a production fallback; unsupported inputs and exhausted guards
+return an invalid result without modifying the input.
 
 `num_zeta_pair(s, &derivative)` shares the finite sum and Euler–Maclaurin
-corrections between the value and its analytic derivative for MPFR and MPC
+corrections between the value and its analytic derivative for native multiprecision
 arguments. Other backends use their ordinary value and derivative kernels.
 Both outputs belong to the caller and must be released independently. Passing
 NULL for the derivative requests only the value; invalid arguments and exhausted
@@ -2222,14 +2176,14 @@ Complex asymptotic corrections test component exponents directly, reserving an
 extra bit for their sum. This avoids allocating a magnitude temporary for each
 correction. Polylogarithm and Legendre chi series also use exact integer division
 when their denominator fits `unsigned long`; checked binary exponentiation detects
-overflow and retains the full MPFR denominator path. Complex polylogarithm and
+overflow and retains the full native denominator path. Complex polylogarithm and
 exponential-integral convergence tests use conservative component bounds rather
 than repeated square roots. The [polylogarithm series](https://dlmf.nist.gov/25.12#ii)
 and its existing continuation and domain restrictions remain in use.
 
 Multiprecision digamma and polygamma balance argument shifts against their
-asymptotic correction series. Trigamma and tetragamma share this kernel for MPFR
-and MPC operands. Corrections stop below the guarded precision target.
+asymptotic correction series. Trigamma and tetragamma share this kernel for native
+real and complex operands. Corrections stop below the guarded precision target.
 At 640–32768 working bits, positive-real-part complex recurrence sums for orders
 zero through three use sixteen-factor rising polynomials. Exact integer coefficients
 and reusable argument powers provide normalised derivatives; Newton's identities
@@ -2248,7 +2202,7 @@ A directed factorial bound uses `abs(B_(2n)) < 4*(2n)!/32^n`, retaining at least
 128 coefficient bits and keeping each shortened coefficient's weighted absolute
 error below `2^(-work-32)`. Powers, terms and accumulators retain their full
 guarded precision. Working budgets outside 640–65536 bits and higher orders keep
-the original full coefficient precision. Real digamma continues to use MPFR.
+the original full coefficient precision. Real digamma uses the native real kernel.
 
 Clausen, zeta and polygamma reuse precision-aware, directly indexed coefficients
 and integer logarithms.
@@ -2273,9 +2227,9 @@ signed zeros distinguish logarithmic branch-cut sides. A mutex protects copied
 values, while logarithms are calculated outside the lock. Larger requests use
 direct calculation. Both caches are released at process shutdown.
 
-Double-backed Riemann zeta uses MPFR at 53 bits. Its derivative, real Hurwitz
-variants and Clausen functions use the corresponding native kernels at that
-precision, rather than first performing a qfloat calculation. Other backends
+Riemann zeta for a binary64 input uses native arithmetic at the participating
+precision. Its derivative, real Hurwitz variants and Clausen functions use the
+corresponding native kernels at that precision, rather than first performing a qfloat calculation. Other backends
 retain their own precision.
 
 ```c
@@ -2344,7 +2298,8 @@ elementary, and special-function workload used to track numeric performance.
 The dated tables below retain the implementation and protocol measured in each
 pass. Archived GNU-backed results remain historical evidence; newer native
 measurements identify their independent reference libraries separately. The
-[latest native comparisons](#further-native-arithmetic-comparisons-26-december-2026)
+[latest native audit](#native-number-performance-audit-27-december-2026) and
+[independent library comparisons](#independent-library-comparisons)
 distinguish the broad sweep from its confirmations and give the current qualification
 against the native implementation's 1.01× elapsed-time target.
 
@@ -2432,7 +2387,7 @@ The `zeta_pair` workload requests both the zeta value and its order derivative.
 The `zatahp` (integer order) workload keeps order -4 real and varies only the
 offset. † marks a retained timing outlier, excluded from baseline statistics.
 
-**Real inputs (MPFR)**
+**Historical real inputs (original MPFR label)**
 
 | Operation | Base operands | Cold | Changing inputs |
 |---|---|---:|---:|
@@ -2455,7 +2410,7 @@ offset. † marks a retained timing outlier, excluded from baseline statistics.
 | `zetah` | `2.3, 1.4` | 199.035 ms | 79.820 ms |
 | `zetap` | `2.345` | 217.933 ms | 46.511 ms † |
 
-**Complex inputs (MPC)**
+**Historical complex inputs (original MPC label)**
 
 | Operation | Base operands | Cold | Changing inputs |
 |---|---|---:|---:|
@@ -2639,7 +2594,7 @@ these paths at the requested precision.
 
 ### Native Number performance audit, 27 December 2026
 
-The latest paired observations for **647 native cases** are within the **1.01×** limit; the highest ratio is **1.0072×**. The comparison combines the 101-sample sweep in run **397**, focused 101-sample confirmations in runs **398, 400 and 401**, and seven-sample zeta confirmation in run **405**. **19 pairs retain timing-outlier flags**. Their observations remain visible and are excluded from accepted baseline statistics; flags and thresholds have been preserved. These measurements qualify the recorded cases on this machine and include several successive confirmation cohorts.
+The latest paired observations for **647 native cases** are within the **1.01×** limit; the highest ratio is **1.0072×**. The comparison combines the 101-sample sweep in run **397**, focused 101-sample confirmations in runs **398, 400–401 and 406–408**, and seven-sample zeta confirmation in run **405**. **19 pairs retain timing-outlier flags**. Their observations remain visible and are excluded from accepted baseline statistics; flags and thresholds have been preserved. These measurements qualify the recorded cases on this machine and include several successive confirmation cohorts.
 
 Run 397 recorded four timing misses. The first changes cleared those cases but exposed neighbouring root cases, so every root precision was checked again. Short `exp`/`expm1` now use the existing factorial coefficients with a conservative endpoint enclosure; unresolved midpoints retain the full series. Short inverse-angle work admits exact 128-bit affine forms across their full supported width. Integral floating Bessel orders enter the same bounded path as primitive integer orders. Cartesian sums share one exact accumulation call, while extended GCD borrows complete integer spans and reuses scalar multiplication and fused coefficient arithmetic.
 
@@ -2666,6 +2621,9 @@ Ratios are **MARS time / reference time**. Every row retains both timings from t
 | sqrt | mpfr | 1024 bits | 398 | 1.0855× | 401 | 0.8351× |
 | sqrt | mpfr | 4096 bits | 397 | 1.1254× | 401 | 0.9622× |
 | sqrt | mpc | 2048 bits | 399 | 1.0141× | 401 | 0.8990× |
+| pow_int | number-double | 53 bits | 389 | 7.2022× | 406 | 0.3863× |
+| pow_integer | number-double | 53 bits | 389 | 8.2452× | 407 | 0.4701× |
+| next_prime | exact-integer | Exact | 389 | 13.6139× | 408 | 0.8758× |
 
 <!-- MARS-OPTIMISED-NUMBER:END -->
 
@@ -3829,8 +3787,8 @@ These comparisons use the latest completed observation for each case from run 39
 | mul | 0.7, 0.7 | 53 bits | 30.3 ns | 45.7 ns | 0.663× | 397 | 101/101 | MPFR 4.2.2; direct |
 | neg | 0.7 | 53 bits | 12.2 ns | 33.2 ns | 0.369× | 397 | 101/101 | MPFR 4.2.2; direct |
 | pow | 1.23456789, 3.5 | 53 bits | 401.1 ns | 2.6 µs | 0.154× | 397 | 101/101 | MPFR 4.2.2; direct |
-| pow_int | 1.23456789, 3 | 53 bits | 114.8 ns | 290.5 ns | 0.395× | 397 | 101/101 | MPFR 4.2.2; direct |
-| pow_integer | 1.23456789, 3 | 53 bits | 131.4 ns | 238.0 ns | 0.552× | 397 | 101/101 | MPFR 4.2.2; direct |
+| pow_int | 1.23456789, 3 | 53 bits | 113.0 ns | 292.6 ns | 0.386× | 406 | 101/101 | MPFR 4.2.2; direct |
+| pow_integer | 1.23456789, 3 | 53 bits | 136.9 ns | 291.2 ns | 0.470× | 407 | 101/101 | MPFR 4.2.2; direct |
 | round | 0.7 | 53 bits | 30.7 ns | 44.4 ns | 0.693× | 397 | 101/101 | MPFR 4.2.2; direct |
 | sec | 0.7 | 53 bits | 588.0 ns | 999.6 ns | 0.588× | 397 | 101/101 | MPFR 4.2.2; direct |
 | sech | 0.7 | 53 bits | 570.9 ns † | 1.4 µs | 0.419× † | 397 | 101/101 | MPFR 4.2.2; direct |
@@ -4424,7 +4382,7 @@ These comparisons use the latest completed observation for each case from run 39
 | mod | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 233.1 ns | 232.4 ns | 1.003× | 397 | 101/101 | GMP 6.3.0; direct |
 | mul | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 142.9 ns | 181.4 ns | 0.788× | 397 | 101/101 | GMP 6.3.0; direct |
 | neg | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776</span> | Exact | 16.3 ns | 36.6 ns | 0.445× | 397 | 101/101 | GMP 6.3.0; direct |
-| next_prime | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 3.737 ms | 4.260 ms | 0.877× | 397 | 101/101 | GMP 6.3.0; direct |
+| next_prime | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662</span> | Exact | 4.312 ms | 4.923 ms | 0.876× | 408 | 101/101 | GMP 6.3.0; direct |
 | pow | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>5</span> | Exact | 2.0 µs | 2.8 µs | 0.713× | 397 | 101/101 | GMP 6.3.0; direct |
 | pow_int | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>5</span> | Exact | 1.9 µs | 2.7 µs | 0.711× | 397 | 101/101 | GMP 6.3.0; direct |
 | powmod | <span style="display:inline-block;width:80ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">97128534091520311412078115857277804694847051212062325796074342369690095336188259<br/>72019189714991570566406054322696914278072582233749672788465961948345240051163361<br/>75148822936232722767648574748304016264158410359714586574421333707776078034640711<br/>01158385124186229995073045427448918227959893082282919863982307657776, <br/>12498846048367045926370716602609982839721641429222959125376462582674869403443996<br/>972648628699047686839582654905384579341977328653591547736951147466435189662, <br/>68647976601306097149819007990813932172694353001433054093944634591855431833976560<br/>52122559640661454554977296311391480858037121987999716643812574028291115057151</span> | Exact | 67.9 µs | 118.9 µs | 0.571× | 397 | 101/101 | GMP 6.3.0; direct |
@@ -4462,6 +4420,9 @@ Each row above uses both timings from its stated run. Source fingerprints identi
 | 400 | 2026-12-27T02:18:59.703Z | `f9504a10c2cf93e5893e7ab2f24f7a35e283f50f5e332783e9398642cb07b699` | `6f4a6cf53ce265c76c1aaf26b66572cfe889dc196ad3c1dffe4718f33f998cf9` | `b53d3793447039052ce152af531154baef281d7712d1e08bb2e47746c05b23fc` |
 | 401 | 2026-12-27T02:19:40.367Z | `f9504a10c2cf93e5893e7ab2f24f7a35e283f50f5e332783e9398642cb07b699` | `6f4a6cf53ce265c76c1aaf26b66572cfe889dc196ad3c1dffe4718f33f998cf9` | `b53d3793447039052ce152af531154baef281d7712d1e08bb2e47746c05b23fc` |
 | 405 | 2026-12-27T02:36:15.295Z | `05c7e1fb8bb242ad7ee6fc13c77471235ad616e09d9318e09990ea39e7781915` | `7379008bbcf3874bba8204dd1c4c9e75c71b16e19831bdc0927118504bb8ae19` | `9095669541ddef84335948d26fd98fa004a392cca48721a2e656ad1cb9101eb5` |
+| 406 | 2026-12-27T02:52:05.723Z | `05c7e1fb8bb242ad7ee6fc13c77471235ad616e09d9318e09990ea39e7781915` | `7379008bbcf3874bba8204dd1c4c9e75c71b16e19831bdc0927118504bb8ae19` | `9095669541ddef84335948d26fd98fa004a392cca48721a2e656ad1cb9101eb5` |
+| 407 | 2026-12-27T02:58:34.510Z | `05c7e1fb8bb242ad7ee6fc13c77471235ad616e09d9318e09990ea39e7781915` | `7379008bbcf3874bba8204dd1c4c9e75c71b16e19831bdc0927118504bb8ae19` | `9095669541ddef84335948d26fd98fa004a392cca48721a2e656ad1cb9101eb5` |
+| 408 | 2026-12-27T03:03:34.220Z | `05c7e1fb8bb242ad7ee6fc13c77471235ad616e09d9318e09990ea39e7781915` | `7379008bbcf3874bba8204dd1c4c9e75c71b16e19831bdc0927118504bb8ae19` | `9095669541ddef84335948d26fd98fa004a392cca48721a2e656ad1cb9101eb5` |
 
 <!-- MARS-BENCHMARKS:END -->
 

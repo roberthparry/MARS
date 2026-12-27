@@ -581,14 +581,20 @@ the exact notices and licence material from those packages.
 
 ## Multiprecision and Unicode libraries
 
-MARS dynamically links to the following system libraries:
+Production numerical arithmetic uses MARS's native number module. Optional
+reference verification and comparative benchmark tools dynamically link to the
+following system libraries; their notices also acknowledge the earlier numerical
+implementation:
 
 - GNU MP (GMP): GNU LGPL version 3 or later, or GNU GPL version 2 or later;
 - GNU MPFR: GNU LGPL version 3 or later;
-- GNU MPC: GNU LGPL version 3 or later; and
-- GNU libunistring, when enabled: GNU LGPL version 3 or later, or GNU GPL
-  version 2 or later, subject to the terms applying to the selected library
-  components.
+- GNU MPC: GNU LGPL version 3 or later.
+
+Production builds use GNU libunistring when enabled: GNU LGPL version 3 or later,
+or GNU GPL version 2 or later, subject to the terms applying to the selected
+library components. System libraries can introduce their own indirect numerical
+dependencies; the verified libcurl build's RTMP support pulls in GMP. A binary
+distributor must inventory the libraries actually included by that build.
 
 MARS also uses the platform C library, mathematics library and threading
 implementation. On the supported GNU/Linux target these are normally supplied
