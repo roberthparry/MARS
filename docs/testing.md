@@ -56,6 +56,10 @@ It checks the default configuration path and an explicit path containing spaces 
 punctuation without starting a real server. This check runs only when the local phone-server
 feature is enabled; Deb, Snap and standalone distribution builds exclude that feature and its check.
 Changing `CALC_PHONE_SERVER` rebuilds the affected GUI objects even when their source is unchanged.
+The native input fixture also provides separate precision-track, precision-overflow, menu and session-reopen
+modes for bounded verification runs. Menu clicks use the rendered function button's observed position.
+The large-partition replay check uses the existing fifteen-second smoke completion budget for its
+ten-second worker; ordinary settings changes retain their three-second preference-publication check.
 Run these targets sequentially; controller README
 examples remain last in their native suite.
 
@@ -433,6 +437,18 @@ exact integer quotients without relaxing accuracy assertions or leak reporting.
 Native ownership fixtures can still be checked separately, and ordinary native
 tests retain their complete floating-point coverage.
 
+Number's immutable constant and coefficient generations remain valid throughout
+ordinary use, including precision growth and concurrent borrowing. Late module
+finalisers release the complete generation chains after ordinary finalisers
+have finished; they do not clear caches between tests or change arithmetic
+dispatch. Memory checks therefore include the normal end-of-process leak scan.
+An interrupted run cannot establish that shutdown cleanup completed.
+
+The constant regression uses a child process and an ordinary finaliser to check
+shared aliases, older precision snapshots and complex evaluation before that
+late cleanup. The child takes the normal exit path so Memcheck also observes
+the real finalisers, rather than a test-only cache reset.
+
 Repeated runs retain at most one configured timing window per case alongside the
 bounded detailed reports. Lifetime aggregates and migration fallback estimates
 use constant space per case; adding new cases or increasing the configured window
@@ -679,6 +695,13 @@ The reference Lab executable runs its numerical comparison families. Unrelated a
 and dataset checks remain in the ordinary suite. The Checks benchmark driver uses native
 Number arithmetic, so its worker, catalogue, retention and reporting tests also remain
 independent of the external reference packages.
+
+If the optional direct benchmark worker has already been built, `make -j1 test_mars_checks`
+refreshes it against the current native archive before running its comparison fixtures.
+Rebuilding that worker uses the optional reference development packages. When the worker
+is absent, those comparison fixtures remain skipped and ordinary builds do not request
+the reference packages. This prevents a stale worker from invalidating otherwise matching
+benchmark inputs after a numerical library change.
 
 The reference build uses `BENCH_REFERENCE_TESTS=1`; ordinary objects never inherit its
 `MARS_BENCHMARK_REFERENCES` definition. Switching between ordinary and reference checks

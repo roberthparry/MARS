@@ -264,6 +264,8 @@ This applies to:
 floating zero at an explicit precision is required.
 
 Ordinary mixed arithmetic uses the greatest stored floating precision among its operands.
+The Bessel J, Y, I and K functions follow the same rule for their order and argument,
+using the current default only when both inputs are exact.
 Exact operands do not raise that budget. When all operands are exact and an operation needs
 a floating result, it uses the current default. Individual functions document exceptions,
 including precision-neutral order and branch selectors.

@@ -33,6 +33,7 @@ static void assert_fixed_unary(number_t actual, number_t previous)
 
 void run_number_fixed_precision_tests(void)
 {
+    NUM_SCOPE(scope);
     printf(C_CYAN "Testing fixed-precision real and complex backends...\n" C_RESET);
 
     {

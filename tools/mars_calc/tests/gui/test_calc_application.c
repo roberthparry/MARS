@@ -3,7 +3,7 @@
  * @brief Run the real calculator GUI with read-only position observations for native pointer fixtures.
  *
  * The fixture links the application's ordinary GUI objects and starts its normal entry point. Public GTK
- * geometry is published as an X11 property, allowing another test process to click the rendered precision
+ * geometry is published as X11 properties, allowing another test process to click the rendered precision and function
  * controls without assuming font metrics, decoration margins or a particular GTK release. Hit testing verifies
  * that each observed target is the mapped button rather than an unfinished layout allocation. This observer
  * is linked only into the fixture executable; the distributed calculator contains no observation code.
@@ -55,8 +55,8 @@ static unsigned mapped_keys(GtkWidget *widget)
     return count;
 }
 
-static void precision_positions(GtkWidget *widget, GtkWidget *window, double dx, double dy,
-                                unsigned long positions[4], unsigned *found)
+static void control_positions(GtkWidget *widget, GtkWidget *window, double dx, double dy,
+                               unsigned long positions[6], unsigned *found)
 {
     if (GTK_IS_SCALE(widget) && gtk_widget_get_mapped(widget)) {
         GtkNative *native = gtk_widget_get_native(widget);
@@ -107,8 +107,19 @@ static void precision_positions(GtkWidget *widget, GtkWidget *window, double dx,
             *found |= 1u << index;
         }
     }
+    if (GTK_IS_MENU_BUTTON(widget) && !g_strcmp0(gtk_menu_button_get_label(GTK_MENU_BUTTON(widget)), "ƒ(x)")) {
+        graphene_rect_t bounds;
+        if (gtk_widget_get_mapped(widget) && gtk_widget_compute_bounds(widget, window, &bounds) &&
+            bounds.size.width > 0 && bounds.size.height > 0 &&
+            pointer_hits(widget, window, bounds.origin.x + bounds.size.width / 2,
+                          bounds.origin.y + bounds.size.height / 2)) {
+            positions[4] = (unsigned long)lround(bounds.origin.x + bounds.size.width / 2 + dx);
+            positions[5] = (unsigned long)lround(bounds.origin.y + bounds.size.height / 2 + dy);
+            *found |= 4u;
+        }
+    }
     for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child))
-        precision_positions(child, window, dx, dy, positions, found);
+        control_positions(child, window, dx, dy, positions, found);
 }
 
 static gboolean publish_positions(gpointer unused)
@@ -125,9 +136,9 @@ static gboolean publish_positions(gpointer unused)
             gtk_widget_get_mapped(GTK_WIDGET(window))) {
             double dx, dy;
             gtk_native_get_surface_transform(GTK_NATIVE(window), &dx, &dy);
-            unsigned long positions[4] = {0};
+            unsigned long positions[6] = {0};
             unsigned found = 0;
-            precision_positions(GTK_WIDGET(window), GTK_WIDGET(window), dx, dy, positions, &found);
+            control_positions(GTK_WIDGET(window), GTK_WIDGET(window), dx, dy, positions, &found);
             /* This pointer fixture deliberately observes X11 windows, including on newer GTK releases. */
             G_GNUC_BEGIN_IGNORE_DEPRECATIONS
             Window xid = gdk_x11_surface_get_xid(surface);
@@ -146,13 +157,19 @@ static gboolean publish_positions(gpointer unused)
             XChangeProperty(display, xid, key_count, XA_CARDINAL, 32, PropModeReplace,
                             (const unsigned char *)&keys, 1);
             XFlush(display);
-            if (found == 3 && (xid != previous_window || memcmp(previous, positions, sizeof(previous)))) {
+            if ((found & 3u) == 3u && (xid != previous_window || memcmp(previous, positions, sizeof(previous)))) {
                 Atom property = XInternAtom(display, "_MARS_CALC_TEST_PRECISION_POSITIONS", false);
                 XChangeProperty(display, xid, property, XA_CARDINAL, 32, PropModeReplace,
                                 (const unsigned char *)positions, 4);
                 XFlush(display);
                 previous_window = xid;
                 memcpy(previous, positions, sizeof(previous));
+            }
+            if (found & 4u) {
+                Atom property = XInternAtom(display, "_MARS_CALC_TEST_FUNCTION_POSITION", false);
+                XChangeProperty(display, xid, property, XA_CARDINAL, 32, PropModeReplace,
+                                (const unsigned char *)(positions + 4), 2);
+                XFlush(display);
             }
         }
         g_object_unref(window);

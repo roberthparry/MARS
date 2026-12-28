@@ -126,6 +126,10 @@ $(CHECKS_BENCHMARK_TEST_OBJ): tools/mars_checks/src/benchmarks/benchmarks_measur
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -Itools/mars_checks/include -Itools/mars_checks/internal \
 	    -DMARS_CHECKS_TEST_FIXTURES -c $< -o $@
 
+# Reference regressions consume an already-built optional worker. Keep its archive fingerprint current;
+# an absent worker remains optional and adds no numerical reference-library dependency to ordinary tests.
+$(CHECKS_TEST_BIN): $(wildcard $(CHECKS_REFERENCE_BIN))
+
 $(CHECKS_TEST_BIN): $(CHECKS_TEST_OBJS) $(CHECKS_TEST_SUPPORT_OBJS) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(SHARED_LIB) $(CHECKS_TEST_FIXTURE_BIN) $(CHECKS_MARSNUM_STATIC_BIN) $(CHECKS_MARSNUM_SHARED_BIN)
 	@mkdir -p $(dir $@)
 	$(call CHECKS_LINK,$(LDFLAGS),$(CHECKS_TEST_OBJS) $(CHECKS_TEST_SUPPORT_OBJS) $(TEST_COMMON_HELPER_OBJS) $(STATIC_LIB) $(LDLIBS))

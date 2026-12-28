@@ -7308,7 +7308,8 @@
           "tan_quarter_pi_323": true,
           "tan_quarter_pi_53": true
         },
-        "enabled": true
+        "enabled": true,
+        "test_constant_shutdown_lifetimes": true
       }
     }
   },

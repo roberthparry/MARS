@@ -26,6 +26,51 @@ static void assert_bessel_Y_close(number_t actual, number_t expected, const char
     ASSERT_TRUE(num_lt(num_abs(num_sub(actual, expected)), tolerance));
 }
 
+/* Default changes must not widen ordinary operands, including the shared tiny-argument shortcut. */
+static void second_kind_precision_controls(void)
+{
+    NUM_SCOPE(scope);
+    size_t saved_precision = num_get_default_prec_bits();
+    number_t wide_order = num_create_from_double(1.0), wide_argument = num_create_from_double(1.0);
+    ASSERT_EQ_INT(num_set_prec_bits(&wide_order, 256), 0);
+    ASSERT_EQ_INT(num_set_prec_bits(&wide_argument, 256), 0);
+    const struct {
+        number_t order, argument;
+        size_t precision;
+    } cases[] = {
+        {num_create_from_qfloat(QF_ZERO), num_create_from_qfloat(QF_ONE), 106},
+        {NUM_ZERO, num_create_from_double(1.0), 53},
+        {num_create_from_double(-1.0), num_create_from_qfloat(QF_ONE), 106},
+        {num_create_from_qfloat(QF_ONE), num_create_from_double(1.0), 106},
+        {wide_order, num_create_from_double(1.0), 256},
+        {NUM_ONE, wide_argument, 256},
+        {num_create_from_double(-1.0), num_create_from_double(0x1p-300), 53},
+        {NUM_ZERO, NUM_ONE, 0},
+    };
+    static const size_t defaults[] = {384, 32};
+    static number_t (*const functions[])(number_t, number_t) = {num_bessel_Y, num_bessel_K};
+    for (size_t d = 0; d < sizeof defaults / sizeof *defaults; ++d) {
+        ASSERT_EQ_INT(num_set_default_prec_bits(defaults[d]), 0);
+        for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+            size_t precision = cases[i].precision ? cases[i].precision : defaults[d];
+            number_t cartesian = num_create_from_parts(cases[i].argument, NUM_ZERO);
+            for (size_t f = 0; f < sizeof functions / sizeof *functions; ++f) {
+                number_t actual = functions[f](cases[i].order, cases[i].argument);
+                number_t general = functions[f](cases[i].order, cartesian);
+                number_t real = num_real_part(general);
+                ASSERT_TRUE(num_is_finite(actual) && num_is_finite(general));
+                ASSERT_TRUE(num_get_prec_bits(actual) == precision && num_get_prec_bits(real) == precision);
+                ASSERT_TRUE(num_eq(actual, real));
+                num_destroy(&real);
+                num_destroy(&general);
+                num_destroy(&actual);
+            }
+            num_destroy(&cartesian);
+        }
+    }
+    ASSERT_EQ_INT(num_set_default_prec_bits(saved_precision), 0);
+}
+
 void run_number_bessel_y_tests(void)
 {
     NUM_SCOPE(scope);
@@ -209,6 +254,7 @@ void run_number_bessel_y_tests(void)
     number_t fixed = num_bessel_Y(num_create_from_qfloat(QF_ZERO), num_create_from_qfloat(QF_ONE));
     ASSERT_TRUE(num_get_effective_prec_bits(fixed) == num_get_effective_prec_bits(num_create_from_qfloat(QF_ONE)));
     num_destroy(&fixed);
+    second_kind_precision_controls();
     ASSERT_EQ_INT(num_set_default_prec_bits(saved_precision), 0);
 }
 

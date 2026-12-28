@@ -4,14 +4,18 @@
  *
  * Checks shared constants and their behaviour across supported representations. These tests protect exact or
  * precision-aware construction rather than decimal string coincidence alone.
+ * A child process also checks real and complex work from an ordinary finaliser before late cache teardown.
  *
  * Used by the project test harness for regression verification. Select cases through tests/test_config.json and
  * run suites sequentially; this source is not part of the installed library.
  */
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include "format-t.h"
 #include "string-t.h"
@@ -22,6 +26,68 @@
 #include "test_harness.h"
 #include "test_database.h"
 #include "test_number.h"
+
+static struct {
+    bool active;
+    number_t alias, snapshot, witness, complex_source, complex_snapshot;
+} shutdown_fixture;
+
+/* Ordinary finalisers may still materialise shared identities after thread-local allocation caches close. */
+static void __attribute__((destructor(200))) check_constant_shutdown(void)
+{
+    if (!shutdown_fixture.active)
+        return;
+    shutdown_fixture.active = false;
+    bool ok;
+    {
+        NUM_SCOPE(scope);
+        number_t current = num_const_prec(shutdown_fixture.alias, 256);
+        number_t complex = num_zeta(shutdown_fixture.complex_source);
+        ok = scope && num_is_immortal(shutdown_fixture.alias) && num_is_finite(current) &&
+             num_get_prec_bits(current) == 256 && num_gt(current, num_create_from_long(3)) &&
+             num_lt(current, num_create_from_long(4)) &&
+             num_get_prec_bits(shutdown_fixture.snapshot) == 128 &&
+             num_eq(shutdown_fixture.snapshot, shutdown_fixture.witness) &&
+             num_is_finite(complex) && num_eq(complex, shutdown_fixture.complex_snapshot);
+    }
+    num_destroy(&shutdown_fixture.snapshot);
+    num_destroy(&shutdown_fixture.witness);
+    num_destroy(&shutdown_fixture.alias);
+    num_destroy(&shutdown_fixture.complex_source);
+    num_destroy(&shutdown_fixture.complex_snapshot);
+    if (!ok)
+        _Exit(EXIT_FAILURE);
+}
+
+/* Child exit runs the real finalisers; no test-only cache clear can shorten the lifetime being checked. */
+static void test_constant_shutdown_lifetimes(void)
+{
+    fflush(NULL);
+    pid_t child = fork();
+    TEST_ASSERT_TRUE(child >= 0, "create an independent numerical shutdown fixture");
+    if (!child) {
+        shutdown_fixture.active = true;
+        shutdown_fixture.alias = num_clone(NUM_PI);
+        shutdown_fixture.snapshot = num_const_prec(NUM_PI, 128);
+        shutdown_fixture.witness = num_clone(shutdown_fixture.snapshot);
+        shutdown_fixture.complex_source = num_create_from_string("2+i");
+        shutdown_fixture.complex_snapshot = num_zeta(shutdown_fixture.complex_source);
+        number_t grown = num_const_prec(NUM_PI, 1024);
+        bool ok = num_is_finite(grown) && num_get_prec_bits(grown) == 1024 &&
+                  num_is_finite(shutdown_fixture.complex_snapshot);
+        num_destroy(&grown);
+        if (!ok)
+            _Exit(EXIT_FAILURE);
+        exit(EXIT_SUCCESS);
+    }
+    int status = 0;
+    pid_t waited;
+    do {
+        waited = waitpid(child, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    TEST_ASSERT_TRUE(waited == child && WIFEXITED(status) && WEXITSTATUS(status) == EXIT_SUCCESS,
+                     "shared aliases, old snapshots and complex work remain valid through ordinary finalisation");
+}
 
 static void number_angle_case(const void *data)
 {
@@ -179,6 +245,7 @@ static void number_result_display_controls(void)
 
 void run_number_constant_tests(void)
 {
+    TEST_RUN_SUBTEST(test_constant_shutdown_lifetimes, NULL);
     test_run_database_cases(__FILE__, __LINE__, "number.angles", "tests.run_number_constant_tests.angles",
                             number_angle_case);
     number_angle_identity_controls();
