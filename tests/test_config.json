@@ -26990,6 +26990,7 @@
       "test_benchmarks_reference_documentation": true,
       "test_benchmarks_reference_measurements": true,
       "test_benchmarks_reference_refresh": true,
+      "test_benchmarks_reference_summary": true,
       "test_benchmarks_retention_capacity": true,
       "test_benchmarks_retention_expiry": true,
       "test_benchmarks_retention_lock_and_migration": true,

@@ -1059,9 +1059,15 @@ static void test_benchmarks_progress_capture(void)
     TEST_ASSERT_TRUE(ok, "captured progress stays compact, verbose output is explicit, and resumed/failing counts stay truthful");
 }
 
-static bool benchmark_test_terminal(const string_t *root, unsigned columns, bool colour, string_t **captured)
+static bool benchmark_test_terminal(const string_t *root, unsigned columns, bool colour,
+                                    const char *const *options, size_t count, int wanted, string_t **captured)
 {
     *captured = NULL;
+    char **arguments = calloc(count + 3, sizeof *arguments);
+    if (!arguments) return false;
+    arguments[0] = MARS_CHECKS_PROGRAM_PATH;
+    arguments[1] = "bench-db";
+    for (size_t i = 0; i < count; ++i) arguments[i + 2] = (char *)options[i];
     int master = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
     bool ok = master >= 0 && !grantpt(master) && !unlockpt(master);
     char *slave = ok ? ptsname(master) : NULL;
@@ -1075,10 +1081,10 @@ static bool benchmark_test_terminal(const string_t *root, unsigned columns, bool
             setenv("NO_COLOR", colour ? "" : "1", 1) || setenv("MARS_ROOT", string_c_str(root), 1)) _exit(120);
         if (terminal > STDERR_FILENO) close(terminal);
         close(master);
-        execl(MARS_CHECKS_PROGRAM_PATH, MARS_CHECKS_PROGRAM_PATH, "bench-db", "run", "--operation", "sin",
-              "--samples", "3", "--timeout", "3", "--no-references", (char *)NULL);
+        execv(MARS_CHECKS_PROGRAM_PATH, arguments);
         _exit(121);
     }
+    free(arguments);
     char bytes[65536];
     size_t used = 0;
     ok = ok && child > 0;
@@ -1099,13 +1105,14 @@ static bool benchmark_test_terminal(const string_t *root, unsigned columns, bool
     do { waited = child > 0 ? waitpid(child, &status, 0) : -1; } while (waited < 0 && errno == EINTR);
     bytes[used] = '\0';
     *captured = string_new_with(bytes);
-    return ok && waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0 && *captured;
+    return ok && waited == child && WIFEXITED(status) && WEXITSTATUS(status) == wanted && *captured;
 }
 
 static void test_benchmarks_progress_terminal(void)
 {
     string_t *root = test_checks_root(), *text = NULL;
-    bool ok = benchmark_test_fixture(root) && benchmark_test_terminal(root, 80, true, &text);
+    const char *run[] = {"run", "--operation", "sin", "--samples", "3", "--timeout", "3", "--no-references"};
+    bool ok = benchmark_test_fixture(root) && benchmark_test_terminal(root, 80, true, run, 8, 0, &text);
     ok = ok && string_find(text, "⠋") >= 0 && string_find(text, "⠙") >= 0 && string_find(text, "█") >= 0 &&
         string_find(text, "\033[1A") >= 0 && string_find(text, "\033[2K") >= 0 &&
         string_find(text, "\033[1;92mPASS") >= 0 && string_find(text, "\033[1;93m  SKIP") >= 0 &&
@@ -1115,11 +1122,58 @@ static void test_benchmarks_progress_terminal(void)
         string_find(text, "░") < 0 && string_find(text, "▒") < 0 && string_find(text, "▓") < 0;
     if (!ok && text) fprintf(stderr, "Benchmark terminal transcript: %s\n", string_c_str(text));
     string_free(text); text = NULL;
-    ok = ok && benchmark_test_terminal(root, 55, false, &text) && string_find(text, "\033[1A") >= 0 &&
+    ok = ok && benchmark_test_terminal(root, 55, false, run, 8, 0, &text) && string_find(text, "\033[1A") >= 0 &&
         string_find(text, "\033[1;9") < 0 && string_find(text, "Benchmarks complete: 17/17;") >= 0;
     string_free(text);
     ok = test_checks_finish(root) && ok;
     TEST_ASSERT_TRUE(ok, "terminal progress animates fractional bars and counters without per-case scrolling or forced colour");
+}
+
+static void test_benchmarks_reference_summary(void)
+{
+    string_t *root = test_checks_root(), *summary = NULL, *errors = NULL;
+    const char *run[] = {"run", "--operation", "add,sub,mul,div", "--backend", "qfloat", "--samples", "3"};
+    bool ok = benchmark_test_fixture(root) && benchmark_test_command(root, run, 7, 0, NULL);
+    sqlite_t *db = ok ? benchmark_test_open(root) : NULL;
+    ok = db && sqlite_exec_cstr(db,
+        "INSERT INTO benchmark_reference_result(run_id,operation,backend,bits,library,version,method,outcome) VALUES\n"
+        "(1,'add','qfloat',106,'MPFR','fixture','direct','mismatch'),\n"
+        "(1,'sub','qfloat',106,'MPFR','fixture','direct','fail'),\n"
+        "(1,'mul','qfloat',106,'MPFR','fixture','direct','timeout'),\n"
+        "(1,'div','qfloat',106,'MPFR','fixture','unavailable','unsupported');\n"
+        "UPDATE benchmark_result SET timing_outlier=1 WHERE run_id=1 AND operation='add';\n"
+        "UPDATE benchmark_run SET status='interrupted',finished_utc=NULL WHERE id=1;") && ok;
+    sqlite_close(db);
+    const char *resume[] = {"run", "--resume", "1", "--no-references"};
+    const char *comparison = "0 matched, 1 result mismatches, 1 failed, 1 timed out, 1 unavailable";
+    const char *reason = "Benchmark run unsuccessful: 0 native failures/timeouts; 3 reference mismatches/failures/timeouts.";
+    ok = ok && benchmark_test_environment(root, resume, 4, 1, &summary, NULL, 0, &errors) &&
+        string_find(summary, comparison) >= 0 &&
+        string_find(errors, "Benchmarks complete: 4/4; PASS 4  FAIL 0  TIMEOUT 0  SKIP 0") >= 0 &&
+        string_find(errors, reason) >= 0 && string_find(errors, "1 benchmark slowdown outliers retained") >= 0;
+    string_free(summary); string_free(errors); summary = NULL; errors = NULL;
+    db = ok ? benchmark_test_open(root) : NULL;
+    ok = db && sqlite_exec_cstr(db, "UPDATE benchmark_run SET status='interrupted',finished_utc=NULL WHERE id=1") && ok;
+    sqlite_close(db);
+    ok = ok && benchmark_test_terminal(root, 80, true, resume, 4, 1, &summary);
+    const char *final = summary ? strstr(string_c_str(summary), "Benchmarks complete:") : NULL;
+    const char *references = final ? strstr(final, "Direct reference comparisons:") : NULL;
+    ok = references && strstr(references, comparison) && strstr(references, reason) &&
+        !strstr(final, "\033[1A") && !strstr(final, "\033[2K") && ok;
+    if (!ok && summary) fprintf(stderr, "Benchmark reference summary transcript: %s\n", string_c_str(summary));
+    string_free(summary); summary = NULL;
+    db = ok ? benchmark_test_open(root) : NULL;
+    ok = db && sqlite_exec_cstr(db,
+        "UPDATE benchmark_reference_result SET outcome='pass' WHERE run_id=1 AND outcome<>'unsupported';\n"
+        "UPDATE benchmark_run SET status='interrupted',finished_utc=NULL WHERE id=1;") && ok;
+    sqlite_close(db);
+    ok = ok && benchmark_test_environment(root, resume, 4, 0, &summary, NULL, 0, &errors) &&
+        string_find(summary, "3 matched, 0 result mismatches, 0 failed, 0 timed out, 1 unavailable") >= 0 &&
+        string_find(errors, "Benchmark run unsuccessful:") < 0 &&
+        string_find(errors, "1 benchmark slowdown outliers retained") >= 0;
+    string_free(summary); string_free(errors);
+    ok = test_checks_finish(root) && ok;
+    TEST_ASSERT_TRUE(ok, "reference errors explain the exit status and remain below terminal updates; outliers alone succeed");
 }
 
 static void test_benchmarks_api_coverage(void)
@@ -2015,6 +2069,7 @@ void test_checks_benchmark_cases(void)
     TEST_RUN_IN_GROUP(test_benchmarks_complex_inputs, tests, "benchmark,statistics,complex");
     TEST_RUN_IN_GROUP(test_benchmarks_progress_capture, tests, "benchmark,progress");
     TEST_RUN_IN_GROUP(test_benchmarks_progress_terminal, tests, "benchmark,progress");
+    TEST_RUN_IN_GROUP(test_benchmarks_reference_summary, tests, "benchmark,reference,progress");
     TEST_RUN_IN_GROUP(test_benchmarks_retention_policy, tests, "benchmark,retention");
     TEST_RUN_IN_GROUP(test_benchmarks_retention_expiry, tests, "benchmark,retention");
     TEST_RUN_IN_GROUP(test_benchmarks_retention_rollback, tests, "benchmark,retention");

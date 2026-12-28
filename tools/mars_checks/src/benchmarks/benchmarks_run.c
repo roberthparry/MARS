@@ -552,6 +552,7 @@ int benchmark_run(const string_t *root, sqlite_t *db, int argc, char **argv)
     if (!finished) benchmark_database_error(db, "recording benchmark completion status");
     ok = finished && ok;
     sqlite_stmt_finalize(finish);
+    benchmark_progress_finish(progress, completed == total && ok);
     int reference_failures = 0;
     finish = sqlite_stmt_prepare(db,
         "SELECT count(*),sum(outcome='pass'),sum(outcome='mismatch'),sum(outcome='fail'),sum(outcome='timeout'),"
@@ -564,10 +565,10 @@ int benchmark_run(const string_t *root, sqlite_t *db, int argc, char **argv)
                              "%d timed out, %d unavailable; %d slowdown flags.\n",
             sqlite_stmt_column_int(finish, 1), sqlite_stmt_column_int(finish, 2), sqlite_stmt_column_int(finish, 3),
             sqlite_stmt_column_int(finish, 4), sqlite_stmt_column_int(finish, 5), sqlite_stmt_column_int(finish, 6));
+        fflush(stdout);
         reference_failures = bad;
     } else ok = benchmark_database_error(db, "reading reference comparison outcomes");
     sqlite_stmt_finalize(finish);
-    benchmark_progress_finish(progress, completed == total && ok);
     finish = sqlite_stmt_prepare(db,
         "SELECT sum(outcome IN ('fail', 'timeout')), sum(timing_outlier) FROM benchmark_result WHERE run_id = ?1");
     if (finish && sqlite_stmt_bind_int64(finish, 1, run) && sqlite_stmt_step(finish) == SQLITE_STEP_ROW) {
@@ -577,6 +578,9 @@ int benchmark_run(const string_t *root, sqlite_t *db, int argc, char **argv)
                               "accepting a performance change.\n", outliers);
     } else ok = benchmark_database_error(db, "reading benchmark outcome counts");
     sqlite_stmt_finalize(finish);
+    if (failures)
+        fprintf(stderr, "Benchmark run unsuccessful: %d native failures/timeouts; "
+                        "%d reference mismatches/failures/timeouts.\n", failures - reference_failures, reference_failures);
     if (!benchmark_retention_apply(db, completed == total && ok ? 0 : run, false)) ok = false;
     if (completed != total)
         fprintf(stderr, "Completed checkpoints are preserved. Resume with make bench-db ARGS='run --resume %ld' "
