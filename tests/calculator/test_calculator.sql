@@ -622,6 +622,18 @@ CREATE TABLE IF NOT EXISTS calculator_cases (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS calculator_cases_operation ON calculator_cases(operation,name);
 
+-- Principal roots use the same real or complex orders in Infix and RPN.
+INSERT INTO calculator_cases(name,operation,input,expected) VALUES
+    ('root_complex_order_infix','infix','root(i,i)','4.81047738096535165547303566670383312639017087466453494002081548924255190489158213674870476658388335465728222273569912926220334572064634398558555335191808939609703920810555740200737410329080821986686770013517826'),
+    ('root_complex_order_rpn','rpn','=i =i root','4.81047738096535165547303566670383312639017087466453494002081548924255190489158213674870476658388335465728222273569912926220334572064634398558555335191808939609703920810555740200737410329080821986686770013517826'),
+    ('root_fractional_order_infix','infix','root(64,1.5)','16'),
+    ('root_fractional_order_rpn','rpn','=64 =1.5 root','16'),
+    ('root_negative_order_infix','infix','root(16,-2)','0.25'),
+    ('root_negative_order_rpn','rpn','=16 =-2 root','0.25'),
+    ('root_unit_order_infix','infix','root(i,1)','i'),
+    ('root_zero_order_rejected','reject','root(i,0)','0')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
 INSERT INTO calculator_cases(name,operation,input,expected) VALUES
     ('gamma_lower_infix','infix','gammainv_m1(gamma(1e-47))','1e-47'),
     ('gamma_lower_rpn','rpn','=gamma(1e-47) gammainv_m1','1e-47'),

@@ -36,16 +36,37 @@
         const stage = document.getElementById("stage");
         const calculator = document.getElementById("calculator");
         const status = document.getElementById("status");
+        const viewerRevision = 6;
         let scheduled = false;
         let observer;
         let inputActive = false;
         const bridge = { desired: null, accepted: null, sending: false, sentAt: 0,
             changedAt: 0, loading: true, loadedAt: 0, reloadedAt: 0, timer: 0, controller: null,
+            panels: { desired: null, accepted: null, sending: false, sentAt: 0, controller: null },
             landscapeMinimum: 720, maximumDimension: 4096, cancelTouch: () => {} };
 
         function connected() {
             const remote = calculator.contentWindow;
             return !!(remote && remote.inputSocket && remote.inputSocket.readyState === 1);
+        }
+
+        function viewerUpdateNeeded(revision) {
+            return Number.isSafeInteger(revision) && revision > 0 && revision <= 1000000 && revision !== viewerRevision;
+        }
+
+        function checkViewerVersion() {
+            if (document.visibilityState !== "visible" || bridge.checkingVersion) return;
+            bridge.checkingVersion = true;
+            fetch("/viewer-version", { cache: "no-store" })
+                .then(reply => reply.ok ? reply.json() : null)
+                .then(latest => {
+                    if (latest && viewerUpdateNeeded(latest.revision)) {
+                        bridge.cancelTouch();
+                        window.location.replace(`/?phone-layout=${latest.revision}`);
+                    }
+                })
+                .catch(() => {})
+                .finally(() => { bridge.checkingVersion = false; });
         }
 
         function showStatus(message) {
@@ -66,6 +87,8 @@
             if (performance.now() - bridge.reloadedAt < 700) { retryLayout(700); return; }
             bridge.cancelTouch();
             if (bridge.controller) bridge.controller.abort();
+            if (bridge.panels.controller) bridge.panels.controller.abort();
+            bridge.panels.desired = bridge.panels.accepted = null;
             bridge.loading = true;
             bridge.reloadedAt = performance.now();
             bridge.desired = bridge.accepted = null;
@@ -73,30 +96,32 @@
             calculator.src = "/desktop/";
         }
 
-        async function requestSize() {
-            if (bridge.sending || !bridge.desired || !connected() || document.visibilityState !== "visible") return;
-            const target = bridge.desired;
-            bridge.sending = true;
-            bridge.sentAt = performance.now();
+        async function requestSize(state = bridge, route = "size") {
+            if (state.sending || !state.desired || !connected() || document.visibilityState !== "visible") return;
+            const target = state.desired;
+            state.sending = true;
+            state.sentAt = performance.now();
             const controller = new AbortController();
-            bridge.controller = controller;
+            state.controller = controller;
             const timeout = setTimeout(() => controller.abort(), 2500);
             try {
-                const reply = await fetch(`/size/${target.width}/${target.height}`,
+                const reply = await fetch(`/${route}/${target.width}/${target.height}`,
                     { method: "POST", cache: "no-store", signal: controller.signal });
                 if (!reply.ok) throw new Error("Calculator is starting");
                 const accepted = await reply.json();
-                if (bridge.desired === target) {
-                    bridge.accepted = accepted;
+                if (accepted.width !== target.width || accepted.height !== target.height)
+                    throw new Error("Calculator geometry is not ready");
+                if (state.desired === target) {
+                    state.accepted = accepted;
                     if (target.columns === 12 && accepted.columns !== 12 && target.width < bridge.maximumDimension)
                         bridge.landscapeMinimum = Math.min(bridge.maximumDimension, target.width + 96);
                 }
             } catch (_) {
-                if (bridge.desired === target) bridge.accepted = null;
+                if (state.desired === target) state.accepted = null;
             } finally {
                 clearTimeout(timeout);
-                if (bridge.controller === controller) bridge.controller = null;
-                bridge.sending = false;
+                if (state.controller === controller) state.controller = null;
+                state.sending = false;
                 scheduleLayout();
                 retryLayout();
             }
@@ -138,6 +163,65 @@
             if (surface.div.style.transform !== transform) surface.div.style.transform = transform;
         }
 
+        function visibleBounds(element) {
+            const box = element.getBoundingClientRect();
+            const visual = window.visualViewport;
+            const left = Math.max(box.left, visual ? visual.offsetLeft : 0);
+            const top = Math.max(box.top, visual ? visual.offsetTop : 0);
+            const right = Math.min(box.right, visual ? visual.offsetLeft + visual.width : window.innerWidth);
+            const bottom = Math.min(box.bottom, visual ? visual.offsetTop + visual.height : window.innerHeight);
+            return { x: left - box.left, y: top - box.top,
+                width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+        }
+
+        function presentPanels(main, visible, scale) {
+            const bounds = visibleBounds(stage);
+            if (!bounds.width || !bounds.height) return;
+            const area = { x: bounds.x / scale, y: bounds.y / scale,
+                width: bounds.width / scale, height: bounds.height / scale };
+            const width = Math.max(320, Math.min(4096, Math.floor(area.width)));
+            const height = Math.max(96, Math.min(4096, Math.floor(area.height)));
+            const panels = bridge.panels;
+            const key = `${main.id}:${width}:${height}`;
+            if (!panels.desired || panels.desired.key !== key) {
+                panels.desired = { key, width, height };
+                panels.accepted = null;
+                panels.sentAt = 0;
+            }
+            if (!panels.accepted && !panels.sending && performance.now() - panels.sentAt > 300)
+                requestSize(panels, "panels");
+            const keyboard = area.height < main.height - 64;
+            for (const popup of visible.filter(surface => surface !== main)) {
+                const fullScreen = popup.width >= main.width && popup.height >= main.height;
+                const inset = fullScreen || keyboard ? 0 : 8;
+                // Native panels resize their scrolling content; retain readable type while the keyboard is open.
+                const popupScale = Math.min(1, (area.width - 2 * inset) / popup.width,
+                    keyboard ? 1 : (area.height - 2 * inset) / popup.height);
+                const x = keyboard ? area.x + Math.max(0, (area.width - popup.width * popupScale) / 2) :
+                    area.x + Math.max(inset, Math.min(popup.x - main.x, area.width - popup.width * popupScale - inset));
+                const y = keyboard ? area.y : area.y + Math.max(inset,
+                    Math.min(popup.y - main.y, area.height - popup.height * popupScale - inset));
+                presentSurface(popup, x, y, popupScale);
+            }
+        }
+
+        function installKeyboardEvents(remote) {
+            const update = remote.updateKeyboardStatus;
+            remote.updateKeyboardStatus = () => {
+                // Broadway creates this input after its socket opens, which can follow the frame's load event.
+                const keyboard = remote.fakeInput;
+                if (keyboard) {
+                    Object.assign(keyboard.style, { fontSize: "16px", position: "fixed", left: "0px", top: "0px",
+                        width: "1px", height: "1px", opacity: "0", pointerEvents: "none" });
+                    keyboard.setAttribute("autocapitalize", "off");
+                    keyboard.setAttribute("autocomplete", "off");
+                    keyboard.setAttribute("autocorrect", "off");
+                    keyboard.spellcheck = false;
+                }
+                update();
+            };
+        }
+
         function installTouchEvents(remote) {
             let active;
             let releaseTimer;
@@ -177,9 +261,9 @@
                     preventDefault: () => {} };
             }
             function forward(event) {
+                if (!active) return;
                 event.preventDefault();
                 event.stopImmediatePropagation();
-                if (!active) return;
                 const touch = [...event.changedTouches].find(item => item.identifier === active.id);
                 if (!touch) {
                     if (event.type === "touchcancel") bridge.cancelTouch();
@@ -206,7 +290,15 @@
                             native.changedTouches[0].pageX = -1000;
                             native.changedTouches[0].pageY = -1000;
                         }
-                        if (!active.scrolling) remote.onTouchEnd(native);
+                        if (!active.scrolling) {
+                            if (event.type === "touchend" && remote.showKeyboard && remote.fakeInput) {
+                                // Refocus within the user's tap even after Safari has dismissed the keyboard.
+                                // A native focus notification alone cannot reopen it asynchronously on iOS.
+                                remote.fakeInput.blur();
+                                remote.showKeyboardChanged = true;
+                            }
+                            remote.onTouchEnd(native);
+                        }
                         releaseCapture();
                     }
                 } catch (_) {
@@ -228,12 +320,12 @@
             };
             for (const type of types) remote.document.addEventListener(type, forward, options);
             remote.document.addEventListener("touchstart", event => {
-                event.preventDefault();
-                event.stopImmediatePropagation();
                 if (active || !event.changedTouches.length) return;
                 const touch = event.changedTouches[0];
                 const surface = remote.surfaces[remote.getSurfaceId(touch)];
                 if (!surface) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
                 active = { id: touch.identifier, target: touch.target, surface: surface.div,
                     startX: touch.pageX, startY: touch.pageY, lastY: touch.pageY, scrollY: 0, scrolling: false };
                 inputActive = true;
@@ -255,6 +347,8 @@
             scheduled = false;
             if (document.visibilityState !== "visible" || inputActive || !viewport.clientWidth || !viewport.clientHeight) return;
             const remote = calculator.contentWindow;
+            if (remote && !remote.showKeyboard && remote.fakeInput &&
+                remote.document.activeElement === remote.fakeInput) remote.fakeInput.blur();
             if (!connected()) {
                 showStatus("Connecting to your calculator…");
                 if (!bridge.loading && performance.now() - bridge.loadedAt > 900) reconnect();
@@ -296,18 +390,6 @@
                 stage.style.pointerEvents = "";
                 status.hidden = true;
                 presentSurface(main, 0, 0, 1);
-                for (const popup of visible.filter(surface => surface !== main)) {
-                    // A native window matching the calculator's viewport fills it, including its own close control.
-                    const fullScreen = popup.width >= main.width && popup.height >= main.height;
-                    const inset = fullScreen ? 0 : 8;
-                    const popupScale = Math.min(1, (main.width - 2 * inset) / popup.width,
-                        (main.height - 2 * inset) / popup.height);
-                    const x = fullScreen ? 0 : Math.max(inset,
-                        Math.min(popup.x - main.x, main.width - popup.width * popupScale - inset));
-                    const y = fullScreen ? 0 : Math.max(inset,
-                        Math.min(popup.y - main.y, main.height - popup.height * popupScale - inset));
-                    presentSurface(popup, x, y, popupScale);
-                }
             }
             // Auxiliary windows fit independently; only the calculator determines the keypad's scale.
             const width = main ? main.width : 430;
@@ -320,6 +402,7 @@
             calculator.style.transform = `scale(${scale})`;
             stage.style.width = `${Math.ceil(width * scale)}px`;
             stage.style.height = `${Math.ceil(height * scale)}px`;
+            if (main) presentPanels(main, visible, scale);
         }
 
         function scheduleLayout() {
@@ -333,22 +416,16 @@
             bridge.loading = false;
             bridge.loadedAt = performance.now();
             bridge.desired = bridge.accepted = null;
+            bridge.panels.desired = bridge.panels.accepted = null;
             calculator.contentWindow.alert = message => {
                 if (String(message).toLowerCase().includes("disconnected")) retryLayout(100);
                 else console.warn(message);
             };
-            const keyboard = calculator.contentDocument.querySelector("input");
-            if (keyboard) {
-                Object.assign(keyboard.style, { fontSize: "16px", position: "fixed", left: "0px", top: "0px",
-                    width: "1px", height: "1px", opacity: "0", pointerEvents: "none" });
-                keyboard.setAttribute("autocapitalize", "off");
-                keyboard.setAttribute("autocomplete", "off");
-                keyboard.spellcheck = false;
-            }
             if (observer) observer.disconnect();
             observer = new MutationObserver(scheduleLayout);
             observer.observe(calculator.contentDocument.body, { childList: true, subtree: true, attributes: true });
             installCoordinates(calculator.contentWindow);
+            installKeyboardEvents(calculator.contentWindow);
             installTouchEvents(calculator.contentWindow);
             calculator.contentDocument.addEventListener("mousedown", () => { inputActive = true; }, true);
             calculator.contentDocument.addEventListener("mouseup", () => {
@@ -360,14 +437,21 @@
         new ResizeObserver(scheduleLayout).observe(viewport);
         window.addEventListener("resize", viewportChanged);
         window.addEventListener("orientationchange", orientationChanged);
-        window.addEventListener("pageshow", viewportChanged);
+        window.addEventListener("pageshow", () => {
+            checkViewerVersion();
+            viewportChanged();
+        });
         if (window.screen.orientation) window.screen.orientation.addEventListener("change", orientationChanged);
-        if (window.visualViewport) window.visualViewport.addEventListener("resize", viewportChanged);
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener("resize", viewportChanged);
+            window.visualViewport.addEventListener("scroll", viewportChanged);
+        }
         document.addEventListener("visibilitychange", () => {
             bridge.cancelTouch();
             inputActive = false;
             if (document.visibilityState !== "visible") {
                 if (bridge.controller) bridge.controller.abort();
+                if (bridge.panels.controller) bridge.panels.controller.abort();
                 const remote = calculator.contentWindow;
                 if (remote) {
                     remote.inputSocket = null;
@@ -377,6 +461,7 @@
                 bridge.loading = false;
                 return;
             }
+            checkViewerVersion();
             viewportChanged();
         });
         // A closing socket can await its peer without firing close; notice it even while the display is idle.

@@ -274,7 +274,7 @@ static void refinement_cases(void)
 
 static void domain_cases(void)
 {
-    context = "root indices are real exact integers independent of their storage or display precision";
+    context = "integer-root indices accept equivalent storage; zero and non-finite orders remain invalid";
     current_precision = 106;
     current_degree = 4;
     require(!num_set_default_prec_bits(current_precision));
@@ -287,14 +287,21 @@ static void domain_cases(void)
     equal_real(answer, expected);
     number_t limit = num_create_from_long(INT_MAX), outside = num_add_long(limit, 1), cleared = {0};
     num_destroy(&limit);
-    number_t bad[] = {num_create_from_long(-3), NUM_ZERO, NUM_ONE, num_create_from_frac(3, 2),
-                       NUM_I, NUM_PI, outside, cleared};
+    number_t bad[] = {NUM_ZERO, NUM_NAN, NUM_INF, cleared};
     for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); ++i) {
         errno = 0;
         number_t result = num_root(value, bad[i]);
         require(!num_is_valid(result) && errno == EDOM);
         num_destroy(&result);
         num_destroy(bad + i);
+    }
+    number_t general_orders[] = {num_create_from_long(-3), NUM_ONE, num_create_from_frac(3, 2),
+                                  NUM_I, NUM_PI, outside};
+    for (size_t i = 0; i < sizeof(general_orders) / sizeof(*general_orders); ++i) {
+        number_t general = num_root(value, general_orders[i]);
+        require(num_is_valid(general) && num_is_finite(general));
+        num_destroy(&general);
+        num_destroy(general_orders + i);
     }
     errno = 0;
     number_t invalid = num_root((number_t){0}, four);
@@ -393,6 +400,8 @@ static void axis_cases(void)
                 for (unsigned side = 0; side < 2; ++side) {
                     number_t real = num_create_from_long(real_sign ? -16 : 16);
                     number_t zero = num_create_from_double(side ? -0.0 : 0.0);
+                    /* Capturing a double preserves its 53 bits; select this fixture's smaller or wider precision. */
+                    require(!num_set_prec_bits(&zero, current_precision));
                     number_t input = num_create_from_parts(real, zero), result = num_root(input, order);
                     mpc_t expected, confirm;
                     mpc_init2(expected, current_precision);
@@ -489,6 +498,7 @@ static void allocation_group(size_t precision, unsigned long degree, bool comple
     require(!num_set_default_prec_bits(current_precision));
     number_t inputs[4];
     inputs[0] = num_create_from_double(1.375);
+    require(!num_set_prec_bits(inputs, current_precision));
     inputs[1] = num_create_from_frac(17, 43);
     inputs[2] = num_create_from_parts(NUM_ONE, NUM_ONE);
     inputs[3] = num_create_from_parts(inputs[1], NUM_ZERO);
@@ -501,7 +511,9 @@ static void allocation_group(size_t precision, unsigned long degree, bool comple
         allocation_requests = 0;
         number_t complete = num_root(inputs[i], order);
         size_t requests = allocation_requests;
-        require(num_is_valid(complete) && requests > 0);
+        /* Compact results may need no allocation; inject failure at every allocation that actually occurs. */
+        require(num_is_valid(complete));
+        require(num_eq(inputs[i], before) && num_get_default_prec_bits() == current_precision);
         for (size_t failure = 0; failure < requests; ++failure) {
             allocation_requests = 0;
             failure_at = failure;

@@ -1,5 +1,33 @@
 -- expression regression inputs and expectations. Checking logic remains in the module's C tests.
 
+CREATE TABLE IF NOT EXISTS expression_general_root_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('expression.general_root','tests/expression/test_expr_numeric.c','tests.test_expr_numeric_callables',
+     'expression_general_root_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
+    table_name=excluded.table_name,operation=excluded.operation;
+WITH cases(name,operation,input,expected) AS (VALUES
+    ('imaginary_order','value','root(i,i)','exp(pi/2)'),
+    ('negative_imaginary_order','value','root(i,-i)','exp(-pi/2)'),
+    ('cartesian_order','value','root(2,1+i)','exp(ln(2)*(1-i)/2)'),
+    ('named_order','value','root(i,pi)','exp(i/2)'),
+    ('fractional_order','value','root(64,3/2)','16'),
+    ('negative_order','value','root(16,-2)','1/4'),
+    ('identity_order','value','root(3+4i,1)','3+4i'),
+    ('root_sum','value','sum(k,1,3,root(k,1/2))','14'),
+    ('root_base_derivative','root_derivative','{root(x,i) | x=2}','exp(-i*ln(2))/(2i)'),
+    ('root_order_derivative','root_derivative','{root(i,x) | x=i}','i*pi*exp(pi/2)/2'),
+    ('root_complex_primitive','root_integral','{root(x,i) | x=2}','exp(-i*ln(2))'),
+    ('root_fractional_primitive','root_integral','{root(2*x+1,1.5) | x=1}','3^(2/3)'),
+    ('root_reciprocal_primitive','root_integral','{root(2*x+1,-1) | x=1}','1/3')
+), precisions(bits) AS (VALUES(53),(106),(256),(332))
+INSERT INTO expression_general_root_cases(name,operation,input,expected,precision)
+SELECT name || '_' || bits, operation, input, expected, bits FROM cases CROSS JOIN precisions WHERE 1
+ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;
+
 CREATE TABLE IF NOT EXISTS expression_inverse_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
     precision INTEGER NOT NULL DEFAULT 50 CHECK (precision BETWEEN 1 AND 10000),

@@ -5395,7 +5395,9 @@ determinant bars surrounding a matrix.
 
 `sqrt(z)`, `cubrt(z)`, and `root(z,n)` return one principal scalar root. Exact
 complex arguments are written in Cartesian `a + bi` surd form when such a form
-is available. Explicit fractional-power syntax such as `z^(1/n)` instead
+is available. The order `n` may be any finite, non-zero real or complex value;
+the [Expression guide](expression.md) describes the principal branch and zero-radicand domain.
+Explicit fractional-power syntax such as `z^(1/n)` instead
 denotes the complete family of `n` roots when MARS Lab presents an expression
 result.
 

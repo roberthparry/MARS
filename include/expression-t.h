@@ -1075,7 +1075,8 @@ expr_t *expr_cubrt(const expr_t *expr);
 /**
  * @brief Construct the single-valued principal root of an expression.
  *
- * The order must evaluate to a real integer greater than one.
+ * The order may evaluate to any finite, non-zero real or complex value. For a
+ * non-zero radicand the principal value is exp(Log(expr)/order).
  *
  * @param expr Radicand expression; it is retained.
  * @param order Root-order expression; it is retained.

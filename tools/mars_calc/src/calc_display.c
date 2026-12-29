@@ -204,6 +204,9 @@ void calc_display_set_phone(calc_display_t *display, bool phone)
 {
     if (!display || display->phone == phone) return;
     display->phone = phone;
+    gtk_text_view_set_input_hints(GTK_TEXT_VIEW(display->view), phone ? GTK_INPUT_HINT_INHIBIT_OSK : GTK_INPUT_HINT_NONE);
+    /* The display keeps hardware-keyboard editing; only search and settings should request the phone keyboard. */
+    g_object_set(display->view, "im-module", phone ? "simple" : NULL, NULL);
     calc_display_stack_selection(display->stack_rows, phone);
     calc_display_phone_selection(G_OBJECT(display->buffer), NULL, display);
     gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(display->phone_pan),

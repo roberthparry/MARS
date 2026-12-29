@@ -626,8 +626,6 @@ expr_t *integrate_cubrt_rule(const expr_t *expr, const expr_t *wrt)
 
 expr_t *integrate_root_rule(const expr_t *expr, const expr_t *wrt)
 {
-    long numerator;
-    long denominator;
     expr_t *coefficient;
     expr_t *order;
     expr_t *next_order;
@@ -637,16 +635,29 @@ expr_t *integrate_root_rule(const expr_t *expr, const expr_t *wrt)
     expr_t *quotient;
     expr_t *out;
 
-    if (!expr || !expr->a || !expr->b || !expr_is_const(expr->b) ||
-        !num_get_small_rational(expr->b->c, &numerator, &denominator) || denominator != 1L || numerator <= 1L ||
-        numerator > INT_MAX)
+    if (!expr || !expr->a || !expr->b || !expr_is_const(expr->b))
+        return NULL;
+    number_t index = expr_eval(expr->b);
+    bool valid = num_is_valid(index) && num_is_finite(index) && !num_is_zero(index);
+    bool reciprocal = valid && num_eq(index, NUM_NEG_ONE);
+    num_destroy(&index);
+    if (!valid)
         return NULL;
 
     coefficient = match_symbolic_affine_base_coeff(expr->a, wrt);
     if (!coefficient)
         return NULL;
-    order = expr_const_long(numerator);
-    next_order = expr_const_long(numerator + 1L);
+    if (reciprocal) {
+        expr_t *logarithm = expr_log(expr->a);
+        out = logarithm ? expr_div(logarithm, coefficient) : NULL;
+        expr_free(logarithm);
+        expr_free(coefficient);
+        return out ? simplify_owned(out) : NULL;
+    }
+    order = expr_clone(expr->b);
+    expr_t *one = expr_const_long(1);
+    next_order = expr_add(order, one);
+    expr_free(one);
     base_times_root = expr_mul(expr->a, expr);
     scaled_numerator = expr_mul(order, base_times_root);
     scaled_denominator = expr_mul(next_order, coefficient);

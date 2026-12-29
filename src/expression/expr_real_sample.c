@@ -13,7 +13,6 @@
  * plotting workers only.
  */
 #include <float.h>
-#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 
@@ -172,7 +171,7 @@ static sample_value_t power(sample_value_t a, sample_value_t b)
 
 static sample_value_t root(sample_value_t a, sample_value_t b)
 {
-    /* Compilation checks that this degree is an exact supported constant. */
+    /* Reciprocal orders share the positive-real power branch and its propagated error bound. */
     return power(a, divide((sample_value_t){1, 0}, b));
 }
 
@@ -304,10 +303,6 @@ static bool compile(expr_real_sample_t *sample, const expr_t *expr, const expr_t
         if (!compile_sum(sample, expr, axes, &instruction))
             return false;
     } else {
-        if (kind == EXPR_KIND_ROOT && (!expr->b || expr->b->ops != &ops_const ||
-            !num_is_integer(expr->b->c) || !num_gt(expr->b->c, NUM_ONE) ||
-            num_to_double(expr->b->c) > INT_MAX))
-            return false;
         instruction.operation = kind < EXPR_KIND_COUNT ? operations[kind] : NULL;
         bool squared = (kind == EXPR_KIND_POW_D && num_eq(expr->c, NUM_TWO)) ||
                        (kind == EXPR_KIND_POW && expr->b && expr->b->ops == &ops_const &&

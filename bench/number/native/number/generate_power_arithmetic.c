@@ -3,10 +3,11 @@
  * @brief Independent oracle fixtures for exact arithmetic, powers and elementary numerical boundaries.
  *
  * GMP constructs canonical rational squares, products and quotients. MPFR and MPC round the original decimal
- * sources at each selected binary precision and evaluate powers, Cartesian arithmetic and logarithms independently.
+ * sources at each selected binary precision and evaluate powers, roots, Cartesian arithmetic and logarithms independently.
  * Rounded answers are exported as exact rational text, with signed zero retained separately in decimal notation.
  * This developer-only oracle writes SQL to standard output and never invokes Number or modifies
- * the shared test database. Ordinary builds and tests use the stored fixtures without these libraries.
+ * the shared test database. The --roots option exports only general principal-root cases, confirmed at two
+ * independent working precisions. Ordinary builds and tests use the stored fixtures without these libraries.
  */
 #include <gmp.h>
 #include <mpc.h>
@@ -14,6 +15,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static void require(bool condition)
 {
@@ -1042,8 +1044,85 @@ static void complex_accumulations(void)
     mpc_clear(a); mpc_clear(b); mpc_clear(c); mpc_clear(product); mpc_clear(answer);
 }
 
-int main(void)
+static int general_roots(void)
 {
+    static const struct { const char *name, *input, *base, *order; } cases[] = {
+        {"imaginary_order", "i;i", "(0 1)", "(0 1)"},
+        {"negative_imaginary_order", "i;-i", "(0 1)", "(0 -1)"},
+        {"negative_axis_imaginary_order", "-1;i", "(-1 0)", "(0 1)"},
+        {"cartesian_radicand", "1+i;i", "(1 1)", "(0 1)"},
+        {"cartesian_order", "2;1+i", "(2 0)", "(1 1)"},
+        {"cartesian_both", "-3-4i;2+3i", "(-3 -4)", "(2 3)"},
+        {"fractional_order", "64;1.5", "(64 0)", "(1.5 0)"},
+        {"negative_order", "16;-2", "(16 0)", "(-2 0)"},
+        {"reciprocal_order", "4;-1", "(4 0)", "(-1 0)"},
+        {"identity_order", "3+4i;1", "(3 4)", "(1 0)"},
+        {"floating_integer_order", "81;4.0", "(81 0)", "(4 0)"},
+        {"large_integer_order", "16;2147483648", "(16 0)", "(2147483648 0)"},
+        {"small_positive_order", "2;0.125", "(2 0)", "(0.125 0)"},
+        {"zero_radicand", "0;1.5", "(0 0)", "(1.5 0)"},
+        {"zero_complex_order", "0;1+i", "(0 0)", "(1 1)"}
+    };
+    static const unsigned precisions[] = {53, 106, 256, 332, 512};
+    mpc_t base, order, reciprocal, answer;
+    mpc_init2(base, 1024); mpc_init2(order, 1024); mpc_init2(reciprocal, 1024); mpc_init2(answer, 1024);
+    puts("\n-- MPC principal-power oracle, independently confirmed at 1024 and 1536 bits.");
+    puts("-- Regenerate with bench/number/native/number/generate_power_arithmetic.c --roots.");
+    puts("CREATE TABLE IF NOT EXISTS number_general_root_cases (\n"
+         "    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,\n"
+         "    precision INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))\n"
+         ") WITHOUT ROWID;");
+    puts("INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES\n"
+         "    ('number.general_root','tests/number/test_number_public_api.c','tests.run_number_public_api_tests',\n"
+         "     'number_general_root_cases',NULL)\n"
+         "ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,\n"
+         "    table_name=excluded.table_name,operation=excluded.operation;");
+    puts("INSERT INTO number_general_root_cases(name,operation,input,expected,precision) VALUES");
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        char *reference = NULL;
+        for (unsigned pass = 0; pass < 2; ++pass) {
+            mpfr_prec_t bits = pass ? 1536 : 1024;
+            mpc_set_prec(base, bits); mpc_set_prec(order, bits);
+            mpc_set_prec(reciprocal, bits); mpc_set_prec(answer, bits);
+            require(!mpc_set_str(base, cases[i].base, 10, MPC_RNDNN));
+            require(!mpc_set_str(order, cases[i].order, 10, MPC_RNDNN));
+            mpc_ui_div(reciprocal, 1, order, MPC_RNDNN);
+            mpc_pow(answer, base, reciprocal, MPC_RNDNN);
+            char *text = NULL;
+            require(mpfr_asprintf(&text, "%.210Rg%+.210Rgi", mpc_realref(answer), mpc_imagref(answer)) > 0);
+            if (!pass) reference = text;
+            else {
+                require(!strcmp(reference, text));
+                mpfr_free_str(text);
+            }
+        }
+        for (size_t p = 0; p < sizeof precisions / sizeof *precisions; ++p)
+            printf("    ('root_%s_%u','value','%s','%s',%u)%c\n", cases[i].name, precisions[p],
+                   cases[i].input, reference, precisions[p],
+                   i + 1 == sizeof cases / sizeof *cases && p + 1 == sizeof precisions / sizeof *precisions ? '\n' : ',');
+        mpfr_free_str(reference);
+    }
+    puts("ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;");
+    puts("INSERT INTO number_general_root_cases(name,operation,input,expected,precision) VALUES\n"
+         "    ('root_zero_order','domain','2;0','NAN',256),\n"
+         "    ('root_nan_order','domain','2;NAN','NAN',256),\n"
+         "    ('root_infinite_order','domain','2;inf','NAN',256),\n"
+         "    ('root_negative_infinite_order','domain','2;-inf','NAN',256),\n"
+         "    ('root_zero_negative_order','domain','0;-2','NAN',256),\n"
+         "    ('root_zero_imaginary_order','domain','0;i','NAN',256),\n"
+         "    ('root_zero_negative_complex_order','domain','0;-1+i','NAN',256)\n"
+         "ON CONFLICT(name) DO UPDATE SET input=excluded.input,expected=excluded.expected,precision=excluded.precision;");
+    mpc_clear(answer); mpc_clear(reciprocal); mpc_clear(order); mpc_clear(base);
+    return ferror(stdout) ? 1 : 0;
+}
+
+/* Generate the established arithmetic catalogue, or only the independent general-root fixtures. */
+int main(int argc, char **argv)
+{
+    if (argc == 2 && !strcmp(argv[1], "--roots"))
+        return general_roots();
+    if (argc != 1)
+        return 2;
     static const unsigned precisions[] = {2, 3, 16, 53, 64, 106, 256, 512, 640, 641, 768, 1024, 4096};
     static const long exponents[] = {-3, 0, 1, 2, 3, 4, 7, 16, 31, 64, 65};
     static const char *const inputs[] = {"1.23456789", "-1.23456789", "1.5", "-0.5", "0.0", "-0.0"};

@@ -27,6 +27,41 @@
 #define MARS_TEST_NUMBER_ARITHMETIC_ORACLES_INTERNAL_ACCESS
 #include "test_number_arithmetic_oracles.h"
 
+static void test_general_root_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    size_t saved = num_get_default_prec_bits(), count = 0;
+    bool prepared = num_set_default_prec_bits(row->precision) == 0;
+    string_t **parts = string_split(row->input, ";", &count);
+    NUM_SCOPE(scope);
+    number_t value = count == 2 ? num_create_from_string(string_c_str(parts[0])) : (number_t){0};
+    number_t order = count == 2 ? num_create_from_string(string_c_str(parts[1])) : (number_t){0};
+    number_t before = num_clone(value), before_order = num_clone(order);
+    errno = 0;
+    number_t result = num_root(value, order);
+    int error = errno;
+    bool domain = !strcmp(string_c_str(row->operation), "domain");
+    number_t expected = num_create_from_string(string_c_str(row->expected));
+    number_t difference = num_sub(result, expected), magnitude = num_abs(expected);
+    number_t tolerance = num_ldexp(NUM_ONE, -(int)row->precision + 8);
+    number_t scaled = num_mul(tolerance, num_gt(magnitude, NUM_ONE) ? magnitude : NUM_ONE);
+    number_t distance = num_abs(difference);
+    bool matches = domain ? !num_is_valid(result) && error == EDOM :
+        num_is_finite(result) && num_le(distance, scaled);
+    if (!matches) {
+        string_t *text = num_to_string(result);
+        fprintf(stderr, "%s: root(%s) -> %s; expected %s (errno %d)\n", string_c_str(row->name),
+                string_c_str(row->input), text ? string_c_str(text) : "invalid", string_c_str(row->expected), error);
+        string_free(text);
+    }
+    bool retained_order = num_eq(order, before_order) || (num_is_nan(order) && num_is_nan(before_order));
+    TEST_ASSERT_TRUE(prepared && count == 2 && matches, "general principal roots match independent MPC values");
+    TEST_ASSERT_TRUE(num_eq(value, before) && retained_order && num_get_default_prec_bits() == row->precision,
+                     "root evaluation preserves both operands and the selected precision");
+    string_split_free(parts, count);
+    num_set_default_prec_bits(saved);
+}
+
 static void test_scoped_payload_index(void)
 {
     enum { count = 4096 };
@@ -584,6 +619,8 @@ void run_number_public_api_tests(void)
     TEST_RUN_SUBTEST(test_exact_division_thread_lifetimes, NULL);
     test_run_database_cases(__FILE__, __LINE__, "number.reciprocal_axis", "tests.run_number_public_api_tests",
                             test_reciprocal_real_axis_case);
+    test_run_database_cases(__FILE__, __LINE__, "number.general_root", "tests.run_number_public_api_tests",
+                            test_general_root_case);
     test_run_database_cases(__FILE__, __LINE__, "number.power_arithmetic", "tests.run_number_public_api_tests",
                             test_number_arithmetic_oracle_case);
 

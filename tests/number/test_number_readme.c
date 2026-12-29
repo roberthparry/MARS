@@ -282,6 +282,20 @@ void example_number_certified_constants(void)
                      "README named constants produce the complete documented output");
 }
 
+static void number_readme_general_root(void)
+{
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_bits(256);
+    number_t value = num_root(NUM_I, NUM_I);
+    string_t *text = fmt_string("root(i, i): {value:0.0(12)}\n", FMT(value));
+    TEST_ASSERT_TRUE(text && !strcmp(string_c_str(text), "root(i, i): 4.810477380965\n"),
+                     "README imaginary-order root produces the documented principal value");
+    fmt_print("root(i, i): {value:0.0(12)}\n", FMT(value));
+    string_free(text);
+    num_destroy(&value);
+    num_set_default_prec_bits(saved);
+}
+
 void run_number_readme_example_tests(void)
 {
     number_readme_rational_basic();
@@ -297,4 +311,5 @@ void run_number_readme_example_tests(void)
     number_readme_zeta_pair();
     number_readme_angles();
     number_readme_display_categories();
+    number_readme_general_root();
 }

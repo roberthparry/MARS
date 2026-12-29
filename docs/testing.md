@@ -57,6 +57,12 @@ These optional input checks use the XTEST runtime on the isolated Xvfb display.
 with taps, vertical swipes, horizontal slider drags, cancelled touches, replaced paint
 targets and missing releases. It uses an isolated JavaScriptCore GTK context and skips
 when that optional verification runtime is absent; calculator builds do not link it.
+The same target checks browser keyboard focus, visible-viewport panel placement and
+refreshing an outdated viewer. The native GUI suite separately measures the actual
+function panel with 140 and 96 pixels above the landscape keyboard, requiring Search
+and Use function to remain visible without resizing the calculator or losing the query.
+`make -j1 test_calculator_gui_runtime` checks input-method and renderer preparation
+without opening a display: Broadway selects browser input, while desktop choices remain intact.
 `make -j1 test_calculator_gui_remote` isolates
 the title-bar calculator icon with temporary controller scripts, checking read-only status,
 responsive start/stop, duplicate suppression, diagnostics and completion after closing the parent window.

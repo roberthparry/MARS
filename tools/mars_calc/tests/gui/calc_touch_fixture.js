@@ -48,8 +48,9 @@ class Target {
     fire(type, x = 50, y = 100, identifier = 7) {
         const event = { type, timeStamp: 100, shiftKey: false, ctrlKey: false, altKey: false,
             changedTouches: [{ identifier, target, pageX: x, pageY: y }],
-            preventDefault() {}, stopImmediatePropagation() {} };
+            prevented: false, preventDefault() { this.prevented = true; }, stopImmediatePropagation() {} };
         for (const callback of [...(this.listeners.get(type) || [])]) callback(event);
+        return event;
     }
 }
 
@@ -61,7 +62,17 @@ const remote = { document, surfaces: { 1: { div: surface } }, inputSocket: { rea
     getSurfaceId: touch => touch.target.surfaceId,
     onTouchStart: event => events.push(["start", event.changedTouches[0].pageX, event.changedTouches[0].pageY]),
     onTouchMove: event => events.push(["move", event.changedTouches[0].pageX, event.changedTouches[0].pageY]),
-    onTouchEnd: event => events.push(["end", event.changedTouches[0].pageX, event.changedTouches[0].pageY]),
+    onTouchEnd: event => {
+        remote.updateKeyboardStatus();
+        events.push(["end", event.changedTouches[0].pageX, event.changedTouches[0].pageY]);
+    },
+    updateKeyboardStatus: () => {
+        if (remote.fakeInput && remote.showKeyboardChanged) {
+            remote.showKeyboardChanged = false;
+            if (remote.showKeyboard) remote.fakeInput.focus();
+            else remote.fakeInput.blur();
+        }
+    },
     onMouseWheel: event => events.push(["wheel", event.wheelDelta]) };
 
 function expect(condition, description) {
@@ -75,6 +86,7 @@ function reset() {
     remote.inputSocket.readyState = 1;
 }
 
+installKeyboardEvents(remote);
 installTouchEvents(remote);
 document.fire("touchstart");
 document.fire("touchend");
@@ -162,3 +174,62 @@ remote.onTouchStart = originalStart;
 reset();
 document.fire("touchend");
 expect(events.length === 0 && !inputActive, "a stray release is not forwarded as an unmatched native touch");
+
+reset();
+const keyboard = { style: {}, attributes: {}, focuses: 0, blurs: 0,
+    setAttribute(name, value) { this.attributes[name] = value; },
+    focus() { ++this.focuses; document.activeElement = this; },
+    blur() { ++this.blurs; document.activeElement = null; } };
+remote.fakeInput = keyboard;
+remote.showKeyboard = true;
+remote.showKeyboardChanged = false;
+document.fire("touchstart");
+document.fire("touchend");
+expect(document.activeElement === keyboard && keyboard.focuses === 1 && !remote.showKeyboardChanged,
+    "a tap opens the requested mobile keyboard after its native focus notification was already consumed");
+expect(keyboard.style.left === "0px" && keyboard.style.top === "0px" && keyboard.style.fontSize === "16px" &&
+    keyboard.attributes.autocapitalize === "off" && keyboard.attributes.autocorrect === "off" && !keyboard.spellcheck,
+    "a keyboard input created after frame load is prepared before focusing");
+
+reset();
+keyboard.blur();
+document.fire("touchstart");
+document.fire("touchend");
+expect(document.activeElement === keyboard && keyboard.focuses === 2,
+    "a later tap reopens a dismissed keyboard without requiring a new native focus change");
+
+reset();
+keyboard.blur();
+document.fire("touchstart");
+document.fire("touchmove", 50, 45);
+document.fire("touchend", 50, 45);
+expect(keyboard.focuses === 2 && document.activeElement === null,
+    "scrolling a list does not reopen the keyboard");
+
+reset();
+document.fire("touchstart");
+document.fire("touchcancel");
+expect(keyboard.focuses === 2, "a cancelled tap does not reopen the keyboard");
+
+reset();
+remote.showKeyboard = false;
+document.fire("touchstart");
+document.fire("touchend");
+expect(keyboard.focuses === 2, "calculator keys do not request a keyboard when native text entry is inactive");
+
+reset();
+remote.showKeyboard = true;
+remote.showKeyboardChanged = true;
+remote.updateKeyboardStatus();
+expect(document.activeElement === keyboard, "the native keyboard request still focuses the browser input");
+remote.showKeyboard = false;
+remote.showKeyboardChanged = true;
+remote.updateKeyboardStatus();
+expect(document.activeElement === null, "the native hide request still dismisses the browser input");
+
+reset();
+target.surfaceId = 0;
+const browserInputTap = document.fire("touchstart");
+expect(!browserInputTap.prevented && !inputActive,
+    "browser input outside a native surface keeps its ordinary touch focus behaviour");
+target.surfaceId = 1;

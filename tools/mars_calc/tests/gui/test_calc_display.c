@@ -749,6 +749,12 @@ static bool phone_layouts(calc_display_t *display, calc_t *calculator, GtkWidget
     ok = check(!strcmp(calc_display_input(display), "123.5") && calc_depth(calculator) == 4,
                "Portrait restores the stack allocation without changing pending entry or committed registers") && ok;
     GtkWidget *editor = calc_display_editor(display);
+    char *input_method = NULL;
+    g_object_get(editor, "im-module", &input_method, NULL);
+    ok = check(!g_strcmp0(input_method, "simple") &&
+               (gtk_text_view_get_input_hints(GTK_TEXT_VIEW(editor)) & GTK_INPUT_HINT_INHIBIT_OSK),
+               "Mobile display focus suppresses the phone keyboard while preserving hardware-keyboard editing") && ok;
+    g_free(input_method);
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(editor));
     GtkTextIter start, end;
     gtk_text_buffer_get_bounds(buffer, &start, &end);
@@ -789,6 +795,11 @@ static bool phone_layouts(calc_display_t *display, calc_t *calculator, GtkWidget
                "Horizontal mobile entry drags pan the shared display without selecting or changing text") && ok;
     g_object_unref(controllers);
     calc_display_set_phone(display, false);
+    input_method = NULL;
+    g_object_get(editor, "im-module", &input_method, NULL);
+    ok = check(!input_method && gtk_text_view_get_input_hints(GTK_TEXT_VIEW(editor)) == GTK_INPUT_HINT_NONE,
+               "Returning to desktop restores its normal display input method and keyboard policy") && ok;
+    g_free(input_method);
     gtk_widget_remove_css_class(window, "phone");
     gtk_text_buffer_get_bounds(buffer, &start, &end);
     gtk_text_buffer_select_range(buffer, &end, &start);

@@ -3,9 +3,10 @@
  * @brief Execute the served calculator's real touch handler against controlled browser event fixtures.
  *
  * Reads the maintained viewer and gesture fixtures with the file module, then evaluates the original
- * handler in an isolated JavaScriptCore context. Touch sequences check taps, swipes, repaint-retargeted
- * releases and recovery without a network server, GPU or browser profile. JavaScriptCore is an optional
- * verification runtime loaded dynamically; neither the calculator nor ordinary controller tests require it.
+ * handlers in an isolated JavaScriptCore context. Touch sequences check taps, swipes, repaint-retargeted
+ * releases, mobile keyboard focus and unobscured panel geometry without a network server, GPU or browser profile.
+ * JavaScriptCore is an optional verification runtime loaded dynamically; neither the calculator nor ordinary
+ * controller tests require it.
  */
 #include <dlfcn.h>
 #include <glib-object.h>
@@ -29,7 +30,9 @@ static string_t *read_source(const char *name)
 /* Exercise the maintained browser handler rather than a reimplementation of its gesture decisions. */
 int main(int argc, char **argv)
 {
-    if (argc != 3) return 2;
+    bool viewport = argc == 4 && !strcmp(argv[3], "--viewport");
+    bool version = argc == 4 && !strcmp(argv[3], "--version");
+    if (argc != 3 && !viewport && !version) return 2;
     void *runtime = dlopen("libjavascriptcoregtk-6.0.so.1", RTLD_NOW | RTLD_LOCAL);
     if (!runtime) {
         fputs("SKIP: Optional JavaScriptCore GTK runtime is unavailable\n", stderr);
@@ -42,12 +45,27 @@ int main(int argc, char **argv)
     char *(*value_text)(gpointer) = dlsym(runtime, "jsc_value_to_string");
     if (!create || !evaluate || !exception || !exception_text || !value_text) return 2;
     string_t *page = read_source(argv[1]), *script = read_source(argv[2]);
-    const char *start = page ? strstr(string_c_str(page), "        function installTouchEvents(remote) {") : NULL;
-    const char *end = start ? strstr(start, "\n        function layoutCalculator() {") : NULL;
+    const char *begin_marker = version ? "        function viewerUpdateNeeded(revision) {" :
+                               viewport ? "        function installCoordinates(remote) {" :
+                                          "        function installKeyboardEvents(remote) {";
+    const char *end_marker = version ? "\n        function showStatus(message) {" :
+                             viewport ? "\n        function installKeyboardEvents(remote) {" :
+                                        "\n        function layoutCalculator() {";
+    const char *start = page ? strstr(string_c_str(page), begin_marker) : NULL;
+    const char *end = start ? strstr(start, end_marker) : NULL;
     bool ok = script && start && end && string_append_cstr(script, "\n") >= 0 &&
               string_append_bytes(script, start, (size_t)(end - start)) >= 0;
     gpointer context = ok ? create() : NULL;
-    gpointer result = context ? evaluate(context, string_c_str(script), -1) : NULL;
+    const char *body = page ? strstr(string_c_str(page), "<script>") : NULL;
+    const char *body_end = body ? strstr(body, "</script>") : NULL;
+    string_t *syntax = context && body_end ? string_new_with("function check_viewer_syntax() {\n") : NULL;
+    bool parsed = syntax && string_append_bytes(syntax, body + 8, (size_t)(body_end - body - 8)) >= 0 &&
+                  string_append_cstr(syntax, "\n}") >= 0;
+    gpointer checked = parsed ? evaluate(context, string_c_str(syntax), -1) : NULL;
+    parsed = checked && !exception(context);
+    if (checked) g_object_unref(checked);
+    string_free(syntax);
+    gpointer result = parsed ? evaluate(context, string_c_str(script), -1) : NULL;
     gpointer error = context ? exception(context) : NULL;
     if (error) {
         char *message = exception_text(error);

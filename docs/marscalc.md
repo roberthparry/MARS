@@ -754,6 +754,8 @@ Functions move back into **ƒ(x)** whenever their buttons are hidden; aliases
 follow the same rule.
 The nth-root button reads **ⁿ√x** in Infix and **ˣ√y** in RPN, where Y is the
 radicand and X is the root order. For example, **27 → Enter → 3 → ˣ√y** gives **3**.
+The order may also be a finite, non-zero fraction, negative number or complex value.
+The calculator selects the principal root, using `exp(ln(y)/x)` for a non-zero radicand.
 
 The next four shortcuts provide **φ** (golden ratio), **γ**
 (Euler–Mascheroni), **G** (Catalan) and **ζ(3)** (Apéry). Infix inserts their
@@ -1460,10 +1462,22 @@ Choose an article to read it, or use Back to article to keep the current one. Se
 also filters this list. The selected article scrolls independently.
 Touch gestures scroll the mobile stack, answer and Help instead of highlighting text.
 Horizontal drags pan a long displayed value; entry fields still accept typing and caret
-placement. Use Copy for a value. Wider Help illustrations stay inside the topic's scroll
+placement. Tapping the calculator display or scrolling its values does not open the phone
+keyboard; use the calculator keys for number entry. Search and editable settings fields
+open the phone keyboard when tapped. Tap those fields again to reopen it after dismissing
+it. Swiping a list continues scrolling. A connected hardware keyboard can still type in
+the calculator display. Use Copy for a value.
+When the phone keyboard is open, function and settings panels move into the visible
+space above it. In short landscape views, Search and **Use function** share a row
+above the scrolling results. Dismissing the keyboard restores their normal layout.
+The served page checks for viewer updates when reopened. If an older Home Screen
+shortcut keeps showing the previous layout, replace it once using the current page.
+Wider Help illustrations stay inside the topic's scroll
 area rather than enlarging the screen. Desktop text selection remains available.
 The close button returns to your calculation. Reopening Help keeps your place.
 The served calculator suppresses tooltips so they cannot cover the touch keys.
+Its text fields use browser keyboard input, including function search, Help search
+and editable settings, independently of the PC's desktop input method.
 In a local full-repository desktop build, click the calculator icon at the top left
 to start or stop configured iPhone access. An outline indicates that access is running;
 the tooltip shows the next action or an error. There is no separate phone button.
@@ -1586,6 +1600,10 @@ Run `make -j1 test_calculator` for the native controller tests and README exampl
 Run `make -j1 test_calculator_gui` for real pointer/keyboard checks, including
 settings dismissal, session restoration, Enter, Undo and Redo after reopening, failed-save
 recovery, desktop icon notifications and stable dock icon identity across skin changes.
+`make -j1 test_calculator_gui_runtime` checks browser input-method selection and
+desktop renderer settings without opening a display or reading saved calculations.
+The GUI smoke check allows up to two seconds for asynchronous font matching to finish
+before requiring all tracked GUI objects, including the font map, to be released.
 The repeat-launch check uses a private D-Bus session and runtime directory. Its bus
 configuration excludes host service activation, keeping desktop portals and their
 background writers outside the fixture and its cleanup.

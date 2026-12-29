@@ -114,9 +114,9 @@ three double-precision coordinates. Addition, subtraction, multiplication,
 division, negation, absolute value, squares, sine, cosine, tangent, cotangent,
 secant, cosecant, exponential, natural
 and common logarithms, and inverse cosine have guarded fast implementations.
-General powers use the positive real branch; square, cube and constant
-positive-integer-order roots are also supported for positive radicands.
-Non-positive bases or radicands, variable or unsupported root orders,
+General powers use the positive real branch; square, cube and general
+real-order roots are also supported for positive radicands and non-zero orders.
+Non-positive bases or radicands, non-real root orders,
 unsupported operations, non-finite intermediates, large trig
 arguments and excessive propagated round-off request ordinary native evaluation.
 Coordinate conversion and operation round-off are included in the guards. These
@@ -477,8 +477,8 @@ including square roots, cube roots, integer-order roots and their reciprocals.
 Root notation uses the same rule as fractional powers. Half-integer gamma factors
 remain exact multiples of $\sqrt{\pi}$; other non-integer gamma factors stay
 symbolic. Fractional powers remain explicit when rewriting them as roots could
-change the principal complex branch. General root orders must be known integers
-greater than one; supplied constant order bindings are accepted.
+change the principal complex branch. The transform rules for integer-order roots
+require a known integer greater than one; supplied constant order bindings are accepted.
 The rules also cover
 linear combinations and source-independent factors, symbolic affine
 exponentials, sine and cosine with symbolic affine arguments, including complex
@@ -2937,16 +2937,19 @@ All functions return owning handles.
 - `expr_t *expr_lg(const expr_t *expr)` — shorthand for `expr_log10(expr)`; it constructs the same common-logarithm
   operation
 - `expr_t *expr_sqrt(const expr_t *expr)` — the single-valued principal square root. For complex `z`, MARS defines
-  it as `exp(Log(z)/2)`, with the principal argument in `(-pi, pi]`. Thus the real part is non-negative and a value
+  it as `exp(ln(z)/2)`, with the principal argument in `(-pi, pi]`. Thus the real part is non-negative and a value
   on the negative real axis has a positive imaginary square root.
 - `expr_t *expr_cubrt(const expr_t *expr)` — the single-valued principal cube root.
-- `expr_t *expr_root(const expr_t *expr, const expr_t *order)` — the single-valued principal integer-order root;
-  `order` must evaluate to an integer greater than one.
-- Symbolic differentiation supports both functions. For constant integer `n`,
-  `d(root(u,n))/dx = root(u,n)u'/(nu)`, and `cubrt(u)` uses the corresponding `n = 3` rule. Reverse-mode
+- `expr_t *expr_root(const expr_t *expr, const expr_t *order)` — the single-valued principal root;
+  `order` can evaluate to any finite, non-zero real or complex value. Its value for a non-zero radicand is
+  `exp(ln(expr)/order)` with the principal natural logarithm; zero and non-finite orders are domain errors.
+- Symbolic differentiation supports both functions. For constant non-zero `n`, the coefficient
+  `root(u,n)/(n*u)` multiplies the derivative of `u`; `cubrt(u)` uses the corresponding `n = 3` rule. Reverse-mode
   differentiation uses the same local derivatives.
-- Symbolic integration recognises affine radicands: for constant integer `n > 1` and constant non-zero `u'`,
-  `integral(root(u,n),x) = n*u*root(u,n)/((n+1)u')`; `cubrt(u)` is the `n = 3` case.
+- Symbolic integration recognises affine radicands `u=a*x+b` with constant non-zero `a`.
+  For constant finite `n` other than zero and minus one, the primitive is
+  `(n/(a*(n+1)))*u*root(u,n)` on a continuous principal branch.
+  `cubrt(u)` is the `n = 3` case. Order minus one uses `ln(u)/a`.
 - Explicit `z^(1/n)` syntax denotes the complete family of `n` roots. MARS Lab displays every member of the family;
   for example, `(3+4i)^(1/2)` displays `{ 2+i, -2-i }`, while `sqrt(3+4i)` displays only `2+i`. Numeric evaluation
   of the underlying power node uses the principal member when a scalar value is required. MARS Lab also retains the
@@ -2975,7 +2978,8 @@ inside the radical. A multiplication
 dot separates a preceding factor from an indexed radical so that its index cannot
 be mistaken for that factor's exponent. Literal indices from 2 to `INT_MAX` use
 this notation; symbolic or larger indices retain `root(value, order)`. Numeric
-root evaluation itself requires an integer index in the range 2 to `INT_MAX`.
+root evaluation accepts any finite, non-zero real or complex order, independently
+of the notation used to display it.
 These are principal **complex** roots, not the real-only odd-root convention.
 Explicit fractional powers retain their complete-root-family meaning and are
 not rewritten as principal radicals. Function output retains `cubrt`/`root`,

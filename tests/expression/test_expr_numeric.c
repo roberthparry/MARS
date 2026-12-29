@@ -17,6 +17,43 @@
 #include "test_database.h"
 #include "test_expr.h"
 
+static void general_root_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    size_t saved = num_get_default_prec_bits();
+    bool prepared = num_set_default_prec_bits(row->precision) == 0;
+    NUM_SCOPE(scope);
+    expr_bindings_t *bindings = NULL;
+    expr_t *expression = expr_from_text(row->input, &bindings);
+    expr_t *expected = expr_from_text(row->expected, NULL);
+    expr_t *variable = bindings ? expr_bindings_get(bindings, "x") : NULL;
+    bool derivative = !strcmp(string_c_str(row->operation), "root_derivative");
+    bool integral = !strcmp(string_c_str(row->operation), "root_integral");
+    expr_t *primitive = integral && variable ? expr_integrate(expression, variable) : NULL;
+    expr_t *evaluated = integral ? primitive && !expr_contains_integral_operation(primitive) ?
+        expr_create_deriv(primitive, variable) : NULL :
+        derivative && variable ? expr_create_deriv(expression, variable) : expr_clone(expression);
+    number_t got = evaluated ? expr_eval(evaluated) : NUM_NAN;
+    number_t want = expected ? expr_eval(expected) : NUM_NAN;
+    number_t difference = num_sub(got, want), error = num_abs(difference), magnitude = num_abs(want);
+    number_t unit = num_ldexp(NUM_ONE, -(int)row->precision + 12);
+    number_t tolerance = num_mul(unit, num_gt(magnitude, NUM_ONE) ? magnitude : NUM_ONE);
+    bool ok = prepared && expression && expected && evaluated && num_is_finite(got) && num_le(error, tolerance);
+    if (!ok) {
+        string_t *text = num_to_string(got);
+        fprintf(stderr, "%s: %s -> %s; expected %s\n", string_c_str(row->name), string_c_str(row->input),
+                text ? string_c_str(text) : "invalid", string_c_str(row->expected));
+        string_free(text);
+    }
+    TEST_ASSERT_TRUE(ok, "general root evaluation and calculus preserve the principal complex branch");
+    expr_free(evaluated);
+    expr_free(primitive);
+    expr_free(expected);
+    expr_free(expression);
+    expr_bindings_free(bindings);
+    num_set_default_prec_bits(saved);
+}
+
 static void numeric_row(const void *data)
 {
     const test_database_case_t *row = data;
@@ -160,6 +197,7 @@ static void differentiability_row(const void *data)
 
 void test_expr_numeric_callables(void)
 {
+    test_run_database_cases(__FILE__, __LINE__, "expression.general_root", NULL, general_root_row);
     test_run_database_cases(__FILE__, __LINE__, "expression.differentiability", NULL, differentiability_row);
     test_run_database_cases(__FILE__, __LINE__, "expression.numeric_callables", NULL, numeric_row);
     test_run_database_cases(__FILE__, __LINE__, "expression.numeric_rendering", NULL, render_row);

@@ -118,6 +118,16 @@ static void expect_response(const char *route, const char *payload, unsigned exp
     TEST_ASSERT_TRUE(ok, "native endpoint returns the expected status and field");
 }
 
+static void test_lab_extra_general_root(void)
+{
+    expect_response("/eval", "{\"expression\":\"root(i,i)\",\"precision\":100}",
+                    200u, "value", "4.810477380965351");
+    expect_response("/eval", "{\"expression\":\"root(64,3/2)\",\"precision\":100}",
+                    200u, "value", "16");
+    expect_response("/function-run", "{\"source\":\"output(root(i,i)).\",\"precision\":100}",
+                    200u, "output", "4.810477380965351");
+}
+
 static void test_lab_extra_expression(void)
 {
     expect_response("/eval", "{\"expression\":\"{ x^2 | x=3 }\",\"precision\":40}", 200u, "value", "9");
@@ -3903,6 +3913,7 @@ static void test_lab_extra_equation_greek_binding(void)
 /* Register each case independently so test_config can select or suppress it. */
 void test_lab_evaluation_extra_cases(void)
 {
+    TEST_RUN_IN_GROUP(test_lab_extra_general_root, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_extra_plot, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_extra_integral_curve_slices, tests, NULL);
     TEST_RUN_IN_GROUP(test_lab_extra_surface, tests, NULL);

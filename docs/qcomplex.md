@@ -1013,12 +1013,12 @@ These comparisons use the latest completed observation for each case from run 41
 | log10 | 2.345678+0.125i | 106 bits | 1.1 µs | 14.2 µs | — | 410 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
 | mul | 0.7+0.125i, 0.7+0.125i | 106 bits | 58.9 ns | 343.5 ns | — | 410 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
 | neg | 0.7+0.125i | 106 bits | 6.7 ns | 67.6 ns | 0.100× | 410 | 7/7 | MPC 1.3.1; direct |
-| pow | 1.23456789+0.125i, 3.5+0.125i | 106 bits | 2.6 µs | 17.3 µs | — | 410 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| pow_integer | 1.23456789+0.125i, 3 | 106 bits | 127.4 ns | 1.3 µs | 0.100× | 410 | 7/7 | MPC 1.3.1; direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 106 bits | 4.3 µs † | 29.2 µs | — | 412 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| pow_integer | 1.23456789+0.125i, 3 | 106 bits | 189.9 ns | 1.6 µs | 0.119× | 412 | 7/7 | MPC 1.3.1; direct |
 | sin | 0.567+0.125i | 106 bits | 1.6 µs | 8.6 µs | — | 410 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
 | sinh | 0.7+0.125i | 106 bits | 1.8 µs | 4.7 µs | — | 410 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
 | sqr | 0.7+0.125i | 106 bits | 50.5 ns | 361.6 ns | — | 410 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| sqrt | 1.23456789+0.125i | 106 bits | 412.1 ns | 674.1 ns | 0.611× | 410 | 7/7 | MPC 1.3.1; direct |
+| sqrt | 1.23456789+0.125i | 106 bits | 486.3 ns | 757.2 ns | 0.642× | 411 | 7/7 | MPC 1.3.1; direct |
 | sub | 0.7+0.125i, 0.7+0.125i | 106 bits | 17.7 ns | 76.8 ns | 0.231× | 410 | 7/7 | MPC 1.3.1; direct |
 | tan | 0.7+0.125i | 106 bits | 1.8 µs | 21.4 µs | 0.084× | 410 | 7/7 | MPC 1.3.1; direct |
 | tanh | 0.7+0.125i | 106 bits | 2.1 µs | 26.1 µs | — | 410 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
@@ -1030,6 +1030,8 @@ Each row above uses both timings from its stated run. Source fingerprints identi
 | Run | Started (UTC) | MARS library SHA-256 | MARS worker SHA-256 | Reference worker SHA-256 |
 |---:|---|---|---|---|
 | 410 | 2026-12-28T17:25:06.433Z | `dfd5d1c56ac1abe3efb03bc4e491e1e607e878176df90effb59df0ca30c19c9c` | `fe5ebe013d00f41b6f53c6e9d93dbce1e142660edc2ab66abdd6b6b67c371e2f` | `61c26fea7b037f8dca5903aeb3c41905e8e36d987ef4ef5adec682920057626a` |
+| 411 | 2026-12-29T17:47:10.206Z | `314d5e700336b91c87b38529ca3b543270a9e06593cc2145aafa4c657dfef34c` | `e919559748412b9151f2c2c89b0d9a444edef9df950d358e227c1279a351b4fe` | `a854143d5cae91e2d611662b4e93e335e9226c471d28bfe2309338efb2c100f8` |
+| 412 | 2026-12-29T17:48:04.515Z | `314d5e700336b91c87b38529ca3b543270a9e06593cc2145aafa4c657dfef34c` | `e919559748412b9151f2c2c89b0d9a444edef9df950d358e227c1279a351b4fe` | `a854143d5cae91e2d611662b4e93e335e9226c471d28bfe2309338efb2c100f8` |
 
 <!-- MARS-BENCHMARKS:END -->
 
