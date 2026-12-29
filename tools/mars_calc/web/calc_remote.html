@@ -140,7 +140,34 @@
 
         function installTouchEvents(remote) {
             let active;
+            let releaseTimer;
             const options = { capture: true, passive: false };
+            const types = ["touchmove", "touchend", "touchcancel"];
+            function releaseCapture() {
+                if (active) {
+                    for (const type of types) active.target.removeEventListener(type, forward, true);
+                }
+                clearTimeout(releaseTimer);
+                active = undefined;
+                inputActive = false;
+                scheduleLayout();
+            }
+            function watchRelease() {
+                clearTimeout(releaseTimer);
+                releaseTimer = setTimeout(() => bridge.cancelTouch(), 5000);
+            }
+            function scroll(event, touch, distance) {
+                active.scrollY += distance;
+                const steps = Math.min(8, Math.floor(Math.abs(active.scrollY) / 24));
+                const direction = Math.sign(active.scrollY);
+                for (let i = 0; i < steps; ++i) {
+                    remote.onMouseWheel({ target: active.surface, pageX: touch.pageX, pageY: touch.pageY,
+                        timeStamp: event.timeStamp, wheelDelta: -120 * direction, detail: 0,
+                        shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, altKey: event.altKey,
+                        preventDefault: () => {}, stopPropagation: () => {} });
+                }
+                active.scrollY -= steps * 24 * direction;
+            }
             function nativeEvent(event, touch, surface) {
                 const changes = [{ identifier: touch.identifier, target: surface,
                     pageX: touch.pageX, pageY: touch.pageY }];
@@ -150,38 +177,56 @@
                     preventDefault: () => {} };
             }
             function forward(event) {
-                if (!active) return;
-                const touch = [...event.changedTouches].find(item => item.identifier === active.id);
-                if (!touch) return;
                 event.preventDefault();
                 event.stopImmediatePropagation();
+                if (!active) return;
+                const touch = [...event.changedTouches].find(item => item.identifier === active.id);
+                if (!touch) {
+                    if (event.type === "touchcancel") bridge.cancelTouch();
+                    return;
+                }
+                watchRelease();
                 const native = nativeEvent(event, touch, active.surface);
-                if (event.type === "touchmove") {
-                    remote.onTouchMove(native);
-                } else {
-                    if (event.type === "touchcancel") {
-                        native.changedTouches[0].pageX = -1000;
-                        native.changedTouches[0].pageY = -1000;
+                try {
+                    if (event.type === "touchmove") {
+                        const dx = touch.pageX - active.startX;
+                        const dy = touch.pageY - active.startY;
+                        if (!active.scrolling && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+                            native.changedTouches[0].pageX = -1000;
+                            native.changedTouches[0].pageY = -1000;
+                            remote.onTouchEnd(native);
+                            active.scrolling = true;
+                            active.scrollY = active.startY - active.lastY;
+                        }
+                        if (active.scrolling) scroll(event, touch, active.lastY - touch.pageY);
+                        else remote.onTouchMove(native);
+                        active.lastY = touch.pageY;
+                    } else {
+                        if (event.type === "touchcancel") {
+                            native.changedTouches[0].pageX = -1000;
+                            native.changedTouches[0].pageY = -1000;
+                        }
+                        if (!active.scrolling) remote.onTouchEnd(native);
+                        releaseCapture();
                     }
-                    remote.onTouchEnd(native);
-                    for (const type of ["touchmove", "touchend", "touchcancel"])
-                        active.target.removeEventListener(type, forward, true);
-                    active = undefined;
-                    inputActive = false;
-                    scheduleLayout();
+                } catch (_) {
+                    bridge.cancelTouch();
+                    retryLayout();
                 }
             }
             bridge.cancelTouch = () => {
-                if (!active) return;
-                if (connected()) {
-                    remote.onTouchEnd(nativeEvent({ timeStamp: performance.now() },
-                        { identifier: active.id, pageX: -1000, pageY: -1000 }, active.surface));
+                try {
+                    if (active && connected() && !active.scrolling) {
+                        remote.onTouchEnd(nativeEvent({ timeStamp: performance.now() },
+                            { identifier: active.id, pageX: -1000, pageY: -1000 }, active.surface));
+                    }
+                } catch (_) {
+                    // A repaint or disconnected frame may already have discarded the original surface.
+                } finally {
+                    releaseCapture();
                 }
-                for (const type of ["touchmove", "touchend", "touchcancel"])
-                    active.target.removeEventListener(type, forward, true);
-                active = undefined;
-                inputActive = false;
             };
+            for (const type of types) remote.document.addEventListener(type, forward, options);
             remote.document.addEventListener("touchstart", event => {
                 event.preventDefault();
                 event.stopImmediatePropagation();
@@ -189,12 +234,20 @@
                 const touch = event.changedTouches[0];
                 const surface = remote.surfaces[remote.getSurfaceId(touch)];
                 if (!surface) return;
-                active = { id: touch.identifier, target: touch.target, surface: surface.div };
+                active = { id: touch.identifier, target: touch.target, surface: surface.div,
+                    startX: touch.pageX, startY: touch.pageY, lastY: touch.pageY, scrollY: 0, scrolling: false };
                 inputActive = true;
                 // GTK replaces paint nodes during a press, so release stays attached to the original target.
-                for (const type of ["touchmove", "touchend", "touchcancel"])
+                for (const type of types) {
                     active.target.addEventListener(type, forward, options);
-                remote.onTouchStart(nativeEvent(event, touch, surface.div));
+                }
+                watchRelease();
+                try {
+                    remote.onTouchStart(nativeEvent(event, touch, surface.div));
+                } catch (_) {
+                    bridge.cancelTouch();
+                    retryLayout();
+                }
             }, options);
         }
 
@@ -244,9 +297,15 @@
                 status.hidden = true;
                 presentSurface(main, 0, 0, 1);
                 for (const popup of visible.filter(surface => surface !== main)) {
-                    const popupScale = Math.min(1, (main.width - 16) / popup.width, (main.height - 16) / popup.height);
-                    const x = Math.max(8, Math.min(popup.x - main.x, main.width - popup.width * popupScale - 8));
-                    const y = Math.max(8, Math.min(popup.y - main.y, main.height - popup.height * popupScale - 8));
+                    // A native window matching the calculator's viewport fills it, including its own close control.
+                    const fullScreen = popup.width >= main.width && popup.height >= main.height;
+                    const inset = fullScreen ? 0 : 8;
+                    const popupScale = Math.min(1, (main.width - 2 * inset) / popup.width,
+                        (main.height - 2 * inset) / popup.height);
+                    const x = fullScreen ? 0 : Math.max(inset,
+                        Math.min(popup.x - main.x, main.width - popup.width * popupScale - inset));
+                    const y = fullScreen ? 0 : Math.max(inset,
+                        Math.min(popup.y - main.y, main.height - popup.height * popupScale - inset));
                     presentSurface(popup, x, y, popupScale);
                 }
             }
@@ -306,6 +365,7 @@
         if (window.visualViewport) window.visualViewport.addEventListener("resize", viewportChanged);
         document.addEventListener("visibilitychange", () => {
             bridge.cancelTouch();
+            inputActive = false;
             if (document.visibilityState !== "visible") {
                 if (bridge.controller) bridge.controller.abort();
                 const remote = calculator.contentWindow;

@@ -1454,6 +1454,15 @@ entry mode, angle mode, Help and settings move into a compact panel beside the
 display. Rotating back restores the portrait title bar and its controls.
 Settings, Help and About fit independently of the keypad, so opening a panel
 does not shrink the calculator. About and Credits follow the selected skin.
+On a phone, Help replaces the calculator across the available screen in portrait
+and landscape. Topics opens a full-screen list of articles with large touch targets.
+Choose an article to read it, or use Back to article to keep the current one. Search
+also filters this list. The selected article scrolls independently.
+Touch gestures scroll the mobile stack, answer and Help instead of highlighting text.
+Horizontal drags pan a long displayed value; entry fields still accept typing and caret
+placement. Use Copy for a value. Wider Help illustrations stay inside the topic's scroll
+area rather than enlarging the screen. Desktop text selection remains available.
+The close button returns to your calculation. Reopening Help keeps your place.
 The served calculator suppresses tooltips so they cannot cover the touch keys.
 In a local full-repository desktop build, click the calculator icon at the top left
 to start or stop configured iPhone access. An outline indicates that access is running;

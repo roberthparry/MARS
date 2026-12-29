@@ -74,6 +74,7 @@ ifeq ($(CALC_PHONE_SERVER),1)
 CALC_GUI_SRCS += tools/mars_calc/src/calc_remote.c
 CALC_GUI_CPPFLAGS := -DMARS_CALC_PHONE_SERVER
 CALC_GUI_REMOTE_CHECK := test_calculator_gui_remote
+CALC_GUI_TOUCH_CHECK := test_calculator_gui_touch
 endif
 CALC_CORE_OBJS := $(patsubst tools/mars_calc/src/%.c,$(CALC_BUILD_DIR)/%.o,$(CALC_CORE_SRCS))
 CALC_GUI_OBJS := $(patsubst tools/mars_calc/src/%.c,$(CALC_BUILD_DIR)/%.o,$(CALC_GUI_SRCS))
@@ -99,6 +100,7 @@ CALC_TEST_HEADERS := $(wildcard tools/mars_calc/tests/*.h)
 CALC_GUI_INPUT_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_settings_input
 CALC_GUI_APPLICATION_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_application
 CALC_GUI_HELP_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_help
+CALC_GUI_TOUCH_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_touch
 CALC_GUI_SOUND_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_sound
 CALC_GUI_SOUND_OUTPUT_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_sound_output
 CALC_GUI_DISPLAY_TEST := $(CALC_BUILD_DIR)/tests/gui/test_calc_display
@@ -379,6 +381,23 @@ $(CALC_GUI_HELP_TEST): tools/mars_calc/tests/gui/test_calc_help.c $(CALC_CORE_OB
 	    $(CALC_PRECISION_OBJ) \
 	    $(MARSNUM_STATIC_LIB) $(MARSNUM_LDLIBS) $(CALC_GTK_LIBS) -o $@
 
+ifeq ($(CALC_PHONE_SERVER),1)
+$(CALC_GUI_TOUCH_TEST): tools/mars_calc/tests/gui/test_calc_touch.c $(MARSNUM_STATIC_LIB)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(INCLUDES) $(CALC_GTK_CFLAGS) $< $(MARSNUM_STATIC_LIB) \
+	    $(MARSNUM_LDLIBS) $(CALC_GTK_LIBS) -ldl -o $@
+
+.PHONY: test_calculator_gui_touch
+test_calculator_gui_touch: $(CALC_GUI_TOUCH_TEST)
+	@$(CALC_VERIFY_ENV) "$(CALC_GUI_TOUCH_TEST)" tools/mars_calc/web/calc_remote.html \
+	    tools/mars_calc/tests/gui/calc_touch_fixture.js; result=$$?; \
+	if [ "$$result" -ne 77 ]; then exit "$$result"; fi
+else
+.PHONY: test_calculator_gui_touch
+test_calculator_gui_touch:
+	@printf '%s\n' 'Served touch viewer checks are excluded from this build.'
+endif
+
 $(CALC_HELP_CAPTURE): tools/mars_calc/tools/capture_calc_help.c $(CALC_CORE_OBJS) $(CALC_HELP_OBJS) \
     $(CALC_HEADERS) $(MARSNUM_STATIC_LIB) $(CALC_PRECISION_OBJ) $(CALC_ASSETS)/.ready
 	@mkdir -p $(@D)
@@ -447,7 +466,7 @@ calculator-infix-image calculator-infix-square-image: $(CALC_HELP_CAPTURE)
 
 # A private D-Bus session also needs a private runtime directory to isolate activated desktop portals.
 test_calculator_gui: calculator $(CALC_GUI_INPUT_TEST) $(CALC_GUI_APPLICATION_TEST) $(CALC_GUI_HELP_TEST) $(CALC_GUI_SOUND_TEST) \
-    $(CALC_GUI_SOUND_OUTPUT_TEST) $(CALC_GUI_DISPLAY_TEST) $(CALC_GUI_REMOTE_CHECK)
+    $(CALC_GUI_SOUND_OUTPUT_TEST) $(CALC_GUI_DISPLAY_TEST) $(CALC_GUI_REMOTE_CHECK) $(CALC_GUI_TOUCH_CHECK)
 	@set -eu; calc_gui_dir=$$(mktemp -d); \
 	    trap 'rm -rf "$$calc_gui_dir"' EXIT; \
 	    $(INSTALL) -d "$$calc_gui_dir/share/applications"; \

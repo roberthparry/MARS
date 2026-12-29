@@ -49,7 +49,15 @@ one complete old or new state, including Redo. Interruption fixtures use SIGKILL
 the selected save boundary, so no exit handler can repair an unfinished save.
 `make -j1 test_calculator_gui` additionally
 checks actual Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y input, native Help and a saved Undo followed
-by Redo in a newly launched process. `make -j1 test_calculator_gui_remote` isolates
+by Redo in a newly launched process. Mobile Help checks use real pointer clicks and wheel
+scrolling to reach every topic, including the last and the currently selected topic.
+The topic picker must stay within the Help window rather than create a popup surface.
+These optional input checks use the XTEST runtime on the isolated Xvfb display.
+`make -j1 test_calculator_gui_touch` exercises the served page's original touch handler
+with taps, vertical swipes, horizontal slider drags, cancelled touches, replaced paint
+targets and missing releases. It uses an isolated JavaScriptCore GTK context and skips
+when that optional verification runtime is absent; calculator builds do not link it.
+`make -j1 test_calculator_gui_remote` isolates
 the title-bar calculator icon with temporary controller scripts, checking read-only status,
 responsive start/stop, duplicate suppression, diagnostics and completion after closing the parent window.
 It checks the default configuration path and an explicit path containing spaces and shell
