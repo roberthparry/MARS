@@ -34,7 +34,7 @@ now += 220;
 size = calculatorSize({ width: 800, height: 400 }, true);
 const scale = Math.min(viewport.clientWidth / size.width, viewport.clientHeight / size.height);
 expect(size.height === 400 && Math.abs(size.width * scale - viewport.clientWidth) < 1,
-    "a native minimum height widens the calculator to reclaim the gap beside its landscape controls");
+    "a native minimum height widens the calculator to fill the landscape viewport");
 
 bridge.desired = size;
 expect(JSON.stringify(calculatorSize(size, true)) === JSON.stringify(size),

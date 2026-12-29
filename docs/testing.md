@@ -59,7 +59,7 @@ targets and missing releases. It uses an isolated JavaScriptCore GTK context and
 when that optional verification runtime is absent; calculator builds do not link it.
 The same target checks browser keyboard focus, visible-viewport panel placement and
 refreshing an outdated viewer. It also checks that native height constraints do not
-leave unused space beside the landscape controls and that rotation restores portrait
+leave unused horizontal space in landscape and that rotation restores portrait
 dimensions. The native display checks measure useful decimal-digit capacity and verify
 that four registers, including a two-line complex X value, remain fully visible.
 Set `MARS_CALCULATOR_DISPLAY_IMAGES` to an existing directory when running the native

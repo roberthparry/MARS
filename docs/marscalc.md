@@ -1454,11 +1454,11 @@ count. The phone buttons have larger touch targets than the desktop steps.
 A browser display host can resize the native window as the phone rotates,
 without adding Fit, View or zoom controls to the calculator. The function and
 settings menus scroll within the
-phone viewport. Landscape hides the title bar and keeps all four keypad rows below
-the stack and answer. Precision steps, entry mode, angle mode, Help and settings
-move into a compact panel beside the
-display. The landscape view fills the available safe width, including on short
-screens. Rotating back restores the portrait title bar and its controls.
+phone viewport. Landscape hides the title bar and its controls, giving the stack
+and answer the same full width as the four keypad rows. Rotate to portrait to
+change precision, entry mode or angle mode, or to open Help and settings.
+The landscape view fills the available safe width, including on short screens.
+Rotating back restores the portrait title bar and its controls.
 Settings, Help and About fit independently of the keypad, so opening a panel
 does not shrink the calculator. About and Credits follow the selected skin.
 On a phone, Help replaces the calculator across the available screen in portrait

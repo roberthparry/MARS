@@ -344,7 +344,7 @@
         }
 
         function calculatorSize(main, landscape) {
-            // A native height minimum must not leave unused space beside the landscape controls.
+            // A native height minimum must not leave unused horizontal space in landscape.
             if (landscape && bridge.desired && sizeMatches(main, bridge.desired) &&
                 main.height > bridge.desired.height + 2) {
                 const candidate = bridge.landscapeHeightCandidate;
