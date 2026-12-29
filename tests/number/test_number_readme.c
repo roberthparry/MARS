@@ -282,6 +282,7 @@ void example_number_certified_constants(void)
                      "README named constants produce the complete documented output");
 }
 
+/* README example: the complete imaginary-order root programme in docs/number.md. */
 static void number_readme_general_root(void)
 {
     size_t saved = num_get_default_prec_bits();
@@ -290,7 +291,8 @@ static void number_readme_general_root(void)
     string_t *text = fmt_string("root(i, i): {value:0.0(12)}\n", FMT(value));
     TEST_ASSERT_TRUE(text && !strcmp(string_c_str(text), "root(i, i): 4.810477380965\n"),
                      "README imaginary-order root produces the documented principal value");
-    fmt_print("root(i, i): {value:0.0(12)}\n", FMT(value));
+    int bytes = fmt_print("root(i, i): {value:0.0(12)}\n", FMT(value));
+    TEST_ASSERT_TRUE(bytes == (int)strlen("root(i, i): 4.810477380965\n"), "README root output byte count");
     string_free(text);
     num_destroy(&value);
     num_set_default_prec_bits(saved);

@@ -1159,9 +1159,10 @@ INSERT OR IGNORE INTO expression_cases(name, operation, input, expected) VALUES
     ('sample_negative_principal_root_fallback', 'real_sample', '{root(x,5) | x=-0.37}', 'fallback'),
     ('sample_zero_principal_root_fallback', 'real_sample', '{root(x,5) | x=0}', 'fallback'),
     ('sample_negative_cube_root_fallback', 'real_sample', '{cubrt(x) | x=-0.37}', 'fallback'),
-    ('sample_variable_root_order_fallback', 'real_sample', '{root(x,y) | x=0.37,y=5}', 'fallback'),
-    ('sample_noninteger_root_order_fallback', 'real_sample', '{root(x,2.5) | x=0.37}', 'fallback'),
-    ('sample_unsupported_root_order_fallback', 'real_sample', '{root(x,2147483648) | x=0.37}', 'fallback'),
+    -- Retain the historical case identities; general orders now support positive-real sampling.
+    ('sample_variable_root_order_fallback', 'real_sample', '{root(x,y) | x=0.37,y=5}', 'accept'),
+    ('sample_noninteger_root_order_fallback', 'real_sample', '{root(x,2.5) | x=0.37}', 'accept'),
+    ('sample_unsupported_root_order_fallback', 'real_sample', '{root(x,2147483648) | x=0.37}', 'accept'),
     ('sample_outside_acos_domain_fallback', 'real_sample', '{acos(1+x) | x=0.37}', 'fallback'),
     ('sample_root_cancellation_fallback', 'real_sample', '{sqrt(x)-sqrt(x+1e-30) | x=1}', 'fallback'),
     ('sample_power_overflow_fallback', 'real_sample', '{10^x | x=400}', 'fallback'),

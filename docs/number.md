@@ -876,9 +876,17 @@ are domain errors.
 An imaginary order follows the same rule:
 
 ```c
-number_t value = num_root(NUM_I, NUM_I);
-fmt_print("root(i, i): {value:0.0(12)}\n", FMT(value));
-num_destroy(&value);
+#include "format-t.h"
+#include "number-t.h"
+
+int main(void)
+{
+    num_set_default_prec_bits(256);
+    number_t value = num_root(NUM_I, NUM_I);
+    int bytes = fmt_print("root(i, i): {value:0.0(12)}\n", FMT(value));
+    num_destroy(&value);
+    return bytes < 0;
+}
 ```
 
 Output:
@@ -3925,7 +3933,7 @@ These comparisons use the latest completed observation for each case from run 41
 | pow_int | 1.23456789, 3 | 256 bits | 228.0 ns | 553.9 ns | 0.412× | 412 | 7/7 | MPFR 4.2.2; direct |
 | pow_int | 1.23456789, 3 | 512 bits | 641.4 ns | 726.7 ns | 0.883× | 412 | 7/7 | MPFR 4.2.2; direct |
 | pow_int | 1.23456789, 3 | 768 bits | 476.9 ns | 775.8 ns | 0.615× | 412 | 7/7 | MPFR 4.2.2; direct |
-| pow_int | 1.23456789, 3 | 1024 bits | 2.4 µs † | 1.3 µs | 1.784× † | 412 | 7/7 | MPFR 4.2.2; direct |
+| pow_int | 1.23456789, 3 | 1024 bits | 779.1 ns | 890.4 ns | 0.875× | 418 | 21/21 | MPFR 4.2.2; direct |
 | pow_int | 1.23456789, 3 | 2048 bits | 2.6 µs † | 5.4 µs † | 0.479× † | 412 | 7/7 | MPFR 4.2.2; direct |
 | pow_int | 1.23456789, 3 | 4096 bits | 4.5 µs | 10.6 µs | 0.425× | 412 | 7/7 | MPFR 4.2.2; direct |
 | pow_integer | 1.23456789, 3 | 256 bits | 203.1 ns | 336.6 ns | 0.603× | 412 | 7/7 | MPFR 4.2.2; direct |
@@ -4260,6 +4268,7 @@ Each row above uses both timings from its stated run. Source fingerprints identi
 | 412 | 2026-12-29T17:48:04.515Z | `314d5e700336b91c87b38529ca3b543270a9e06593cc2145aafa4c657dfef34c` | `e919559748412b9151f2c2c89b0d9a444edef9df950d358e227c1279a351b4fe` | `a854143d5cae91e2d611662b4e93e335e9226c471d28bfe2309338efb2c100f8` |
 | 416 | 2026-12-29T18:02:29.184Z | `314d5e700336b91c87b38529ca3b543270a9e06593cc2145aafa4c657dfef34c` | `e919559748412b9151f2c2c89b0d9a444edef9df950d358e227c1279a351b4fe` | `a854143d5cae91e2d611662b4e93e335e9226c471d28bfe2309338efb2c100f8` |
 | 417 | 2026-12-29T18:02:37.563Z | `314d5e700336b91c87b38529ca3b543270a9e06593cc2145aafa4c657dfef34c` | `e919559748412b9151f2c2c89b0d9a444edef9df950d358e227c1279a351b4fe` | `a854143d5cae91e2d611662b4e93e335e9226c471d28bfe2309338efb2c100f8` |
+| 418 | 2026-12-29T21:28:35.220Z | `314d5e700336b91c87b38529ca3b543270a9e06593cc2145aafa4c657dfef34c` | `e919559748412b9151f2c2c89b0d9a444edef9df950d358e227c1279a351b4fe` | `a854143d5cae91e2d611662b4e93e335e9226c471d28bfe2309338efb2c100f8` |
 
 <!-- MARS-BENCHMARKS:END -->
 

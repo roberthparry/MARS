@@ -1442,18 +1442,23 @@ remain visible. The file is `$XDG_CONFIG_HOME/marscalc/preferences.conf`, or
 The optional `MARS_CALCULATOR_LAYOUT=phone` profile reflows the existing keypad
 automatically into six columns in portrait and twelve columns in landscape.
 It keeps the number block together, places Enter at the bottom right and uses a
-shorter display so the keys remain readable. The function chooser retains the
-scientific functions. This changes presentation only: both entry modes, saved
+shorter display so the keys remain readable. Compact number text leaves room for
+more decimal places, and long complex values can use two complete component lines
+in both the stack and answer. Swipe horizontally to read any remaining digits.
+If several complex registers need more height, swipe vertically through the stack.
+The function chooser retains the scientific functions. This changes presentation
+only: both entry modes, saved
 calculations and precision remain available. Precision can be changed in
 Settings or the visible **− / +** buttons beside the phone header's short digit
 count. The phone buttons have larger touch targets than the desktop steps.
 A browser display host can resize the native window as the phone rotates,
-without adding Fit, View or zoom
-controls to the calculator. The function and settings menus scroll within the
-phone viewport. Landscape hides the title bar and gives its space to the expanded
-stack above the answer, while retaining all four keypad rows. Precision steps,
-entry mode, angle mode, Help and settings move into a compact panel beside the
-display. Rotating back restores the portrait title bar and its controls.
+without adding Fit, View or zoom controls to the calculator. The function and
+settings menus scroll within the
+phone viewport. Landscape hides the title bar and keeps all four keypad rows below
+the stack and answer. Precision steps, entry mode, angle mode, Help and settings
+move into a compact panel beside the
+display. The landscape view fills the available safe width, including on short
+screens. Rotating back restores the portrait title bar and its controls.
 Settings, Help and About fit independently of the keypad, so opening a panel
 does not shrink the calculator. About and Credits follow the selected skin.
 On a phone, Help replaces the calculator across the available screen in portrait

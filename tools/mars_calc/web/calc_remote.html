@@ -36,14 +36,14 @@
         const stage = document.getElementById("stage");
         const calculator = document.getElementById("calculator");
         const status = document.getElementById("status");
-        const viewerRevision = 6;
+        const viewerRevision = 7;
         let scheduled = false;
         let observer;
         let inputActive = false;
         const bridge = { desired: null, accepted: null, sending: false, sentAt: 0,
             changedAt: 0, loading: true, loadedAt: 0, reloadedAt: 0, timer: 0, controller: null,
             panels: { desired: null, accepted: null, sending: false, sentAt: 0, controller: null },
-            landscapeMinimum: 720, maximumDimension: 4096, cancelTouch: () => {} };
+            landscapeMinimum: 720, landscapeMinimumHeight: 320, maximumDimension: 4096, cancelTouch: () => {} };
 
         function connected() {
             const remote = calculator.contentWindow;
@@ -343,6 +343,33 @@
             }, options);
         }
 
+        function calculatorSize(main, landscape) {
+            // A native height minimum must not leave unused space beside the landscape controls.
+            if (landscape && bridge.desired && sizeMatches(main, bridge.desired) &&
+                main.height > bridge.desired.height + 2) {
+                const candidate = bridge.landscapeHeightCandidate;
+                if (candidate && candidate.width === main.width && candidate.height === main.height &&
+                    performance.now() - candidate.since >= 200)
+                    bridge.landscapeMinimumHeight = Math.max(bridge.landscapeMinimumHeight, main.height);
+                else {
+                    // Ignore intermediate geometry while the native window is still rotating.
+                    if (!candidate || candidate.width !== main.width || candidate.height !== main.height)
+                        bridge.landscapeHeightCandidate = { width: main.width, height: main.height,
+                            since: performance.now() };
+                    retryLayout(220);
+                }
+            } else bridge.landscapeHeightCandidate = null;
+            const minimumHeight = landscape ? bridge.landscapeMinimumHeight : 480;
+            const naturalWidth = Math.max(landscape ? bridge.landscapeMinimum : 320, viewport.clientWidth,
+                landscape ? Math.ceil(minimumHeight * viewport.clientWidth / viewport.clientHeight) : 0);
+            const naturalHeight = Math.max(minimumHeight,
+                Math.round(viewport.clientHeight * naturalWidth / viewport.clientWidth));
+            const limit = Math.min(1, bridge.maximumDimension / naturalWidth,
+                bridge.maximumDimension / naturalHeight);
+            return { width: Math.max(320, Math.floor(naturalWidth * limit)),
+                height: Math.max(landscape ? 240 : 480, Math.floor(naturalHeight * limit)) };
+        }
+
         function layoutCalculator() {
             scheduled = false;
             if (document.visibilityState !== "visible" || inputActive || !viewport.clientWidth || !viewport.clientHeight) return;
@@ -359,14 +386,7 @@
             const main = visible.find(surface => !surface.transientParent);
             const landscape = viewport.clientWidth > viewport.clientHeight;
             if (main) {
-                // Native key minima use logical pixels. A compact landscape viewport still needs four rows.
-                const naturalWidth = Math.max(landscape ? bridge.landscapeMinimum : 320, viewport.clientWidth);
-                const naturalHeight = Math.max(landscape ? 320 : 480,
-                    Math.round(viewport.clientHeight * naturalWidth / viewport.clientWidth));
-                const limit = Math.min(1, bridge.maximumDimension / naturalWidth,
-                    bridge.maximumDimension / naturalHeight);
-                const width = Math.max(320, Math.floor(naturalWidth * limit));
-                const height = Math.max(landscape ? 240 : 480, Math.floor(naturalHeight * limit));
+                const { width, height } = calculatorSize(main, landscape);
                 // Broadway constrains native windows to its frame. Grow the frame before requesting geometry.
                 const deviceScale = Math.max(1, Math.round(window.devicePixelRatio));
                 calculator.style.width = `${Math.max(1024 * deviceScale, width, main.width)}px`;
