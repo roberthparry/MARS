@@ -162,6 +162,7 @@ int checks_markdown_api(const string_t *root)
         {"matrix-t.h", "matrix.md"},
         {"number-t.h", "number.md"},
         {"plot-t.h", "plot.md"},
+        {"process-t.h", "process.md"},
         {"protobuf-t.h", "protobuf.md"},
         {"protobuf_wire-t.h", "protobuf.md"},
         {"qcomplex-t.h", "qcomplex.md"},

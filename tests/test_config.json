@@ -22755,6 +22755,44 @@
       "tick_density_without_zero": true
     }
   },
+  "tests/process/test_process.c": {
+    "readme_examples": {
+      "enabled": true,
+      "example_process_hello": true
+    },
+    "tests": {
+      "enabled": true,
+      "test_process_arguments": {
+        "empty": true,
+        "enabled": true,
+        "ordinary": true,
+        "quotes": true,
+        "shell_metacharacters": true,
+        "spaces": true,
+        "unicode": true
+      },
+      "test_process_cancellation": true,
+      "test_process_child_signal_policy": true,
+      "test_process_descendants": true,
+      "test_process_descriptor_cycles": true,
+      "test_process_descriptor_hygiene": true,
+      "test_process_descriptor_ownership": true,
+      "test_process_environment_and_directory": true,
+      "test_process_extra_descriptors": true,
+      "test_process_foreign_reap": true,
+      "test_process_fork_inheritance": true,
+      "test_process_graceful_stop": true,
+      "test_process_inherited_control": true,
+      "test_process_invalid": true,
+      "test_process_preserved_descendants": true,
+      "test_process_redirection_errors": true,
+      "test_process_shared_control": true,
+      "test_process_spawn_failure": true,
+      "test_process_status_and_diagnostic": true,
+      "test_process_streams": true,
+      "test_process_timeout": true
+    }
+  },
   "tests/protobuf/test_protobuf.c": {
     "readme_examples": {
       "enabled": true,
@@ -39453,6 +39491,20 @@
       "test_lab_browser_startup": true,
       "test_lab_browser_surface": true,
       "test_lab_browser_syntax": true
+    }
+  },
+  "tools/mars_lab/tests/satellite/test_satellite_overviews.c": {
+    "tests": {
+      "enabled": true,
+      "test_overview_observations": true,
+      "test_planner_requires_observations": true
+    }
+  },
+  "tools/mars_lab/tests/satellite/test_texture_preparation.c": {
+    "tests": {
+      "enabled": true,
+      "test_plan_prepares_only_selected_images": true,
+      "test_published_batch_resumes_block_preparation": true
     }
   },
   "tools/mars_lab/tests/test_lab_almanac_presentation.c": {

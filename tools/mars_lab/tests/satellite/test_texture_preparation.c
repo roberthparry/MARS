@@ -6,24 +6,19 @@
  * new image may be prepared. A second case resumes a published batch after its block builder fails,
  * proving that neither the renderer nor the assembler needs to run again. No installed database is opened.
  */
-#include <errno.h>
-#include <spawn.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#define stack_t posix_signal_stack_t
-#include <sys/wait.h>
-#undef stack_t
 
 #include "array-t.h"
 #include "file-t.h"
 #include "image-t.h"
 #include "json-t.h"
+#include "process-t.h"
 #include "string-t.h"
 #include "test_harness.h"
 
-extern char **environ;
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 
 typedef struct _preparation_fixture_t {
@@ -50,12 +45,12 @@ static bool write_text(const preparation_fixture_t *fixture, const char *relativ
 
 static int execute(char *const args[])
 {
-    pid_t child;
-    if (posix_spawn(&child, args[0], NULL, NULL, args, environ)) return -1;
-    int status;
-    pid_t waited;
-    do { waited = waitpid(child, &status, 0); } while (waited < 0 && errno == EINTR);
-    return waited == child && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    process_options_t options = {.timeout_ms = 60000};
+    process_t *child = process_new((const char *const *)args, &options);
+    process_result_t result;
+    bool ok = child && process_wait(child) && process_result(child, &result) && !result.signal_number;
+    int status = ok ? result.exit_code : -1;
+    return process_free(child) ? status : -1;
 }
 
 static bool fixture_new(preparation_fixture_t *fixture)

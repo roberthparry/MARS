@@ -21,27 +21,22 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <signal.h>
 #include <string.h>
-#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/socket.h>
-#include <sys/wait.h>
-#include <time.h>
 #include <unistd.h>
 
 #include "sqlite-t.h"
+#include "process-t.h"
 #include "mars_settings.h"
 #include "checks_process.h"
 #include "checks_fixtures.h"
 #define MARS_CHECKS_FIXTURES_INTERNAL_ACCESS
 #include "checks_fixtures_internal.h"
 
-extern char **environ;
-
 struct peer {
-    pid_t process;
+    process_t *process;
     int listener;
     unsigned port;
 };
@@ -84,23 +79,9 @@ void checks_fixtures_free(checks_fixtures_t *fixtures)
         return;
     for (size_t i = 0; i < 3; ++i) {
         struct peer *peer = &fixtures->peers[i];
-        if (peer->process > 0) {
-            kill(peer->process, SIGTERM);
-            bool reaped = false;
-            for (unsigned attempt = 0; attempt < 500; ++attempt) {
-                pid_t result = waitpid(peer->process, NULL, WNOHANG);
-                if (result == peer->process || (result < 0 && errno == ECHILD)) {
-                    reaped = true;
-                    break;
-                }
-                struct timespec pause = {.tv_nsec = 10000000};
-                nanosleep(&pause, NULL);
-            }
-            if (!reaped) {
-                kill(peer->process, SIGKILL);
-                while (waitpid(peer->process, NULL, 0) < 0 && errno == EINTR) {
-                }
-            }
+        if (peer->process) {
+            process_stop(peer->process, 5000);
+            process_free(peer->process);
         }
         if (peer->listener >= 0)
             close(peer->listener);
@@ -118,23 +99,15 @@ static bool checks_fixtures_start_peer(checks_fixtures_t *fixtures, size_t index
     }
     static const char *const protocols[] = {"http", "grpc", "websocket"};
     struct peer *peer = &fixtures->peers[index];
-    if (peer->process > 0)
+    if (peer->process)
         return true;
     /* Reject known path/permission failures before owning a listener. Spawn may otherwise
      * report exec failure only as a later child exit, rather than a synchronous error. */
     if (faccessat(AT_FDCWD, string_c_str(fixtures->executable), X_OK, AT_EACCESS))
         return false;
-    int listener = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (listener < 0)
+    int inherited = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (inherited < 0)
         return false;
-    /* Keep the source above the child's reserved descriptor even if stdin is closed. */
-    int inherited = fcntl(listener, F_DUPFD_CLOEXEC, 4);
-    int duplicate_error = errno;
-    close(listener);
-    if (inherited < 0) {
-        errno = duplicate_error;
-        return false;
-    }
     struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
     socklen_t size = sizeof(address);
     if (bind(inherited, (struct sockaddr *)&address, size) || listen(inherited, 8) ||
@@ -144,19 +117,10 @@ static bool checks_fixtures_start_peer(checks_fixtures_t *fixtures, size_t index
         errno = error;
         return false;
     }
-    char *argv[] = {(char *)string_c_str(fixtures->executable), (char *)protocols[index], "3", NULL};
-    posix_spawn_file_actions_t actions;
-    int error = posix_spawn_file_actions_init(&actions);
-    bool ready = !error;
-    pid_t process = 0;
-    if (!error)
-        error = posix_spawn_file_actions_adddup2(&actions, inherited, 3);
-    if (!error)
-        error = posix_spawn_file_actions_addclosefrom_np(&actions, 4);
-    if (!error)
-        error = posix_spawn(&process, argv[0], &actions, NULL, argv, environ);
-    if (ready)
-        posix_spawn_file_actions_destroy(&actions);
+    const char *argv[] = {string_c_str(fixtures->executable), protocols[index], "3", NULL};
+    process_options_t options = {.descriptors = &inherited, .descriptor_count = 1};
+    process_t *process = process_new(argv, &options);
+    int error = process ? 0 : errno;
     if (error)
         close(inherited);
     else {

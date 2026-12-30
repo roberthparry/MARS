@@ -67,6 +67,7 @@ This directory contains the longer module documentation for MARS.
 - [`bitset_t`](./bitset.md) — dynamic thread-safe bitset
 - [`diagnostic_t`](./diagnostic.md) — immutable diagnostics, source locations and cause chains
 - [`executor_t`](./executor.md) — bounded native worker pools, task ownership and cooperative stopping
+- [`process_t`](./process.md) — native child programmes, explicit streams, deadlines, cancellation and owned cleanup
 - [`integrator_t`](./integrator.md) — adaptive tanh–sinh / Gauss–Kronrod integration with symbolic fast paths
 - [`computation_t`](./computation.md) — shared cooperative cancellation, monotonic deadlines, work budgets and progress
 - [`expr_context_t`](./expr_context.md) — owned assumptions, symbol roles and binding-aware expression snapshots

@@ -17,16 +17,12 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <poll.h>
-#define stack_t posix_signal_stack_t
-#include <signal.h>
-#undef stack_t
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/un.h>
-#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -35,6 +31,7 @@
 #include "array-t.h"
 #include "file-t.h"
 #include "protobuf-t.h"
+#include "process-t.h"
 #include "test_harness.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
@@ -63,7 +60,7 @@ TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 #undef main
 
 static unsigned plain_port, tls_port;
-static pid_t plain_pid = -1, tls_pid = -1;
+static process_t *plain_process, *tls_process;
 
 static bool fixture_available(void)
 {
@@ -73,53 +70,54 @@ static bool fixture_available(void)
     return available;
 }
 
-static pid_t start_fixture(bool tls, bool identity, unsigned *port)
+static process_t *start_peer(const char *protocol, bool tls, bool identity, const char *lifetime, unsigned *port)
 {
     if (!fixture_available()) {
         fprintf(stderr, "HTTP fixture is missing or not executable: %s\n", MARS_HTTP_FIXTURE_PATH);
-        return -1;
+        return NULL;
     }
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
     socklen_t length = sizeof(address);
     if (fd < 0) {
         perror("HTTP fixture: creating a loopback socket");
-        return -1;
+        return NULL;
     }
     if (bind(fd, (struct sockaddr *)&address, length) || listen(fd, 8) ||
         getsockname(fd, (struct sockaddr *)&address, &length)) {
         perror("HTTP fixture: preparing the loopback listener");
         close(fd);
-        return -1;
+        return NULL;
     }
     *port = ntohs(address.sin_port);
-    string_t *descriptor = string_sprintf("%d", fd);
-    pid_t pid = descriptor ? fork() : -1;
-    if (pid == 0) {
-        if (identity)
-            execl(MARS_HTTP_FIXTURE_PATH, "http_fixture", "http", string_c_str(descriptor),
-                   "tests/http/test-cert.pem", "tests/http/test-key.pem", "identity", (char *)NULL);
-        if (tls)
-            execl(MARS_HTTP_FIXTURE_PATH, "http_fixture", "http", string_c_str(descriptor),
-                   "tests/http/test-cert.pem", "tests/http/test-key.pem", (char *)NULL);
-        else
-            execl(MARS_HTTP_FIXTURE_PATH, "http_fixture", "http", string_c_str(descriptor), (char *)NULL);
-        perror("HTTP fixture: starting the fixture executable");
-        _exit(127);
+    const char *arguments[10] = {MARS_HTTP_FIXTURE_PATH};
+    size_t count = 1;
+    if (lifetime) { arguments[count++] = "--lifetime-ms"; arguments[count++] = lifetime; }
+    arguments[count++] = protocol;
+    arguments[count++] = "3";
+    if (tls || identity) {
+        arguments[count++] = "tests/http/test-cert.pem";
+        arguments[count++] = "tests/http/test-key.pem";
     }
-    if (descriptor && pid < 0)
-        perror("HTTP fixture: creating the fixture process");
-    string_free(descriptor);
+    if (identity) arguments[count++] = "identity";
+    arguments[count] = NULL;
+    process_options_t options = {.descriptors = &fd, .descriptor_count = 1};
+    process_t *child = process_new(arguments, &options);
+    if (!child) perror("HTTP fixture: starting the fixture executable");
     close(fd);
-    return pid;
+    return child;
 }
 
-static void stop_fixture(pid_t pid)
+static process_t *start_fixture(bool tls, bool identity, unsigned *port)
 {
-    if (pid > 0) {
-        kill(pid, SIGTERM);
-        while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {
-        }
+    return start_peer("http", tls, identity, NULL, port);
+}
+
+static void stop_fixture(process_t *child)
+{
+    if (child) {
+        process_stop(child, 1000);
+        process_free(child);
     }
 }
 
@@ -149,19 +147,15 @@ static void test_http_unix_socket(void)
         memcpy(address.sun_path, string_c_str(path), string_byte_length(path) + 1);
     int listener = ready ? socket(AF_UNIX, SOCK_STREAM, 0) : -1;
     ready = listener >= 0 && !bind(listener, (struct sockaddr *)&address, sizeof address) && !listen(listener, 8);
-    string_t *descriptor = ready ? string_sprintf("%d", listener) : NULL;
-    pid_t child = descriptor ? fork() : -1;
-    if (child == 0) {
-        execl(MARS_HTTP_FIXTURE_PATH, "http_fixture", "http", string_c_str(descriptor), (char *)NULL);
-        _exit(127);
-    }
+    const char *arguments[] = {MARS_HTTP_FIXTURE_PATH, "http", "3", NULL};
+    process_options_t options = {.descriptors = &listener, .descriptor_count = 1};
+    process_t *child = ready ? process_new(arguments, &options) : NULL;
     if (listener >= 0)
         close(listener);
-    string_free(descriptor);
     http_client_t *client = http_client_new();
     string_t *url = string_new_with("http://local-daemon.invalid/json");
     http_request_t *request = url ? http_request_new(HTTP_GET, url) : NULL;
-    bool ok = child > 0 && client && request && http_client_set_unix_socket(client, path);
+    bool ok = child && client && request && http_client_set_unix_socket(client, path);
     string_free(path); /* The client retains its own socket pathname. */
     string_t *invalid = string_new_with("relative.sock");
     ok = ok && !http_client_set_unix_socket(client, invalid);
@@ -794,8 +788,8 @@ static void test_http_event_stream(void)
 static void test_http_client_identity(void)
 {
     unsigned port;
-    pid_t pid = start_fixture(true, true, &port);
-    TEST_ASSERT_TRUE(pid > 0, "start mutual TLS fixture");
+    process_t *child = start_fixture(true, true, &port);
+    TEST_ASSERT_TRUE(child != NULL, "start mutual TLS fixture");
     http_client_t *client = http_client_new();
     string_t *cert = string_new_with("tests/http/test-cert.pem"), *key = string_new_with("tests/http/test-key.pem");
     string_t *url = string_sprintf("https://localhost:%u/json", port);
@@ -816,37 +810,16 @@ static void test_http_client_identity(void)
     rejected = !response;
     http_response_free(response);
     http_request_free(request); http_client_free(client);
-    string_free(cert); string_free(key); string_free(url); stop_fixture(pid);
+    string_free(cert); string_free(key); string_free(url); stop_fixture(child);
     TEST_ASSERT_TRUE(rejected, "old authenticated connection not reused");
 }
 
-static pid_t start_protocol_fixture_lifetime(const char *protocol, bool tls, unsigned *port, const char *lifetime)
+static process_t *start_protocol_fixture_lifetime(const char *protocol, bool tls, unsigned *port, const char *lifetime)
 {
-    if (!fixture_available())
-        return -1;
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
-    socklen_t length = sizeof(address);
-    if (fd < 0) return -1;
-    if (bind(fd, (struct sockaddr *)&address, length) || listen(fd, 8) ||
-        getsockname(fd, (struct sockaddr *)&address, &length)) { close(fd); return -1; }
-    *port = ntohs(address.sin_port);
-    string_t *descriptor = string_sprintf("%d", fd);
-    pid_t pid = descriptor ? fork() : -1;
-    if (pid == 0) {
-        if (tls)
-            execl(MARS_HTTP_FIXTURE_PATH, "http_fixture", "--lifetime-ms", lifetime, protocol, string_c_str(descriptor),
-                   "tests/http/test-cert.pem", "tests/http/test-key.pem", (char *)NULL);
-        else
-            execl(MARS_HTTP_FIXTURE_PATH, "http_fixture", "--lifetime-ms", lifetime, protocol,
-                   string_c_str(descriptor), (char *)NULL);
-        _exit(127);
-    }
-    string_free(descriptor); close(fd);
-    return pid;
+    return start_peer(protocol, tls, false, lifetime, port);
 }
 
-static pid_t start_protocol_fixture(const char *protocol, bool tls, unsigned *port)
+static process_t *start_protocol_fixture(const char *protocol, bool tls, unsigned *port)
 {
     return start_protocol_fixture_lifetime(protocol, tls, port, "15000");
 }
@@ -946,11 +919,11 @@ static bool fixture_test_closed(int fd, int64_t deadline)
 static void test_http_fixture_worker_cap_and_recovery(void)
 {
     unsigned port = 0;
-    pid_t pid = start_protocol_fixture("http", false, &port);
+    process_t *child = start_protocol_fixture("http", false, &port);
     int connections[16];
     for (size_t i = 0; i < 16; ++i)
         connections[i] = -1;
-    bool ok = pid > 0;
+    bool ok = child != NULL;
     /* A complete HEAD reply proves each of the sixteen workers has started. */
     for (size_t i = 0; ok && i < 16; ++i) {
         connections[i] = fixture_test_connect(port);
@@ -980,15 +953,15 @@ static void test_http_fixture_worker_cap_and_recovery(void)
     for (size_t i = 0; i < 16; ++i)
         if (connections[i] >= 0)
             close(connections[i]);
-    stop_fixture(pid);
+    stop_fixture(child);
     TEST_ASSERT_TRUE(ok && recovered, "sixteen live workers reject excess connections and recover a released slot");
 }
 
 static void test_http_fixture_total_deadline_and_recovery(void)
 {
     unsigned port = 0;
-    pid_t pid = start_protocol_fixture_lifetime("http", false, &port, "1000");
-    int fd = pid > 0 ? fixture_test_connect(port) : -1;
+    process_t *child = start_protocol_fixture_lifetime("http", false, &port, "1000");
+    int fd = child != NULL ? fixture_test_connect(port) : -1;
     int64_t start = fixture_test_milliseconds();
     bool ok = fd >= 0 && fixture_test_head(fd) &&
               fixture_test_send(fd, "GET /json HTTP/1.1\r\nHost: localhost\r\nX-Trickle: ");
@@ -1010,7 +983,7 @@ static void test_http_fixture_total_deadline_and_recovery(void)
     bool recovered = fresh >= 0 && fixture_test_head(fresh);
     if (fresh >= 0)
         close(fresh);
-    stop_fixture(pid);
+    stop_fixture(child);
     TEST_ASSERT_TRUE(ok && closed && sent >= 3 && elapsed >= 500 && elapsed < 2500 && recovered,
                      "continuous request bytes cannot renew the total deadline; a fresh connection still succeeds");
 }
@@ -1018,8 +991,8 @@ static void test_http_fixture_total_deadline_and_recovery(void)
 static void test_http_fixture_tls_handshake_deadline(void)
 {
     unsigned port = 0;
-    pid_t pid = start_protocol_fixture_lifetime("http", true, &port, "1000");
-    int fd = pid > 0 ? fixture_test_connect(port) : -1;
+    process_t *child = start_protocol_fixture_lifetime("http", true, &port, "1000");
+    int fd = child != NULL ? fixture_test_connect(port) : -1;
     int64_t start = fixture_test_milliseconds();
     bool closed = fd >= 0 && fixture_test_closed(fd, start + 2500);
     int64_t elapsed = fixture_test_milliseconds() - start;
@@ -1037,7 +1010,7 @@ static void test_http_fixture_tls_handshake_deadline(void)
     http_client_free(client);
     string_free(url);
     string_free(ca);
-    stop_fixture(pid);
+    stop_fixture(child);
     TEST_ASSERT_TRUE(closed && elapsed >= 500 && elapsed < 2500 && recovered,
                      "a silent TLS handshake expires at the total deadline and verified TLS subsequently works");
 }
@@ -1045,8 +1018,8 @@ static void test_http_fixture_tls_handshake_deadline(void)
 static void test_http_grpc_unary(void)
 {
     unsigned port = 0;
-    pid_t pid = start_protocol_fixture("grpc", false, &port);
-    TEST_ASSERT_TRUE(pid > 0, "start local HTTP/2 peer");
+    process_t *child = start_protocol_fixture("grpc", false, &port);
+    TEST_ASSERT_TRUE(child != NULL, "start local HTTP/2 peer");
     http_client_t *client = http_client_new();
     string_t *url = string_sprintf("http://127.0.0.1:%u/mars.Test/Echo", port);
     bool passed = true;
@@ -1068,20 +1041,20 @@ static void test_http_grpc_unary(void)
         } else passed = passed && !result;
         http_grpc_free(result); http_response_free(response); http_request_free(request); protobuf_free(message);
     }
-    string_free(url); http_client_free(client); stop_fixture(pid);
+    string_free(url); http_client_free(client); stop_fixture(child);
     TEST_ASSERT_TRUE(passed, "HTTP/2 unary success, status errors, truncation, streaming and compression rejection");
 }
 
 static void test_http_grpc_verified_tls(void)
 {
     unsigned port = 0;
-    pid_t pid = start_protocol_fixture("grpc", true, &port);
+    process_t *child = start_protocol_fixture("grpc", true, &port);
     http_client_t *client = http_client_new();
     string_t *url = string_sprintf("https://localhost:%u/mars.Test/Echo", port);
     string_t *ca = string_new_with("tests/http/test-cert.pem");
     http_request_t *request = http_request_new(HTTP_POST, url);
     protobuf_t *message = protobuf_new(1024, 16);
-    bool ready = pid > 0 && client && request && message &&
+    bool ready = child != NULL && client && request && message &&
                  protobuf_add_integer(message, 1, PROTOBUF_VARINT, 150) && http_request_set_grpc(request, message);
     http_response_t *response = ready ? http_client_send(client, request) : NULL;
     bool rejected = ready && !response;
@@ -1092,15 +1065,15 @@ static void test_http_grpc_verified_tls(void)
     uint64_t value = 0;
     bool accepted = http_grpc_status(result) == 0 && protobuf_integer(http_grpc_payload(result), 0, &value) && value == 150;
     http_grpc_free(result); http_response_free(response); protobuf_free(message);
-    http_request_free(request); http_client_free(client); string_free(url); string_free(ca); stop_fixture(pid);
+    http_request_free(request); http_client_free(client); string_free(url); string_free(ca); stop_fixture(child);
     TEST_ASSERT_TRUE(rejected && accepted, "HTTP/2 via ALPN with verified TLS, rejecting untrusted certificates");
 }
 
 static void test_http_websocket_messages(void)
 {
     unsigned port = 0;
-    pid_t pid = start_protocol_fixture("websocket", false, &port);
-    TEST_ASSERT_TRUE(pid > 0, "start WebSocket peer");
+    process_t *child = start_protocol_fixture("websocket", false, &port);
+    TEST_ASSERT_TRUE(child != NULL, "start WebSocket peer");
     http_client_t *client = http_client_new();
     string_t *url = string_sprintf("http://127.0.0.1:%u/echo", port);
     http_request_t *request = http_request_new(HTTP_GET, url);
@@ -1132,15 +1105,15 @@ static void test_http_websocket_messages(void)
     array_destroy(reply);
     if (socket) http_websocket_close(socket, 1000, NULL);
     http_websocket_free(socket); http_request_free(request); string_free(url);
-    http_client_free(client); stop_fixture(pid);
+    http_client_free(client); stop_fixture(child);
     TEST_ASSERT_TRUE(passed, "large binary, empty text, fragmented UTF-8, interleaved ping and close handling");
 }
 
 static void test_http_websocket_failures_and_tls(void)
 {
     unsigned port = 0;
-    pid_t pid = start_protocol_fixture("websocket", false, &port);
-    TEST_ASSERT_TRUE(pid > 0, "start rejection peer");
+    process_t *child = start_protocol_fixture("websocket", false, &port);
+    TEST_ASSERT_TRUE(child != NULL, "start rejection peer");
     http_client_t *client = http_client_new();
     http_limits_t limits = {.total_timeout_ms = 300, .max_body_bytes = 1024};
     bool passed = client && http_client_set_limits(client, &limits);
@@ -1160,15 +1133,15 @@ static void test_http_websocket_failures_and_tls(void)
         array_destroy(reply); http_websocket_free(socket); http_request_free(request); string_free(url);
         /* The deliberately silent peer sleeps; restart it before subsequent cases. */
         if (i == 3) {
-            stop_fixture(pid);
-            pid = start_protocol_fixture("websocket", false, &port);
-            if (pid <= 0) { passed = false; break; }
+            stop_fixture(child);
+            child = start_protocol_fixture("websocket", false, &port);
+            if (!child) { passed = false; break; }
         }
     }
-    stop_fixture(pid);
-    pid = start_protocol_fixture("websocket", true, &port);
+    stop_fixture(child);
+    child = start_protocol_fixture("websocket", true, &port);
     http_limits_t normal = {0};
-    passed = passed && pid > 0 && http_client_set_limits(client, &normal);
+    passed = passed && child != NULL && http_client_set_limits(client, &normal);
     string_t *url = string_sprintf("https://localhost:%u/echo", port);
     http_request_t *request = http_request_new(HTTP_GET, url);
     http_websocket_t *socket = http_websocket_open(client, request);
@@ -1183,7 +1156,7 @@ static void test_http_websocket_failures_and_tls(void)
     array_destroy(reply);
     if (socket) http_websocket_close(socket, 1000, NULL);
     http_websocket_free(socket); http_request_free(request); string_free(url); string_free(ca);
-    http_client_free(client); stop_fixture(pid);
+    http_client_free(client); stop_fixture(child);
     TEST_ASSERT_TRUE(passed, "protocol rejection, limits, timeout, closure and verified WSS");
 }
 
@@ -1225,11 +1198,11 @@ static void example_http_services(void)
 static void example_http_grpc(void)
 {
     unsigned port = 0;
-    pid_t pid = start_protocol_fixture("grpc", false, &port);
+    process_t *child = start_protocol_fixture("grpc", false, &port);
     string_t *url = string_sprintf("http://127.0.0.1:%u/mars.Test/Echo", port);
     char *argv[] = {"http_grpc", (char *)string_c_str(url), NULL};
-    int status = pid > 0 && url ? http_grpc_example_main(2, argv) : EXIT_FAILURE;
-    stop_fixture(pid); string_free(url);
+    int status = child != NULL && url ? http_grpc_example_main(2, argv) : EXIT_FAILURE;
+    stop_fixture(child); string_free(url);
     TEST_ASSERT_INT_EQ(status, EXIT_SUCCESS);
 }
 
@@ -1237,11 +1210,11 @@ static void example_http_grpc(void)
 static void example_http_websocket(void)
 {
     unsigned port = 0;
-    pid_t pid = start_protocol_fixture("websocket", false, &port);
+    process_t *child = start_protocol_fixture("websocket", false, &port);
     string_t *url = string_sprintf("http://127.0.0.1:%u/echo", port);
     char *argv[] = {"http_websocket", (char *)string_c_str(url), NULL};
-    int status = pid > 0 && url ? http_websocket_example_main(2, argv) : EXIT_FAILURE;
-    stop_fixture(pid); string_free(url);
+    int status = child != NULL && url ? http_websocket_example_main(2, argv) : EXIT_FAILURE;
+    stop_fixture(child); string_free(url);
     TEST_ASSERT_INT_EQ(status, EXIT_SUCCESS);
 }
 
@@ -1253,10 +1226,10 @@ static void example_http_receive(void)
 
 int tests_main(void)
 {
-    plain_pid = start_fixture(false, false, &plain_port);
-    tls_pid = start_fixture(true, false, &tls_port);
-    if (plain_pid <= 0 || tls_pid <= 0) {
-        stop_fixture(plain_pid); stop_fixture(tls_pid);
+    plain_process = start_fixture(false, false, &plain_port);
+    tls_process = start_fixture(true, false, &tls_port);
+    if (!plain_process || !tls_process) {
+        stop_fixture(plain_process); stop_fixture(tls_process);
         fputs("HTTP suite setup failed; no protocol tests were executed.\n", stderr);
         return 1;
     }
@@ -1293,6 +1266,6 @@ int tests_main(void)
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_http_grpc, readme_examples, "http,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_http_websocket, readme_examples, "http,readme,output");
     TEST_RUN_OUTPUT_IN_GROUP_TAGS(example_http_receive, readme_examples, "http,readme,output");
-    stop_fixture(plain_pid); stop_fixture(tls_pid);
+    stop_fixture(plain_process); stop_fixture(tls_process);
     return TEST_EXIT_CODE();
 }

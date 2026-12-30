@@ -11,20 +11,18 @@
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
-#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
 #include "file-t.h"
 #include "globe-t.h"
 #include "json-t.h"
+#include "process-t.h"
 #include "string-t.h"
 
-extern char **environ;
 static bool notifications = true;
 
 static const json_t *field(const json_t *object, const char *name)
@@ -63,10 +61,11 @@ static bool save(const char *path, const string_t *value)
 static void notify(const string_t *message)
 {
     if (!message || !notifications) return;
-    char *const args[] = {"notify-send", "--app-name=MARS", "MARS satellite tiles", (char *)string_c_str(message), NULL};
-    pid_t child;
-    if (!posix_spawnp(&child, args[0], NULL, NULL, args, environ))
-        while (waitpid(child, NULL, 0) < 0 && errno == EINTR) {}
+    const char *args[] = {"notify-send", "--app-name=MARS", "MARS satellite tiles", string_c_str(message), NULL};
+    process_options_t options = {.timeout_ms = 5000};
+    process_t *child = process_new(args, &options);
+    if (child) process_wait(child);
+    process_free(child);
 }
 
 static bool status(const json_t *job, const char *phase, size_t completed, size_t total, const char *state)
@@ -98,22 +97,17 @@ static size_t progress(const char *path, int64_t *offset, size_t previous)
 static bool run(char *const args[], const char *log, const json_t *job, const char *phase,
                 size_t base, size_t total)
 {
-    posix_spawn_file_actions_t actions;
-    bool initialised = !posix_spawn_file_actions_init(&actions);
-    bool ok = initialised && !posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, log,
-                                                             O_WRONLY | O_CREAT | O_TRUNC, 0600) &&
-              !posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
-    pid_t child = -1;
-    if (ok) ok = !posix_spawn(&child, args[0], &actions, NULL, args, environ);
-    if (initialised) posix_spawn_file_actions_destroy(&actions);
-    int result = 0;
+    process_options_t options = {.output = {.mode = PROCESS_IO_FILE, .path = log},
+                                 .errors = {.mode = PROCESS_IO_STDOUT}};
+    process_t *child = process_new((const char *const *)args, &options);
+    bool ok = child != NULL;
     size_t completed = 0;
     int64_t offset = 0;
     time_t last_save = 0, last_notice = time(NULL);
     while (ok) {
-        pid_t waited = waitpid(child, &result, WNOHANG);
-        if (waited == child) break;
-        if (waited < 0 && errno != EINTR) { ok = false; break; }
+        bool exited;
+        if (!process_poll(child, &exited) || process_interval(child, 0) < 0) { ok = false; break; }
+        if (exited) break;
         time_t now = time(NULL);
         if (now - last_save >= 10) {
             completed = progress(log, &offset, completed);
@@ -127,11 +121,9 @@ static bool run(char *const args[], const char *log, const json_t *job, const ch
         struct timespec pause = {.tv_sec = 1};
         nanosleep(&pause, NULL);
     }
-    if (!ok && child > 0) {
-        kill(child, SIGTERM);
-        while (waitpid(child, NULL, 0) < 0 && errno == EINTR) {}
-    }
-    return ok && WIFEXITED(result) && WEXITSTATUS(result) == 0;
+    process_result_t result;
+    ok = ok && process_wait(child) && process_result(child, &result) && !result.signal_number && !result.exit_code;
+    return process_free(child) && ok;
 }
 
 static bool publish(const json_t *job, const char *staging)

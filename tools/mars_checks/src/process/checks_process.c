@@ -2,29 +2,23 @@
  * @file checks_process.c
  * @brief Compiler word splitting and synchronous child execution without a shell.
  *
- * POSIX spawn redirects descriptors to private files; all capture content is
- * subsequently read through the file module. Owned process groups are killed after normal
- * completion as well as errors and timeouts, before the direct child is reaped.
- * Private capture trees are removed on every return path.
+ * The public process module owns spawning, stop conditions and child/group cleanup. This adapter retains
+ * compiler word parsing, command-scoped signal handling, private capture files and live output observation.
+ * Capture content is read through the file module and temporary trees are removed on every return path.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
 
-#include <ctype.h>
 #include <errno.h>
-#include <fcntl.h>
+#include <math.h>
+#include <poll.h>
 #include <signal.h>
-#include <spawn.h>
 #include <stdlib.h>
-#include <sys/wait.h>
-#include <time.h>
-#include <unistd.h>
 
+#include "process-t.h"
 #include "mars_paths.h"
 #include "checks_process.h"
-
-extern char **environ;
 
 static volatile sig_atomic_t checks_process_signal;
 static struct sigaction checks_process_previous_int;
@@ -140,12 +134,10 @@ bool checks_shell_words(const string_t *text, checks_strings_t *words)
     return !quote;
 }
 
-static double checks_process_monotonic_seconds(void)
+static bool checks_process_cancelled(void *argument)
 {
-    struct timespec now;
-    if (clock_gettime(CLOCK_MONOTONIC, &now))
-        checks_fatal("reading monotonic clock");
-    return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
+    (void)argument;
+    return checks_process_interrupt_signal() != 0;
 }
 
 static bool checks_process_run_captured(const checks_strings_t *arguments, const string_t *cwd, double timeout,
@@ -163,6 +155,10 @@ static bool checks_process_run_captured(const checks_strings_t *arguments, const
         errno = EINVAL;
         return false;
     }
+    if (!isfinite(timeout) || timeout > (double)INT64_MAX / 1e9) {
+        errno = isfinite(timeout) ? EOVERFLOW : EINVAL;
+        return false;
+    }
     file_t *temporary = mars_path_temporary();
     if (!temporary)
         return false;
@@ -174,88 +170,45 @@ static bool checks_process_run_captured(const checks_strings_t *arguments, const
         checks_fatal("allocating argument vector");
     for (size_t i = 0; i < count; ++i)
         argv[i] = (char *)string_c_str(checks_strings_get(arguments, i));
-    posix_spawn_file_actions_t actions;
-    posix_spawnattr_t attributes;
-    int error = posix_spawn_file_actions_init(&actions);
-    bool actions_ready = !error, attributes_ready = false;
-    if (!error) {
-        error = posix_spawnattr_init(&attributes);
-        attributes_ready = !error;
-    }
-    if (!error)
-        error = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-    if (!error)
-        error = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, string_c_str(out_path),
-                                                 O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (!error && merged)
-        error = posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
-    if (!error && !merged)
-        error = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, string_c_str(err_path),
-                                                 O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (!error && cwd)
-        error = posix_spawn_file_actions_addchdir_np(&actions, string_c_str(cwd));
-    if (!error)
-        error = posix_spawn_file_actions_addclosefrom_np(&actions, 3);
-    if (!error)
-        error = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
-    if (!error)
-        error = posix_spawnattr_setpgroup(&attributes, 0);
-    pid_t child = -1;
-    if (!error)
-        error = posix_spawnp(&child, argv[0], &actions, &attributes, argv, environ);
-    if (actions_ready)
-        posix_spawn_file_actions_destroy(&actions);
-    if (attributes_ready)
-        posix_spawnattr_destroy(&attributes);
+    process_options_t options = {
+        .directory = cwd ? string_c_str(cwd) : NULL,
+        .input = {.mode = PROCESS_IO_NULL},
+        .output = {.mode = PROCESS_IO_FILE, .path = string_c_str(out_path)},
+        .errors = {.mode = merged ? PROCESS_IO_STDOUT : PROCESS_IO_FILE, .path = string_c_str(err_path)},
+        .timeout_ms = timeout > 0 ? (uint64_t)ceil(timeout * 1000) : 0,
+        .cancelled = checks_process_cancelled
+    };
+    process_t *child = process_new((const char *const *)argv, &options);
+    int error = child ? 0 : errno;
     free(argv);
     if (!error) {
-        double started = checks_process_monotonic_seconds();
         double next_observation = 0;
-        int result = 0;
         for (;;) {
-            double elapsed = checks_process_monotonic_seconds() - started;
+            double elapsed = process_elapsed_seconds(child);
+            if (elapsed < 0) { error = errno; break; }
             if (observer && elapsed >= next_observation) {
                 observer(out_path, elapsed, context);
                 next_observation = elapsed + .25;
             }
-            if (checks_process_interrupt_signal()) {
-                error = ECANCELED;
-                break;
-            }
-            siginfo_t information = {0};
-            int waited = waitid(P_PID, (id_t)child, &information, WEXITED | WNOHANG | WNOWAIT);
-            if (!waited && information.si_pid == child)
-                break;
-            if (waited < 0 && errno != EINTR) {
-                error = errno;
-                break;
-            }
-            if (timeout > 0 && checks_process_monotonic_seconds() - started >= timeout) {
-                error = ETIMEDOUT;
-                break;
-            }
-            struct timespec delay = {.tv_nsec = 10000000};
-            nanosleep(&delay, NULL);
+            int interval = process_interval(child, 10);
+            bool exited;
+            if (interval < 0 || !process_poll(child, &exited)) { error = errno; break; }
+            if (exited) break;
+            if (poll(NULL, 0, interval) < 0 && errno != EINTR) { error = errno; break; }
         }
-        /* Retain the leader's PID until the group has been signalled, preventing
-         * PID reuse from redirecting cleanup to an unrelated process group. */
-        if (kill(-child, SIGKILL) < 0 && errno != ESRCH && !error)
-            error = errno;
-        pid_t reaped;
-        do {
-            reaped = waitpid(child, &result, 0);
-        } while (reaped < 0 && errno == EINTR);
-        if (reaped == child)
-            *status = WIFEXITED(result) ? WEXITSTATUS(result) : -WTERMSIG(result);
-        else if (!error)
-            error = errno;
+        bool collected = error ? process_stop(child, 0) : process_wait(child);
+        if (!collected && !error) error = errno;
+        process_result_t result;
+        if (process_result(child, &result))
+            *status = result.signal_number ? -result.signal_number : result.exit_code;
         if (observer)
-            observer(out_path, checks_process_monotonic_seconds() - started, context);
+            observer(out_path, process_elapsed_seconds(child), context);
         *output = checks_read(out_path);
         *errors = merged ? string_new() : checks_read(err_path);
         if ((!*output || !*errors) && !error)
             error = errno ? errno : EIO;
     }
+    if (!process_free(child) && !error) error = errno;
     checks_remove_tree(root);
     string_free(out_path);
     string_free(err_path);

@@ -12,20 +12,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <spawn.h>
-#include <sys/wait.h>
 #include <gdal.h>
 #include <cpl_error.h>
 
 #include "file-t.h"
 #include "json-t.h"
+#include "process-t.h"
 #include "string-t.h"
 #include "satellite_overviews.h"
 #include "test_harness.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 
-extern char **environ;
 
 static bool photograph(const string_t *path, bool detail, unsigned channels)
 {
@@ -163,10 +161,12 @@ static void test_planner_requires_observations(void)
         string_free(input); string_free(selection);
         char *const args[] = {SATELLITE_PLANNER, (char *)string_c_str(paths[0]), (char *)string_c_str(paths[1]),
             (char *)string_c_str(paths[2]), (char *)string_c_str(paths[3]), (char *)string_c_str(paths[4]), NULL};
-        pid_t child;
-        int status = 0;
-        ok = ok && !posix_spawn(&child, args[0], NULL, NULL, args, environ) &&
-            waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        process_options_t options = {.timeout_ms = 60000};
+        process_t *child = ok ? process_new((const char *const *)args, &options) : NULL;
+        process_result_t result;
+        ok = child && process_wait(child) && process_result(child, &result) &&
+             !result.signal_number && !result.exit_code;
+        ok = process_free(child) && ok;
         string_t *output = ok ? file_read_all_text(files[3]) : NULL;
         json_t *plan = output ? json_from_text(output) : NULL;
         string_t *tiles_key = string_new_with("tiles"), *detail_key = string_new_with("detail");

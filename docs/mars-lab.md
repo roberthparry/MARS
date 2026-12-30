@@ -1530,7 +1530,8 @@ remain in the imagery, and absent observations remain transparent.
 The native `satellite_fetch` utility retrieves paginated source metadata with
 bounded retries. `satellite_batch` supervises explicit JSON jobs, writes progress
 atomically and sends local desktop notifications every fifteen minutes and at
-phase boundaries. It verifies a complete candidate catalogue before publishing
+phase boundaries. Optional notification commands have a five-second deadline and cannot hold up the batch
+indefinitely. It verifies a complete candidate catalogue before publishing
 immutable image links and then replacing the source manifest. It leaves installed
 databases untouched, ready for the user's subsequent `make release`.
 Jobs may supply `pyramid_builder`, `block_log` and `publication_marker` to prepare

@@ -264,7 +264,8 @@ the configured texture directory's `pyramid` subdirectory, one SQLite shard per
 source digest. It retains the original PNGs. Its command-line arguments are the
 texture directory, an optional relative image name or `all`, and an optional
 existing plaintext globe path for immediate incremental installation. `--notify`
-adds desktop reports at fifteen-minute intervals and completion. The image module
+adds desktop reports at fifteen-minute intervals and completion. Each optional notification has a five-second
+deadline; an unavailable notification service does not fail image preparation. The image module
 supplies PNG decoding, resizing and encoding; this tool requires no GDAL installation.
 Geographic source selection and SQLite block storage remain in globe.
 The `--plan plan.json` selector prepares only the regional slots named by a

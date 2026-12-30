@@ -623,6 +623,15 @@ case callbacks execute.
 
 ## Run Tests
 
+`make -j1 test_process` runs the native child-process regressions. Literal argument cases are stored in
+`tests/process/test_process.sql`; stateful C fixtures check stream redirection, descriptor ownership, deadlines,
+cancellation, graceful stopping, fork inheritance and descendant cleanup. Its README example runs last.
+The Lab and checks-tool suites also exercise their public process-module adapters while retaining their
+existing output limits and live-output behaviour.
+HTTP and README protocol fixtures pass their owned listeners through the process module's explicit descriptor
+array. Release-tool checks also verify child-only environment filtering, directory selection, merged logs and
+non-inheritance of workspace locks.
+
 The maintenance applications have native C suites in
 `tools/mars_checks/tests/` and `tools/mars_config/tests/`. Their root targets are
 `test_mars_checks` and `test_mars_config`; `make -j1 test` in either application

@@ -243,6 +243,9 @@ identity, runtime dependencies and installed notices. Installed numerical checks
 include complex Lambert W round trips on the principal, minus-one and numbered
 branches. Lintian and attachment
 checksums must pass before the candidate replaces the preceding release.
+Interrupting a release gives the active phase one second to stop, then terminates its remaining child group.
+The preceding candidate remains intact. Child build and SDK overrides are removed without changing the
+coordinator's own environment.
 
 The default output is `build/releases/marscalc-0.1.0/`. Progress starts with `RELEASE:`;
 successful output ends with `Release ready:`, the output directory and its

@@ -2,24 +2,21 @@
  * @file texture_pyramid_notify.c
  * @brief Optional, shell-free desktop progress reports for offline photographic preparation.
  *
- * Waits for the short notification child and tolerates missing desktop services. Kept separate from image
- * preparation because the POSIX signal-stack type and the library array-stack type have different meanings.
+ * Waits for the short notification child through the public process API and tolerates missing desktop services.
+ * Notification lifetime stays separate from image preparation and cannot leave a waiting helper unbounded.
  */
-#include <errno.h>
-#include <spawn.h>
-#include <sys/wait.h>
+#include "process-t.h"
 
 #define MARS_TEXTURE_PYRAMID_INTERNAL_ACCESS
 #include "texture_pyramid.h"
-
-extern char **environ;
 
 /* Keep optional desktop reporting outside the preparation success/failure path. */
 void texture_pyramid_notify(bool enabled, const char *message)
 {
     if (!enabled || !message) return;
-    char *const args[] = {"notify-send", "--app-name=MARS", "MARS photographic blocks", (char *)message, NULL};
-    pid_t child;
-    if (!posix_spawnp(&child, args[0], NULL, NULL, args, environ))
-        while (waitpid(child, NULL, 0) < 0 && errno == EINTR) {}
+    const char *args[] = {"notify-send", "--app-name=MARS", "MARS photographic blocks", message, NULL};
+    process_options_t options = {.timeout_ms = 5000};
+    process_t *child = process_new(args, &options);
+    if (child) process_wait(child);
+    process_free(child);
 }
