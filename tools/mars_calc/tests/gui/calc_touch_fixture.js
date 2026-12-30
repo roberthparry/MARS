@@ -6,7 +6,11 @@ let timerId = 0;
 let inputActive = false;
 let layouts = 0;
 const bridge = {};
+const keyboardControl = { visible: false, bind() { this.visible = false; },
+    update(value) { this.visible = value.showKeyboard; } };
 const performance = { now: () => 100 };
+let answerTarget = false, copiedAnswers = 0;
+const copyControl = { contains: () => answerTarget, copy: () => { ++copiedAnswers; } };
 
 function setTimeout(callback, delay) {
     const id = ++timerId;
@@ -58,7 +62,7 @@ const document = new Target();
 const target = new Target();
 const surface = new Target();
 const events = [];
-const remote = { document, surfaces: { 1: { div: surface } }, inputSocket: { readyState: 1 },
+const remote = { document, surfaces: { 1: { id: 1, div: surface } }, inputSocket: { readyState: 1 },
     getSurfaceId: touch => touch.target.surfaceId,
     onTouchStart: event => events.push(["start", event.changedTouches[0].pageX, event.changedTouches[0].pageY]),
     onTouchMove: event => events.push(["move", event.changedTouches[0].pageX, event.changedTouches[0].pageY]),
@@ -73,7 +77,8 @@ const remote = { document, surfaces: { 1: { div: surface } }, inputSocket: { rea
             else remote.fakeInput.blur();
         }
     },
-    onMouseWheel: event => events.push(["wheel", event.wheelDelta]) };
+    onMouseMove: event => events.push(["pointer", event.pageX, event.pageY]),
+    onMouseWheel: event => events.push(["wheel", event.wheelDelta, event.pageX, event.pageY]) };
 
 function expect(condition, description) {
     if (!condition) throw new Error(description + ": " + JSON.stringify(events));
@@ -102,6 +107,11 @@ expect(!inputActive && events.filter(event => event[0] === "end").length === 1 &
     events.some(event => event[0] === "end" && event[1] === -1000) &&
     events.filter(event => event[0] === "wheel").length >= 3 &&
     !events.some(event => event[0] === "move"), "upward swipe scrolls without dragging text or activating the pressed item");
+const firstWheel = events.findIndex(event => event[0] === "wheel");
+expect(firstWheel > 0 && events[firstWheel - 1][0] === "pointer" &&
+    events.filter(event => event[0] === "pointer").every(event => event[1] === 50 && event[2] === 150) &&
+    events.filter(event => event[0] === "wheel").every(event => event[2] === 50 && event[3] === 150),
+    "wheel events restore GTK pointer focus inside the original list even when the finger leaves it");
 
 reset();
 document.fire("touchstart", 50, 50);
@@ -176,8 +186,8 @@ document.fire("touchend");
 expect(events.length === 0 && !inputActive, "a stray release is not forwarded as an unmatched native touch");
 
 reset();
-const keyboard = { style: {}, attributes: {}, focuses: 0, blurs: 0,
-    setAttribute(name, value) { this.attributes[name] = value; },
+const keyboard = { style: {}, attributes: {}, focuses: 0, blurs: 0, preparations: 0,
+    setAttribute(name, value) { this.attributes[name] = value; ++this.preparations; },
     focus() { ++this.focuses; document.activeElement = this; },
     blur() { ++this.blurs; document.activeElement = null; } };
 remote.fakeInput = keyboard;
@@ -185,47 +195,50 @@ remote.showKeyboard = true;
 remote.showKeyboardChanged = false;
 document.fire("touchstart");
 document.fire("touchend");
-expect(document.activeElement === keyboard && keyboard.focuses === 1 && !remote.showKeyboardChanged,
-    "a tap opens the requested mobile keyboard after its native focus notification was already consumed");
-expect(keyboard.style.left === "0px" && keyboard.style.top === "0px" && keyboard.style.fontSize === "16px" &&
-    keyboard.attributes.autocapitalize === "off" && keyboard.attributes.autocorrect === "off" && !keyboard.spellcheck,
-    "a keyboard input created after frame load is prepared before focusing");
+expect(keyboardControl.visible && keyboard.focuses === 0 && !remote.showKeyboardChanged,
+    "a native text-entry request opens the served keyboard without focusing Safari input");
+expect(keyboard.style.left === "0px" && keyboard.style.top === "0px" && keyboard.readOnly &&
+    keyboard.attributes.inputmode === "none" && keyboard.attributes.tabindex === "-1",
+    "a text bridge created after frame load cannot summon the system keyboard");
 
 reset();
 keyboard.blur();
 document.fire("touchstart");
 document.fire("touchend");
-expect(document.activeElement === keyboard && keyboard.focuses === 2,
-    "a later tap reopens a dismissed keyboard without requiring a new native focus change");
+expect(keyboardControl.visible && keyboard.focuses === 0,
+    "later text-entry taps retain the served keyboard without Safari focus");
 
 reset();
 keyboard.blur();
 document.fire("touchstart");
 document.fire("touchmove", 50, 45);
 document.fire("touchend", 50, 45);
-expect(keyboard.focuses === 2 && document.activeElement === null,
-    "scrolling a list does not reopen the keyboard");
+expect(keyboard.focuses === 0 && document.activeElement === null,
+    "scrolling a list never focuses a hidden browser input");
 
 reset();
 document.fire("touchstart");
 document.fire("touchcancel");
-expect(keyboard.focuses === 2, "a cancelled tap does not reopen the keyboard");
+expect(keyboard.focuses === 0, "a cancelled tap cannot summon the system keyboard");
 
 reset();
 remote.showKeyboard = false;
 document.fire("touchstart");
 document.fire("touchend");
-expect(keyboard.focuses === 2, "calculator keys do not request a keyboard when native text entry is inactive");
+expect(keyboard.focuses === 0 && !keyboardControl.visible,
+    "calculator keys do not request a keyboard when native text entry is inactive");
 
 reset();
 remote.showKeyboard = true;
 remote.showKeyboardChanged = true;
 remote.updateKeyboardStatus();
-expect(document.activeElement === keyboard, "the native keyboard request still focuses the browser input");
+expect(keyboardControl.visible && document.activeElement !== keyboard,
+    "the native keyboard request shows the served keyboard instead of focusing Safari input");
 remote.showKeyboard = false;
 remote.showKeyboardChanged = true;
 remote.updateKeyboardStatus();
-expect(document.activeElement === null, "the native hide request still dismisses the browser input");
+expect(!keyboardControl.visible, "the native hide request dismisses the served keyboard");
+expect(keyboard.preparations === 2, "idle layout checks do not rewrite the hidden input or create repaint loops");
 
 reset();
 target.surfaceId = 0;
@@ -233,3 +246,57 @@ const browserInputTap = document.fire("touchstart");
 expect(!browserInputTap.prevented && !inputActive,
     "browser input outside a native surface keeps its ordinary touch focus behaviour");
 target.surfaceId = 1;
+
+reset();
+answerTarget = true;
+document.fire("touchstart");
+document.fire("touchend");
+expect(copiedAnswers === 1, "tapping Ans copies within the trusted touch release");
+
+reset();
+document.fire("touchstart", 50, 150);
+document.fire("touchmove", 50, 95);
+document.fire("touchend", 50, 95);
+expect(copiedAnswers === 1, "scrolling a long expanded answer does not copy it");
+
+reset();
+document.fire("touchstart", 50, 100);
+document.fire("touchmove", 100, 100);
+document.fire("touchend", 100, 100);
+expect(copiedAnswers === 1, "horizontal answer panning does not become a Copy tap");
+
+reset();
+document.fire("touchstart");
+document.fire("touchcancel");
+expect(copiedAnswers === 1, "a cancelled answer touch does not change the clipboard");
+
+reset();
+answerTarget = false;
+document.fire("touchstart");
+document.fire("touchend");
+expect(copiedAnswers === 1, "keypad and expand controls never invoke answer Copy");
+
+if (typeof onMouseMove === "function" && typeof onMouseWheel === "function") {
+    reset();
+    surfaces[1] = { ...remote.surfaces[1], x: 0, y: 0 };
+    surface.surface = surfaces[1];
+    remote.onMouseMove = onMouseMove;
+    remote.onMouseWheel = onMouseWheel;
+    document.fire("touchstart", 50, 150);
+    document.fire("touchmove", 50, 90);
+    document.fire("touchmove", 50, -20);
+    document.fire("touchend", 50, -20);
+    expect(wirePointerEvents[0][0] === BROADWAY_EVENT_POINTER_MOVE &&
+        wirePointerEvents[0][5] === 50 && wirePointerEvents[0][6] === 150 &&
+        wirePointerEvents.filter(event => event[0] === BROADWAY_EVENT_SCROLL).every(event =>
+            event[1] === 1 && event[2] === 1 && event[7] === 0 && event[8] === 1) &&
+        wirePointerEvents.filter(event => event[0] === BROADWAY_EVENT_SCROLL).length >= 3,
+        "the installed GTK bridge receives real pointer motion inside the list before downward wheel scrolling");
+    wirePointerEvents.length = 0;
+    document.fire("touchstart", 50, 60);
+    document.fire("touchmove", 50, 130);
+    document.fire("touchend", 50, 130);
+    expect(wirePointerEvents[0][0] === BROADWAY_EVENT_POINTER_MOVE &&
+        wirePointerEvents.filter(event => event[0] === BROADWAY_EVENT_SCROLL).every(event => event[8] === 0),
+        "reverse swipes retain their native list target and upward scrolling direction");
+}

@@ -57,16 +57,20 @@ These optional input checks use the XTEST runtime on the isolated Xvfb display.
 with taps, vertical swipes, horizontal slider drags, cancelled touches, replaced paint
 targets and missing releases. It uses an isolated JavaScriptCore GTK context and skips
 when that optional verification runtime is absent; calculator builds do not link it.
-The same target checks browser keyboard focus, visible-viewport panel placement and
-refreshing an outdated viewer. It also checks that native height constraints do not
+The same target checks the themed served keyboard, browser focus, clipboard delivery,
+visible-viewport panel placement and refreshing an outdated viewer. It also checks that native height constraints do not
 leave unused horizontal space in landscape and that rotation restores portrait
 dimensions. The native display checks measure useful decimal-digit capacity and verify
 that four registers, including a two-line complex X value, remain fully visible.
 Set `MARS_CALCULATOR_DISPLAY_IMAGES` to an existing directory when running the native
 display fixture to retain its portrait and landscape display captures for inspection.
 The native GUI suite separately measures the actual
-function panel with 140 and 96 pixels above the landscape keyboard, requiring Search
-and Use function to remain visible without resizing the calculator or losing the query.
+function page with 140 and 96 pixels above the landscape keyboard. It verifies real GTK
+wheel movement in both directions, keeps Search visible, and shows Use function only after
+an explicit selection. Reopening retains the query and hides confirmation until another
+choice, without resizing the calculator. `make -j1 test_calculator_gui_phone_copy` checks
+the native Ans copy target, complete integer, fraction and complex clipboard text, the
+mobile root key, expanded answers and precision steps in both orientations.
 `make -j1 test_calculator_gui_runtime` checks input-method and renderer preparation
 without opening a display: Broadway selects browser input, while desktop choices remain intact.
 `make -j1 test_calculator_gui_remote` isolates

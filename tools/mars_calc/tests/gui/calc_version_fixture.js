@@ -1,7 +1,7 @@
 "use strict";
 
 const testResults = [];
-const viewerRevision = 7;
+const viewerRevision = 19;
 const document = { visibilityState: "visible" };
 const requests = [];
 const redirects = [];
@@ -32,12 +32,12 @@ expect(requests.length === 1 && requests[0].path === "/viewer-version" &&
 
 latest = { revision: viewerRevision + 1 };
 checkViewerVersion();
-expect(redirects.at(-1) === "/?phone-layout=8" && bridge.cancellations === 1,
+expect(redirects.at(-1) === `/?phone-layout=${viewerRevision + 1}` && bridge.cancellations === 1,
     "an older viewer navigates to a fresh same-origin URL for the new version");
 
 latest = { revision: viewerRevision - 1 };
 checkViewerVersion();
-expect(redirects.at(-1) === "/?phone-layout=6", "a server rollback also refreshes the old document");
+expect(redirects.at(-1) === `/?phone-layout=${viewerRevision - 1}`, "a server rollback also refreshes the old document");
 
 const count = redirects.length;
 for (const revision of [0, -1, 6.5, "7", null, undefined, NaN, Infinity, 1000001]) {

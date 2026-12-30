@@ -38252,6 +38252,27 @@
         "zetapinv_rpn": true
       },
       "test_calculator_catalogue": true,
+      "test_calculator_clipboard": {
+        "copied_long_components": true,
+        "enabled": true,
+        "floating_components": true,
+        "imaginary_fraction": true,
+        "imaginary_only": true,
+        "imaginary_unit": true,
+        "negative_components": true,
+        "negative_floating_components": true,
+        "negative_imaginary": true,
+        "negative_imaginary_only": true,
+        "negative_imaginary_unit": true,
+        "negative_rational_components": true,
+        "negative_real": true,
+        "negative_unit_coefficient": true,
+        "positive_components": true,
+        "rational_components": true,
+        "real_fraction": true,
+        "scientific_components": true,
+        "unit_coefficient": true
+      },
       "test_calculator_constant_push": true,
       "test_calculator_counted_transactions": true,
       "test_calculator_factorial_precision": true,
@@ -39994,6 +40015,7 @@
       "test_bessel_i_derivatives_and_finite_sum": true,
       "test_bessel_i_half_integer_formulas": true,
       "test_bessel_i_integer_orders_and_complex_arguments": true,
+      "test_bessel_i_precision": true,
       "test_bessel_i_primitives_differentiate_back": true
     }
   },
@@ -40012,7 +40034,8 @@
       "test_bessel_y_integer_primitives_differentiate_back": true,
       "test_bessel_y_near_integer_orders": true,
       "test_bessel_y_origin_limits_and_recurrence": true,
-      "test_bessel_y_tiny_negative_half_order": true
+      "test_bessel_y_tiny_negative_half_order": true,
+      "test_bessel_y_y0_complex_precision": true
     }
   },
   "tools/mars_lab/tests/test_lab_math_cylindrical_struve_h.c": {
@@ -40026,6 +40049,7 @@
       "test_struve_h_derivatives_parity_origin_and_sum": true,
       "test_struve_h_half_integer_identities": true,
       "test_struve_h_laplace_native_formula_and_copied_inverse": true,
+      "test_struve_h_precision": true,
       "test_struve_h_primitives_differentiate_back": true,
       "test_struve_h_real_orders_and_complex_arguments": true
     }
@@ -40044,6 +40068,7 @@
       "test_struve_l_half_integer_closed_forms": true,
       "test_struve_l_integer_parity_and_origin": true,
       "test_struve_l_laplace_notation_and_round_trip": true,
+      "test_struve_l_precision": true,
       "test_struve_l_real_orders_and_complex_arguments": true
     }
   },

@@ -12,31 +12,77 @@
     <link rel="manifest" href="/manifest-r3.webmanifest">
     <title>Marscalc</title>
     <style>
+        :root { --calc-paper: #191d22; --calc-panel: #252b32; --calc-ink: #f7f4e8; --calc-muted: #b8c2c8;
+            --calc-line: #929ba4; --calc-accent: #dbc38b; --calc-accent-2: #7ab2aa; }
         * { box-sizing: border-box; }
-        html, body { margin: 0; width: 100%; min-width: 0; height: 100%; overflow: hidden; background: #191d22; }
+        html, body { margin: 0; width: 100%; min-width: 0; height: 100%; overflow: hidden; background: var(--calc-paper); }
         body { height: 100dvh; display: flex; flex-direction: column;
             padding: env(safe-area-inset-top) env(safe-area-inset-right)
                      env(safe-area-inset-bottom) env(safe-area-inset-left); }
         #viewport { flex: 1; min-height: 0; position: relative; overflow: hidden; }
         #stage { position: relative; overflow: clip; margin-inline: auto; width: 100%; height: 100%; }
-        iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: #191d22; }
+        iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: var(--calc-paper); }
         #status { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;
-            background: #191d22; color: #f7f4e8; font: 18px system-ui, sans-serif; }
+            background: var(--calc-paper); color: var(--calc-ink); font: 18px system-ui, sans-serif; }
         #status[hidden] { display: none; }
+        #copy-key { position: absolute; z-index: 2; border: 0; padding: 0; border-radius: 9px;
+            background: transparent; pointer-events: none; }
+        #copy-key:active { background: #ffffff20; }
+        #copy-feedback { position: absolute; right: 8px; top: 8px; z-index: 20; padding: 8px 12px;
+            border-radius: 8px; background: var(--calc-panel); color: var(--calc-ink); font: 16px system-ui; pointer-events: none; }
+        #copy-fallback { max-width: calc(100vw - 24px); border: 1px solid #bbc3c8; border-radius: 12px;
+            background: #24282e; color: #f7f4e8; font: 16px system-ui; }
+        #copy-fallback textarea { display: block; width: min(320px, 75vw); height: 100px; margin-bottom: 12px;
+            font: 16px monospace; }
+        #copy-fallback button { min-height: 44px; padding: 6px 16px; font: inherit; }
+        #screen-keyboard { position: absolute; bottom: 0; left: 0; right: 0; z-index: 30;
+            height: 208px; max-height: 44%; padding: 6px 4px; display: flex; flex-direction: column; gap: 5px;
+            background: var(--calc-paper); border-top: 1px solid var(--calc-line); user-select: none; -webkit-user-select: none;
+            -webkit-touch-callout: none; touch-action: manipulation; }
+        #screen-keyboard[hidden] { display: none; }
+        .keyboard-row { display: flex; flex: 1; gap: 4px; justify-content: center; min-height: 0; }
+        .keyboard-row button { flex: 1; min-width: 0; padding: 0; border: 1px solid var(--calc-line); border-radius: 6px;
+            background: linear-gradient(color-mix(in srgb, var(--calc-panel), var(--calc-ink) 15%), var(--calc-panel));
+            color: var(--calc-ink); font: 20px system-ui, sans-serif; touch-action: manipulation; }
+        .keyboard-row button:active, .keyboard-row button[aria-pressed="true"] {
+            background: var(--calc-accent); color: var(--calc-paper); }
+        .keyboard-row button.keyboard-action {
+            background: color-mix(in srgb, var(--calc-panel), var(--calc-accent) 8%); font-size: 14px; }
+        .keyboard-row button.keyboard-space { flex: 4; }
+        .keyboard-row button[data-action="clear"] { flex: 1.25; }
+        .keyboard-row button.keyboard-done {
+            flex: 1.5; background: var(--calc-accent); color: var(--calc-paper); font-weight: 600; }
+        .keyboard-row button.keyboard-action:active, .keyboard-row button[aria-pressed="true"] {
+            background: var(--calc-accent); color: var(--calc-paper); }
+        @media (orientation: landscape) {
+            #screen-keyboard { height: 144px; padding: 4px; gap: 3px; }
+            .keyboard-row { gap: 4px; }
+            .keyboard-row button { font-size: 17px; }
+        }
     </style>
+    <style id="native-theme"></style>
 </head>
 <body>
     <main id="viewport" aria-label="Marscalc calculator">
         <div id="status" role="status">Connecting to your calculator…</div>
-        <div id="stage"><iframe id="calculator" title="Marscalc" src="/desktop/" width="1024" height="900"></iframe></div>
+        <div id="stage"><iframe id="calculator" title="Marscalc" src="/desktop/" width="1024" height="900"></iframe>
+            <button id="copy-key" type="button" aria-label="Copy the complete answer" hidden></button></div>
+        <div id="copy-feedback" role="status" aria-live="polite" hidden></div>
+        <section id="screen-keyboard" aria-label="Marscalc text keyboard" hidden></section>
     </main>
+    <dialog id="copy-fallback" aria-label="Copy value">
+        <p>Tap Copy to put the complete value on your clipboard.</p>
+        <textarea id="copy-value" readonly aria-label="Complete value"></textarea>
+        <button id="copy-retry" type="button">Copy</button>
+        <button id="copy-close" type="button">Close</button>
+    </dialog>
     <script>
         "use strict";
         const viewport = document.getElementById("viewport");
         const stage = document.getElementById("stage");
         const calculator = document.getElementById("calculator");
         const status = document.getElementById("status");
-        const viewerRevision = 7;
+        const viewerRevision = 19;
         let scheduled = false;
         let observer;
         let inputActive = false;
@@ -48,6 +94,34 @@
         function connected() {
             const remote = calculator.contentWindow;
             return !!(remote && remote.inputSocket && remote.inputSocket.readyState === 1);
+        }
+
+        // Opt-in layout diagnostics report geometry only to this private host, never calculation text.
+        if (new URLSearchParams(window.location.search).has("phone-diagnose")) {
+            let lastState = "", reporting = false, lastError = "";
+            window.addEventListener("error", event => { lastError = String(event.message).slice(0, 300); });
+            calculator.addEventListener("load", () => {
+                calculator.contentWindow.addEventListener("error", event => {
+                    lastError = String(event.message).slice(0, 300);
+                });
+            });
+            setInterval(() => {
+                if (reporting || document.visibilityState !== "visible") return;
+                const remote = calculator.contentWindow;
+                const state = JSON.stringify({ revision: viewerRevision, error: lastError,
+                    viewport: [viewport.clientWidth, viewport.clientHeight], connected: connected(),
+                    loading: bridge.loading, status: status.hidden ? null : status.textContent,
+                    accepted: bridge.accepted, desired: bridge.desired,
+                    surfaces: Object.values(remote.surfaces || {}).slice(0, 8).map(surface => ({
+                        id: surface.id, width: surface.width, height: surface.height,
+                        visible: surface.visible, parent: surface.transientParent,
+                        bounds: surface.div.getBoundingClientRect().toJSON() })) });
+                if (state === lastState) return;
+                lastState = state;
+                reporting = true;
+                fetch("/viewer-state", { method: "POST", headers: { "Content-Type": "application/json" }, body: state })
+                    .catch(() => { lastState = ""; }).finally(() => { reporting = false; });
+            }, 1000);
         }
 
         function viewerUpdateNeeded(revision) {
@@ -75,6 +149,7 @@
             // Keep the streamed frame renderable while native geometry is being confirmed.
             stage.style.visibility = "visible";
             stage.style.pointerEvents = "none";
+            copyControl.hide();
         }
 
         function retryLayout(delay = 350) {
@@ -105,8 +180,9 @@
             state.controller = controller;
             const timeout = setTimeout(() => controller.abort(), 2500);
             try {
-                const reply = await fetch(`/${route}/${target.width}/${target.height}`,
-                    { method: "POST", cache: "no-store", signal: controller.signal });
+                const reply = await fetch(`/${route}`, { method: "POST", cache: "no-store",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ width: target.width, height: target.height }), signal: controller.signal });
                 if (!reply.ok) throw new Error("Calculator is starting");
                 const accepted = await reply.json();
                 if (accepted.width !== target.width || accepted.height !== target.height)
@@ -169,7 +245,8 @@
             const left = Math.max(box.left, visual ? visual.offsetLeft : 0);
             const top = Math.max(box.top, visual ? visual.offsetTop : 0);
             const right = Math.min(box.right, visual ? visual.offsetLeft + visual.width : window.innerWidth);
-            const bottom = Math.min(box.bottom, visual ? visual.offsetTop + visual.height : window.innerHeight);
+            const bottom = Math.min(box.bottom, visual ? visual.offsetTop + visual.height : window.innerHeight,
+                keyboardControl.top());
             return { x: left - box.left, y: top - box.top,
                 width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
         }
@@ -189,7 +266,7 @@
                 panels.sentAt = 0;
             }
             if (!panels.accepted && !panels.sending && performance.now() - panels.sentAt > 300)
-                requestSize(panels, "panels");
+                requestSize(panels, "panels-size");
             const keyboard = area.height < main.height - 64;
             for (const popup of visible.filter(surface => surface !== main)) {
                 const fullScreen = popup.width >= main.width && popup.height >= main.height;
@@ -205,21 +282,270 @@
             }
         }
 
-        function installKeyboardEvents(remote) {
-            const update = remote.updateKeyboardStatus;
-            remote.updateKeyboardStatus = () => {
-                // Broadway creates this input after its socket opens, which can follow the frame's load event.
-                const keyboard = remote.fakeInput;
-                if (keyboard) {
-                    Object.assign(keyboard.style, { fontSize: "16px", position: "fixed", left: "0px", top: "0px",
-                        width: "1px", height: "1px", opacity: "0", pointerEvents: "none" });
-                    keyboard.setAttribute("autocapitalize", "off");
-                    keyboard.setAttribute("autocomplete", "off");
-                    keyboard.setAttribute("autocorrect", "off");
-                    keyboard.spellcheck = false;
+        function installCopyControl() {
+            const button = document.getElementById("copy-key");
+            const feedback = document.getElementById("copy-feedback");
+            const dialog = document.getElementById("copy-fallback");
+            const field = document.getElementById("copy-value");
+            let key = "", geometry = null, pending = false, noticeTimer, surfaceId = null;
+            function notice(text) {
+                clearTimeout(noticeTimer);
+                feedback.textContent = text;
+                feedback.hidden = false;
+                noticeTimer = setTimeout(() => { feedback.hidden = true; }, 2000);
+            }
+            function copied() {
+                notice("Copied");
+                fetch("/copied", { method: "POST", cache: "no-store",
+                    headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
+            }
+            function copy(event) {
+                if (event) event.preventDefault();
+                if (button.disabled) return;
+                button.disabled = true;
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 5000);
+                const text = fetch("/clipboard", { method: "POST", cache: "no-store",
+                    headers: { "Content-Type": "application/json" }, body: "{}", signal: controller.signal })
+                    .then(reply => {
+                        if (!reply.ok) throw new Error("Copy is unavailable");
+                        return reply.text();
+                    });
+                // Begin the write inside the trusted tap; Safari can await its native text afterwards.
+                let written;
+                try {
+                    if (!navigator.clipboard || typeof ClipboardItem !== "function") throw new Error("Copy needs a tap");
+                    const data = text.then(value => new Blob([value], { type: "text/plain" }));
+                    data.catch(() => {});
+                    written = navigator.clipboard.write([new ClipboardItem({ "text/plain": data })]);
+                } catch (error) { written = Promise.reject(error); }
+                Promise.resolve(written).then(copied).catch(() => text.then(value => {
+                    field.value = value;
+                    if (!dialog.open) dialog.showModal();
+                }).catch(() => { notice("Could not copy. Please try again."); })).finally(() => {
+                    clearTimeout(timeout);
+                    button.disabled = false;
+                });
+            }
+            button.addEventListener("click", copy);
+            document.getElementById("copy-retry").addEventListener("click", () => {
+                let written;
+                try {
+                    if (navigator.clipboard && navigator.clipboard.writeText)
+                        written = navigator.clipboard.writeText(field.value);
+                    else {
+                        field.focus();
+                        field.select();
+                        if (!document.execCommand("copy")) throw new Error("Copy was refused");
+                    }
+                } catch (error) { written = Promise.reject(error); }
+                Promise.resolve(written).then(() => { dialog.close(); copied(); })
+                    .catch(() => { notice("Copy was refused by the browser."); });
+            });
+            document.getElementById("copy-close").addEventListener("click", () => { dialog.close(); });
+            function contains(remote, event, id) {
+                if (button.hidden || !geometry || surfaceId !== id) return false;
+                const point = remote.getPositionsFromEvent(event, id);
+                const inside = box => point.winX >= box.x && point.winY >= box.y &&
+                    point.winX < box.x + box.width && point.winY < box.y + box.height;
+                return inside(geometry) && !(geometry.exclusions || []).some(inside);
+            }
+            return {
+                copy, contains,
+                install(remote) {
+                    let start = null;
+                    remote.document.addEventListener("mousedown", event => {
+                        const id = remote.getSurfaceId(event);
+                        start = event.button === 0 && contains(remote, event, id) ?
+                            { x: event.pageX, y: event.pageY, id } : null;
+                    }, true);
+                    remote.document.addEventListener("mousemove", event => {
+                        if (start && Math.hypot(event.pageX - start.x, event.pageY - start.y) > 8) start = null;
+                    }, true);
+                    remote.document.addEventListener("mouseup", event => {
+                        if (start && Math.hypot(event.pageX - start.x, event.pageY - start.y) <= 8) copy();
+                        start = null;
+                    }, true);
+                },
+                hide() { button.hidden = true; key = ""; geometry = null; surfaceId = null; },
+                update(main, surfaces, scale, serial = 0) {
+                    button.hidden = true;
+                    if (!main) return;
+                    const target = `${surfaces.map(surface => `${surface.id}:${surface.width}:${surface.height}`).join(";")}:${serial}`;
+                    if (key !== target) { key = target; geometry = null; }
+                    if (!geometry && !pending) {
+                        pending = true;
+                        fetch("/copy-control", { cache: "no-store" }).then(reply => {
+                            if (!reply.ok) throw new Error("Copy is not ready");
+                            return reply.json();
+                        }).then(bounds => {
+                            if (key === target && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite))
+                                geometry = bounds;
+                        }).catch(() => {}).finally(() => {
+                            pending = false;
+                            if (geometry) scheduleLayout();
+                            retryLayout(1000);
+                        });
+                    }
+                    if (!geometry || geometry.width <= 0 || geometry.height <= 0) return;
+                    const answer = geometry.expanded ? surfaces.find(surface => surface !== main &&
+                        surface.transientParent === main.id) : main;
+                    if (!answer || surfaces.length !== (geometry.expanded ? 2 : 1)) return;
+                    surfaceId = answer.id;
+                    const presentation = answer.phonePresentation || { x: 0, y: 0, scale: 1 };
+                    Object.assign(button.style, {
+                        left: `${(presentation.x + geometry.x * presentation.scale) * scale}px`,
+                        top: `${(presentation.y + geometry.y * presentation.scale) * scale}px`,
+                        width: `${geometry.width * presentation.scale * scale}px`,
+                        height: `${geometry.height * presentation.scale * scale}px` });
+                    button.hidden = false;
                 }
-                update();
             };
+        }
+
+        function installTheme() {
+            const style = document.getElementById("native-theme");
+            let pending = false, lastAttempt = -Infinity, current = "";
+            return {
+                async refresh(force = false) {
+                    if (document.visibilityState !== "visible" || !connected() || pending ||
+                        !force && performance.now() - lastAttempt < 500) return;
+                    pending = true;
+                    lastAttempt = performance.now();
+                    try {
+                        const reply = await fetch("/theme", { cache: "no-store" });
+                        if (!reply.ok) return;
+                        const css = await reply.text();
+                        if (css.length <= 8192 && css.startsWith(":root{") && css.endsWith("}") && css !== current) {
+                            style.textContent = css;
+                            current = css;
+                        }
+                    } catch (_) { /* Keep the last valid palette while the calculator reconnects. */ }
+                    finally { pending = false; }
+                }
+            };
+        }
+
+        function createScreenKeyboard() {
+            const panel = document.getElementById("screen-keyboard");
+            const enabled = navigator.maxTouchPoints > 0 ||
+                (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+            let remote = null, mode = "letters", shift = false, dismissed = false;
+            const pages = {
+                letters: ["qwertyuiop", "asdfghjkl", "zxcvbnm"],
+                numbers: ["1234567890", "-/:;()$&@\"", ".,?!'_"],
+                symbols: ["+-*/=^%<>|", "[]{}\\#~`", "πφγΓζ√i"]
+            };
+            function show(visible) {
+                if (panel.hidden === !visible) return;
+                panel.hidden = !visible;
+                viewportChanged();
+            }
+            function send(code, text = "", control = false) {
+                if (!remote || !remote.showKeyboard || !remote.inputSocket || remote.inputSocket.readyState !== 1) return;
+                const stamp = remote.performance ? remote.performance.now() : performance.now();
+                const event = { keyCode: code, which: code, charCode: 0, timeStamp: stamp,
+                    shiftKey: false, ctrlKey: control, altKey: false, keyLocation: 0,
+                    preventDefault() {}, stopPropagation() {} };
+                try {
+                    remote.onKeyDown({ ...event, type: "keydown" });
+                    if (text) remote.onKeyPress({ ...event, type: "keypress", which: text.codePointAt(0),
+                        charCode: text.codePointAt(0) });
+                    remote.onKeyUp({ ...event, type: "keyup" });
+                } catch (_) { dismissed = true; show(false); }
+            }
+            function render() {
+                panel.replaceChildren();
+                function key(row, label, action, value = "") {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.textContent = label;
+                    button.dataset.action = action;
+                    button.dataset.value = value;
+                    if (action !== "text") button.classList.add("keyboard-action");
+                    if (action === "space" || action === "done") button.classList.add(`keyboard-${action}`);
+                    if (action === "shift") button.setAttribute("aria-pressed", String(shift));
+                    const descriptions = { erase: "Backspace", left: "Move cursor left", right: "Move cursor right",
+                        clear: "Clear field", space: "Space", shift: "Shift", done: "Done", mode: "Change keyboard" };
+                    button.setAttribute("aria-label", descriptions[action] || label);
+                    row.appendChild(button);
+                }
+                pages[mode].forEach((letters, index) => {
+                    const row = document.createElement("div");
+                    row.className = "keyboard-row";
+                    if (index === 2) key(row, mode === "letters" ? "⇧" : mode === "numbers" ? "#+=" : "123",
+                        mode === "letters" ? "shift" : "symbols");
+                    for (const letter of letters) {
+                        const value = shift ? letter.toUpperCase() : letter;
+                        key(row, value, "text", value);
+                    }
+                    if (index === 2) key(row, "⌫", "erase");
+                    panel.appendChild(row);
+                });
+                const row = document.createElement("div");
+                row.className = "keyboard-row";
+                key(row, mode === "letters" ? "123" : "ABC", "mode");
+                key(row, "Clear", "clear");
+                key(row, "space", "space");
+                key(row, "←", "left");
+                key(row, "→", "right");
+                key(row, "Done", "done");
+                panel.appendChild(row);
+            }
+            const actions = {
+                text(value) { send(0, value); if (shift) { shift = false; render(); } },
+                erase() { send(8); },
+                space() { send(0, " "); },
+                left() { send(37); },
+                right() { send(39); },
+                clear() { send(65, "", true); send(8); },
+                shift() { shift = !shift; render(); },
+                symbols() { mode = mode === "numbers" ? "symbols" : "numbers"; shift = false; render(); },
+                mode() { mode = mode === "letters" ? "numbers" : "letters"; shift = false; render(); },
+                done() { dismissed = true; send(9); show(false); }
+            };
+            panel.addEventListener("pointerdown", event => { event.preventDefault(); });
+            panel.addEventListener("click", event => {
+                event.preventDefault();
+                const button = event.target.closest("button");
+                if (!button || panel.hidden) return;
+                const action = actions[button.dataset.action];
+                if (action) action(button.dataset.value);
+            });
+            render();
+            return {
+                bind(value) { remote = value; dismissed = false; show(false); },
+                update(value, changed) {
+                    if (remote !== value) { remote = value; dismissed = false; }
+                    if (!value.showKeyboard) dismissed = false;
+                    else if (changed) dismissed = false;
+                    show(enabled && value.showKeyboard && !dismissed && value.inputSocket &&
+                        value.inputSocket.readyState === 1);
+                },
+                hide() { dismissed = true; show(false); },
+                top() { return panel.hidden ? Infinity : panel.getBoundingClientRect().top; }
+            };
+        }
+
+        function installKeyboardEvents(remote) {
+            keyboardControl.bind(remote);
+            let prepared = null;
+            remote.updateKeyboardStatus = () => {
+                // Keep GTK's text bridge unfocused: the served keyboard supplies native key events itself.
+                const field = remote.fakeInput;
+                if (field && field !== prepared) {
+                    prepared = field;
+                    field.readOnly = true;
+                    field.setAttribute("inputmode", "none");
+                    field.setAttribute("tabindex", "-1");
+                    Object.assign(field.style, { position: "fixed", left: "0px", top: "0px",
+                        width: "1px", height: "1px", opacity: "0", pointerEvents: "none" });
+                }
+                if (field && remote.document.activeElement === field) field.blur();
+                keyboardControl.update(remote, remote.showKeyboardChanged);
+                remote.showKeyboardChanged = false;
+            };
+            remote.updateKeyboardStatus();
         }
 
         function installTouchEvents(remote) {
@@ -240,15 +566,19 @@
                 clearTimeout(releaseTimer);
                 releaseTimer = setTimeout(() => bridge.cancelTouch(), 5000);
             }
-            function scroll(event, touch, distance) {
+            function scroll(event, distance) {
                 active.scrollY += distance;
                 const steps = Math.min(8, Math.floor(Math.abs(active.scrollY) / 24));
                 const direction = Math.sign(active.scrollY);
+                const wheel = { target: active.surface, pageX: active.startX, pageY: active.startY,
+                    timeStamp: event.timeStamp, wheelDelta: -120 * direction, detail: 0,
+                    shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, altKey: event.altKey,
+                    preventDefault: () => {}, stopPropagation: () => {} };
+                // GTK dispatches wheel scrolling using pointer focus, not the wheel message's coordinates.
+                // Restore the original scroll target after cancelling the touch outside its pressed control.
+                if (steps) remote.onMouseMove(wheel);
                 for (let i = 0; i < steps; ++i) {
-                    remote.onMouseWheel({ target: active.surface, pageX: touch.pageX, pageY: touch.pageY,
-                        timeStamp: event.timeStamp, wheelDelta: -120 * direction, detail: 0,
-                        shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, altKey: event.altKey,
-                        preventDefault: () => {}, stopPropagation: () => {} });
+                    remote.onMouseWheel(wheel);
                 }
                 active.scrollY -= steps * 24 * direction;
             }
@@ -282,7 +612,7 @@
                             active.scrolling = true;
                             active.scrollY = active.startY - active.lastY;
                         }
-                        if (active.scrolling) scroll(event, touch, active.lastY - touch.pageY);
+                        if (active.scrolling) scroll(event, active.lastY - touch.pageY);
                         else remote.onTouchMove(native);
                         active.lastY = touch.pageY;
                     } else {
@@ -291,13 +621,10 @@
                             native.changedTouches[0].pageY = -1000;
                         }
                         if (!active.scrolling) {
-                            if (event.type === "touchend" && remote.showKeyboard && remote.fakeInput) {
-                                // Refocus within the user's tap even after Safari has dismissed the keyboard.
-                                // A native focus notification alone cannot reopen it asynchronously on iOS.
-                                remote.fakeInput.blur();
-                                remote.showKeyboardChanged = true;
-                            }
                             remote.onTouchEnd(native);
+                            if (event.type === "touchend" && active.copy &&
+                                Math.hypot(touch.pageX - active.startX, touch.pageY - active.startY) <= 8)
+                                copyControl.copy();
                         }
                         releaseCapture();
                     }
@@ -327,6 +654,7 @@
                 event.preventDefault();
                 event.stopImmediatePropagation();
                 active = { id: touch.identifier, target: touch.target, surface: surface.div,
+                    copy: copyControl.contains(remote, touch, surface.id),
                     startX: touch.pageX, startY: touch.pageY, lastY: touch.pageY, scrollY: 0, scrolling: false };
                 inputActive = true;
                 // GTK replaces paint nodes during a press, so release stays attached to the original target.
@@ -374,8 +702,8 @@
             scheduled = false;
             if (document.visibilityState !== "visible" || inputActive || !viewport.clientWidth || !viewport.clientHeight) return;
             const remote = calculator.contentWindow;
-            if (remote && !remote.showKeyboard && remote.fakeInput &&
-                remote.document.activeElement === remote.fakeInput) remote.fakeInput.blur();
+            themeControl.refresh();
+            if (remote && typeof remote.updateKeyboardStatus === "function") remote.updateKeyboardStatus();
             if (!connected()) {
                 showStatus("Connecting to your calculator…");
                 if (!bridge.loading && performance.now() - bridge.loadedAt > 900) reconnect();
@@ -423,6 +751,7 @@
             stage.style.width = `${Math.ceil(width * scale)}px`;
             stage.style.height = `${Math.ceil(height * scale)}px`;
             if (main) presentPanels(main, visible, scale);
+            copyControl.update(main, visible, scale, remote.lastSerial);
         }
 
         function scheduleLayout() {
@@ -431,12 +760,16 @@
             requestAnimationFrame(layoutCalculator);
         }
 
+        const themeControl = installTheme();
+        const keyboardControl = createScreenKeyboard();
+        const copyControl = installCopyControl();
         calculator.addEventListener("load", () => {
             inputActive = false;
             bridge.loading = false;
             bridge.loadedAt = performance.now();
             bridge.desired = bridge.accepted = null;
             bridge.panels.desired = bridge.panels.accepted = null;
+            copyControl.hide();
             calculator.contentWindow.alert = message => {
                 if (String(message).toLowerCase().includes("disconnected")) retryLayout(100);
                 else console.warn(message);
@@ -445,8 +778,10 @@
             observer = new MutationObserver(scheduleLayout);
             observer.observe(calculator.contentDocument.body, { childList: true, subtree: true, attributes: true });
             installCoordinates(calculator.contentWindow);
+            themeControl.refresh(true);
             installKeyboardEvents(calculator.contentWindow);
             installTouchEvents(calculator.contentWindow);
+            copyControl.install(calculator.contentWindow);
             calculator.contentDocument.addEventListener("mousedown", () => { inputActive = true; }, true);
             calculator.contentDocument.addEventListener("mouseup", () => {
                 inputActive = false;
@@ -470,6 +805,7 @@
             bridge.cancelTouch();
             inputActive = false;
             if (document.visibilityState !== "visible") {
+                keyboardControl.hide();
                 if (bridge.controller) bridge.controller.abort();
                 if (bridge.panels.controller) bridge.panels.controller.abort();
                 const remote = calculator.contentWindow;
@@ -488,9 +824,16 @@
         setInterval(() => {
             if (document.visibilityState !== "visible" || connected()) return;
             bridge.cancelTouch();
+            keyboardControl.hide();
             inputActive = false;
             scheduleLayout();
         }, 750);
+        setInterval(() => {
+            const remote = calculator.contentWindow;
+            if (document.visibilityState === "visible" && connected() && remote.showKeyboardChanged &&
+                typeof remote.updateKeyboardStatus === "function") remote.updateKeyboardStatus();
+        }, 100);
+        setInterval(() => themeControl.refresh(), 1000);
         scheduleLayout();
     </script>
 </body>

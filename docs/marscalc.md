@@ -1411,6 +1411,10 @@ the most recently selected skin.
 | F1 | Opens the offline Help window. |
 | Escape | Closes a menu, dismisses an error to restore the preceding entry or answer, discards a pending entry, or cancels a running calculation. |
 
+Complex clipboard text places the imaginary coefficient directly before **i**, with no extra parentheses or
+multiplication sign. A negative imaginary component uses subtraction. Exact fractions and all stored digits remain
+available when the copied value is pasted back into Marscalc.
+
 **Cancel** appears inside the display only after a calculation has run for
 half a second. Quick operations finish without flashing the button; **Escape**
 can cancel immediately, even before it appears. Completion or closing the window
@@ -1446,6 +1450,16 @@ shorter display so the keys remain readable. Compact number text leaves room for
 more decimal places, and long complex values can use two complete component lines
 in both the stack and answer. Swipe horizontally to read any remaining digits.
 If several complex registers need more height, swipe vertically through the stack.
+The mobile keypad has **ˣ√y** in the desktop Copy key's position. In RPN, enter
+the value in Y and the root order in X; for example, `9 Enter 2 ˣ√y` gives `3`.
+Tap the **Ans** label to copy the complete value. The button briefly reads **Copied**
+after the phone confirms success. The digits remain a scroll area; swiping does not copy.
+The expand button at the top of the right-hand imaginary-unit column sits outside the number viewport and
+the **i** marker stays aligned with the imaginary component's text line. The button
+opens a full-screen view with wrapping and vertical
+scrolling for long answers. Its **− / +** controls change working precision in
+portrait and landscape; the restore button returns to the keypad. Tapping the
+expanded answer copies it too.
 The function chooser retains the scientific functions. This changes presentation
 only: both entry modes, saved
 calculations and precision remain available. Precision can be changed in
@@ -1455,8 +1469,8 @@ A browser display host can resize the native window as the phone rotates,
 without adding Fit, View or zoom controls to the calculator. The function and
 settings menus scroll within the
 phone viewport. Landscape hides the title bar and its controls, giving the stack
-and answer the same full width as the four keypad rows. Rotate to portrait to
-change precision, entry mode or angle mode, or to open Help and settings.
+and answer the same full width as the four keypad rows. Expand Ans to change
+precision in landscape. Rotate to portrait for entry mode, angle mode, Help and settings.
 The landscape view fills the available safe width, including on short screens.
 Rotating back restores the portrait title bar and its controls.
 Settings, Help and About fit independently of the keypad, so opening a panel
@@ -1466,23 +1480,35 @@ and landscape. Topics opens a full-screen list of articles with large touch targ
 Choose an article to read it, or use Back to article to keep the current one. Search
 also filters this list. The selected article scrolls independently.
 Touch gestures scroll the mobile stack, answer and Help instead of highlighting text.
+Function-list swipes stay attached to the list where the gesture began, even when the finger moves beyond it.
 Horizontal drags pan a long displayed value; entry fields still accept typing and caret
 placement. Tapping the calculator display or scrolling its values does not open the phone
-keyboard; use the calculator keys for number entry. Search and editable settings fields
-open the phone keyboard when tapped. Tap those fields again to reopen it after dismissing
-it. Swiping a list continues scrolling. A connected hardware keyboard can still type in
-the calculator display. Use Copy for a value.
-When the phone keyboard is open, function and settings panels move into the visible
-space above it. In short landscape views, Search and **Use function** share a row
-above the scrolling results. Dismissing the keyboard restores their normal layout.
+keyboard; use the calculator keys for number entry. On a touch device, Search and editable settings fields
+open Marscalc's own compact text keyboard, coloured to match the selected skin. It provides letters, Shift, numbers and symbols,
+Backspace, Clear, Space and cursor arrows. Done hides it while retaining the text;
+tap an editable field to resume typing. Swiping a list continues scrolling. A connected hardware keyboard can still type in
+the calculator display. Use the Ans label to copy a value.
+On mobile, **ƒ(x)** replaces the calculator with a full-screen Functions page; the display and keypad are hidden.
+**‹ Calculator** returns to the unchanged calculation.
+Search stays above the scrolling results. **Use function** appears only after tapping a function or constant,
+with space above the keyboard for a clear tap. Scrolling does not stage a choice, and editing the search clears it.
+Reopening Functions retains the search but clears the selection, so **Use function** starts hidden each time.
+When the keyboard is open, the function screen and settings panels fit into the visible space above it.
+In landscape, Back, Search and **Use function** share a row above the results.
+Dismissing the keyboard restores the full function screen without clearing its search.
+The served keyboard does not open Safari's system keyboard or its Previous/Next/Done strip.
 The served page checks for viewer updates when reopened. If an older Home Screen
 shortcut keeps showing the previous layout, replace it once using the current page.
 Wider Help illustrations stay inside the topic's scroll
 area rather than enlarging the screen. Desktop text selection remains available.
 The close button returns to your calculation. Reopening Help keeps your place.
 The served calculator suppresses tooltips so they cannot cover the touch keys.
-Its text fields use browser keyboard input, including function search, Help search
-and editable settings, independently of the PC's desktop input method.
+Its text fields use the served keyboard or a connected hardware keyboard, including function search,
+Help search and editable settings, independently of the PC's desktop input method.
+Copy sends the complete entry or value to the clipboard on the device running
+the browser, including exact fractions and complex values. A brief confirmation
+appears after copying. If the browser refuses the first request, a small dialog
+lets you tap Copy again without changing the calculation.
 In a local full-repository desktop build, click the calculator icon at the top left
 to start or stop configured iPhone access. An outline indicates that access is running;
 the tooltip shows the next action or an error. There is no separate phone button.
@@ -1495,6 +1521,37 @@ Deb, Snap and downloadable standalone-source builds exclude the icon's server-co
 code. Their offline Help also omits these server-control instructions.
 `CALC_PHONE_SERVER=0` disables the feature in a local full-repository build;
 standalone distribution builds always disable it.
+
+For a local full-repository installation, run `make -j1 setup-marscalc-phone`
+once after installing the native calculator in `~/.local/bin`. This installs
+the controller in `~/.local/libexec` and the viewer and Home Screen artwork
+under `$XDG_DATA_HOME/marscalc/phone` (normally `~/.local/share/marscalc/phone`).
+It prints the controller and calculation-state paths. These installed files
+survive `make clean`; running the server does not require its build directory.
+Restart it with:
+
+```sh
+sh ~/.config/marscalc/phone-server-start restart
+```
+
+Output:
+
+```text
+running
+```
+
+The same command accepts `start`, `stop` and `status`; stopping an already
+stopped server succeeds and prints `stopped`. The calculator icon uses
+`status` and `toggle`. Phone access runs three transient user services and
+configures Tailscale HTTPS on port 8443, without changing other Tailscale ports.
+It starts only when requested. Its separate preferences and calculation are
+saved under `$XDG_STATE_HOME/marscalc/phone` (normally
+`~/.local/state/marscalc/phone`), leaving the desktop calculation separate.
+For troubleshooting, add `?phone-diagnose=1` to the viewer URL. While that page
+is visible, the host retains its latest connection and window-geometry report
+in memory at `/viewer-state`. Reports omit calculation text and are cleared
+when the phone server restarts.
+
 The browser host waits for the native window to confirm the rotated layout and
 reconnects the display when the app returns from the background.
 The same page fits desktop browser windows and adjusts when the window is resized.

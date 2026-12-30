@@ -163,6 +163,33 @@ static void test_calculator_cases(void)
     test_run_database_cases(__FILE__, __LINE__, "calculator", "tests.test_calculator_cases", test_calculator_case);
 }
 
+static void test_calculator_clipboard_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    calc_t *calculator = calc_new();
+    bool ok = calculator && calc_set_precision(calculator, mars_precision_bits(row->precision, 1)) &&
+              calc_enter(calculator, string_c_str(row->input));
+    number_t original = calc_result(calculator);
+    string_t *copy = ok ? calc_result_input_text(calculator) : NULL;
+    bool roundtrip = !strcmp(string_c_str(row->operation), "roundtrip");
+    bool style = copy && !strpbrk(string_c_str(copy), "()*") &&
+                 (roundtrip || !string_compare(copy, row->expected));
+    ok = style && calc_enter(calculator, string_c_str(copy)) && ok;
+    number_t pasted = calc_result(calculator);
+    test_detail_output("clipboard = %s", copy ? string_c_str(copy) : "unavailable");
+    TEST_ASSERT_TRUE(ok && num_eq(original, pasted), "readable clipboard text pastes back with the complete value");
+    num_destroy(&pasted);
+    string_free(copy);
+    num_destroy(&original);
+    calc_free(calculator);
+}
+
+static void test_calculator_clipboard(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "calculator.clipboard", "tests.test_calculator_clipboard",
+                            test_calculator_clipboard_case);
+}
+
 static bool test_calculator_replay_execute(calc_t *calculator, const test_database_case_t *row)
 {
     const char *operation = string_c_str(row->operation);
@@ -1252,6 +1279,7 @@ int tests_main(void)
 {
     TEST_RUN_IN_GROUP(run_calc_session_tests, tests, "calculator,session");
     TEST_RUN_IN_GROUP(test_calculator_cases, tests, "calculator,numeric");
+    TEST_RUN_IN_GROUP(test_calculator_clipboard, tests, "calculator,clipboard,precision");
     TEST_RUN_IN_GROUP(test_calculator_presentations, tests, "calculator,presentation,percent,fraction");
     TEST_RUN_IN_GROUP(run_calc_fraction_tests, tests, "calculator,fraction,approximation,precision");
     TEST_RUN_IN_GROUP(test_calculator_presentation_state, tests, "calculator,presentation,state,precision");

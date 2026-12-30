@@ -1,4 +1,36 @@
 -- Numeric calculator inputs and independent expectations; executable checking and stateful ownership remain in C.
+CREATE TABLE IF NOT EXISTS calculator_clipboard_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 116 CHECK (precision BETWEEN 1 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.clipboard','tools/mars_calc/tests/test_calculator.c',
+     'tests.test_calculator_clipboard','calculator_clipboard_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO calculator_clipboard_cases(name,operation,input,expected) VALUES
+    ('positive_components','copy','2+3i','2 + 3i'),
+    ('negative_imaginary','copy','2-3i','2 - 3i'),
+    ('negative_real','copy','-2+3i','-2 + 3i'),
+    ('negative_components','copy','-2-3i','-2 - 3i'),
+    ('imaginary_only','copy','3i','3i'),
+    ('negative_imaginary_only','copy','-3i','-3i'),
+    ('imaginary_unit','copy','i','i'),
+    ('negative_imaginary_unit','copy','-i','-i'),
+    ('unit_coefficient','copy','2+i','2 + i'),
+    ('negative_unit_coefficient','copy','2-i','2 - i'),
+    ('rational_components','copy','47/11+(2/11)*i','47/11 + 2/11i'),
+    ('negative_rational_components','copy','-1/3-(2/7)*i','-1/3 - 2/7i'),
+    ('imaginary_fraction','copy','(2/7)*i','2/7i'),
+    ('real_fraction','copy','5/6','5/6'),
+    ('floating_components','roundtrip','sqrt(2)+sqrt(3)*i',''),
+    ('negative_floating_components','roundtrip','sqrt(2)-sqrt(3)*i',''),
+    ('scientific_components','roundtrip','1.25e100+2.5e-100i',''),
+    ('copied_long_components','roundtrip',
+     '1.570796326794896619231321691639751442098584699687552910487472296153908203143104499314017412671058533991074'
+     ||'+2.2529606289011891120410840499697327886542019204290951080736974294025117134120016476909317160661990112375619i','')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
 CREATE TABLE IF NOT EXISTS calculator_replay_budget_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
     precision INTEGER NOT NULL DEFAULT 448 CHECK (precision BETWEEN 53 AND 10000),
