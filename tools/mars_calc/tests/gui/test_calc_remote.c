@@ -4,7 +4,8 @@
  *
  * The fixture preserves the supplied image and checks read-only status, both toggle directions, pending-request
  * suppression, diagnostics and completion after closing the parent. Unconfigured or removed launchers preserve
- * the visible application icon without a phone-access tooltip. No real server or user calculation is changed.
+ * the visible application icon with the default cursor and no tooltip. Configured access uses the hand cursor.
+ * No real server or user calculation is changed.
  */
 #include <string.h>
 
@@ -28,6 +29,12 @@ static bool wait_for(GtkWidget *button, const char *text)
         pulse();
     } while (g_get_monotonic_time() < deadline);
     return false;
+}
+
+static bool cursor_named(GtkWidget *widget, const char *name)
+{
+    GdkCursor *cursor = gtk_widget_get_cursor(widget);
+    return cursor && !g_strcmp0(gdk_cursor_get_name(cursor), name);
 }
 
 static bool write_launcher(file_t *file, bool succeed)
@@ -78,17 +85,18 @@ int main(int argc, char **argv)
     gtk_window_present(GTK_WINDOW(window));
     bool ok = launcher && calls && state && gtk_button_get_child(GTK_BUTTON(button)) == icon &&
               !calc_remote_available() && gtk_widget_get_visible(button) && gtk_widget_get_visible(icon) &&
+              cursor_named(button, "default") &&
               !gtk_widget_get_tooltip_text(button) && !gtk_widget_get_has_tooltip(icon) &&
               write_launcher(launcher, true) && calc_remote_available();
     g_signal_emit_by_name(button, "clicked");
-    ok = gtk_widget_get_visible(button) && !gtk_widget_get_sensitive(button) && ok;
+    ok = gtk_widget_get_visible(button) && !gtk_widget_get_sensitive(button) && cursor_named(button, "pointer") && ok;
     bool responsive = false;
     g_timeout_add(20, mark_responsive, &responsive);
     g_signal_emit_by_name(button, "clicked");
     ok = wait_for(button, "Stop iPhone access") && responsive && call_count(calls, 1) &&
          gtk_widget_has_css_class(button, "server-running") && ok;
     GtkWidget *observer = g_object_ref_sink(calc_remote_button_new(gtk_image_new()));
-    ok = wait_for(observer, "Stop iPhone access") && call_count(calls, 1) && ok;
+    ok = wait_for(observer, "Stop iPhone access") && cursor_named(observer, "pointer") && call_count(calls, 1) && ok;
     g_object_unref(observer);
     g_signal_emit_by_name(button, "clicked");
     ok = wait_for(button, "Start iPhone access") && call_count(calls, 2) &&
@@ -99,7 +107,7 @@ int main(int argc, char **argv)
     ok = file_delete(launcher) && ok;
     g_signal_emit_by_name(button, "clicked");
     ok = !calc_remote_available() && gtk_widget_get_visible(button) && gtk_widget_get_visible(icon) &&
-         !gtk_widget_get_tooltip_text(button) && call_count(calls, 3) && ok;
+         cursor_named(button, "default") && !gtk_widget_get_tooltip_text(button) && call_count(calls, 3) && ok;
     ok = write_launcher(launcher, true) && ok;
     GWeakRef lifetime;
     g_weak_ref_init(&lifetime, G_OBJECT(button));
@@ -117,7 +125,7 @@ int main(int argc, char **argv)
     g_weak_ref_clear(&lifetime);
     ok = released && call_count(calls, 4) && ok;
     fmt_print("Calculator icon server control: {outcome} (image preserved, read-only status, start, stop, "
-              "icon visible without an unconfigured tooltip, pending guard, diagnostics and closed parent)\n",
+              "icon and cursor follow configuration, pending guard, diagnostics and closed parent)\n",
               FMT(outcome, ok ? "PASS" : "FAIL"));
     file_delete(state); file_delete(launcher); file_delete(calls);
     file_free(state); file_free(calls); file_free(launcher);

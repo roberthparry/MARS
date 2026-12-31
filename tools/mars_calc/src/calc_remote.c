@@ -5,7 +5,7 @@
  * A private script reports the actual server state and toggles it asynchronously. The button retains the
  * skin-coloured application image and shows the current action or an error in its tooltip. Pending requests
  * are not duplicated, and callbacks retain the button until completion even if its parent window closes.
- * An absent or unreadable launcher leaves the application icon visible without a phone-access tooltip.
+ * An absent or unreadable launcher leaves the application icon visible with the default cursor and no tooltip.
  */
 #include <glib/gstdio.h>
 #include <string.h>
@@ -80,9 +80,11 @@ static void calc_remote_run(GtkWidget *button, const char *action)
     if (remote->pending) return;
     char *launcher = calc_remote_launcher();
     if (!launcher) {
+        gtk_widget_set_cursor_from_name(button, "default");
         gtk_widget_set_tooltip_text(button, NULL);
         return;
     }
+    gtk_widget_set_cursor_from_name(button, "pointer");
     GError *error = NULL;
     GSubprocess *process = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE,
                                            &error, "/bin/sh", launcher, action, NULL);
@@ -112,7 +114,6 @@ GtkWidget *calc_remote_button_new(GtkWidget *icon)
     gtk_widget_add_css_class(button, "remote-access");
     gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
     gtk_widget_set_focus_on_click(button, false);
-    gtk_widget_set_cursor_from_name(button, "pointer");
     gtk_widget_set_has_tooltip(icon, false);
     gtk_button_set_child(GTK_BUTTON(button), icon);
     gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, "Toggle iPhone access", -1);

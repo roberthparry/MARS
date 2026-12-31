@@ -1516,7 +1516,8 @@ In a local full-repository desktop build, click the calculator icon at the top l
 to start or stop configured iPhone access. An outline indicates that access is running;
 the tooltip shows the next action or an error. There is no separate phone button.
 Without a configured readable launcher, the application icon remains visible
-without a phone-access tooltip. Offline Help and its search index omit the phone-access instructions.
+with the normal mouse cursor and no phone-access tooltip. Offline Help and its search index omit
+the phone-access instructions.
 The icon runs `$XDG_CONFIG_HOME/marscalc/phone-server-start`, using `~/.config`
 when no configuration directory is set. `MARS_CALCULATOR_PHONE_START` can select
 an absolute alternative script filename. The script accepts `status` and `toggle`,
