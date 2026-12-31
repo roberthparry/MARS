@@ -3498,8 +3498,8 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | invEi | 1+0.125i | 357.6 µs | 850.1 µs | 1.775 ms | 3.402 ms | 11.225 ms | 71.368 ms | 358.114 ms |
 | invLi | 1+0.125i | 423.0 µs | 959.6 µs | 1.913 ms | 3.081 ms | 13.046 ms | 73.307 ms | 368.460 ms |
 | invsinc | 0.5+0.125i | 2.602 ms | 4.456 ms | 7.196 ms | 12.089 ms | 36.985 ms | 97.676 ms | 415.482 ms |
-| invzetah_a | 1+0.125i, 2 | 15.971 ms | 27.568 ms | 37.628 ms | 31.364 ms | 71.974 ms | 198.402 ms | 1.859 s |
-| invzetah_s | 1+0.125i, 1.5 | 44.000 ms | 51.674 ms | 64.616 ms | 103.422 ms | 203.218 ms | 706.596 ms | 3.478 s |
+| invzetah_a | 1+0.125i, 2 | 16.881 ms | 28.349 ms | 41.383 ms | 40.125 ms | 91.289 ms | 226.645 ms | 1.981 s |
+| invzetah_s | 1+0.125i, 1.5 | 46.998 ms | 65.137 ms | 95.474 ms | 99.165 ms | 302.503 ms | 975.796 ms | 4.349 s |
 | lambert_S | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.25+0.125i, 1.25+0.125i, 1,<br/> -1, inf</span> | 175.5 µs | 297.7 µs | 567.3 µs | 770.3 µs | 1.872 ms | 6.521 ms | 25.997 ms |
 | lambert_S (constant base) | -1+0.125i, 1, 1+0.125i, 1, -1, 1000 | 8.0 µs | 9.6 µs | 9.9 µs | 11.4 µs | 9.6 µs | 10.3 µs | 11.4 µs |
 | lambert_S (finite section) | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">-1+0.125i, 0.7+0.125i, 1+0.125i, 1, -1, <br/>1000</span> | 405.0 µs | 989.8 µs | 1.598 ms | 2.600 ms | 8.226 ms | 30.002 ms | 118.857 ms |
@@ -3574,11 +3574,11 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | trigammainv | 1+0.125i | 7.756 ms | 11.000 ms | 10.205 ms | 12.210 ms | 28.918 ms | 113.901 ms | 918.758 ms |
 | vercos | 0.7+0.125i | 5.9 µs | 13.6 µs | 17.0 µs | 23.3 µs | 67.7 µs | 181.0 µs | 627.1 µs |
 | versin | 0.7+0.125i | 5.7 µs | 12.3 µs | 16.7 µs | 21.3 µs | 67.9 µs | 194.5 µs | 579.5 µs |
-| zatahp | 2.3+0.125i, 1.4+0.125i | 399.3 µs | 963.6 µs | 2.005 ms | 4.464 ms | 19.082 ms | 126.704 ms | 710.547 ms |
-| zatahp (integer order) | -4, 0.75+0.125i | 219.5 µs | 472.0 µs | 900.9 µs | 1.561 ms | 5.875 ms | 31.273 ms | 193.865 ms |
+| zatahp | 2.3+0.125i, 1.4+0.125i | 466.5 µs | 761.7 µs | 2.575 ms | 3.270 ms | 16.815 ms | 83.592 ms | 469.904 ms |
+| zatahp (integer order) | -4, 0.75+0.125i | 263.1 µs | 587.0 µs | 1.305 ms | 1.707 ms | 9.750 ms | 40.286 ms | 181.925 ms |
 | zeta | 2.345+0.125i | 315.2 µs | 500.2 µs | 1.059 ms | 1.830 ms | 7.142 ms | 37.383 ms | 236.340 ms |
 | zeta_pair | 2.345+0.125i | 500.7 µs | 805.3 µs | 1.565 ms | 2.596 ms | 9.951 ms | 51.386 ms | 293.826 ms |
-| zetah | 2.3+0.125i, 1.4+0.125i | 199.1 µs | 530.9 µs | 1.227 ms | 2.159 ms | 9.143 ms | 46.662 ms | 337.958 ms |
+| zetah | 2.3+0.125i, 1.4+0.125i | 210.0 µs | 452.9 µs | 1.135 ms | 1.536 ms | 8.156 ms | 33.896 ms | 201.320 ms |
 | zetainv | 2+0.125i | 27.284 ms | 39.602 ms | 48.514 ms | 71.980 ms | 166.734 ms | 693.829 ms | 3.230 s |
 | zetainvn | 0, 1 | 6.185 ms | 16.262 ms | 40.394 ms | 59.719 ms | 217.960 ms | 1.149 s | 5.059 s |
 | zetap | 2.345+0.125i | 524.5 µs | 721.4 µs | 1.513 ms | 2.350 ms | 10.022 ms | 49.374 ms | 293.548 ms |

@@ -93,6 +93,20 @@ static bool tail_bounded(const numc_zeta_pair_t *term, const numc_zeta_pair_t *s
     return complete < 16 - (__int128)working;
 }
 
+/* Form one quadratic step directly; short differentiated tails avoid difference-state setup. */
+static bool tail_factor(const numc_zeta_pair_t *first, const numc_zeta_pair_t *inverse_square,
+                          size_t working, numc_zeta_pair_t *factor, numc_zeta_pair_t *slope)
+{
+    numc_zeta_pair_t next = numc_zeta_pair_shift(first, 1, working);
+    bool ok = next.part[0] && replace_pair(factor, numc_zeta_pair_product(first, &next, working)) &&
+              replace_pair(factor, numc_zeta_pair_product(factor, inverse_square, working));
+    if (ok && slope)
+        ok = replace_pair(slope, numc_zeta_pair_binary(first, &next, NUMF_ADD, working)) &&
+             replace_pair(slope, numc_zeta_pair_product(slope, inverse_square, working));
+    numc_zeta_pair_clear(&next);
+    return ok;
+}
+
 static bool finite_sum(const numc_zeta_pair_t *source, const numc_zeta_pair_t *shift,
                          unsigned count, size_t working, bool lower_bank,
                          numc_zeta_pair_t *sum, numc_zeta_pair_t *slope)
@@ -192,6 +206,8 @@ bool numc_hurwitz_complex_work_parts(const numf_t *const exponent[2], const numf
     numc_zeta_pair_t power = log.part[0] ? numc_dirichlet_power(&source, &base, &log, working) :
                                           (numc_zeta_pair_t){0};
     numc_zeta_pair_t sum = {0}, slope = {0}, scaled = {0}, scaled_slope = {0};
+    numc_zeta_pair_t factor = {0}, increment = {0}, second_difference = {0};
+    numc_zeta_pair_t factor_slope = {0}, slope_increment = {0};
     numc_zeta_pair_t leading = power.part[0] ? numc_zeta_pair_product(&power, &reciprocal, working) :
                                              (numc_zeta_pair_t){0};
     bool ok = leading.part[0] && inverse_square.part[0];
@@ -210,6 +226,24 @@ bool numc_hurwitz_complex_work_parts(const numf_t *const exponent[2], const numf
     ok = ok && scaled.part[0] && (!derivative || scaled_slope.part[0]) &&
          finite_sum(&source, &shift, count, working, lower_bank, &sum, derivative ? &slope : NULL) &&
          add_endpoint(&offset, &base, &log, &power, working, &sum, derivative ? &slope : NULL);
+    bool differenced = !derivative || working >= 512;
+    if (ok && differenced) {
+        /* F_m=(s+2m-1)(s+2m)/w^2 has constant second difference 8/w^2.
+         * Its exponent derivative advances by 4/w^2. These Cartesian differences
+         * avoid rebuilding both products at every term, including at Pochhammer zeros. */
+        numc_zeta_pair_t first = numc_zeta_pair_shift(&source, 1, working);
+        increment = numc_zeta_pair_with_long(&source, 4, NUMF_MULTIPLY, working);
+        second_difference = numc_zeta_pair_with_long(&inverse_square, 8, NUMF_MULTIPLY, working);
+        ok = first.part[0] && increment.part[0] && second_difference.part[0] &&
+             tail_factor(&first, &inverse_square, working, &factor, derivative ? &factor_slope : NULL) &&
+             replace_pair(&increment, numc_zeta_pair_shift(&increment, 10, working)) &&
+             replace_pair(&increment, numc_zeta_pair_product(&increment, &inverse_square, working));
+        if (ok && derivative) {
+            slope_increment = numc_zeta_pair_with_long(&inverse_square, 4, NUMF_MULTIPLY, working);
+            ok = slope_increment.part[0] != NULL;
+        }
+        numc_zeta_pair_clear(&first);
+    }
     bool bounded = false;
     for (unsigned order = 1; ok && !bounded && order <= 8192; ++order) {
         if (!(order & 31) && !number_work_step("Hurwitz tail")) { ok = false; break; }
@@ -226,25 +260,23 @@ bool numc_hurwitz_complex_work_parts(const numf_t *const exponent[2], const numf
                                                     real, imaginary, &log, order, working);
         numc_zeta_pair_clear(&term); numc_zeta_pair_clear(&term_slope);
         if (ok && !bounded) {
-            numc_zeta_pair_t next = numc_zeta_pair_shift(&last, 1, working);
-            numc_zeta_pair_t factor = next.part[0] ? numc_zeta_pair_product(&last, &next, working) :
-                                                   (numc_zeta_pair_t){0};
-            ok = factor.part[0] && replace_pair(&factor,
-                numc_zeta_pair_product(&factor, &inverse_square, working));
+            if (!differenced)
+                ok = tail_factor(&last, &inverse_square, working, &factor, derivative ? &factor_slope : NULL);
             if (ok && derivative) {
-                numc_zeta_pair_t factor_slope = numc_zeta_pair_binary(&last, &next, NUMF_ADD, working);
-                ok = factor_slope.part[0] && replace_pair(&factor_slope,
-                    numc_zeta_pair_product(&factor_slope, &inverse_square, working));
                 numc_zeta_pair_t first = ok ? numc_zeta_pair_product(&scaled_slope, &factor, working) :
                                               (numc_zeta_pair_t){0};
                 numc_zeta_pair_t second = ok ? numc_zeta_pair_product(&scaled, &factor_slope, working) :
                                                (numc_zeta_pair_t){0};
                 ok = ok && first.part[0] && second.part[0] && replace_pair(&scaled_slope,
-                    numc_zeta_pair_binary(&first, &second, NUMF_ADD, working));
-                numc_zeta_pair_clear(&factor_slope); numc_zeta_pair_clear(&first); numc_zeta_pair_clear(&second);
+                    numc_zeta_pair_binary(&first, &second, NUMF_ADD, working)) &&
+                    (!differenced || replace_pair(&factor_slope,
+                        numc_zeta_pair_binary(&factor_slope, &slope_increment, NUMF_ADD, working)));
+                numc_zeta_pair_clear(&first); numc_zeta_pair_clear(&second);
             }
             ok = ok && replace_pair(&scaled, numc_zeta_pair_product(&scaled, &factor, working));
-            numc_zeta_pair_clear(&next); numc_zeta_pair_clear(&factor);
+            if (ok && differenced)
+                ok = replace_pair(&factor, numc_zeta_pair_binary(&factor, &increment, NUMF_ADD, working)) &&
+                     replace_pair(&increment, numc_zeta_pair_binary(&increment, &second_difference, NUMF_ADD, working));
         }
         numc_zeta_pair_clear(&last);
     }
@@ -260,6 +292,8 @@ bool numc_hurwitz_complex_work_parts(const numf_t *const exponent[2], const numf
     numc_zeta_pair_clear(&reciprocal); numc_zeta_pair_clear(&inverse_square); numc_zeta_pair_clear(&power);
     numc_zeta_pair_clear(&leading); numc_zeta_pair_clear(&scaled); numc_zeta_pair_clear(&scaled_slope);
     numc_zeta_pair_clear(&sum); numc_zeta_pair_clear(&slope);
+    numc_zeta_pair_clear(&factor); numc_zeta_pair_clear(&increment); numc_zeta_pair_clear(&second_difference);
+    numc_zeta_pair_clear(&factor_slope); numc_zeta_pair_clear(&slope_increment);
     if (!ok && !errno) errno = ERANGE;
     return ok;
 }
