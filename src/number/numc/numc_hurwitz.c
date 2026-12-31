@@ -98,6 +98,15 @@ static bool finite_sum(const numc_zeta_pair_t *source, const numc_zeta_pair_t *s
                          numc_zeta_pair_t *sum, numc_zeta_pair_t *slope)
 {
     bool differentiated = slope != NULL;
+    /* The positive-real half-plane has no signed-zero branch ambiguity. Reuse coefficient work only;
+     * every invocation still forms its finite sum and bounded tail at the requested work precision. */
+    numc_dirichlet_t *bank = !lower_bank && numf_sign(shift->part[0]) > 0 ?
+        numc_dirichlet_acquire(source, shift, count, working) : NULL;
+    if (bank) {
+        int status = numc_dirichlet_sum(bank, count, working, sum, slope);
+        numc_dirichlet_release(bank);
+        if (status) return status > 0;
+    }
     *sum = numc_zeta_pair_small(0, working);
     if (differentiated) *slope = numc_zeta_pair_small(0, working);
     bool ok = sum->part[0] && (!differentiated || slope->part[0]);

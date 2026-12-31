@@ -303,33 +303,31 @@ static int stable_enclosed(numf_math_t operation, const numf_t *x, size_t precis
     static const struct {
         unsigned char radius;
         unsigned char guard;
-        size_t precision_limit;
         bool separated_zero;
     } policies[NUMF_MATH_COUNT] = {
-        [NUMF_EXP]     = {14, 40, SIZE_MAX, false},
-        [NUMF_EXPM1]   = {14, 40, SIZE_MAX, false},
-        [NUMF_LOG]     = {18, 28, SIZE_MAX, true },
-        [NUMF_LOG1P]   = {18, 28, SIZE_MAX, true },
-        [NUMF_LOG2]    = {18, 28, SIZE_MAX, true },
-        [NUMF_LOG10]   = {18, 28, SIZE_MAX, true },
-        [NUMF_ASIN]    = {12, 32,     8100, false},
-        [NUMF_ACOS]    = {12, 32,     8100, false},
-        [NUMF_ATAN]    = {12, 32, SIZE_MAX, false},
-        [NUMF_ASINH]   = {12, 32,     8100, false},
-        [NUMF_ACOSH]   = {12, 32,     8100, false},
-        [NUMF_ASEC]    = {14, 32,     8100, false},
-        [NUMF_ACOSEC]  = {14, 32,     8100, false},
-        [NUMF_ACOT]    = {14, 32, SIZE_MAX, false},
-        [NUMF_ASECH]   = {14, 32,     8100, false},
-        [NUMF_ACOSECH] = {14, 32,     8100, false},
-        [NUMF_ACOTH]   = {14, 32, SIZE_MAX, false},
+        [NUMF_EXP]     = {14, 40, false},
+        [NUMF_EXPM1]   = {14, 40, false},
+        [NUMF_LOG]     = {18, 28, true },
+        [NUMF_LOG1P]   = {18, 28, true },
+        [NUMF_LOG2]    = {18, 28, true },
+        [NUMF_LOG10]   = {18, 28, true },
+        [NUMF_ASIN]    = {12, 32, false},
+        [NUMF_ACOS]    = {12, 32, false},
+        [NUMF_ATAN]    = {12, 32, false},
+        [NUMF_ASINH]   = {12, 32, false},
+        [NUMF_ACOSH]   = {12, 32, false},
+        [NUMF_ASEC]    = {14, 32, false},
+        [NUMF_ACOSEC]  = {14, 32, false},
+        [NUMF_ACOT]    = {14, 32, false},
+        [NUMF_ASECH]   = {14, 32, false},
+        [NUMF_ACOSECH] = {14, 32, false},
+        [NUMF_ACOTH]   = {14, 32, false},
     };
     /* Logarithmic reduction multiplies ln(2) by the signed source exponent. A larger
      * coefficient scales both the result and its error, retaining the same relative bound.
      * The existing separated-result test still rejects cancellation near logarithmic zero. */
     bool logarithmic = operation >= NUMF_LOG && operation <= NUMF_LOG10;
-    if (!policies[operation].radius || precision > policies[operation].precision_limit ||
-        (!logarithmic && numf_top(x) > 16))
+    if (!policies[operation].radius || (!logarithmic && numf_top(x) > 16))
         return 0;
     if ((operation == NUMF_EXP || operation == NUMF_EXPM1) &&
         (precision < 512 || numf_top(x) < -15 || numf_top(x) > 3))
@@ -524,7 +522,7 @@ static int reciprocal_enclosed(numf_math_t op, const numf_t *value, size_t preci
     return 0;
 }
 
-/* The cached logarithms retain at least64 extra bits. On this bounded precision range their series
+/* The cached logarithms retain at least64 extra bits. Their guarded series
  * error is below one working relative ulp. Multiplication adds one, so the exponential argument's
  * absolute error is below6u. Base ten reduces by four and reconstructs by two rounded squares.
  * The certified exponential and those squares keep the final relative error below64u; a128-ulp
@@ -535,7 +533,7 @@ static int scaled_exponential_enclosed(numf_math_t op, const numf_t *value, size
         [NUMF_EXP2]  = NUMF_CONST_LN2 + 1,
         [NUMF_EXP10] = NUMF_CONST_LN10 + 1,
     };
-    if (!logarithms[op] || precision > 8100)
+    if (!logarithms[op])
         return 0;
     __int128 top = numf_top(value);
     if (top < -15 || top > 0)

@@ -375,14 +375,24 @@ static numf_t *logarithm_mean(const numf_t *ratio, size_t q)
                 !numf_replace(&v[4], numf_binary(v[2], v[2], NUMF_MULTIPLY, reduced)))
                 break;
             v[4] = numf_scaled_take(v[4], -4, false);
-            if (!v[4] || !numf_replace(&v[2], numf_binary(v[4], v[3], NUMF_DIVIDE, reduced)))
-                break;
+            if (!v[4]) break;
+            /* Higher corrections share the same inverse mean. Its relative error is below
+             * 2^(-reduced); multiplication by the O(2^(-2*common)) correction leaves the
+             * existing32 surplus bits beyond q. Reuse that inverse at shorter budgets too. */
+            if (fourth) {
+                uint64_t word = 1;
+                numf_view_t unit = {.words = &word, .count = 1}, mean;
+                if (!numf_borrow(v[3], &mean) ||
+                    !numf_replace(&v[1], numf_binary_views(&unit, &mean, NUMF_DIVIDE, reduced)) ||
+                    !numf_replace(&v[2], numf_binary(v[4], v[1], NUMF_MULTIPLY, reduced)))
+                    break;
+            } else if (!numf_replace(&v[2], numf_binary(v[4], v[3], NUMF_DIVIDE, reduced))) break;
             if (fourth) {
                 size_t shorter = mean_correction_precision(q, common, 4);
                 if (eighth) {
                     /* With u=c/m, the remaining terms are c*u*(5+u*(11+469*u/16))/4. */
                     size_t inner = mean_correction_precision(q, common, 6);
-                    if (!numf_replace(&v[4], numf_binary(v[2], v[3], NUMF_DIVIDE, shorter)) ||
+                    if (!numf_replace(&v[4], numf_binary(v[2], v[1], NUMF_MULTIPLY, shorter)) ||
                         !numf_replace(&v[0], numf_with_long(v[4], 469, NUMF_MULTIPLY, inner)))
                         break;
                     v[0] = numf_scaled_take(v[0], -4, false);
@@ -397,7 +407,7 @@ static numf_t *logarithm_mean(const numf_t *ratio, size_t q)
                 } else if (sixth) {
                     /* With u=c/m, both remaining terms are c*u*(5+11*u)/4. Their leading
                      * magnitude is <2^(-q/2-28)*m, so half-width work plus24 bits suffices. */
-                    if (!numf_replace(&v[4], numf_binary(v[2], v[3], NUMF_DIVIDE, shorter)) ||
+                    if (!numf_replace(&v[4], numf_binary(v[2], v[1], NUMF_MULTIPLY, shorter)) ||
                         !numf_replace(&v[0], numf_with_long(v[4], 11, NUMF_MULTIPLY, shorter)) ||
                         !numf_replace(&v[0], numf_with_long(v[0], 5, NUMF_ADD, shorter)) ||
                         !numf_replace(&v[4], numf_binary(v[4], v[0], NUMF_MULTIPLY, shorter)) ||
@@ -411,7 +421,7 @@ static numf_t *logarithm_mean(const numf_t *ratio, size_t q)
                         !numf_replace(&v[4], numf_with_long(v[4], 5, NUMF_MULTIPLY, shorter)))
                         break;
                     v[4] = numf_scaled_take(v[4], -2, false);
-                    if (!v[4] || !numf_replace(&v[4], numf_binary(v[4], v[3], NUMF_DIVIDE, shorter)))
+                    if (!v[4] || !numf_replace(&v[4], numf_binary(v[4], v[1], NUMF_MULTIPLY, shorter)))
                         break;
                 }
             }
@@ -433,8 +443,28 @@ static numf_t *logarithm_mean(const numf_t *ratio, size_t q)
     return result;
 }
 
-/* For s=m*2^k, 1<=m<2 and k=ceil(q/2)+16, the elliptic-integral expansion gives
- * pi/(2 AGM(1,4/s)) = log(s) + O(log(s)/s^2). Its tail is below q*2^(-q-28).
+/* For t=(4/s)^2 and K=pi/(2 AGM(1,4/s)), the complementary-modulus expansion gives
+ * log(s)=K-t*(K-1)/4+O(K*t*t). Its positive hypergeometric coefficients are at most one;
+ * on t<=1/16, expanding the reciprocal bounds this remainder by16*max(1,K)*t*t.
+ * With s=m*2^k,1<=m<2,k=ceil(q/4)+16, we have K<q and t*t<=2^(-q-56).
+ * The tail is therefore below q*2^(-q-52). The correction itself is smaller than
+ * q*2^(-q/2-28); half-width arithmetic with32 extra bits contributes less than one q-bit ulp.
+ * This halves the initial AGM exponent separation while retaining the previous seed-error bound. */
+static numf_t *logarithm_elliptic_correction(const numf_t *ratio, const numf_t *value, size_t q)
+{
+    size_t precision = (q + 1) / 2 + 32;
+    numf_t *v[3] = {numf_with_precision(ratio, precision), numf_with_long(value, -1, NUMF_ADD, precision)};
+    numf_t *result = NULL;
+    if (v[0] && v[1] && numf_replace(&v[0], numf_binary(v[0], v[0], NUMF_MULTIPLY, precision))) {
+        v[0] = numf_scaled_take(v[0], -2, false);
+        v[2] = v[0] ? numf_binary(v[0], v[1], NUMF_MULTIPLY, precision) : NULL;
+        if (v[2]) result = numf_binary(value, v[2], NUMF_SUBTRACT, q);
+    }
+    numf_clear(v, 3);
+    return result;
+}
+
+/* The corrected elliptic expansion above retains the ordinary logarithm's complete seed budget.
  * Let L=bit_length(p), I<=3L+20, and u=2^-q. Rounded positive means and roots perturb each
  * endpoint by at most two relative ulps. Monotonicity and homogeneity bound the propagated
  * relative error by (8I+32)*u, including the final close-pair correction. Reconstruction,
@@ -452,7 +482,7 @@ static numf_t *logarithm_agm(const numf_view_t *source, size_t source_bits, size
         errno = EOVERFLOW;
         return NULL;
     }
-    int64_t k = (int64_t)((q + 1) / 2 + 16);
+    int64_t k = (int64_t)((q + 3) / 4 + 16);
     __int128 exponent = (__int128)source->scale + source_bits - 1;
     if (exponent < LONG_MIN || exponent > LONG_MAX) {
         errno = EOVERFLOW;
@@ -475,6 +505,8 @@ static numf_t *logarithm_agm(const numf_view_t *source, size_t source_bits, size
     numf_view_t multiplier = {.words = &factor, .count = 1, .negative = coefficient < 0};
     if (!v[1] || !numf_borrow(v[1], &denominator) ||
         !numf_replace(&v[2], numf_binary_views(&pi, &denominator, NUMF_DIVIDE, q)))
+        goto finish;
+    if (!numf_replace(&v[2], logarithm_elliptic_correction(v[0], v[2], q)))
         goto finish;
     /* Combine e*ln(2)-k*ln(2) before arithmetic; retain the wider exact signed coefficient. */
     if (coefficient &&

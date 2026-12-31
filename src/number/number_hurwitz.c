@@ -87,7 +87,7 @@ static bool expansions(const request_t *request, const original_t *exponent, con
             const numf_t *shifts[] = {input[0][4], input[1][4]};
             ok = numc_hurwitz_work_pair(views, shifts, value, differentiated ? slope : NULL);
         } else {
-            for (unsigned i = 0; ok && i < 2; ++i) {
+            for (unsigned i = 2; ok && i-- > 0;) {
                 const numf_t *point[] = {input[i][4], input[i][5]};
                 ok = numc_hurwitz_complex_work_parts(views[i].source, views[i].offset, point,
                                                      views[i].working, value[i], differentiated ? slope[i] : NULL);
@@ -271,7 +271,8 @@ static number_t forward(number_t exponent, number_t shift, bool derivative)
     size_t precision = num_get_prec_bits(exponent), other = num_get_prec_bits(shift);
     if (other > precision) precision = other;
     if (!precision) precision = num_get_default_prec_bits();
-    if (precision > 8192) { errno = ERANGE; return (number_t){0}; }
+    /* Inverse endpoint checks also use this forward path beyond their final8192-bit budget. */
+    if (precision > 16384) { errno = ERANGE; return (number_t){0}; }
     request_t request = {.exponent = exponent, .shift = shift, .precision = precision, .derivative = derivative,
         .cartesian = num_backend_of(&exponent)->kind == NUMBER_COMPLEX ||
                      num_backend_of(&shift)->kind == NUMBER_COMPLEX};
@@ -363,7 +364,7 @@ number_t number_inverse_hurwitz_pair(number_t exponent, number_t shift, number_t
     size_t precision = num_get_prec_bits(exponent), other = num_get_prec_bits(shift);
     if (other > precision) precision = other;
     if (!precision) precision = num_get_default_prec_bits();
-    if (precision > 8192) { errno = ERANGE; return (number_t){0}; }
+    if (precision > 16384) { errno = ERANGE; return (number_t){0}; }
     request_t request = {.exponent = exponent, .shift = shift, .precision = precision, .paired = true,
         .cartesian = num_backend_of(&exponent)->kind == NUMBER_COMPLEX ||
                      num_backend_of(&shift)->kind == NUMBER_COMPLEX};

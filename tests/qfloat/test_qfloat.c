@@ -155,6 +155,18 @@ static qfloat_t reference_sqrt(qfloat_t left, qfloat_t unused)
     return qf_sqrt(left);
 }
 
+static qfloat_t reference_cube_root(qfloat_t left, qfloat_t unused)
+{
+    (void)unused;
+    return qf_cubrt(left);
+}
+
+static qfloat_t reference_third_root(qfloat_t left, qfloat_t unused)
+{
+    (void)unused;
+    return qf_root(left, 3);
+}
+
 static qfloat_t reference_integer_power(qfloat_t base, qfloat_t exponent)
 {
     return qf_pow_int(base, (int)exponent.hi);
@@ -181,7 +193,8 @@ static void test_qf_arithmetic_reference_case(const void *data)
         REFERENCE_MUL, REFERENCE_MUL_DOUBLE, REFERENCE_SQUARE, REFERENCE_SQRT,
         REFERENCE_GAMMA_P, REFERENCE_GAMMA_Q, REFERENCE_GAMMA_LOWER, REFERENCE_GAMMA_UPPER,
         REFERENCE_DIVIDE, REFERENCE_POWER, REFERENCE_ATAN2, REFERENCE_INTEGER_POWER,
-        REFERENCE_CHEBYSHEV_T, REFERENCE_CHEBYSHEV_U, REFERENCE_HERMITE
+        REFERENCE_CHEBYSHEV_T, REFERENCE_CHEBYSHEV_U, REFERENCE_HERMITE,
+        REFERENCE_CUBE_ROOT, REFERENCE_THIRD_ROOT
     };
     static qfloat_t (*const operations[])(qfloat_t, qfloat_t) = {
         [REFERENCE_MUL]              = qf_mul,
@@ -198,7 +211,9 @@ static void test_qf_arithmetic_reference_case(const void *data)
         [REFERENCE_INTEGER_POWER]    = reference_integer_power,
         [REFERENCE_CHEBYSHEV_T]      = reference_chebyshev_Tn,
         [REFERENCE_CHEBYSHEV_U]      = reference_chebyshev_Un,
-        [REFERENCE_HERMITE]          = reference_hermite_Hn
+        [REFERENCE_HERMITE]          = reference_hermite_Hn,
+        [REFERENCE_CUBE_ROOT]        = reference_cube_root,
+        [REFERENCE_THIRD_ROOT]       = reference_third_root
     };
     const test_database_case_t *row = data;
     unsigned operation = 0;

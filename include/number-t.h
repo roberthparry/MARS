@@ -2797,7 +2797,7 @@ number_t num_zetapinv(const number_t target);
  * @param shift Borrowed finite real or complex shift, away from non-positive integer poles; unchanged and never retained.
  * @return Independent num_destroy() owner, or invalid with EINVAL/EDOM/ENOMEM/EOVERFLOW/ERANGE. The wider
  * stored operand precision selects the result; two exact operands use the default. Real shifts are currently
- * bounded above by 2^128, general exponent coordinates by64 and1024 respectively, and final precision by8192 bits.
+ * bounded above by 2^128, general exponent coordinates by64 and1024 respectively, and final precision by16384 bits.
  * Positive real exponents extend through4096. Complex shift coordinates are bounded by4096 in magnitude.
  * Exponent one returns positive infinity. Cartesian containers survive real-valued results. Original
  * exact and named inputs regenerate on every refinement. Analytic tails precede experimental wider agreement;

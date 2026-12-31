@@ -364,6 +364,25 @@ static int horner(const numc_dirichlet_t *bank, const numc_zeta_pair_t *argument
         __int128 weighted = magnitude + 2 - (__int128)k * decay / 256;
         if (weighted > peak) peak = weighted;
     }
+    /* Geometric decay alone misses the polynomial growth of negative orders. Extend the prefix
+     * until the existing analytic tail bound reaches the working error allowance, rather than
+     * forcing the public coordinator through repeated wider expansions of the same short sum. */
+    const numc_zeta_pair_t *last = numc_dirichlet_term(bank, count - 1);
+    __int128 tail = top(last) + tail_scale + 3 - (__int128)(count - 1) * decay / 256;
+    while (tail > peak + 16 - (__int128)working) {
+        const numc_zeta_pair_t *next = numc_dirichlet_term(bank, count);
+        if (!next) return 0;
+        __int128 magnitude = top(next) + 1;
+        if (magnitude > maximum) maximum = magnitude;
+        __int128 weighted = magnitude + 2 - (__int128)count * decay / 256;
+        if (weighted > peak) peak = weighted;
+        ++count;
+        factor = tail_factor(rho, order, offset, count - 1, decreasing);
+        if (!isfinite(factor)) return 0;
+        frexp(factor, &tail_scale);
+        last = next;
+        tail = top(last) + tail_scale + 3 - (__int128)(count - 1) * decay / 256;
+    }
     numc_zeta_pair_t sum = {0};
     __int128 grid_error = INT64_MIN;
     int fixed = grid_sum(bank, argument, count, real, maximum, peak, geometric, working, &sum, &grid_error);
@@ -382,8 +401,6 @@ static int horner(const numc_dirichlet_t *bank, const numc_zeta_pair_t *argument
         ok = ok && valid(&sum);
     }
     if (!ok) { numc_zeta_pair_clear(&sum); return -1; }
-    const numc_zeta_pair_t *last = numc_dirichlet_term(bank, count - 1);
-    __int128 tail = top(last) + tail_scale + 3 - (__int128)(count - 1) * decay / 256;
     unsigned length = 32u - (unsigned)__builtin_clz(count);
     __int128 arithmetic = peak + 2 * length + 48 - (__int128)working;
     if (grid_error > arithmetic) arithmetic = grid_error;
@@ -412,8 +429,15 @@ static bool lerch_work(const numf_t *const sources[3][2], bool real, size_t work
     unsigned capacity = 16, count = 0;
     if (ok) {
         double demand = ((double)working - 32) / -log2(rho);
-        while (capacity < 4096 && capacity < demand) capacity *= 2;
-        if (demand <= 4096) count = demand > 2 ? (unsigned)ceil(demand) : 2;
+        capacity = 4096;
+        if (demand <= 4096) {
+            count = demand > 2 ? (unsigned)ceil(demand) : 2;
+            /* This estimate reserves room, rather than accepting a tail. Horner checks the
+             * actual coefficients and analytic remainder before using the prepared prefix. */
+            double reserve = ((order_bound + 2) * (log2(working + 2) + log2(offset_bound + 2)) + 64) /
+                             -log2(rho);
+            capacity = (unsigned)fmin(4096, ceil((demand + reserve) / 64) * 64);
+        }
     }
     numc_dirichlet_t *bank = ok ? numc_dirichlet_acquire(&order, &offset, capacity, working) : NULL;
     bool decreasing = ok && real && numf_to_double(order.part[0]) >= 0;

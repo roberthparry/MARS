@@ -209,29 +209,20 @@ browser module and routes.
 
 ## Benchmark Highlights
 
-Recent sample benchmarks on this tree show:
+The [recorded benchmark tables](./docs/benchmarks.md#persistent-mathematical-benchmarks)
+publish current operands, precisions and timings, with run and machine provenance:
 
-- symbolic integrator shortcuts and antiderivative rules reducing supported
-  affine-family cases from fallback-style tens of milliseconds to
-  low-hundreds of microseconds
-- `affine_square` at about `233.723 µs` versus `near_miss_square` at about
-  `1647.171 µs`
-- `affine_times_exp` at about `77.678 µs` versus `near_miss_exp` at about
-  `49084.036 µs`
-- symbolic `expr` matrix solve for a dense `3x3` / `2`-RHS case at about
-  `6000.421 µs`
-- symbolic `expr` matrix inverse for a dense `4x4` case at about
-  `40635.324 µs`
-- `qfloat_t` `gamma(2.3)` at about `1.246 µs` and `lgamma(2.3)` at about
-  `3.797 µs`
-- `qfloat_t` `gammainv(119292.4619946090070787515047110059)` at about
-  `82.548 µs`
-- `qcomplex_t` `qc_exp(1+i)` at about `2.513 µs` and `qc_log(1+i)` at about
-  `3.503 µs`
-- `qcomplex_t` `gammainv(qc_gamma(2.5+0.3i))` at about `145.943 µs`
+- [Number comparisons](./docs/number.md#independent-library-comparisons) measure exact integers and
+  fractions against GMP, real functions against MPFR, and complex functions against MPC, through **8192 bits**.
+- [qfloat](./docs/qfloat.md#benchmark-coverage) and [qcomplex](./docs/qcomplex.md#benchmark-coverage)
+  have separate approximately **106-bit** profiles. Strict-rounding mismatches remain visible rather than
+  receiving a speed ratio.
+- [Integrator](./docs/benchmarks.md#integrator-benchmark) and
+  [symbolic matrix](./docs/benchmarks.md#symbolic-matrix-benchmark) benchmarks exercise complete symbolic
+  workloads under their own timing protocols.
 
-See [`docs/benchmarks.md`](./docs/benchmarks.md) for commands, units, and fuller
-sample output.
+Run `make -j1 bench-db ARGS='update-docs'` after measuring to refresh the numerical tables. Historical
+before/after investigations retain their original dates and must not be read as current timings.
 
 ## Quick Examples
 
@@ -316,7 +307,7 @@ For temporary-heavy internal code, `number_t` also supports optional lifetime
 scopes. The intended fast pattern is to keep short-lived intermediates inside
 the active scope while keeping rolling or returned values as ordinary owned
 `number_t` results. See [`docs/number.md`](./docs/number.md) for the scope
-semantics and the `bench_number_scope` benchmark notes.
+and ownership rules.
 
 **Automatic differentiation with `expr_t`:**
 
@@ -551,12 +542,12 @@ See [`docs/testing.md`](./docs/testing.md) for details on individual test suites
 ## Run Benchmarks
 
 ```sh
-make bench_integrator
-make bench_matrix_expr
-make bench_number_maths
-make bench_number_scope
-make bench_qfloat_gamma_maths
-make bench_qcomplex_maths
+make -j1 bench-db ARGS='run'
+make -j1 bench-db ARGS='update-docs'
+make -j1 bench_integrator
+make -j1 bench_matrix_expr
+make -j1 bench_qfloat_gamma_maths
+make -j1 bench_qcomplex_maths
 ```
 
 See [`docs/building.md`](./docs/building.md) for benchmark and build details.

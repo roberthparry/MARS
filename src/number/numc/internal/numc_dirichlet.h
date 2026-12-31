@@ -59,6 +59,20 @@ numc_dirichlet_t *numc_dirichlet_acquire(const numc_zeta_pair_t *exponent, const
 const numc_zeta_pair_t *numc_dirichlet_term(const numc_dirichlet_t *bank, unsigned index);
 
 /**
+ * @brief Sum a retained coefficient prefix and its optional analytic exponent derivative.
+ * @param bank Borrowed acquired generation, unchanged; its reference must remain live for the call.
+ * @param count Prefix length at most the generation's coefficient count.
+ * @param working Significant sum precision, no greater than the generation's work precision.
+ * @param[out] value Required empty destination receiving an independent finite pair on success.
+ * @param[out] slope Optional distinct empty destination receiving the derivative, including its minus sign.
+ * @return Positive on success, zero when the exact accumulator declines this range, or negative with errno
+ * on invalid input or allocation/range failure. Failed destinations remain unchanged. Release successful
+ * pairs with numc_zeta_pair_clear() within their workspace lifetime. Independent acquired reads are reentrant.
+ */
+int numc_dirichlet_sum(const numc_dirichlet_t *bank, unsigned count, size_t working,
+                        numc_zeta_pair_t *value, numc_zeta_pair_t *slope);
+
+/**
  * @brief Release one acquired coefficient-bank reference without invalidating other active references.
  * @param bank Acquired reference to consume, or NULL. All views borrowed through this reference expire.
  * @return Nothing. Never release the same reference twice. Immutable mathematical generations are

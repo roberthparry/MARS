@@ -20,8 +20,8 @@ CREATE TABLE IF NOT EXISTS benchmark_profile (
 ) WITHOUT ROWID;
 INSERT OR IGNORE INTO benchmark_profile VALUES
     ('number-double', 53), ('qfloat', 106), ('qcomplex', 106), ('exact-integer', 0), ('exact-fraction', 0),
-    ('mpfr', 256), ('mpfr', 512), ('mpfr', 768), ('mpfr', 1024), ('mpfr', 2048), ('mpfr', 4096),
-    ('mpc', 256), ('mpc', 512), ('mpc', 768), ('mpc', 1024), ('mpc', 2048), ('mpc', 4096);
+    ('mpfr', 256), ('mpfr', 512), ('mpfr', 768), ('mpfr', 1024), ('mpfr', 2048), ('mpfr', 4096), ('mpfr', 8192),
+    ('mpc', 256), ('mpc', 512), ('mpc', 768), ('mpc', 1024), ('mpc', 2048), ('mpc', 4096), ('mpc', 8192);
 
 -- Exact arithmetic has different operands from floating-point measurements of the same operation.
 CREATE TABLE IF NOT EXISTS benchmark_workload (

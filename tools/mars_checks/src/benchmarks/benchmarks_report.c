@@ -2,8 +2,9 @@
  * @file benchmarks_report.c
  * @brief Database-derived benchmark tables and staged Markdown refreshes.
  *
- * Uses indexed result lookups from one selected run. Precision columns are discovered from that run rather than
- * assumed. Unsupported-only operations and backends are omitted without changing stored observations.
+ * Uses one selected run for catalogue coverage and precision columns. Automatic refreshes select newer completed
+ * same-environment observations for unchanged workloads; explicit run requests retain their historical values.
+ * Unsupported-only operations and backends are omitted without changing stored observations.
  * Source markers delimit managed tables; all documents are prepared before publication, and unrelated
  * prose is preserved byte for byte. No benchmark is executed while rendering documentation.
  * Parameter-specific workloads display their public operation with a qualifier, retaining their stored keys.
@@ -71,7 +72,8 @@ bool benchmark_format_duration(string_t *out, double ns)
     return ok;
 }
 
-static bool benchmark_backend_table(sqlite_t *db, long run, const char *backend, const char *heading, string_t *text)
+static bool benchmark_backend_table(sqlite_t *db, long run, bool latest, const char *backend,
+                                      const char *heading, string_t *text)
 {
     sqlite_stmt_t *profiles = sqlite_stmt_prepare(db,
         "SELECT DISTINCT bits\n"
@@ -106,9 +108,13 @@ static bool benchmark_backend_table(sqlite_t *db, long run, const char *backend,
         "GROUP BY operation, arguments, complex_mask\n"
         "ORDER BY operation, arguments, complex_mask");
     sqlite_stmt_t *cell = sqlite_stmt_prepare(db,
-        "SELECT outcome, median_ns, timing_outlier FROM benchmark_result "
-        "WHERE run_id = ?1 AND operation = ?2 AND backend = ?3 AND bits = ?4 "
-        "  AND arguments = ?5 AND complex_mask = ?6");
+        "SELECT n.outcome,n.median_ns,n.timing_outlier FROM benchmark_result n "
+        "JOIN benchmark_run b ON b.id=n.run_id JOIN benchmark_run base ON base.id=?1 "
+        "WHERE n.operation=?2 AND n.backend=?3 AND n.bits=?4 AND n.arguments=?5 AND n.complex_mask=?6 "
+        "AND b.status='complete' AND (n.run_id=?1 OR (?7 AND n.run_id>?1 "
+        "AND b.machine=base.machine AND b.cpu=base.cpu AND b.system=base.system "
+        "AND b.compiler=base.compiler AND b.build_flags=base.build_flags AND b.clock=base.clock)) "
+        "ORDER BY n.run_id DESC LIMIT 1");
     ok = ok && rows && cell && sqlite_stmt_bind_int64(rows, 1, run) && sqlite_stmt_bind_text(rows, 2, backend);
     while (ok && (step = sqlite_stmt_step(rows)) == SQLITE_STEP_ROW) {
         const char *name = sqlite_stmt_column_text(rows, 0);
@@ -123,7 +129,8 @@ static bool benchmark_backend_table(sqlite_t *db, long run, const char *backend,
         for (unsigned i = 0; ok && i < columns; ++i) {
             ok = sqlite_stmt_bind_int64(cell, 1, run) && sqlite_stmt_bind_text(cell, 2, name) &&
                  sqlite_stmt_bind_text(cell, 3, backend) && sqlite_stmt_bind_int(cell, 4, bits[i]) &&
-                 sqlite_stmt_bind_text(cell, 5, arguments) && sqlite_stmt_bind_int(cell, 6, (int)mask);
+                 sqlite_stmt_bind_text(cell, 5, arguments) && sqlite_stmt_bind_int(cell, 6, (int)mask) &&
+                 sqlite_stmt_bind_int(cell, 7, latest);
             sqlite_step_result_t value = ok ? sqlite_stmt_step(cell) : SQLITE_STEP_ERROR;
             if (value == SQLITE_STEP_ROW) {
                 const char *outcome = sqlite_stmt_column_text(cell, 0);
@@ -169,6 +176,13 @@ static string_t *benchmark_document(sqlite_t *db, long run, bool latest, const c
             sqlite_stmt_column_int(info, 5), sqlite_stmt_column_text(info, 6));
     }
     sqlite_stmt_finalize(info);
+    if (out && latest)
+        string_append_cstr(out,
+            "\nCatalogue coverage comes from the full run above. Each timing cell uses the newest completed "
+            "observation for the identical operands, profile and precision in the same machine, CPU, system, "
+            "compiler, build flags and timing protocol. New failures and timeouts replace earlier successes; "
+            "retained outlier flags are preserved. Filtered confirmations may have different sample counts, "
+            "recorded with their run in the benchmark database. Explicit run reports remain historical.\n");
     static const struct { const char *key, *number_heading; } backends[] = {
         {"number-double", "number / double precision"},
         {"qfloat", NULL},
@@ -195,7 +209,7 @@ static string_t *benchmark_document(sqlite_t *db, long run, bool latest, const c
                 "functions usually require inexact real or complex results.\n\n");
             heading = "";
         }
-        if (selected) ok = benchmark_backend_table(db, run, backends[i].key, heading, out);
+        if (selected) ok = benchmark_backend_table(db, run, latest, backends[i].key, heading, out);
     }
     if (ok) ok = benchmark_report_references(db, run, latest, module, out);
     if (!ok) { string_free(out); return NULL; }
@@ -267,7 +281,7 @@ int benchmark_report(const string_t *root, sqlite_t *db, long run, bool update)
     file_free(staging);
     if (!ok) fputs("Cannot refresh benchmark tables: check markers, completed run and document permissions.\n", stderr);
     else if (latest_comparisons)
-        printf("Benchmark tables refreshed from run %ld; comparisons include newer completed pairs.\n", run);
+        printf("Benchmark tables refreshed from run %ld; timings include newer completed observations and pairs.\n", run);
     else printf("Benchmark tables refreshed from run %ld.\n", run);
     return ok ? 0 : 1;
 }

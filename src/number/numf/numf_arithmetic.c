@@ -1687,7 +1687,7 @@ static numf_t *cube_root_view(const numf_view_t *input, size_t precision);
 static int wide_cube_refinement(const numf_view_t *input, size_t bits, int residue,
                                 __int128 exponent, size_t precision, numf_t **result)
 {
-    if (precision < 6144 || precision > SIZE_MAX - 32 || !num_precision_valid(precision + 16))
+    if (precision < 3072 || precision > SIZE_MAX - 32 || !num_precision_valid(precision + 16))
         return 0;
     size_t work = precision + 16, seed_bits = (work + 17) / 2;
     numf_view_t normalised = *input;

@@ -159,8 +159,9 @@ bool benchmark_report_references(sqlite_t *db, long run, bool latest, const char
         "† retains the original slowdown warning on either observation; it is not a new accepted baseline.\n") >= 0;
     if (ok && latest) ok = string_append_format(out,
         "\nThese comparisons use the latest completed observation for each case from run %ld onwards, "
-        "on the same machine, CPU, system, compiler, build flags and timing protocol. The catalogue tables "
-        "above retain run %ld. Newer failures, timeouts and unavailable references are shown rather than "
+        "on the same machine, CPU, system, compiler, build flags and timing protocol. The catalogue coverage "
+        "above comes from run %ld, with compatible later timing updates. Newer failures, timeouts and "
+        "unavailable references are shown rather than "
         "replaced by older successes. Run and sample columns disclose filtered confirmations.\n", run, run) >= 0;
     static const struct { const char *key, *title, *library; } profiles[] = {
         {"number-double", "Native Number (53 bits)", "MPFR"},

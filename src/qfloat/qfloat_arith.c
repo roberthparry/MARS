@@ -107,6 +107,23 @@ qfloat_t qf_sqrt(qfloat_t x)
     return half_exponent ? (qfloat_t){ldexp(root.hi, half_exponent), ldexp(root.lo, half_exponent)} : root;
 }
 
+/* Exact binary scaling keeps the two Newton residuals away from overflow and subnormal products. */
+static qfloat_t cube_root_finite(qfloat_t x)
+{
+    int exponent;
+    frexp(x.hi, &exponent);
+    int scale = exponent / 3;
+    qfloat_t source = {ldexp(x.hi, -3 * scale), ldexp(x.lo, -3 * scale)};
+    qfloat_t root = qf_from_double(cbrt(source.hi));
+    for (unsigned iteration = 0; iteration < 2; ++iteration) {
+        qfloat_t square = qf_sqr(root);
+        qfloat_t residual = qf_sub(source, qf_mul(square, root));
+        qfloat_t correction = qf_div(residual, qf_mul_double(square, 3));
+        root = qf_add(root, correction);
+    }
+    return (qfloat_t){ldexp(root.hi, scale), ldexp(root.lo, scale)};
+}
+
 /* Return the principal real n-th root. */
 qfloat_t qf_root(qfloat_t x, unsigned int n)
 {
@@ -114,10 +131,16 @@ qfloat_t qf_root(qfloat_t x, unsigned int n)
 
     if (n <= 1u || qf_lt(x, QF_ZERO))
         return QF_NAN;
+    if (qf_isnan(x))
+        return QF_NAN;
+    if (qf_isinf(x))
+        return QF_INF;
     if (n == 2u)
         return qf_sqrt(x);
     if (qf_eq(x, QF_ZERO) || qf_eq(x, QF_ONE))
         return x;
+    if (n == 3u && isfinite(x.hi) && isfinite(x.lo))
+        return cube_root_finite(x);
     reciprocal = qf_div(QF_ONE, qf_from_double((double)n));
     return qf_exp(qf_mul(reciprocal, qf_log(x)));
 }

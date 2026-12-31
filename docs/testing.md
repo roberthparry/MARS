@@ -1733,19 +1733,21 @@ sequential samples of equation solving and series recognition, including
 construction and destruction. Its `--check` mode validates the workloads
 without collecting timings.
 
-The repository also includes focused benchmark targets. For the current symbolic
-integrator work:
+Run the numerical catalogue and focused symbolic benchmarks sequentially:
 
 ```sh
-make bench_integrator
-make bench_matrix_expr
-make bench_number_maths
-make bench_number_scope
+make -j1 bench_integrator
+make -j1 bench_matrix_expr
+make -j1 bench-db ARGS='run'
+make -j1 bench-db ARGS='update-docs'
 ```
 
 These benchmark targets track the numeric and symbolic hot paths we are
 actively optimising. See [`benchmarks.md`](./benchmarks.md) for benchmark-
 specific notes and sample results.
+The automatic documentation refresh preserves full-catalogue coverage while updating timing cells
+from newer completed measurements of identical workloads in the same environment. Supplying an
+explicit run number retains that run's historical timings throughout the report.
 
 ---
 

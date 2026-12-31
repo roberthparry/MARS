@@ -85,12 +85,7 @@ static const numf_t *generation(unsigned index, size_t precision, bool coefficie
         return NULL;
     }
     size_t required = precision;
-    if (!coefficient) {
-        unsigned exponent = sizeof(unsigned long long) * CHAR_BIT -
-                            (unsigned)__builtin_clzll(precision + ZETA_LOG_GUARD - 1);
-        if (exponent >= sizeof(size_t) * CHAR_BIT) { errno = EOVERFLOW; return NULL; }
-        required = (size_t)1 << exponent;
-    }
+    if (!coefficient) required = (precision + ZETA_LOG_GUARD + 63) & ~(size_t)63;
     zeta_generation_t **slot = coefficient ? coefficients + index : logarithms + index;
     pthread_mutex_lock(&cache_lock);
     zeta_generation_t *old = *slot;
@@ -99,8 +94,11 @@ static const numf_t *generation(unsigned index, size_t precision, bool coefficie
         return old->value;
     }
     size_t working = coefficient ? precision + 32 : required;
-    if (old && old->precision <= SIZE_MAX / 2 && 2 * old->precision > working)
-        working = 2 * old->precision;
+    if (old && old->precision <= SIZE_MAX / 2) {
+        size_t grown = coefficient ? 2 * old->precision :
+            (old->precision + old->precision / 2 + 63) & ~(size_t)63;
+        if (grown > working) working = grown;
+    }
     pthread_mutex_unlock(&cache_lock);
     numf_t *value = NULL;
     if (coefficient) {

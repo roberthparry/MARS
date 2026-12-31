@@ -438,7 +438,7 @@ static finite_pair_t square_root_from_norm(finite_pair_t z, numf_t *magnitude, s
         /* The stable norm/root chain and captured numerator give less than 256 working ulps
          * of relative quotient error. Carry that bound through the final division so the smaller
          * component can round directly to its requested precision. Ambiguity keeps the old path. */
-        int enclosed = output_precision >= 1024 ?
+        int enclosed = output_precision >= 384 ?
             numf_quotient_enclosed(z.i, v[3], p - 8, output_precision, v + 4) : 0;
         if (!enclosed)
             v[4] = numf_binary(z.i, v[3], NUMF_DIVIDE, p);
@@ -1645,12 +1645,9 @@ static int composite_enclosed(const numc_t *value, numf_math_t operation, size_t
     bool composed = policy != DIRECT;
     bool difference = policy == EXPONENTIAL_DIFFERENCE;
     bool separated = policy == RECIPROCAL_INVERSE || policy == SEPARATED_CARTESIAN || difference;
-    /* Logarithms and bounded Cartesian/root inverses retain their propagated radius with the guarded
-     * wide real kernels. The other compositions retain their established precision limits.
-     * All separated-zero, input-domain and exact endpoint checks remain mandatory. */
-    if (policy != DIRECT && policy != CARTESIAN_INVERSE && policy != SEPARATED_CARTESIAN &&
-        !difference && precision > 8100)
-        return 0;
+    /* The guarded wide real kernels retain the same seed-error contracts. Each bounded
+     * composition therefore keeps its propagated radius beyond8192 bits too; source-domain,
+     * separated-zero and exact endpoint checks remain mandatory at every precision. */
     unsigned extra = 64u - (unsigned)__builtin_clzll(precision);
     size_t working = precision + extra + (difference ? 40 : separated ? 64 : composed ? 48 : 40);
     if (!num_precision_valid(working)) {
@@ -1693,7 +1690,7 @@ static int round_product_component(const numf_t *value, __int128 largest, unsign
  * Twenty-four guard bits plus the requested budget's bit length leave several further bits
  * beyond that radius. Wide paired factors use the same relative bound with additional internal
  * reconstruction guards. Forward trigonometric products and quotients therefore retain this enclosure
- * above the former width cap. Exponential-only work keeps its separate bounded-width policy.
+ * above the former width cap. Bounded exponentials retain the same guarded seed contract.
  * For moderate product families, at least one circular factor has magnitude >=sqrt(1/2).
  * Also tanh(|h|)>=min(1/4,|h|/2), so the larger of the two Cartesian outputs bounds cosh(h)
  * within four bits plus max(0,-top(h)). The common pair error and source perturbation therefore
@@ -1722,8 +1719,6 @@ static int reduced_enclosed(const numc_t *value, numf_math_t operation, size_t p
         [NUMF_COSECH] = true,
         [NUMF_COTH]   = true,
     };
-    if (operation == NUMF_EXP && precision > 8100)
-        return 0;
     unsigned extra = 64u - (unsigned)__builtin_clzll(precision);
     bool short_exponential = false;
     if (operation == NUMF_EXP) {
@@ -1847,8 +1842,6 @@ static int round_axis_component(const numf_t *value, unsigned radius, size_t pre
 static int reciprocal_axis_enclosed(const numc_t *value, numf_math_t operation, size_t precision,
                                      finite_pair_t *result)
 {
-    if (precision > 8100)
-        return 0;
     unsigned extra = 64u - (unsigned)__builtin_clzll(precision);
     size_t working = precision + extra + (precision <= 64 ? 32 : 40);
     unsigned radius = 64u - (unsigned)__builtin_clzll(working) + 24;

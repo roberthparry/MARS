@@ -783,7 +783,10 @@ static int beta_work_capture(const beta_request_t *request, size_t working, numf
 static void *real_beta_workspace(void *context)
 {
     const beta_request_t *request = context;
-    size_t extra = 64;
+    /* Stirling reconstruction adds precision-dependent radius bits to all three Gamma
+     * values. Budget those before the first quotient, retaining endpoint acceptance
+     * and wider retries rather than discarding three expensive wide evaluations. */
+    size_t extra = 64 + 2 * (64u - (unsigned)__builtin_clzll(request->precision));
     for (;;) {
         if (extra > SIZE_MAX - request->precision || !num_precision_valid(request->precision + extra)) {
             errno = EOVERFLOW;

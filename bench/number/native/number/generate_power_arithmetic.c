@@ -7,7 +7,9 @@
  * Rounded answers are exported as exact rational text, with signed zero retained separately in decimal notation.
  * This developer-only oracle writes SQL to standard output and never invokes Number or modifies
  * the shared test database. The --roots option exports only general principal-root cases, confirmed at two
- * independent working precisions. Ordinary builds and tests use the stored fixtures without these libraries.
+ * independent working precisions. The --wide-elementary option exports guarded real and complex
+ * elementary cases through 16384 bits; --wide-bessel exports the 8192-bit cylinder-grid boundary.
+ * Ordinary builds and tests use the stored fixtures without these libraries.
  */
 #include <gmp.h>
 #include <mpc.h>
@@ -272,9 +274,9 @@ static void complex_quotients(void)
 }
 
 /* Principal logarithmic powers retain the original rounded coordinates on both cut sides. */
-static void complex_general_powers(void)
+static void complex_general_powers(bool wide_only)
 {
-    static const unsigned precisions[] = {2, 16, 53, 106, 256, 512, 768, 1024, 2048, 4096};
+    static const unsigned precisions[] = {2, 16, 53, 106, 256, 512, 768, 1024, 2048, 4096, 8192, 16384};
     static const char *const inputs[][4] = {
         {"0.7", "0.125", "0.7", "0.125"}, {"0.7", "-0.125", "-0.75", "0.25"},
         {"-1.2", "0.375", "0.5", "-0.125"}, {"-1.2", "-0.375", "1.25", "0.75"},
@@ -291,6 +293,7 @@ static void complex_general_powers(void)
     puts("\n-- Principal Cartesian powers: independent MPC values on ordinary, axial and separated-scale inputs.");
     puts("INSERT INTO number_power_arithmetic_cases(name,operation,input,expected,precision) VALUES");
     for (size_t p = 0; p < sizeof precisions / sizeof *precisions; ++p) {
+        if (wide_only && precisions[p] < 8192) continue;
         mpc_set_prec(left, precisions[p]); mpc_set_prec(right, precisions[p]); mpc_set_prec(answer, precisions[p]);
         for (size_t i = 0; i < sizeof inputs / sizeof *inputs; ++i) {
             require(mpfr_set_str(mpc_realref(left), inputs[i][0], 10, MPFR_RNDN) == 0);
@@ -311,9 +314,9 @@ static void complex_general_powers(void)
 }
 
 /* Adjacent admissible real bins and both imaginary signs protect inverse-hyperbolic enclosure boundaries. */
-static void complex_acosh_cases(void)
+static void complex_acosh_cases(bool wide_only)
 {
-    static const unsigned precisions[] = {2, 16, 53, 106, 256, 512, 1024, 2048, 4096};
+    static const unsigned precisions[] = {2, 16, 53, 106, 256, 512, 1024, 2048, 4096, 8192, 16384};
     static const char *const inputs[][2] = {
         {"1.24999999999999999", "0.125"}, {"1.25", "0.125"}, {"1.75", "-0.5"},
         {"2.0", "0.125"}, {"2.345", "0.125"}, {"2.345", "-0.125"},
@@ -325,6 +328,7 @@ static void complex_acosh_cases(void)
     puts("\n-- Cartesian acosh: independent MPC values on both sides of each bounded enclosure edge.");
     puts("INSERT INTO number_power_arithmetic_cases(name,operation,input,expected,precision) VALUES");
     for (size_t p = 0; p < sizeof precisions / sizeof *precisions; ++p) {
+        if (wide_only && precisions[p] < 8192) continue;
         mpc_set_prec(source, precisions[p]); mpc_set_prec(answer, precisions[p]);
         for (size_t i = 0; i < sizeof inputs / sizeof *inputs; ++i) {
             require(mpfr_set_str(mpc_realref(source), inputs[i][0], 10, MPFR_RNDN) == 0);
@@ -843,15 +847,16 @@ static int oracle_bessel_y(mpfr_ptr result, mpfr_srcptr order, mpfr_srcptr argum
     return mpfr_yn(result, mpfr_get_si(order, MPFR_RNDN), argument, rounding);
 }
 
-static void real_bessel_cases(void)
+static void real_bessel_cases(bool wide_only)
 {
-    static const unsigned precisions[] = {2, 53, 64, 106, 256, 512, 768, 1024, 2048, 4096};
+    static const unsigned precisions[] = {2, 53, 64, 106, 256, 512, 768, 1024, 2048, 4096, 8192, 8193};
     static const char *const inputs[][2] = {
         {"0.0", "0.7"}, {"1.0", "0.7"}, {"2.0", "0.7"}, {"-2.0", "-0.7"},
         {"2.0", "63.75"}, {"0.0", "64.0"}, {"1.0", "-32.1"}, {"2.0", "1e-100"},
         {"2.0", "64.1"}, {"2.0", "-0.7"}
     };
-    real_pair_cases("real_bessel_j", precisions, sizeof precisions / sizeof *precisions,
+    size_t first = wide_only ? 10 : 0;
+    real_pair_cases("real_bessel_j", precisions + first, sizeof precisions / sizeof *precisions - first,
                     inputs, sizeof inputs / sizeof *inputs, oracle_bessel_j);
     static const char *const second_inputs[][2] = {
         {"0.0", "0.7"}, {"1.0", "0.7"}, {"2.0", "0.7"}, {"3.0", "1.0"},
@@ -1116,11 +1121,90 @@ static int general_roots(void)
     return ferror(stdout) ? 1 : 0;
 }
 
-/* Generate the established arithmetic catalogue, or only the independent general-root fixtures. */
+/* The principal root of a negative real is |x|^(1/3)*(1+i*sqrt(3))/2, not the real cube root.
+ * Confirm both final components at two independent guard budgets before recording the pair. */
+static void print_principal_cube_root(mpfr_srcptr source, mpfr_prec_t bits)
+{
+    mpfr_t real, imaginary, previous_real, previous_imaginary;
+    mpfr_inits2(bits, real, imaginary, previous_real, previous_imaginary, (mpfr_ptr)0);
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        mpfr_set_prec(real, bits + 128 * (pass + 1));
+        mpfr_set_prec(imaginary, bits + 128 * (pass + 1));
+        mpfr_abs(real, source, MPFR_RNDN);
+        mpfr_cbrt(real, real, MPFR_RNDN);
+        mpfr_div_2ui(real, real, 1, MPFR_RNDN);
+        mpfr_sqrt_ui(imaginary, 3, MPFR_RNDN);
+        mpfr_mul(imaginary, imaginary, real, MPFR_RNDN);
+        mpfr_prec_round(real, bits, MPFR_RNDN);
+        mpfr_prec_round(imaginary, bits, MPFR_RNDN);
+        if (pass)
+            require(mpfr_equal_p(real, previous_real) && mpfr_equal_p(imaginary, previous_imaginary));
+        else {
+            mpfr_set(previous_real, real, MPFR_RNDN);
+            mpfr_set(previous_imaginary, imaginary, MPFR_RNDN);
+        }
+    }
+    print_component(real); putchar(';'); print_component(imaginary);
+    mpfr_clears(real, imaginary, previous_real, previous_imaginary, (mpfr_ptr)0);
+}
+
+/* Independent final rounding covers recursive roots and both sides of the wide guarded-work boundary. */
+static void wide_elementary_cases(void)
+{
+    static const unsigned precisions[] = {3071, 3072, 6143, 6144, 8192, 8193, 16384};
+    static const struct {
+        unsigned index;
+        const char *input;
+        int (*evaluate)(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t);
+    } operations[] = {
+        { 0, "2.345678", mpfr_log},   { 1, "0.7", mpfr_log1p},
+        { 4, "0.7", mpfr_asinh},      { 4, "-0.7", mpfr_asinh},
+        { 5, "2.345", mpfr_acosh},    { 5, "1.00000000000000000001", mpfr_acosh},
+        { 9, "0.7", mpfr_exp},        {10, "-0.7", mpfr_expm1},
+        {14, "0.7", mpfr_acos},       {14, "0.99999999999999999999", mpfr_acos},
+        {15, "-0.7", mpfr_asin},      {15, "0.99999999999999999999", mpfr_asin},
+        {17, "0.7", mpfr_exp2},      {17, "-0.7", mpfr_exp2},
+        {18, "0.7", mpfr_exp10},     {18, "-0.7", mpfr_exp10},
+        {13, "0.7", mpfr_cbrt},      {13, "-0.7", mpfr_cbrt}
+    };
+    mpfr_t source, answer;
+    mpfr_inits2(32, source, answer, (mpfr_ptr)0);
+    puts("\n-- Independent MPFR answers at wide elementary enclosure and endpoint boundaries.");
+    puts("INSERT INTO number_power_arithmetic_cases(name,operation,input,expected,precision) VALUES");
+    for (size_t p = 0; p < sizeof precisions / sizeof *precisions; ++p) {
+        mpfr_set_prec(source, precisions[p]); mpfr_set_prec(answer, precisions[p]);
+        for (size_t i = 0; i < sizeof operations / sizeof *operations; ++i) {
+            require(!mpfr_set_str(source, operations[i].input, 10, MPFR_RNDN));
+            bool principal_cube = operations[i].index == 13 && mpfr_sgn(source) < 0;
+            if (!principal_cube) operations[i].evaluate(answer, source, MPFR_RNDN);
+            printf("    ('wide_elementary_%u_%zu','real_elementary','%u %u %s','", precisions[p], i,
+                   precisions[p], operations[i].index, operations[i].input);
+            if (principal_cube) print_principal_cube_root(source, precisions[p]);
+            else print_component(answer);
+            printf("',32)%c\n", p + 1 == sizeof precisions / sizeof *precisions &&
+                   i + 1 == sizeof operations / sizeof *operations ? '\n' : ',');
+        }
+    }
+    puts("ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,\n"
+         "    expected=excluded.expected,precision=excluded.precision;");
+    mpfr_clears(source, answer, (mpfr_ptr)0);
+}
+
+/* Export the established catalogue, or a selected independently generated boundary family. */
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--roots"))
         return general_roots();
+    if (argc == 2 && !strcmp(argv[1], "--wide-elementary")) {
+        wide_elementary_cases();
+        complex_general_powers(true);
+        complex_acosh_cases(true);
+        return ferror(stdout) ? 1 : 0;
+    }
+    if (argc == 2 && !strcmp(argv[1], "--wide-bessel")) {
+        real_bessel_cases(true);
+        return ferror(stdout) ? 1 : 0;
+    }
     if (argc != 1)
         return 2;
     static const unsigned precisions[] = {2, 3, 16, 53, 64, 106, 256, 512, 640, 641, 768, 1024, 4096};
@@ -1173,8 +1257,8 @@ int main(int argc, char **argv)
     complex_sums(false);
     complex_sums(true);
     complex_quotients();
-    complex_general_powers();
-    complex_acosh_cases();
+    complex_general_powers(false);
+    complex_acosh_cases(false);
     real_reciprocals();
     primality_cases();
     bpsw_cases();
@@ -1194,7 +1278,7 @@ int main(int argc, char **argv)
     real_arguments();
     real_accumulations();
     complex_accumulations();
-    real_bessel_cases();
+    real_bessel_cases(false);
     integer_factorials();
     real_gamma_cases();
     real_trigonometric_cases();

@@ -95,9 +95,11 @@ static bool expansion(const request_t *request, const numf_t *point, const numf_
     return ok;
 }
 
-/* A centred difference supplies only a locating slope, as in the established inverse. Its
- * step is tied to the Newton stage rather than the extra source-cancellation guards, avoiding
- * subtraction below the forward expansion's resolution for tiny target magnitudes. */
+/* A locating derivative needs half the current Newton stage's bits, since the previous stage
+ * already supplies a half-precision root. With h ~ 2^(-stage/4), the centred-difference truncation
+ * is O(2^(-stage/2)); three-quarter-precision side evaluations retain the same slope accuracy
+ * after subtraction loses stage/4 bits. The central residual and final independent solves remain
+ * at their full guarded budgets. Source-cancellation guards are never shortened. */
 static bool derivative_expansion(const request_t *request, const numf_t *point, const numf_t *parameter,
                                   const numf_t *offset, size_t working, numf_t **value, numf_t **slope)
 {
@@ -106,13 +108,14 @@ static bool derivative_expansion(const request_t *request, const numf_t *point, 
     v[2] = ok ? numf_small(1, working + 32) : NULL;
     v[3] = v[2] ? numf_binary(point, v[2], NUMF_SUBTRACT, working + 32) : NULL;
     size_t stage = working > request->guard ? working - request->guard : 32;
+    size_t locating = stage > 64 ? working - stage / 4 + 16 : working;
     const numf_t *scale = v[3] && numf_order(v[3], v[2]) < 0 ? v[3] : v[2];
     if (scale && positive(scale))
-        v[4] = numf_scaled(scale, -(int64_t)(stage / 3 + 8), false, working + 32);
+        v[4] = numf_scaled(scale, -(int64_t)(stage / 4 + 8), false, working + 32);
     v[5] = v[4] ? numf_binary(point, v[4], NUMF_ADD, working + 32) : NULL;
     v[6] = v[4] ? numf_binary(point, v[4], NUMF_SUBTRACT, working + 32) : NULL;
-    ok = v[5] && v[6] && expansion(request, v[5], parameter, offset, working, v + 7, v + 8) &&
-         expansion(request, v[6], parameter, offset, working, v + 9, v + 10);
+    ok = v[5] && v[6] && expansion(request, v[5], parameter, offset, locating, v + 7, v + 8) &&
+         expansion(request, v[6], parameter, offset, locating, v + 9, v + 10);
     if (ok) v[11] = numf_binary(v[8], v[10], NUMF_SUBTRACT, working);
     v[12] = v[11] ? numf_scaled(v[4], 1, false, working) : NULL;
     numf_t *result = v[12] ? numf_scaled(v[1], 0, true, working) : NULL;
@@ -315,7 +318,11 @@ static numf_t *solve(const request_t *request, size_t extra)
         if (!ok) break;
         if (!advanced) { errno = ERANGE; break; }
         if (stage == goal) { result = numf_with_precision(point, request->precision); break; }
-        stage = stage > goal / 2 ? goal : stage * 2;
+        /* Plan backwards from the guarded goal. Doubling powers of two reaches an almost-full
+         * 8192-bit stage immediately before the final guarded stage, repeating its expensive work. */
+        size_t next = goal;
+        while ((next + 1) / 2 > stage) next = (next + 1) / 2;
+        stage = next;
     }
     numf_free(point); numf_free(lower); numf_free(upper);
     return result;

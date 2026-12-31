@@ -61,7 +61,7 @@ int checks_benchmarks(const string_t *root, int argc, char **argv)
              "  --verbose                    List every case instead of compact live progress.\n"
              "  --no-references              Measure native profiles without the optional direct-library worker.\n"
              "bench-db report [RUN]     Print Markdown from one complete run.\n"
-             "bench-db update-docs [RUN] Refresh marked tables from that same stored run.\n"
+             "bench-db update-docs [RUN] Refresh marked tables; default includes compatible later timings.\n"
              "bench-db retention        Show the stored history and storage limits without changing them.\n"
              "  --max-mib N                  Database cap, 1..4096 MiB (default 32).\n"
              "  --keep-runs N                Retain 1..1000 recent runs (default 20).\n"

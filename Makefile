@@ -1127,7 +1127,7 @@ define BENCH_DB_HELP
 @echo "  run includes independent GMP/MPFR/MPC comparisons; --no-references keeps native-only measurements."
 @echo "    Backends: number-double, qfloat, qcomplex, mpfr, mpc, exact-integer, exact-fraction."
 @echo "    Unrestricted integer/fraction arithmetic uses exact-integer/exact-fraction with no floating precision."
-@echo "    Precision profiles: 53 (double), 106 (qfloat/qcomplex), 256/512/768/1024/2048/4096 (mpfr/mpc)."
+@echo "    Precision profiles: 53 (double), 106 (qfloat/qcomplex), 256/512/768/1024/2048/4096/8192 (mpfr/mpc)."
 @echo "  run: --samples N (3..101, default 7), --timeout SECONDS (1..300, default 15), --resume RUN, --verbose."
 @echo "  stats: --run RUN, --summary (default), --details, --format=grid|markdown|tsv."
 @echo "    Unsupported cases are hidden; --include-skipped includes them in any output format."

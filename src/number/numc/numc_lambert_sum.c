@@ -583,7 +583,8 @@ int numc_lambert_sum_work(const numf_t *const sources[3][2], const numf_t *const
                             int twice_anchor, unsigned weight, int order, size_t count,
                             bool cartesian, unsigned enclosure, size_t working, numf_t *result[2])
 {
-    if (!sources || !result || weight > 64 || order < -32 || order > 32 || working < 128 || working > 15936 ||
+    size_t maximum = order > 0 ? NUMBER_LAMBERT_SERIES_WORK_MAX : NUMBER_LAMBERT_RATIONAL_WORK_MAX;
+    if (!sources || !result || weight > 64 || order < -32 || order > 32 || working < 128 || working > maximum ||
         (count != SIZE_MAX && count > 100000)) { errno = EINVAL; return -1; }
     for (unsigned k = 0; k < 3; ++k)
         if (!sources[k][0] || !sources[k][1]) { errno = EINVAL; return -1; }

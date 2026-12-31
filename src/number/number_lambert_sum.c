@@ -276,6 +276,11 @@ typedef struct {
     int enclosure_status;
 } lambert_request_t;
 
+static size_t work_limit(const lambert_request_t *request)
+{
+    return request->order > 0 ? NUMBER_LAMBERT_SERIES_WORK_MAX : NUMBER_LAMBERT_RATIONAL_WORK_MAX;
+}
+
 /* Ordinary stored digits become exact dyadics; named sources regenerate before losing their identity. */
 static number_t exact_coordinate(number_t source, size_t working)
 {
@@ -565,7 +570,8 @@ static number_t stationary_work(const lambert_request_t *request, size_t precisi
 static number_t evaluate(const void *context, size_t precision)
 {
     const lambert_request_t *original = context;
-    if (precision > 15936 || original->source_guard > 15936 - precision) {
+    size_t maximum = work_limit(original);
+    if (precision > maximum || original->source_guard > maximum - precision) {
         errno = ERANGE; return (number_t){0};
     }
     precision += original->source_guard;
@@ -867,7 +873,7 @@ static number_t enclosed(const lambert_request_t *original)
     size_t working = request.precision + enclosure_budgets[request.enclosure].guard_bits;
     if (request.enclosure != 8) working += request.envelope_bits;
     if (working < 128) working = 128;
-    while (working <= 15936) {
+    while (working <= work_limit(&request)) {
         request.working = working; request.enclosure_status = -1;
         void *value = native_workspace(&request);
         if (value) return request.result_complex ? num_complex_publish(value) : num_float_publish(value);
@@ -1060,7 +1066,7 @@ static number_t axis_section(const lambert_request_t *request, int axis)
     numr_t originals[2] = {num_real_borrow(components[0]), num_real_borrow(components[1])};
     numr_t pi = num_real_borrow(NUM_PI);
     size_t working = request->precision + 48;
-    while (working <= 15936) {
+    while (working <= work_limit(request)) {
         numf_t *constant = numr_float_copy(&pi, working + 32), *rounded[2] = {0};
         int status = constant ? 1 : -1;
         for (unsigned c = 0; status > 0 && c < 2; ++c)
@@ -1177,7 +1183,9 @@ static bool prepare_source_guard(lambert_request_t *request)
                     offset = (number_t){0};
                 } else if (kind == NUMR_RATIONAL) {
                     long exponent = num_get_exponent2(offset);
-                    size_t guard = exponent < -15936 ? 15937 : exponent < 0 ? (size_t)-exponent + 4 : 0;
+                    long maximum = (long)work_limit(request);
+                    size_t guard = exponent < -maximum ? (size_t)maximum + 1 :
+                        exponent < 0 ? (size_t)-exponent + 4 : 0;
                     if (guard > request->source_guard) request->source_guard = guard;
                 }
             }

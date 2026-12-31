@@ -380,7 +380,11 @@ static number_t refine(number_t original, int index, const number_zeta_box_t *bo
             return number_scope_result(&scope, point);
         }
         if (budget < work) {
-            budget = budget > work / 2 ? work : budget * 2;
+            /* Guard bits belong to the target ladder: avoid an almost-full power-of-two stage
+             * followed immediately by another full evaluation merely to add those guard bits. */
+            size_t next = work;
+            while ((next + 1) / 2 > budget) next = (next + 1) / 2;
+            budget = next;
             if (num_set_prec_bits(&point, budget)) return (number_t){0};
         }
     }

@@ -241,7 +241,9 @@ static number_t solve(number_t original, number_t original_parameter, const inve
 {
     NUM_SCOPE(scope);
     size_t guard = profile->second_derivative ? 128 : 96;
-    if (goal > 8192 - guard) { errno = ERANGE; return (number_t){0}; }
+    /* The final answer limit is not the working limit: both independent solves
+     * need surplus bits, and each Newton stage needs its own residual guards. */
+    if (goal > 16384 - guard) { errno = ERANGE; return (number_t){0}; }
     number_t original_real = num_real_part(original);
     number_t distance = num_abs(num_sub(original_real, NUM_ONE));
     bool near_one = !num_is_zero(distance) && num_get_exponent2(distance) < -32;
@@ -281,7 +283,11 @@ static number_t solve(number_t original, number_t original_parameter, const inve
          * Recapture both original sources at every wider stage. The endpoint retains
          * the full correction/residual checks and the independent wider solve. */
         for (size_t budget = path_goal; budget < goal;) {
-            budget = budget > goal / 2 ? goal : budget * 2;
+            /* Work backwards from the guarded goal so the penultimate solve uses half its
+             * precision, rather than an unnecessarily large power-of-two multiple of the seed. */
+            size_t next_budget = goal;
+            while ((next_budget + 1) / 2 > budget) next_budget = (next_budget + 1) / 2;
+            budget = next_budget;
             working = budget + guard;
             target = cartesian(original, working);
             parameter = num_const_prec(original_parameter, working);

@@ -21,6 +21,8 @@
 #include <stdlib.h>
 
 #include "number-t.h"
+#define MARS_NUMBER_CONTROL_INTERNAL_ACCESS
+#include "number_control.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
 #include "number_numeric.h"
 #define MARS_NUMBER_ZETA_INTERNAL_ACCESS
@@ -475,6 +477,7 @@ static numc_zeta_pair_t shifted_power(const numc_zeta_pair_t *source, const numf
 struct _numc_dirichlet_t {
     _Atomic unsigned references;
     size_t working;
+    size_t retained_bytes;
     unsigned count;
     numf_t *key[4];
     numf_t *last_logarithm;
@@ -486,6 +489,7 @@ struct _numc_dirichlet_t {
  * Hurwitz values and finite sums are deliberately recomputed rather than memoised. */
 static numc_dirichlet_t *shifted_banks[2][2];
 static unsigned shifted_next[2];
+static size_t shifted_bytes;
 static pthread_mutex_t shifted_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void numc_dirichlet_release(numc_dirichlet_t *bank)
@@ -499,7 +503,7 @@ void numc_dirichlet_release(numc_dirichlet_t *bank)
 static bool shifted_same(const numc_dirichlet_t *bank, const numc_zeta_pair_t *source,
                           const numc_zeta_pair_t *point, unsigned count, size_t working)
 {
-    return bank && bank->working == working && bank->count >= count &&
+    return bank && bank->working >= working && bank->working <= working + 64 && bank->count >= count &&
            !numf_order(bank->key[0], source->part[0]) &&
            ((!bank->key[1] && !source->part[1]) || (bank->key[1] && source->part[1] &&
              !numf_order(bank->key[1], source->part[1]))) && !numf_order(bank->key[2], point->part[0]) &&
@@ -529,6 +533,7 @@ static numc_dirichlet_t *shifted_create(const numc_zeta_pair_t *source, const nu
               (!source->part[1] || bank->key[1]) && (!shift->part[1] || bank->key[3]);
     for (unsigned c = 0; ok && c < 4; ++c) if (bank->key[c]) ok = numf_escape(bank->key + c);
     for (unsigned k = 0; ok && k < count; ++k) {
+        if (!(k & 15) && !number_work_step("Hurwitz coefficients")) { ok = false; break; }
         numc_zeta_pair_t base = pair(numf_with_long(shift->part[0], k, NUMF_ADD, working + 32),
             shift->part[1] ? numf_with_precision(shift->part[1], working + 32) : NULL,
             shift->part[1] != NULL), logarithm = {0};
@@ -552,13 +557,17 @@ static numc_dirichlet_t *shifted_create(const numc_zeta_pair_t *source, const nu
     return bank;
 }
 
-/* Only two source ways are inspected within the directly indexed precision bucket. */
-static unsigned shifted_match(unsigned slot, const numc_zeta_pair_t *source, const numc_zeta_pair_t *shift,
-                                unsigned count, size_t working)
+/* Inspect the four bounded ways, preferring the directly indexed precision bucket. A wider generation
+ * can serve the adjacent verification budget: its coefficients are more accurate, while each expansion
+ * still rounds its own finite sum and tail at its independently selected working precision. */
+static numc_dirichlet_t *shifted_match(unsigned slot, const numc_zeta_pair_t *source,
+                                       const numc_zeta_pair_t *shift, unsigned count, size_t working)
 {
-    for (unsigned way = 0; way < 2; ++way)
-        if (shifted_same(shifted_banks[slot][way], source, shift, count, working)) return way;
-    return 2;
+    for (unsigned index = 0; index < 4; ++index) {
+        numc_dirichlet_t *bank = shifted_banks[slot ^ (index >> 1)][index & 1u];
+        if (shifted_same(bank, source, shift, count, working)) return bank;
+    }
+    return NULL;
 }
 
 /* Share immutable coefficients, never a complete Hurwitz or Lerch result. */
@@ -568,12 +577,16 @@ numc_dirichlet_t *numc_dirichlet_acquire(const numc_zeta_pair_t *source, const n
     if (!source || !shift || !count || !valid(source) || !valid(shift)) { errno = EINVAL; return NULL; }
     if (count > 4096 || working > 16384) return NULL;
     size_t bytes = ((working + 63) / 64 + 2) * sizeof(uint64_t);
-    if (bytes > 4 * 1024 * 1024 / (4 * (size_t)count)) return NULL;
+    /* Positive real bases and real exponents allocate no imaginary significands. Charging them for
+     * four coordinates wrongly rejected the 8192-bit real bank despite its actual two-coordinate size. */
+    unsigned coordinates = !source->part[1] && !shift->part[1] && numf_sign(shift->part[0]) > 0 ? 2 : 4;
+    const size_t limit = 16 * 1024 * 1024;
+    if (bytes > limit / (coordinates * (size_t)count)) return NULL;
+    bytes *= coordinates * (size_t)count;
     unsigned slot = (unsigned)(working >> 5) & 1u;
     int status = pthread_mutex_lock(&shifted_lock);
     if (status) { errno = status; return NULL; }
-    unsigned way = shifted_match(slot, source, shift, count, working);
-    numc_dirichlet_t *old = way < 2 ? shifted_banks[slot][way] : NULL;
+    numc_dirichlet_t *old = shifted_match(slot, source, shift, count, working);
     if (old) {
         atomic_fetch_add_explicit(&old->references, 1, memory_order_relaxed);
         pthread_mutex_unlock(&shifted_lock);
@@ -582,20 +595,34 @@ numc_dirichlet_t *numc_dirichlet_acquire(const numc_zeta_pair_t *source, const n
     pthread_mutex_unlock(&shifted_lock);
     numc_dirichlet_t *next = shifted_create(source, shift, count, working);
     if (!next) return NULL;
+    next->retained_bytes = bytes;
     status = pthread_mutex_lock(&shifted_lock);
     if (status) { numc_dirichlet_release(next); errno = status; return NULL; }
-    way = shifted_match(slot, source, shift, count, working);
-    old = way < 2 ? shifted_banks[slot][way] : NULL;
+    old = shifted_match(slot, source, shift, count, working);
     if (old) {
         atomic_fetch_add_explicit(&old->references, 1, memory_order_relaxed);
         pthread_mutex_unlock(&shifted_lock); numc_dirichlet_release(next);
         return old;
     }
-    way = shifted_next[slot]++ & 1u;
-    old = shifted_banks[slot][way];
+    unsigned way = shifted_next[slot]++ & 1u;
+    numc_dirichlet_t *retired[4] = {0};
+    unsigned removed = 0, first = slot * 2 + way;
+    /* The sixteen-MiB budget belongs to the complete four-way cache, rather than an artificial
+     * four-MiB limit per generation. At most four victims can be needed; active readers retain owners. */
+    for (unsigned index = 0; index < 4; ++index) {
+        unsigned victim = (first + index) & 3u;
+        numc_dirichlet_t **entry = &shifted_banks[victim >> 1][victim & 1u];
+        if (*entry && (!index || shifted_bytes + bytes > limit)) {
+            retired[removed++] = *entry;
+            shifted_bytes -= (*entry)->retained_bytes;
+            *entry = NULL;
+        }
+    }
     shifted_banks[slot][way] = next;
+    shifted_bytes += bytes;
     atomic_fetch_add_explicit(&next->references, 1, memory_order_relaxed);
-    pthread_mutex_unlock(&shifted_lock); numc_dirichlet_release(old);
+    pthread_mutex_unlock(&shifted_lock);
+    for (unsigned index = 0; index < removed; ++index) numc_dirichlet_release(retired[index]);
     return next;
 }
 
@@ -651,6 +678,25 @@ static int shifted_sum_pairs(const numc_zeta_pair_t *terms, unsigned count, size
     return status;
 }
 
+/* Every caller sums the retained coefficients anew at its own working budget. */
+int numc_dirichlet_sum(const numc_dirichlet_t *bank, unsigned count, size_t working,
+                        numc_zeta_pair_t *value, numc_zeta_pair_t *slope)
+{
+    if (!bank || !value || value == slope || count > bank->count || working > bank->working) {
+        errno = EINVAL; return -1;
+    }
+    numc_zeta_pair_t sum = {0}, derivative = {0};
+    int status = shifted_sum_pairs(bank->powers, count, working, &sum);
+    if (status > 0 && slope) status = shifted_sum_pairs(bank->slopes, count, working, &derivative);
+    if (status > 0) {
+        for (unsigned c = 0; c < 2; ++c)
+            if (derivative.part[c]) derivative.part[c] = numf_scaled_take(derivative.part[c], 0, true);
+        *value = sum;
+        if (slope) *slope = derivative;
+    } else { numc_zeta_pair_clear(&sum); numc_zeta_pair_clear(&derivative); }
+    return status;
+}
+
 static bool shifted_finite_sum(const numc_zeta_pair_t *source, const numf_t *shift, unsigned endpoint,
                                 size_t working, bool differentiated, numc_zeta_pair_t *value, numc_zeta_pair_t *slope)
 {
@@ -659,14 +705,11 @@ static bool shifted_finite_sum(const numc_zeta_pair_t *source, const numf_t *shi
     numc_dirichlet_t *bank = ok ? shifted_acquire(source, shift, endpoint + 1, working) : NULL;
     if (bank) {
         numc_zeta_pair_t exact_sum = {0}, exact_slope = {0};
-        int status = shifted_sum_pairs(bank->powers, endpoint, working, &exact_sum);
-        if (status > 0 && differentiated) status = shifted_sum_pairs(bank->slopes, endpoint, working, &exact_slope);
+        int status = numc_dirichlet_sum(bank, endpoint, working, &exact_sum, differentiated ? &exact_slope : NULL);
         if (status > 0) {
             ok = replace(&sum, exact_sum);
             exact_sum = (numc_zeta_pair_t){0};
             if (ok && differentiated) {
-                for (unsigned c = 0; c < 2; ++c)
-                    if (exact_slope.part[c]) exact_slope.part[c] = numf_scaled_take(exact_slope.part[c], 0, true);
                 ok = replace(&derivative, exact_slope); exact_slope = (numc_zeta_pair_t){0};
             }
             numc_zeta_pair_clear(&exact_sum); numc_zeta_pair_clear(&exact_slope); numc_dirichlet_release(bank);

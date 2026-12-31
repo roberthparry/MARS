@@ -26,6 +26,13 @@ void run_number_fixed_precision_tests(void);
 void run_number_multiprecision_tests(void);
 
 /**
+ * @brief Check guarded complex inverse and Lambert results at SQL-selected binary precision boundaries.
+ * @return Nothing; records full-component accuracy and ownership assertions through the test harness.
+ * Releases all temporary values, restores the caller's default precision and runs sequentially.
+ */
+void run_number_guard_precision_tests(void);
+
+/**
  * @brief Check full-width uniform random samples, source failure, precision changes and scope ownership.
  * @return Nothing; records assertions through the harness and restores the caller's default precision.
  * Uses sequential scripted fixtures, live draws and owned temporaries released before returning.

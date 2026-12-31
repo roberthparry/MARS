@@ -222,7 +222,7 @@ static bool signed_magnitude(uint64_t *output, const uint64_t *input, size_t cou
  * No per-term numerical owner or empirical floating-error estimate is required. */
 static int grid_attempt(const bessel_request_t *request, size_t working, size_t *suggested, numf_t **answer)
 {
-    if (request->struve || request->order > 2 || request->precision > 4096 || working > 4352 ||
+    if (request->struve || request->order > 2 || request->precision > 8192 || working > 8448 ||
         numr_is_named(request->source) || numr_kind(request->source) == NUMR_RATIONAL)
         return 2;
     numf_t *owned = NULL;

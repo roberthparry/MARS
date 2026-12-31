@@ -22,6 +22,12 @@
 
 #include "number-t.h"
 
+/** @brief Guarded work ceilings; rational sections need room for small Cartesian cancellation residues. */
+enum {
+    NUMBER_LAMBERT_SERIES_WORK_MAX = 15936, /**< Positive-order series kernel's established work ceiling. */
+    NUMBER_LAMBERT_RATIONAL_WORK_MAX = 32736 /**< Rational work plus source guards fits the 32768-bit budget. */
+};
+
 /**
  * @brief Evaluate the weighted polylogarithmic Lambert kernel used by Number's q-function calculus.
  * @param a Borrowed polylogarithm multiplier.
@@ -182,7 +188,8 @@ number_t num_lambert_polylog_exact(number_t source, unsigned degree);
  * six its positive-order fixed-word disk, seven a bounded non-real-base disk with native initial admission,
  * eight a bounded alternating real rational section with separate positive arithmetic majorant.
  * Policies one and five permit shortened tail coefficient work; positive disk policies retain wider coefficients.
- * @param working Guarded work budget from128 through15936; final rounding belongs to the coordinator.
+ * @param working Guarded work budget from128 through15936 for positive orders, or32736 for rational
+ * non-positive orders; final rounding belongs to the coordinator.
  * @param[out] result Fresh two-slot destination assigned independent numf_free() work owners on success.
  * @return One on success, zero when policy seven's initial norm admission declines, or minus one
  * with EINVAL/EDOM/ENOMEM/EOVERFLOW/ERANGE, preserving destinations on decline or failure.

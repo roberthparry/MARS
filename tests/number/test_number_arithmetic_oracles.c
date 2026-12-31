@@ -400,7 +400,8 @@ void test_number_arithmetic_oracle_case(const void *data)
                       !strcmp(string_c_str(row->operation), "real_elementary");
     static number_t (*const functions[])(number_t) = {
         num_log, num_log1p, num_log2, num_log10, num_asinh, num_acosh, num_atanh,
-        num_erf, num_erfc, num_exp, num_expm1, num_gamma, num_lgamma, num_cubrt, num_acos, num_asin, num_sqrt
+        num_erf, num_erfc, num_exp, num_expm1, num_gamma, num_lgamma, num_cubrt, num_acos, num_asin, num_sqrt,
+        num_exp2, num_exp10
     };
     if (elementary && (unsigned long)exponent >= sizeof functions / sizeof *functions) {
         TEST_ASSERT_TRUE(false, "select a recorded elementary family");
@@ -409,8 +410,9 @@ void test_number_arithmetic_oracle_case(const void *data)
     }
     number_t source = complex ? power_fixture_pair(end + 1) : num_create_from_string(end + 1);
     number_t before = num_clone(source);
-    number_t expected = complex ? power_fixture_pair(string_c_str(row->expected)) :
-                                 num_create_from_string(string_c_str(row->expected));
+    bool paired_result = complex || (elementary && strchr(string_c_str(row->expected), ';'));
+    number_t expected = paired_result ? power_fixture_pair(string_c_str(row->expected)) :
+                                       num_create_from_string(string_c_str(row->expected));
     number_t integer = num_create_from_long(exponent);
     char exponent_text[48];
     snprintf(exponent_text, sizeof exponent_text, "%ld.0", exponent);
@@ -427,9 +429,9 @@ void test_number_arithmetic_oracle_case(const void *data)
         number_t captured = exponential || elementary ? num_clone(generic) :
             num_to_double(floating_integer) == (double)exponent ?
                 reciprocal ? num_clone(result) : num_pow(source, floating_integer) : num_clone(generic);
-        results_agree = power_fixture_equal(result, expected, complex) &&
-                        power_fixture_equal(generic, expected, complex) &&
-                        power_fixture_equal(captured, expected, complex) && results_agree;
+        results_agree = power_fixture_equal(result, expected, paired_result) &&
+                        power_fixture_equal(generic, expected, paired_result) &&
+                        power_fixture_equal(captured, expected, paired_result) && results_agree;
         unchanged = num_eq(source, before) && num_get_default_prec_bits() == bits &&
                     fegetround() == modes[i] && unchanged;
         num_destroy(&result); num_destroy(&generic); num_destroy(&captured);
