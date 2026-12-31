@@ -22755,6 +22755,59 @@
       "tick_density_without_zero": true
     }
   },
+  "tests/polynomial/test_polynomial.c": {
+    "readme_examples": {
+      "enabled": true,
+      "example_polynomial_evaluation": true
+    },
+    "tests": {
+      "enabled": true,
+      "test_polynomial_arithmetic": {
+        "add_rational": true,
+        "cube_binomial": true,
+        "derivative_constant": true,
+        "derivative_cubic": true,
+        "divide_constant": true,
+        "enabled": true,
+        "integral_rational": true,
+        "multiply_complex": true,
+        "multiply_exact": true,
+        "multiply_zero": true,
+        "quotient_lower_degree": true,
+        "quotient_nonmonic": true,
+        "remainder_lower_degree": true,
+        "remainder_nonmonic": true,
+        "scale_rational": true,
+        "subtract_self": true,
+        "zero_power_zero": true,
+        "zero_remainder_constant": true
+      },
+      "test_polynomial_cancellation": true,
+      "test_polynomial_evaluation": {
+        "enabled": true,
+        "horner_complex": true,
+        "horner_constant": true,
+        "horner_integer": true,
+        "horner_rational": true,
+        "horner_zero": true
+      },
+      "test_polynomial_expression": true,
+      "test_polynomial_identities": true,
+      "test_polynomial_interpolation": {
+        "enabled": true,
+        "interpolate_complex": true,
+        "interpolate_empty": true,
+        "interpolate_rational": true,
+        "interpolate_single": true,
+        "interpolate_square": true,
+        "interpolate_trailing_zero": true,
+        "interpolate_zero": true
+      },
+      "test_polynomial_invalid": true,
+      "test_polynomial_ownership": true,
+      "test_polynomial_precision": true
+    }
+  },
   "tests/process/test_process.c": {
     "readme_examples": {
       "enabled": true,

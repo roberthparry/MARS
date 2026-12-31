@@ -21,6 +21,7 @@
 
 #include "string-t.h"
 #include "expression-t.h"
+#include "polynomial-t.h"
 
 #define MARS_SHARED_TeX_INTERNAL_ACCESS
 #include "internal/TeX_internal.h"
@@ -56,8 +57,7 @@ typedef enum {
 
 typedef struct {
     number_t sum;
-    number_t *polynomial;
-    size_t polynomial_count;
+    polynomial_t *polynomial;
     number_t geometric_first;
     number_t geometric_ratio;
     expr_t *symbolic_geometric_first;
@@ -104,7 +104,7 @@ static void expr_series_result_clear(expr_series_result_t *result)
     expr_free(result->symbolic_exponent);
     num_destroy(&result->exact_endpoint);
     expr_free(result->symbolic_endpoint);
-    expr_series_destroy_numbers(result->polynomial, result->polynomial_count);
+    poly_free(result->polynomial);
     expr_series_result_init(result);
 }
 
@@ -3051,124 +3051,49 @@ static number_t *expr_series_zero_numbers(size_t count)
 }
 
 /* Interpolate the supplied term-index/value points exactly in the monomial basis. */
-static number_t *expr_series_lagrange_polynomial(const number_t *values, size_t coefficient_count, number_t last,
-                                                size_t endpoint_index)
+static polynomial_t *expr_series_lagrange_polynomial(const number_t *values, size_t coefficient_count, number_t last,
+                                                     size_t endpoint_index)
 {
-    const bool has_endpoint = endpoint_index != 0u;
-    const size_t point_count = coefficient_count + (has_endpoint ? 1u : 0u);
-    number_t *polynomial = expr_series_zero_numbers(point_count);
-
-    if (!polynomial)
+    size_t count = coefficient_count + (endpoint_index != 0);
+    if (!count || count > SIZE_MAX / (2 * sizeof(number_t)))
         return NULL;
-    for (size_t point = 0u; point < point_count; ++point) {
-        number_t *basis = expr_series_zero_numbers(point_count);
-        number_t denominator;
-        number_t ordinate;
-        size_t basis_count = 1u;
-
-        if (!basis)
-            goto failure;
-        denominator = num_clone(NUM_ONE);
-        ordinate = point < coefficient_count ? num_clone(values[point]) : num_clone(last);
-        num_destroy(&basis[0]);
-        basis[0] = num_clone(NUM_ONE);
-        for (size_t other = 0u; other < point_count; ++other) {
-            number_t *next;
-            number_t other_index;
-            number_t negative_index;
-            number_t point_index;
-            number_t difference;
-            number_t next_denominator;
-
-            if (other == point)
-                continue;
-            next = expr_series_zero_numbers(point_count);
-            if (!next) {
-                expr_series_destroy_numbers(basis, point_count);
-                num_destroy(&ordinate);
-                num_destroy(&denominator);
-                goto failure;
-            }
-            other_index = num_create_from_long((long)(other < coefficient_count ? other + 1u : endpoint_index));
-            negative_index = num_neg(other_index);
-            for (size_t power = 0u; power < basis_count; ++power) {
-                number_t constant_term = num_mul(basis[power], negative_index);
-                number_t next_constant = num_add(next[power], constant_term);
-                number_t next_linear = num_add(next[power + 1u], basis[power]);
-
-                num_destroy(&constant_term);
-                num_destroy(&next[power]);
-                next[power] = next_constant;
-                num_destroy(&next[power + 1u]);
-                next[power + 1u] = next_linear;
-            }
-            point_index = num_create_from_long((long)(point < coefficient_count ? point + 1u : endpoint_index));
-            difference = num_sub(point_index, other_index);
-            next_denominator = num_mul(denominator, difference);
-            num_destroy(&difference);
-            num_destroy(&point_index);
-            num_destroy(&negative_index);
-            num_destroy(&other_index);
-            num_destroy(&denominator);
-            denominator = next_denominator;
-            expr_series_destroy_numbers(basis, point_count);
-            basis = next;
-            ++basis_count;
-        }
-        {
-            number_t scale = num_div(ordinate, denominator);
-
-            for (size_t power = 0u; power < point_count; ++power) {
-                number_t term = num_mul(scale, basis[power]);
-                number_t updated = num_add(polynomial[power], term);
-
-                num_destroy(&term);
-                num_destroy(&polynomial[power]);
-                polynomial[power] = updated;
-            }
-            num_destroy(&scale);
-        }
-        expr_series_destroy_numbers(basis, point_count);
-        num_destroy(&ordinate);
-        num_destroy(&denominator);
+    number_t *arguments = calloc(count * 2, sizeof(*arguments));
+    if (!arguments)
+        return NULL;
+    number_t *ordinates = arguments + count;
+    for (size_t i = 0; i < count; ++i) {
+        arguments[i] = num_create_from_long((long)(i < coefficient_count ? i + 1 : endpoint_index));
+        ordinates[i] = i < coefficient_count ? values[i] : last;
     }
-    for (size_t power = 0u; power < point_count; ++power) {
-        if (!num_is_exact(polynomial[power]) || !num_is_finite(polynomial[power]))
-            goto failure;
+    polynomial_t *result = poly_interpolate(arguments, ordinates, count);
+    for (size_t i = 0; i < count; ++i)
+        num_destroy(&arguments[i]);
+    free(arguments);
+    if (result && !poly_is_exact(result)) {
+        poly_free(result);
+        result = NULL;
     }
-    return polynomial;
-
-failure:
-    expr_series_destroy_numbers(polynomial, point_count);
-    return NULL;
+    return result;
 }
 
-static number_t expr_series_polynomial_value(const number_t *polynomial, size_t coefficient_count,
-                                            size_t index_value)
+static number_t expr_series_polynomial_value(const polynomial_t *polynomial, size_t index_value)
 {
-    number_t index = num_create_from_long((long)index_value);
-    number_t value = num_clone(polynomial[coefficient_count - 1u]);
-
-    for (size_t power = coefficient_count - 1u; power > 0u; --power) {
-        number_t product = num_mul(value, index);
-        number_t updated = num_add(product, polynomial[power - 1u]);
-
-        num_destroy(&product);
-        num_destroy(&value);
-        value = updated;
-    }
-    num_destroy(&index);
+    number_t argument = num_create_from_long((long)index_value);
+    number_t value = poly_eval(polynomial, argument);
+    num_destroy(&argument);
     return value;
 }
 
-static bool expr_series_polynomial_complexity(const number_t *polynomial, size_t coefficient_count,
+static bool expr_series_polynomial_complexity(const polynomial_t *polynomial, size_t coefficient_count,
                                              size_t *maximum_out, size_t *total_out)
 {
+    size_t count;
+    const number_t *coefficients = poly_coefficients(polynomial, &count);
     size_t maximum = 0u;
     size_t total = 0u;
 
     for (size_t i = 0u; i < coefficient_count; ++i) {
-        string_t *text = num_to_string(polynomial[i]);
+        string_t *text = num_to_string(i < count ? coefficients[i] : NUM_ZERO);
         size_t length;
 
         if (!text)
@@ -3202,12 +3127,11 @@ static size_t expr_series_lagrange_endpoint_limit(number_t last, size_t coeffici
 }
 
 static bool expr_series_sum_lagrange(const number_t *coefficients, size_t coefficient_count, number_t last,
-                                    number_t *sum_out, number_t **polynomial_out, size_t *polynomial_count_out,
-                                    size_t *endpoint_out)
+                                    number_t *sum_out, polynomial_t **polynomial_out, size_t *endpoint_out)
 {
     const size_t point_count = coefficient_count + 1u;
     const size_t endpoint_limit = expr_series_lagrange_endpoint_limit(last, coefficient_count);
-    number_t *best = NULL;
+    polynomial_t *best = NULL;
     size_t best_endpoint = 0u;
     size_t best_maximum = SIZE_MAX;
     size_t best_total = SIZE_MAX;
@@ -3215,35 +3139,34 @@ static bool expr_series_sum_lagrange(const number_t *coefficients, size_t coeffi
 
     *sum_out = NUM_NAN;
     *polynomial_out = NULL;
-    *polynomial_count_out = 0u;
     *endpoint_out = 0u;
     if (coefficient_count < 3u || !num_is_exact(last))
         return false;
     for (size_t endpoint = coefficient_count + 2u; endpoint <= endpoint_limit; ++endpoint) {
-        number_t *candidate = expr_series_lagrange_polynomial(coefficients, coefficient_count, last, endpoint);
+        polynomial_t *candidate = expr_series_lagrange_polynomial(coefficients, coefficient_count, last, endpoint);
         size_t maximum;
         size_t total;
 
         if (!candidate)
             continue;
         if (!expr_series_polynomial_complexity(candidate, point_count, &maximum, &total)) {
-            expr_series_destroy_numbers(candidate, point_count);
+            poly_free(candidate);
             continue;
         }
         if (maximum < best_maximum || (maximum == best_maximum && total < best_total)) {
-            expr_series_destroy_numbers(best, point_count);
+            poly_free(best);
             best = candidate;
             best_endpoint = endpoint;
             best_maximum = maximum;
             best_total = total;
         } else {
-            expr_series_destroy_numbers(candidate, point_count);
+            poly_free(candidate);
         }
     }
     if (!best || !expr_series_initial_sum(coefficients, coefficient_count, &sum))
         goto cleanup;
     for (size_t index = coefficient_count + 1u; index <= best_endpoint; ++index) {
-        number_t term = expr_series_polynomial_value(best, point_count, index);
+        number_t term = expr_series_polynomial_value(best, index);
         number_t updated = num_add(sum, term);
 
         num_destroy(&sum);
@@ -3260,14 +3183,13 @@ static bool expr_series_sum_lagrange(const number_t *coefficients, size_t coeffi
     }
     *sum_out = sum;
     *polynomial_out = best;
-    *polynomial_count_out = point_count;
     *endpoint_out = best_endpoint;
     sum = NUM_NAN;
     best = NULL;
 
 cleanup:
     num_destroy(&sum);
-    expr_series_destroy_numbers(best, point_count);
+    poly_free(best);
     return num_is_finite(*sum_out);
 }
 
@@ -3340,12 +3262,15 @@ cleanup:
 
 static bool expr_series_set_index_power_model(expr_series_result_t *result, const number_t *coefficients, int exponent)
 {
-    result->polynomial = expr_series_zero_numbers((size_t)exponent + 1u);
+    number_t *coefficients_copy = expr_series_zero_numbers((size_t)exponent + 1);
+    if (!coefficients_copy)
+        return false;
+    num_destroy(&coefficients_copy[exponent]);
+    coefficients_copy[exponent] = num_clone(coefficients[0]);
+    result->polynomial = poly_new(coefficients_copy, (size_t)exponent + 1);
+    expr_series_destroy_numbers(coefficients_copy, (size_t)exponent + 1);
     if (!result->polynomial)
         return false;
-    num_destroy(&result->polynomial[exponent]);
-    result->polynomial[exponent] = num_clone(coefficients[0]);
-    result->polynomial_count = (size_t)exponent + 1u;
     result->kind = EXPR_SERIES_MODEL_POLYNOMIAL;
     return true;
 }
@@ -3404,13 +3329,12 @@ static bool expr_series_sum_coefficients(const number_t *coefficients, size_t co
         result->polynomial = expr_series_lagrange_polynomial(coefficients, coefficient_count, NUM_NAN, 0u);
         if (!result->polynomial)
             return false;
-        result->polynomial_count = coefficient_count;
         result->endpoint = endpoint;
         result->kind = EXPR_SERIES_MODEL_POLYNOMIAL;
         return true;
     }
     if (!expr_series_sum_lagrange(coefficients, coefficient_count, last, &result->sum, &result->polynomial,
-                                 &result->polynomial_count, &result->endpoint))
+                                 &result->endpoint))
         return false;
     result->kind = EXPR_SERIES_MODEL_POLYNOMIAL;
     return true;
@@ -3418,47 +3342,7 @@ static bool expr_series_sum_coefficients(const number_t *coefficients, size_t co
 
 static expr_t *expr_series_polynomial_expr(const expr_series_result_t *result, const expr_t *index)
 {
-    expr_t *sum = NULL;
-
-    for (size_t power = 0u; power < result->polynomial_count; ++power) {
-        expr_t *coefficient;
-        expr_t *index_power = NULL;
-        expr_t *term;
-        expr_t *next;
-
-        if (num_is_zero(result->polynomial[power]))
-            continue;
-        coefficient = expr_new_const(result->polynomial[power]);
-        if (power == 0u) {
-            term = coefficient;
-            coefficient = NULL;
-        } else {
-            number_t exponent = num_create_from_long((long)power);
-
-            index_power = power == 1u ? expr_clone(index) : expr_pow(index, &exponent);
-            num_destroy(&exponent);
-            term = coefficient && index_power ? expr_mul(coefficient, index_power) : NULL;
-        }
-        expr_free(index_power);
-        expr_free(coefficient);
-        if (!term)
-            goto failure;
-        if (!sum) {
-            sum = term;
-            continue;
-        }
-        next = expr_add(sum, term);
-        expr_free(term);
-        expr_free(sum);
-        if (!next)
-            return NULL;
-        sum = next;
-    }
-    return sum ? sum : expr_new_const(NUM_ZERO);
-
-failure:
-    expr_free(sum);
-    return NULL;
+    return poly_to_expression(result->polynomial, index);
 }
 
 static expr_t *expr_series_geometric_expr(const expr_series_result_t *result, const expr_t *index)
@@ -3831,7 +3715,6 @@ static int expr_series_append_faulhaber_formula(string_t *output, const expr_ser
         num_destroy(&index);
     }
     polynomial_result.polynomial = expr_series_lagrange_polynomial(values, point_count, NUM_NAN, 0u);
-    polynomial_result.polynomial_count = point_count;
     formula = polynomial_result.polynomial
                   ? expr_series_polynomial_expr(&polynomial_result, result->symbolic_endpoint)
                   : NULL;

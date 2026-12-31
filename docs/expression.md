@@ -2,6 +2,13 @@
 
 `expr_t` is a reference-counted expression DAG for differentiable values.
 
+Use [`polynomial_t`](polynomial.md) when working directly with numerical
+coefficients. `poly_from_expression()` captures a polynomial in a chosen
+variable, and `poly_to_expression()` substitutes an expression for that
+variable. Exact polynomial series recognition uses the same interpolation
+and evaluation facilities. Symbolic coefficients continue to belong to
+the expression module.
+
 With `expression-t.h` included, the [format module](format.md) accepts `FMT(expression_pointer)` and selects the
 native `expression`, `function`, `latex` or `unbound` renderer. It borrows the
 expression and preserves its algebra and bindings without evaluating it.

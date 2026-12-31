@@ -26,6 +26,7 @@ This directory contains the longer module documentation for MARS.
 - [`number_t`](./number.md) — generic numeric value cluster over exact,
   fixed-precision and multiprecision backends, including Li₁ and the Lerch
   transcendent
+- [`polynomial_t`](./polynomial.md) — univariate numerical polynomials, exact arithmetic, calculus and interpolation
 - [`qfloat_t`](./qfloat.md) — independent double-double arithmetic and real
   special functions, including harmonic polynomials, Riemann and Hurwitz zeta,
   Li₁ and the Lerch transcendent

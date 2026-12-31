@@ -21,6 +21,8 @@
 #include "number-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
+#define MARS_SHARED_POLYNOMIAL_INTERNAL_ACCESS
+#include "polynomial_internal.h"
 #define MARS_EQUATION_INTERNAL_ACCESS
 #include "equation_internal.h"
 
@@ -384,40 +386,6 @@ static int equ_general_try_solve_geometric_sum(const number_t *coeffs, size_t de
     return 0;
 }
 
-static void equ_general_eval(const number_t *coeffs, size_t degree, number_t z, number_t *value_out,
-                             number_t *derivative_out)
-{
-    number_t value = num_clone(coeffs[degree]);
-    number_t derivative = num_new();
-
-    for (size_t i = degree; i-- > 0u;) {
-        number_t derivative_product = num_mul(derivative, z);
-        number_t derivative_sum = num_add(derivative_product, value);
-        number_t value_product = num_mul(value, z);
-        number_t value_sum = num_add(value_product, coeffs[i]);
-
-        num_destroy(&value_product);
-        num_destroy(&value);
-        value = value_sum;
-        num_destroy(&derivative_product);
-        num_destroy(&derivative);
-        derivative = derivative_sum;
-    }
-
-    if (value_out) {
-        num_destroy(value_out);
-        *value_out = value;
-    } else {
-        num_destroy(&value);
-    }
-    if (derivative_out) {
-        num_destroy(derivative_out);
-        *derivative_out = derivative;
-    } else {
-        num_destroy(&derivative);
-    }
-}
-
 static bool equ_general_magnitude_le(number_t value, number_t tolerance)
 {
     number_t magnitude = num_abs(value);
@@ -523,7 +491,7 @@ static bool equ_general_newton_from(const number_t *coeffs, size_t degree, numbe
         number_t step;
         number_t next;
 
-        equ_general_eval(coeffs, degree, z, &value, &derivative);
+        polynomial_evaluate_coefficients(coeffs, degree + 1, z, &value, &derivative);
         if (equ_general_magnitude_le(value, tolerance)) {
             converged = true;
             break;
@@ -543,7 +511,7 @@ static bool equ_general_newton_from(const number_t *coeffs, size_t degree, numbe
     }
 
     if (!converged && equ_computation_active()) {
-        equ_general_eval(coeffs, degree, z, &value, NULL);
+        polynomial_evaluate_coefficients(coeffs, degree + 1, z, &value, NULL);
         converged = equ_general_magnitude_le(value, tolerance);
     }
     if (converged) {
@@ -593,8 +561,8 @@ static bool equ_general_find_real_root(const number_t *coeffs, size_t degree, nu
 
     if (!num_is_valid(z))
         goto cleanup;
-    equ_general_eval(coeffs, degree, left, &value_left, NULL);
-    equ_general_eval(coeffs, degree, right, &value_right, NULL);
+    polynomial_evaluate_coefficients(coeffs, degree + 1, left, &value_left, NULL);
+    polynomial_evaluate_coefficients(coeffs, degree + 1, right, &value_right, NULL);
     if (equ_general_magnitude_le(value_left, tolerance)) {
         num_destroy(root_out);
         *root_out = num_clone(left);
@@ -614,7 +582,7 @@ static bool equ_general_find_real_root(const number_t *coeffs, size_t degree, nu
         number_t candidate = num_new();
         bool use_newton = false;
 
-        equ_general_eval(coeffs, degree, z, &value, &derivative);
+        polynomial_evaluate_coefficients(coeffs, degree + 1, z, &value, &derivative);
         if (equ_general_magnitude_le(value, tolerance)) {
             num_destroy(root_out);
             *root_out = num_clone(z);
@@ -748,21 +716,6 @@ cleanup:
     num_destroy(&real);
 }
 
-static void equ_general_synthetic_divide(const number_t *coeffs, size_t degree, number_t root, number_t *deflated)
-{
-    num_destroy(&deflated[degree - 1u]);
-    deflated[degree - 1u] = num_clone(coeffs[degree]);
-
-    for (size_t i = degree - 1u; i > 0u; --i) {
-        number_t product = num_mul(root, deflated[i]);
-        number_t next = num_add(coeffs[i], product);
-
-        num_destroy(&deflated[i - 1u]);
-        deflated[i - 1u] = next;
-        num_destroy(&product);
-    }
-}
-
 static number_t equ_general_snap_gaussian_integer(const number_t *coeffs, size_t degree, number_t root)
 {
     number_t real = num_real_part(root);
@@ -782,7 +735,7 @@ static number_t equ_general_snap_gaussian_integer(const number_t *coeffs, size_t
 
         num_destroy(&candidate);
         candidate = imag_i == 0L ? num_clone(real_part) : num_add(real_part, imag_term);
-        equ_general_eval(coeffs, degree, candidate, &value, NULL);
+        polynomial_evaluate_coefficients(coeffs, degree + 1, candidate, &value, NULL);
         num_destroy(&imag_term);
         num_destroy(&imag_part);
         num_destroy(&real_part);
@@ -928,7 +881,7 @@ int equ_try_solve_general_polynomial(const equation_t *equation, const expr_t *w
             deflated_count = active_degree;
             deflated = equ_general_new_numbers(deflated_count);
             if (deflated)
-                equ_general_synthetic_divide(active_coeffs, active_degree, root, deflated);
+                polynomial_deflate_coefficients(active_coeffs, active_degree + 1, root, deflated);
         }
         if (!deflated)
             goto cleanup;

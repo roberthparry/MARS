@@ -16,6 +16,8 @@
 #include "number-t.h"
 #define MARS_SHARED_EXPR_INTERNAL_ACCESS
 #include "internal/expr_internal.h"
+#define MARS_SHARED_POLYNOMIAL_INTERNAL_ACCESS
+#include "polynomial_internal.h"
 #define MARS_EQUATION_INTERNAL_ACCESS
 #include "equation_internal.h"
 
@@ -45,40 +47,6 @@ static void equ_quartic_destroy_numbers(number_t *values, size_t count)
 {
     for (size_t i = 0u; i < count; ++i)
         num_destroy(&values[i]);
-}
-
-static void equ_quartic_eval(const number_t *coeffs, number_t z, number_t *value_out, number_t *derivative_out)
-{
-    /* Simultaneous Horner evaluation of p(z) and p'(z). */
-    number_t value = num_clone(coeffs[EQU_QUARTIC_DEGREE]);
-    number_t derivative = num_new();
-
-    for (size_t degree = EQU_QUARTIC_DEGREE; degree-- > 0u;) {
-        number_t next_derivative = num_mul(derivative, z);
-        number_t derivative_sum = num_add(next_derivative, value);
-        number_t next_value = num_mul(value, z);
-        number_t value_sum = num_add(next_value, coeffs[degree]);
-
-        num_destroy(&next_value);
-        num_destroy(&value);
-        value = value_sum;
-        num_destroy(&next_derivative);
-        num_destroy(&derivative);
-        derivative = derivative_sum;
-    }
-
-    if (value_out) {
-        num_destroy(value_out);
-        *value_out = value;
-    } else {
-        num_destroy(&value);
-    }
-    if (derivative_out) {
-        num_destroy(derivative_out);
-        *derivative_out = derivative;
-    } else {
-        num_destroy(&derivative);
-    }
 }
 
 static bool equ_quartic_magnitude_le(number_t value, number_t tolerance)
@@ -175,7 +143,7 @@ static bool equ_quartic_newton_from(const number_t *coeffs, number_t start, numb
         number_t step;
         number_t next;
 
-        equ_quartic_eval(coeffs, z, &value, &derivative);
+        polynomial_evaluate_coefficients(coeffs, EQU_QUARTIC_COEFF_COUNT, z, &value, &derivative);
         if (equ_quartic_magnitude_le(value, tolerance)) {
             converged = true;
             break;
@@ -195,7 +163,7 @@ static bool equ_quartic_newton_from(const number_t *coeffs, number_t start, numb
     }
 
     if (!converged) {
-        equ_quartic_eval(coeffs, z, &value, NULL);
+        polynomial_evaluate_coefficients(coeffs, EQU_QUARTIC_COEFF_COUNT, z, &value, NULL);
         converged = equ_quartic_magnitude_le(value, tolerance);
     }
     if (converged) {
@@ -222,22 +190,6 @@ static bool equ_quartic_find_root(const number_t *coeffs, number_t tolerance, nu
             return true;
     }
     return false;
-}
-
-static void equ_quartic_synthetic_divide(const number_t *coeffs, number_t root, number_t *cubic)
-{
-    /* Descending synthetic division by (x - root). */
-    num_destroy(&cubic[3]);
-    cubic[3] = num_clone(coeffs[4]);
-
-    for (size_t degree = 3u; degree > 0u; --degree) {
-        number_t product = num_mul(root, cubic[degree]);
-        number_t next = num_add(coeffs[degree], product);
-
-        num_destroy(&cubic[degree - 1u]);
-        cubic[degree - 1u] = next;
-        num_destroy(&product);
-    }
 }
 
 static number_t equ_quartic_polish_root(const number_t *coeffs, number_t root, number_t tolerance)
@@ -270,7 +222,7 @@ static number_t equ_quartic_snap_gaussian_integer(const number_t *coeffs, number
 
         num_destroy(&candidate);
         candidate = imag_i == 0L ? num_clone(real_part) : num_add(real_part, imag_term);
-        equ_quartic_eval(coeffs, candidate, &value, NULL);
+        polynomial_evaluate_coefficients(coeffs, EQU_QUARTIC_COEFF_COUNT, candidate, &value, NULL);
         num_destroy(&imag_term);
         num_destroy(&imag_part);
         num_destroy(&real_part);
@@ -306,7 +258,7 @@ static bool equ_quartic_certify_rational_root(const number_t *coeffs, number_t r
     number_t candidate = equ_polynomial_rational_candidate(root);
     number_t residual = num_new();
 
-    equ_quartic_eval(coeffs, candidate, &residual, NULL);
+    polynomial_evaluate_coefficients(coeffs, EQU_QUARTIC_COEFF_COUNT, candidate, &residual, NULL);
     bool exact = num_is_exact(residual) && num_is_zero(residual);
     num_destroy(&residual);
     num_destroy(&candidate);
@@ -498,7 +450,7 @@ int equ_solve_quartic_coefficients(const number_t *coeffs, const expr_t *wrt, eq
         if (equ_solve_quadratic_coefficients(quadratic, wrt, &reduced_solutions) != 0)
             goto cleanup;
     } else {
-        equ_quartic_synthetic_divide(coeffs, first_root, cubic);
+        polynomial_deflate_coefficients(coeffs, EQU_QUARTIC_COEFF_COUNT, first_root, cubic);
         if (equ_solve_cubic_coefficients(cubic, wrt, &reduced_solutions) != 0)
             goto cleanup;
     }

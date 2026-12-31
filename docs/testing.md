@@ -1685,6 +1685,16 @@ the execution, reporting, and failure machinery.
 
 ## Benchmarks
 
+The polynomial module has SQL-backed arithmetic, evaluation and interpolation
+cases in `tests/polynomial/test_polynomial.sql`, plus native ownership,
+expression-conversion, precision and cancellation fixtures. Its README
+programme runs after its ordinary tests. The polynomial consumer benchmark
+is `build/release/bench/polynomial/bench_polynomial`; build it with
+`make -j1 build/release/bench/polynomial/bench_polynomial`. It reports seven
+sequential samples of equation solving and series recognition, including
+construction and destruction. Its `--check` mode validates the workloads
+without collecting timings.
+
 The repository also includes focused benchmark targets. For the current symbolic
 integrator work:
 
