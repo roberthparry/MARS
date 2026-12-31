@@ -5,8 +5,11 @@
  * A private script reports the actual server state and toggles it asynchronously. The button retains the
  * skin-coloured application image and shows the current action or an error in its tooltip. Pending requests
  * are not duplicated, and callbacks retain the button until completion even if its parent window closes.
+ * An absent or unreadable launcher hides the control entirely without a configuration tooltip.
  */
+#include <glib/gstdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "format-t.h"
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
@@ -17,6 +20,26 @@
 typedef struct {
     bool pending;
 } calc_remote_t;
+
+static char *calc_remote_launcher(void)
+{
+    const char *configured = g_getenv("MARS_CALCULATOR_PHONE_START");
+    char *launcher = configured && *configured ? g_strdup(configured) :
+        g_build_filename(g_get_user_config_dir(), "marscalc", "phone-server-start", NULL);
+    if (g_path_is_absolute(launcher) && g_file_test(launcher, G_FILE_TEST_IS_REGULAR) && !g_access(launcher, R_OK))
+        return launcher;
+    g_free(launcher);
+    return NULL;
+}
+
+/* Discover configured access without starting the controller or changing the server. */
+bool calc_remote_available(void)
+{
+    char *launcher = calc_remote_launcher();
+    bool available = launcher != NULL;
+    g_free(launcher);
+    return available;
+}
 
 static void calc_remote_finished(GObject *source, GAsyncResult *result, gpointer data)
 {
@@ -55,14 +78,13 @@ static void calc_remote_run(GtkWidget *button, const char *action)
 {
     calc_remote_t *remote = g_object_get_data(G_OBJECT(button), "calc-remote");
     if (remote->pending) return;
-    const char *configured = g_getenv("MARS_CALCULATOR_PHONE_START");
-    char *launcher = configured && *configured ? g_strdup(configured) :
-        g_build_filename(g_get_user_config_dir(), "marscalc", "phone-server-start", NULL);
-    if (!g_path_is_absolute(launcher) || !g_file_test(launcher, G_FILE_TEST_IS_REGULAR)) {
-        calc_header_tooltip(button, "iPhone access is not configured on this computer.");
-        g_free(launcher);
+    char *launcher = calc_remote_launcher();
+    if (!launcher) {
+        gtk_widget_set_visible(button, false);
+        gtk_widget_set_tooltip_text(button, NULL);
         return;
     }
+    gtk_widget_set_visible(button, true);
     GError *error = NULL;
     GSubprocess *process = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE,
                                            &error, "/bin/sh", launcher, action, NULL);

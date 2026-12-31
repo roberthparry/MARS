@@ -46,7 +46,8 @@ GtkWidget *calc_help_key_new(const char *caption, const char *style);
  * @param degrees True for DEG walkthroughs; false for RAD walkthroughs.
  * @return Floating widget for parenting, or NULL for an unsupported topic. GTK releases its descendants.
  * Allocation exhaustion follows GTK's fatal policy. The opening topic loads its packaged still screenshot;
- * other topic construction performs no file access. No network resources are loaded.
+ * local server-control instructions appear only when their configured launcher is readable.
+ * No network resources are loaded.
  */
 GtkWidget *calc_help_topic_new(unsigned index, bool rpn, bool degrees);
 

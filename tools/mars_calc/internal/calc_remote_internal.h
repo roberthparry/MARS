@@ -13,12 +13,24 @@
 #ifndef MARS_CALC_REMOTE_INTERNAL_H
 #define MARS_CALC_REMOTE_INTERNAL_H
 
+#include <stdbool.h>
 #include <gtk/gtk.h>
+
+/**
+ * @brief Check whether this machine has a configured readable phone-server launcher.
+ * @return True for a readable regular file with an absolute filename selected by MARS_CALCULATOR_PHONE_START,
+ * or marscalc/phone-server-start under the user's configuration directory; false otherwise. No controller is run
+ * and no server state changes. The result describes the current filesystem, not a retained guarantee.
+ * Allocation exhaustion follows GLib's fatal policy. Call on the GTK main thread.
+ */
+bool calc_remote_available(void);
 
 /**
  * @brief Wrap the existing calculator image in a button which starts or stops private iPhone access.
  * @param icon Required unparented image; GTK takes ownership when it becomes the button's child.
- * @return Floating GTK button for parenting. Its initial asynchronous status request does not change the server.
+ * @return Floating GTK button for parenting, hidden without a configured readable launcher. A hidden control has
+ * no configuration tooltip and starts no request. A configured control's initial asynchronous status request does
+ * not change the server.
  * Clicks pass toggle to the absolute script selected by MARS_CALCULATOR_PHONE_START, or marscalc/phone-server-start
  * under the user's configuration directory, through /bin/sh without shell interpolation. The script must print
  * running or stopped for successful status and toggle requests. The tooltip and active outline show the result;

@@ -7,6 +7,7 @@
  * Auxiliary windows must be reusable and release their owned widgets after their parent is destroyed.
  * Mobile navigation uses real pointer events through the optional XTEST runtime on Xvfb; every topic must
  * remain reachable inside the same native window, without a separately fitted popup surface.
+ * --remote-availability selects the bounded configured/unconfigured Help and search checks alone.
  */
 #include <gtk/gtk.h>
 #include <gdk/x11/gdkx.h>
@@ -21,6 +22,10 @@
 #include "calc_help_internal.h"
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_header_internal.h"
+#ifdef MARS_CALC_PHONE_SERVER
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_remote_internal.h"
+#endif
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_keypad_internal.h"
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
@@ -940,6 +945,28 @@ int main(int argc, char **argv)
     bool created = guide && search && pages && empty && gtk_window_get_transient_for(guide) == GTK_WINDOW(parent);
     ok = check(created && !gtk_window_get_modal(guide) && gtk_widget_is_sensitive(parent),
                "Offline guide is non-modal and leaves its calculator window usable") && ok;
+    if (argc == 3 && !strcmp(argv[2], "--remote-availability")) {
+        bool configured = false;
+#ifdef MARS_CALC_PHONE_SERVER
+        configured = calc_remote_available();
+#endif
+        for (unsigned mode = 0; created && mode < 2; ++mode) {
+            calc_help_set_key_mode(help, mode != 0);
+            GtkWidget *start = gtk_stack_get_child_by_name(GTK_STACK(pages), "start");
+            ok = check(has_text(start, "iPhone access") == configured,
+                       "Phone-access instructions follow launcher availability in both entry modes") && ok;
+            gtk_editable_set_text(GTK_EDITABLE(search), "iPhone access");
+            settle();
+            ok = check(gtk_stack_page_get_visible(gtk_stack_get_page(GTK_STACK(pages), start)) == configured,
+                       "Help search only exposes configured phone access") && ok;
+            gtk_editable_set_text(GTK_EDITABLE(search), "");
+        }
+        gtk_window_destroy(GTK_WINDOW(parent));
+        calc_help_free(help);
+        g_object_unref(parent);
+        g_object_unref(application);
+        return !ok;
+    }
     if (created) {
         ok = check(!mentions_stack(GTK_WIDGET(guide)),
                    "Every Infix topic, shortcut, reference introduction and search index omits stack references") && ok;
@@ -1000,6 +1027,12 @@ int main(int argc, char **argv)
                    has_text(start, "Expression: 2 + (3 × i) = 2 + 3i.") &&
                    has_text(start, "In Infix") && !has_text(start, "Enter↑"),
                    "Infix Getting started shows expression order and its equals key") && ok;
+        bool phone_instructions = false;
+#ifdef MARS_CALC_PHONE_SERVER
+        phone_instructions = calc_remote_available();
+#endif
+        ok = check(has_text(start, "iPhone access") == phone_instructions,
+                   "Getting started only describes phone access when its launcher is configured") && ok;
         GtkWidget *rpn_page = gtk_stack_get_child_by_name(GTK_STACK(pages), "entry");
         GtkWidget *representations = gtk_stack_get_child_by_name(GTK_STACK(pages), "representations");
         static const char *const fraction_infix_keys[] = {

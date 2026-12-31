@@ -3,7 +3,8 @@
  * @brief Check application-icon server status and start/stop actions using isolated controller scripts.
  *
  * The fixture preserves the supplied image and checks read-only status, both toggle directions, pending-request
- * suppression, diagnostics and completion after closing the parent. No real server or user calculation is changed.
+ * suppression, diagnostics and completion after closing the parent. Unconfigured or removed launchers leave no
+ * visible control or configuration tooltip. No real server or user calculation is changed.
  */
 #include <string.h>
 
@@ -76,9 +77,11 @@ int main(int argc, char **argv)
     gtk_window_set_child(GTK_WINDOW(window), gtk_entry_new());
     gtk_window_present(GTK_WINDOW(window));
     bool ok = launcher && calls && state && gtk_button_get_child(GTK_BUTTON(button)) == icon &&
-              wait_for(button, "not configured") && write_launcher(launcher, true);
+              !calc_remote_available() && !gtk_widget_get_visible(button) &&
+              !gtk_widget_get_tooltip_text(button) && !gtk_widget_get_has_tooltip(icon) &&
+              write_launcher(launcher, true) && calc_remote_available();
     g_signal_emit_by_name(button, "clicked");
-    ok = !gtk_widget_get_sensitive(button) && ok;
+    ok = gtk_widget_get_visible(button) && !gtk_widget_get_sensitive(button) && ok;
     bool responsive = false;
     g_timeout_add(20, mark_responsive, &responsive);
     g_signal_emit_by_name(button, "clicked");
@@ -93,6 +96,10 @@ int main(int argc, char **argv)
     ok = write_launcher(launcher, false) && ok;
     g_signal_emit_by_name(button, "clicked");
     ok = wait_for(button, "Test controller refused.") && call_count(calls, 3) && ok;
+    ok = file_delete(launcher) && ok;
+    g_signal_emit_by_name(button, "clicked");
+    ok = !calc_remote_available() && !gtk_widget_get_visible(button) &&
+         !gtk_widget_get_tooltip_text(button) && call_count(calls, 3) && ok;
     ok = write_launcher(launcher, true) && ok;
     GWeakRef lifetime;
     g_weak_ref_init(&lifetime, G_OBJECT(button));
@@ -110,7 +117,8 @@ int main(int argc, char **argv)
     g_weak_ref_clear(&lifetime);
     ok = released && call_count(calls, 4) && ok;
     fmt_print("Calculator icon server control: {outcome} (image preserved, read-only status, start, stop, "
-              "pending guard, diagnostics and closed parent)\n", FMT(outcome, ok ? "PASS" : "FAIL"));
+              "hidden when unconfigured, pending guard, diagnostics and closed parent)\n",
+              FMT(outcome, ok ? "PASS" : "FAIL"));
     file_delete(state); file_delete(launcher); file_delete(calls);
     file_free(state); file_free(calls); file_free(launcher);
     string_free(state_path); string_free(calls_path);

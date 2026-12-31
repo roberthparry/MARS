@@ -76,10 +76,13 @@ without opening a display: Broadway selects browser input, while desktop choices
 `make -j1 test_calculator_gui_remote` isolates
 the title-bar calculator icon with temporary controller scripts, checking read-only status,
 responsive start/stop, duplicate suppression, diagnostics and completion after closing the parent window.
+It also checks that missing or removed launchers hide the control without a configuration tooltip.
 It checks the default configuration path and an explicit path containing spaces and shell
 punctuation without starting a real server. This check runs only when the local phone-server
 feature is enabled; Deb, Snap and standalone distribution builds exclude that feature and its check.
 Changing `CALC_PHONE_SERVER` rebuilds the affected GUI objects even when their source is unchanged.
+The native Help fixture accepts an assets directory followed by `--remote-availability` for a focused check
+that phone-access prose and search results follow launcher availability in both entry modes.
 The native input fixture also provides separate precision-track, precision-overflow, menu and session-reopen
 modes for bounded verification runs. Menu clicks use the rendered function button's observed position.
 The large-partition replay check uses the existing fifteen-second smoke completion budget for its

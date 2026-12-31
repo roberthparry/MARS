@@ -114,6 +114,9 @@ CALC_HELP_IMAGE := tools/mars_calc/assets/help-usage.png
 CALC_CLICK_SOUND := tools/mars_calc/assets/button-tap.wav
 CALC_HELP_OBJS := $(addprefix $(CALC_BUILD_DIR)/,calc_help.o calc_help_credits.o calc_help_reference.o calc_help_topics.o calc_fraction_entry.o \
     calc_help_sequence.o calc_help_usage.o calc_help_formula.o calc_header.o calc_icon.o calc_skin.o calc_settings.o)
+ifeq ($(CALC_PHONE_SERVER),1)
+CALC_HELP_OBJS += $(CALC_BUILD_DIR)/calc_remote.o
+endif
 CALC_SCREENSHOT_DIR ?= docs/images/marscalc
 CALC_XVFB_RUN ?= xvfb-run
 # Exercise the native desktop libraries rather than inherited editor Snap module and locale paths.
@@ -446,7 +449,7 @@ endif
 $(CALC_GUI_HELP_TEST): tools/mars_calc/tests/gui/test_calc_help.c $(CALC_CORE_OBJS) $(CALC_HELP_OBJS) \
     $(CALC_HEADERS) $(MARSNUM_STATIC_LIB) $(CALC_PRECISION_OBJ) $(CALC_ASSETS)/.ready
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(INCLUDES) $(CALC_INCLUDES) $(CALC_GTK_CFLAGS) $< \
+	$(CC) $(CFLAGS) $(CALC_GUI_CPPFLAGS) $(INCLUDES) $(CALC_INCLUDES) $(CALC_GTK_CFLAGS) $< \
 	    $(CALC_CORE_OBJS) $(CALC_HELP_OBJS) \
 	    $(CALC_PRECISION_OBJ) \
 	    $(MARSNUM_STATIC_LIB) $(MARSNUM_LDLIBS) $(CALC_GTK_LIBS) -o $@

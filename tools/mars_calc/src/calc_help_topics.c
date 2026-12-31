@@ -17,6 +17,10 @@
 #include "calc_keypad_internal.h"
 #define MARS_SHARED_CALC_INTERNAL_ACCESS
 #include "calc_header_internal.h"
+#ifdef MARS_CALC_PHONE_SERVER
+#define MARS_SHARED_CALC_INTERNAL_ACCESS
+#include "calc_remote_internal.h"
+#endif
 #define MARS_CALC_INTERNAL_ACCESS
 #include "calc_help_topics_internal.h"
 #define MARS_CALC_INTERNAL_ACCESS
@@ -148,10 +152,6 @@ typedef struct {
 static const calc_help_section_t topic_0[] = {
     {
         "Use the title-bar indicators to change entry mode and angle units. "
-#ifdef MARS_CALC_PHONE_SERVER
-        "Click the calculator icon at the top left to start or stop configured iPhone access. "
-        "An outlined icon means access is running; its tooltip shows the action or an error. "
-#endif
         "Open settings to choose button sounds, the skin and working precision.",
         5, {HELP_RPN, HELP_INFIX, HELP_RAD, HELP_DEG, HELP_COG}
     },
@@ -577,17 +577,33 @@ static const char *calc_help_control_label(const calc_help_control_info_t *contr
     return control->key < 0 ? control->label : calc_keypad_key((size_t)control->key, false)->label;
 }
 
+#ifdef MARS_CALC_PHONE_SERVER
+static const calc_help_section_t remote_section = {
+    "Click the calculator icon at the top left to start or stop configured iPhone access. "
+    "An outlined icon means access is running; its tooltip shows the action or an error.",
+    0, {0}
+};
+#endif
+
 static unsigned calc_help_section_count(unsigned index, bool rpn)
 {
     if (index == CALC_HELP_SEQUENCE && !rpn) return G_N_ELEMENTS(entry_infix);
     if (!rpn && infix_overrides[index].sections) return infix_overrides[index].count;
-    return index == CALC_HELP_START && rpn ? G_N_ELEMENTS(start_rpn) : bodies[index].count;
+    unsigned count = index == CALC_HELP_START && rpn ? G_N_ELEMENTS(start_rpn) : bodies[index].count;
+#ifdef MARS_CALC_PHONE_SERVER
+    if (index == CALC_HELP_START && calc_remote_available()) ++count;
+#endif
+    return count;
 }
 
 static const calc_help_section_t *calc_help_section(unsigned index, unsigned section, bool rpn)
 {
     if (index == CALC_HELP_SEQUENCE && !rpn) return &entry_infix[section];
     if (!rpn && infix_overrides[index].sections) return infix_overrides[index].sections[section];
+#ifdef MARS_CALC_PHONE_SERVER
+    if (index == CALC_HELP_START && section == (rpn ? G_N_ELEMENTS(start_rpn) : bodies[index].count))
+        return &remote_section;
+#endif
     return index == CALC_HELP_START && rpn ? start_rpn[section] : &bodies[index].sections[section];
 }
 
