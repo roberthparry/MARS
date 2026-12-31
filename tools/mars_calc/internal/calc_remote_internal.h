@@ -28,9 +28,9 @@ bool calc_remote_available(void);
 /**
  * @brief Wrap the existing calculator image in a button which starts or stops private iPhone access.
  * @param icon Required unparented image; GTK takes ownership when it becomes the button's child.
- * @return Floating GTK button for parenting, hidden without a configured readable launcher. A hidden control has
- * no configuration tooltip and starts no request. A configured control's initial asynchronous status request does
- * not change the server.
+ * @return Floating GTK button for parenting. The application icon remains visible without a configured readable
+ * launcher, has no phone-access tooltip and starts no request. A configured control's initial asynchronous status
+ * request does not change the server.
  * Clicks pass toggle to the absolute script selected by MARS_CALCULATOR_PHONE_START, or marscalc/phone-server-start
  * under the user's configuration directory, through /bin/sh without shell interpolation. The script must print
  * running or stopped for successful status and toggle requests. The tooltip and active outline show the result;

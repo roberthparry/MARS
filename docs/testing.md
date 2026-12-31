@@ -76,7 +76,7 @@ without opening a display: Broadway selects browser input, while desktop choices
 `make -j1 test_calculator_gui_remote` isolates
 the title-bar calculator icon with temporary controller scripts, checking read-only status,
 responsive start/stop, duplicate suppression, diagnostics and completion after closing the parent window.
-It also checks that missing or removed launchers hide the control without a configuration tooltip.
+It also checks that missing or removed launchers preserve the visible application icon without a phone-access tooltip.
 It checks the default configuration path and an explicit path containing spaces and shell
 punctuation without starting a real server. This check runs only when the local phone-server
 feature is enabled; Deb, Snap and standalone distribution builds exclude that feature and its check.

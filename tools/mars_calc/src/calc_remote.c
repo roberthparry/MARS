@@ -5,7 +5,7 @@
  * A private script reports the actual server state and toggles it asynchronously. The button retains the
  * skin-coloured application image and shows the current action or an error in its tooltip. Pending requests
  * are not duplicated, and callbacks retain the button until completion even if its parent window closes.
- * An absent or unreadable launcher hides the control entirely without a configuration tooltip.
+ * An absent or unreadable launcher leaves the application icon visible without a phone-access tooltip.
  */
 #include <glib/gstdio.h>
 #include <string.h>
@@ -80,11 +80,9 @@ static void calc_remote_run(GtkWidget *button, const char *action)
     if (remote->pending) return;
     char *launcher = calc_remote_launcher();
     if (!launcher) {
-        gtk_widget_set_visible(button, false);
         gtk_widget_set_tooltip_text(button, NULL);
         return;
     }
-    gtk_widget_set_visible(button, true);
     GError *error = NULL;
     GSubprocess *process = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE,
                                            &error, "/bin/sh", launcher, action, NULL);
