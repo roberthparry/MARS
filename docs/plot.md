@@ -5,6 +5,11 @@ Include `plot-t.h` for the opaque `plot_t` class. It copies height grids, measur
 image **in memory** as a `string_t`. No plotting library, temporary file,
 external process, browser mathematics or JavaScript renderer is required.
 
+Adaptive curves supplied through the [sampler](sampler.md) refine the largest
+estimated discrepancy relative to tolerance first across the complete parameter
+range. Rendering receives ordered points and explicit gaps; it does not reorder
+refinement work or reinterpret the sampled mathematics.
+
 Curve series have individual clipped SVG windows. A client can temporarily
 translate the rendered series during a drag without painting over axis labels;
 freshly sampled data is still required to fill newly exposed parts of the domain.

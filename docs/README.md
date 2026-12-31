@@ -62,6 +62,7 @@ This directory contains the longer module documentation for MARS.
 - [`dictionary_t`](./dictionary.md) — generic key/value storage
 - [`set_t`](./set.md) — generic set storage
 - [`array_t`](./array.md) — generic array storage
+- [`priority_queue_t`](./priority_queue.md) — caller-ordered values, efficient priority removal and explicit ownership
 - [`regex_t`](./regex.md) — compiled UTF-8 regular expressions and capture spans
 - [`string_t`](./string.md) — UTF-8-aware dynamic strings
 - [`TeX_t`](./TeX.md) — owned mathematical notation and escaped text

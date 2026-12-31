@@ -1,5 +1,12 @@
 # `integrator_t`
 
+Adaptive Gauss–Kronrod integration refines the interval with the largest
+estimated error first. Equal errors retain interval-index order, keeping
+refinement deterministic. The shared [priority queue](priority_queue.md)
+maintains that ordering efficiently as the interval count grows. Convergence
+criteria, error estimates, subdivision limits and cancellation retain the
+same public meaning.
+
 `integrator_t` provides adaptive `number_t`-based quadrature over finite
 intervals `[a, b]`, with automatic subinterval bisection and error control:
 

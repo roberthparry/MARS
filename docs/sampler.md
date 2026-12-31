@@ -41,6 +41,14 @@ and does not lower their precision automatically.
 `SAMPLER_ADAPTIVE` additionally evaluates midpoints and refines intervals when
 either coordinate differs from its chord midpoint by more than
 `absolute_tolerance + relative_tolerance * maximum_coordinate_magnitude`.
+Initial endpoints and midpoint probes cover the complete parameter range before
+further refinement. A [priority queue](priority_queue.md) then selects the pending
+segment with the largest estimated discrepancy relative to its tolerance. The
+ranking includes available chord, tangent and curvature evidence from both
+coordinates. Equal priorities select the lowest left parameter first.
+Callback evaluation order follows this refinement work; completed points remain
+strictly ordered by parameter. Callbacks must use the supplied parameter and must
+not assume a particular call order.
 Tolerances are finite non-negative doubles representing settings, not sampled
 coordinates. At least one adaptive tolerance must be positive.
 
@@ -70,6 +78,8 @@ endpoints are finite. Unresolved adaptive edges at the depth limit are broken;
 an interval whose three probes are all invalid is not refined further. Maximum
 depth is 24. Exhausting `max_evaluations` fails the entire constructor with
 `E2BIG`; partial results are never returned.
+Uncertain domain boundaries receive conservative priority. This ordering changes
+where work is spent first; it does not turn estimates into certified error bounds.
 
 ## Callback ownership and stopping
 

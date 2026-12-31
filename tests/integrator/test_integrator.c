@@ -18,13 +18,16 @@
 #include <string.h>
 #include <time.h>
 
+#include "computation-t.h"
 #include "format-t.h"
+#include "json-t.h"
+#include "string-t.h"
 #include "expression-t.h"
 #include "integrator-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
-#include "string-t.h"
 #include "test_harness.h"
+#include "test_database.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 static bool test_integrator_suite_setup(void);
@@ -3768,9 +3771,74 @@ static void example_ctx(void)
     intg_free(ig);
 }
 
-/* -----------------------------------------------------------------------
- * Entry point
- * --------------------------------------------------------------------- */
+static long priority_case_integer(const json_t *value)
+{
+    number_t number = num_new();
+    long result = 0;
+    if (!json_number_value(value, &number) || !num_to_long(number, &result))
+        abort();
+    num_destroy(&number);
+    return result;
+}
+
+static void priority_case_progress(const computation_progress_t *event, void *argument)
+{
+    if (!strcmp(event->stage, "integration.gauss_kronrod"))
+        ++*(size_t *)argument;
+}
+
+static void priority_refinement_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    size_t saved = num_get_default_prec_bits();
+    num_set_default_prec_bits(53);
+    json_t *input = json_from_text(row->input), *expected = json_from_text(row->expected);
+    const string_t *source = json_string_value(json_array_get(input, 0));
+    size_t limit = (size_t)priority_case_integer(json_array_get(input, 1));
+    expr_t *variable = expr_new_var(NUM_ZERO);
+    const char *names[] = {"x"};
+    expr_t *symbols[] = {variable};
+    expr_t *expression = source && variable
+                             ? expr_from_expression_string(string_c_str(source), names, symbols, 1) : NULL;
+    integrator_t *integrator = intg_new();
+    number_t tolerance = num_create_from_string("1e-12"), value = NUM_ZERO, error = NUM_ZERO;
+    number_t expected_value = num_create_from_text(json_string_value(json_array_get(expected, 2)));
+    number_t expected_error = num_create_from_text(json_string_value(json_array_get(expected, 3)));
+    size_t reports = 0;
+    computation_options_t options = {.progress = priority_case_progress, .argument = &reports};
+    computation_t *control = computation_new(&options);
+    int status = -1;
+    if (expression && integrator && control && intg_set_computation(integrator, control)) {
+        intg_set_tolerance(integrator, tolerance, tolerance);
+        intg_set_interval_count_max(integrator, limit);
+        status = intg_integral(integrator, expression, variable, NUM_ZERO, NUM_ONE, &value, &error);
+    }
+    size_t intervals = integrator ? intg_get_interval_count_used(integrator) : 0;
+    bool ok = status == priority_case_integer(json_array_get(expected, 0)) &&
+              intervals == (size_t)priority_case_integer(json_array_get(expected, 1)) && reports == intervals &&
+              num_eq(value, expected_value) && num_eq(error, expected_error) && num_get_default_prec_bits() == 53;
+    computation_free(control);
+    intg_free(integrator);
+    expr_free(expression);
+    expr_free(variable);
+    num_destroy(&tolerance);
+    num_destroy(&value);
+    num_destroy(&error);
+    num_destroy(&expected_value);
+    num_destroy(&expected_error);
+    json_free(input);
+    json_free(expected);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, string_c_str(row->name));
+}
+
+static void test_priority_refinement_order(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "integrator.priority", "tests.test_priority_refinement_order",
+                            priority_refinement_case);
+}
+
+/* Execute ordinary integration regressions before README examples. */
 
 int tests_main(void)
 {
@@ -3794,6 +3862,7 @@ int tests_main(void)
     TEST_RUN_IN_GROUP(test_set_tol, tests, NULL);
     TEST_RUN_IN_GROUP(test_max_intervals, tests, NULL);
     TEST_RUN_IN_GROUP(test_last_intervals, tests, NULL);
+    TEST_RUN_IN_GROUP(test_priority_refinement_order, tests, NULL);
 
     TEST_SECTION("Turan T15/T4 expr_t Tests");
     TEST_RUN_IN_GROUP(test_expr_sin, tests, NULL);

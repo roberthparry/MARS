@@ -7,11 +7,15 @@
  */
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "format-t.h"
 #include "computation-t.h"
+#include "json-t.h"
 #include "sampler-t.h"
 #include "test_harness.h"
+#include "test_database.h"
 
 TEST_SUITE_CONFIG(TEST_CONFIG_GLOBAL);
 
@@ -360,6 +364,129 @@ static void example_sampler_derivatives(void)
     TEST_ASSERT_TRUE(ok, "README derivative callback");
 }
 
+typedef struct {
+    number_t left_weight, right_weight;
+    number_t trace[16];
+    size_t count;
+    bool x_axis, retain_cache;
+    number_t cache;
+} priority_trace_t;
+
+static sampler_status_t priority_values(number_t t, number_t *x, number_t *y, priority_trace_t *trace)
+{
+    if (trace->count >= sizeof(trace->trace) / sizeof(*trace->trace)) {
+        errno = EOVERFLOW;
+        return SAMPLER_ERROR;
+    }
+    trace->trace[trace->count++] = num_clone(t);
+    if (trace->retain_cache && num_eq(t, NUM_QUARTER))
+        trace->cache = num_create_from_string("123456789123456789123456789123456789/7");
+    number_t offset = num_sub(t, NUM_HALF);
+    number_t weight = num_gt(t, NUM_HALF) ? trace->right_weight : trace->left_weight;
+    number_t squared = num_mul(t, t), local = num_mul(offset, offset), added = num_mul(weight, local);
+    number_t value = num_add(squared, added);
+    *x = trace->x_axis ? value : num_clone(t);
+    *y = trace->x_axis ? num_clone(t) : value;
+    num_destroy(&offset); num_destroy(&squared); num_destroy(&local); num_destroy(&added);
+    return SAMPLER_VALUE;
+}
+
+static sampler_status_t priority_callback(number_t t, number_t *x, number_t *y, void *argument)
+{
+    return priority_values(t, x, y, argument);
+}
+
+static sampler_status_t priority_derivatives(number_t t, number_t *x, number_t *y,
+                                              number_t *dx, number_t *dy, number_t *ddx, number_t *ddy,
+                                              void *argument)
+{
+    priority_trace_t *trace = argument;
+    sampler_status_t status = priority_values(t, x, y, trace);
+    number_t weight = num_gt(t, NUM_HALF) ? trace->right_weight : trace->left_weight;
+    number_t offset = num_sub(t, NUM_HALF), weighted = num_mul(weight, offset), sum = num_add(t, weighted);
+    number_t first = num_mul(NUM_TWO, sum), weights = num_add(NUM_ONE, weight), second = num_mul(NUM_TWO, weights);
+    *dx = trace->x_axis ? first : num_clone(NUM_ONE);
+    *dy = trace->x_axis ? num_clone(NUM_ONE) : first;
+    *ddx = trace->x_axis ? second : num_clone(NUM_ZERO);
+    *ddy = trace->x_axis ? num_clone(NUM_ZERO) : second;
+    num_destroy(&offset); num_destroy(&weighted); num_destroy(&sum); num_destroy(&weights);
+    return status;
+}
+
+static number_t priority_number(const json_t *value)
+{
+    number_t result = num_new();
+    if (!json_number_value(value, &result))
+        abort();
+    return result;
+}
+
+static void priority_trace_clear(priority_trace_t *trace)
+{
+    for (size_t i = 0; i < trace->count; ++i)
+        num_destroy(&trace->trace[i]);
+    num_destroy(&trace->left_weight);
+    num_destroy(&trace->right_weight);
+    num_destroy(&trace->cache);
+}
+
+static void priority_order_case(const void *data)
+{
+    const test_database_case_t *row = data;
+    json_t *input = json_from_text(row->input), *expected = json_from_text(row->expected);
+    priority_trace_t trace = {.left_weight = priority_number(json_array_get(input, 0)),
+                             .right_weight = priority_number(json_array_get(input, 1)), .cache = NUM_NAN};
+    const string_t *axis = json_string_value(json_array_get(input, 2));
+    trace.x_axis = axis && !strcmp(string_c_str(axis), "x");
+    number_t relative = priority_number(json_array_get(input, 3)), limit = priority_number(json_array_get(input, 4));
+    unsigned long maximum = 0;
+    bool derivatives = false;
+    bool ok = num_to_ulong(limit, &maximum) && json_bool_value(json_array_get(input, 5), &derivatives);
+    sampler_options_t options = sampler_options_default();
+    options.intervals = 2;
+    options.max_evaluations = maximum;
+    options.relative_tolerance = num_to_double(relative);
+    options.absolute_tolerance = options.relative_tolerance ? 0 : 1e-5;
+    sampler_t *samples = !ok ? NULL : derivatives ?
+        sampler_new_with_derivatives(priority_derivatives, &trace, NUM_ZERO, NUM_ONE, &options) :
+        sampler_new(priority_callback, &trace, NUM_ZERO, NUM_ONE, &options);
+    ok = ok && !samples && errno == E2BIG && trace.count == maximum && trace.count == json_array_size(expected);
+    for (size_t i = 0; ok && i < trace.count; ++i) {
+        number_t parameter = num_create_from_text(json_string_value(json_array_get(expected, i)));
+        ok = num_eq(parameter, trace.trace[i]);
+        num_destroy(&parameter);
+    }
+    sampler_free(samples);
+    priority_trace_clear(&trace);
+    num_destroy(&relative); num_destroy(&limit);
+    json_free(input); json_free(expected);
+    TEST_ASSERT_TRUE(ok, string_c_str(row->name));
+}
+
+static void test_sampler_priority_order(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "sampler.priority", "test_sampler_priority_order", priority_order_case);
+}
+
+static void test_sampler_callback_cache(void)
+{
+    priority_trace_t trace = {.left_weight = NUM_ONE, .right_weight = num_create_from_long(100),
+                             .retain_cache = true, .cache = NUM_NAN};
+    sampler_options_t options = sampler_options_default();
+    options.intervals = 2;
+    options.max_evaluations = 7;
+    options.relative_tolerance = 0;
+    options.absolute_tolerance = 1e-5;
+    sampler_t *samples = sampler_new(priority_callback, &trace, NUM_ZERO, NUM_ONE, &options);
+    int error = errno;
+    number_t expected = num_create_from_string("123456789123456789123456789123456789/7");
+    bool ok = !samples && error == E2BIG && trace.count == 7 && num_eq(trace.cache, expected);
+    sampler_free(samples);
+    priority_trace_clear(&trace);
+    num_destroy(&expected);
+    TEST_ASSERT_TRUE(ok, "callback-owned cached numbers outlive individual priority probes");
+}
+
 int tests_main(void)
 {
     TEST_RUN_CASE(test_sampler_uniform, NULL);
@@ -372,6 +499,8 @@ int tests_main(void)
     TEST_RUN_CASE(test_sampler_control, NULL);
     TEST_RUN_CASE(test_sampler_expression, NULL);
     TEST_RUN_CASE(test_sampler_precision, NULL);
+    TEST_RUN_CASE(test_sampler_priority_order, NULL);
+    TEST_RUN_CASE(test_sampler_callback_cache, NULL);
     TEST_SECTION("README examples");
     TEST_RUN_OUTPUT(example_sampler_expression);
     TEST_RUN_OUTPUT(example_sampler_callback);

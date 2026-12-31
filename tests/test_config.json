@@ -6341,6 +6341,13 @@
       "test_nested_unevaluated_integral_integrand": true,
       "test_null_safety": true,
       "test_polynomial": true,
+      "test_priority_refinement_order": {
+        "cusp": true,
+        "enabled": true,
+        "oscillatory_eight": true,
+        "oscillatory_growth": true,
+        "oscillatory_sixty_four": true
+      },
       "test_reversed_limits": true,
       "test_set_tol": true,
       "test_sin": true,
@@ -22808,6 +22815,41 @@
       "test_polynomial_precision": true
     }
   },
+  "tests/priority_queue/test_priority_queue.c": {
+    "readme_examples": {
+      "enabled": true,
+      "example_priority_queue": true
+    },
+    "tests": {
+      "enabled": true,
+      "test_priority_queue_alignment": true,
+      "test_priority_queue_growth": true,
+      "test_priority_queue_invalid": true,
+      "test_priority_queue_ordering": {
+        "all_equal_priorities": true,
+        "duplicate_values": true,
+        "empty_max": true,
+        "empty_min": true,
+        "enabled": true,
+        "equal_min_priorities": true,
+        "extreme_integers": true,
+        "max_ascending": true,
+        "max_descending": true,
+        "max_negative": true,
+        "max_unsorted": true,
+        "min_ascending": true,
+        "min_descending": true,
+        "min_negative": true,
+        "min_unsorted": true,
+        "singleton": true,
+        "two_equal_values": true,
+        "two_values": true,
+        "zero_and_signs": true
+      },
+      "test_priority_queue_ownership": true,
+      "test_priority_queue_refinement": true
+    }
+  },
   "tests/process/test_process.c": {
     "readme_examples": {
       "enabled": true,
@@ -36907,6 +36949,7 @@
     "example_sampler_derivatives": true,
     "example_sampler_expression": true,
     "test_sampler_adaptive": true,
+    "test_sampler_callback_cache": true,
     "test_sampler_control": true,
     "test_sampler_derivative_fallback": true,
     "test_sampler_derivatives": true,
@@ -36914,6 +36957,16 @@
     "test_sampler_failures": true,
     "test_sampler_gaps": true,
     "test_sampler_precision": true,
+    "test_sampler_priority_order": {
+      "derivative_priority": true,
+      "enabled": true,
+      "global_not_recursive": true,
+      "left_first": true,
+      "parameter_tie": true,
+      "parametric_x_first": true,
+      "relative_error_first": true,
+      "right_first": true
+    },
     "test_sampler_uniform": true,
     "test_sampler_unsampled_poles": true
   },

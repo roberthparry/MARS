@@ -5,7 +5,8 @@
  * sampler_t owns an immutable ordered sample set. Callbacks support ordinary or
  * parametric curves; the expression adapter evaluates independent binding
  * snapshots. Coordinates remain number_t values until a renderer maps them.
- * Adaptive value and optional tangent tests are heuristics, not proofs of continuity or error
+ * Adaptive sampling refines the largest estimated error relative to tolerance first across the complete range.
+ * Value and optional tangent tests are heuristics, not proofs of continuity or error
  * bounds: narrow features and oscillations can be missed. No threads are started.
  * Sampling inherits computation_run() cancellation and work limits. Results must
  * not be destroyed while borrowed points are in use; mathematical inputs and
@@ -35,6 +36,7 @@ typedef enum { SAMPLER_ERROR = -1, SAMPLER_GAP, SAMPLER_VALUE } sampler_status_t
  * both. Do not destroy parameter. ERROR uses callback errno, or EIO if unset.
  * GAP indicates no real point. Non-finite/complex VALUE coordinates become gaps.
  * The borrowed argument need only survive the synchronous constructor call.
+ * Adaptive calls need not follow parameter order; callbacks must use the supplied parameter rather than call order.
  */
 typedef sampler_status_t (*sampler_callback_t)(number_t parameter, number_t *x, number_t *y, void *argument);
 
@@ -50,7 +52,7 @@ typedef sampler_status_t (*sampler_derivative_callback_t)(number_t parameter, nu
 
 /** @brief Copied settings; use sampler_options_default() before overriding individual fields. */
 typedef struct {
-    sampler_method_t method; /**< Uniform or midpoint-adaptive subdivision. */
+    sampler_method_t method; /**< Uniform grid or global error-priority midpoint subdivision. */
     size_t intervals; /**< Initial equal parameter intervals, at least one. */
     size_t max_evaluations; /**< Hard callback limit, including midpoint probes; at least intervals + 1. */
     unsigned max_depth; /**< Adaptive subdivision limit, zero to 24. */
@@ -81,6 +83,10 @@ sampler_options_t sampler_options_default(void);
  * results. EINVAL denotes invalid settings/range, E2BIG the evaluation cap, ENOMEM
  * allocation failure; scoped stopping preserves computation errno. Unresolved
  * adaptive intervals at maximum depth become disconnected points, not false lines.
+ * Adaptive sampling probes the complete initial grid before selecting the largest
+ * estimated discrepancy relative to tolerance. Equal priorities select the lowest
+ * left parameter first. Returned points are ordered by parameter; evaluation order
+ * is unspecified. Exhausting the hard cap still discards the result.
  */
 sampler_t *sampler_new(sampler_callback_t callback, void *argument, number_t lower, number_t upper,
                        const sampler_options_t *options);

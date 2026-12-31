@@ -5,16 +5,20 @@
  * Evaluates expressions through number_t arithmetic and adaptively subdivides intervals, including nested
  * multidimensional evaluation. Error estimates and work limits control termination; they do not make divergent
  * integrals convergent. Nested tanh-sinh refinements reuse individual interior-node contributions at full working
- * precision, while retaining logical work accounting and partial-level truncation.
+ * precision, while retaining logical work accounting and partial-level truncation. Gauss--Kronrod refinement
+ * uses the shared priority queue to select the largest error, retaining interval-index ordering for ties.
  *
  * This is part of the integrator_t implementation. Callers configure opaque integrator handles and inspect completion or error
  * information rather than relying on a particular internal algorithm.
  */
 
+#include <errno.h>
 #include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "priority_queue-t.h"
 #define MARS_SHARED_NUMBER_INTERNAL_ACCESS
 #include "number_internal.h"
 #define MARS_INTEGRATOR_INTERNAL_ACCESS
@@ -26,6 +30,14 @@ typedef struct {
     number_t result;
     number_t error;
 } mp_subinterval_t;
+
+static int mp_interval_priority(const void *left, const void *right, void *context)
+{
+    size_t a = *(const size_t *)left, b = *(const size_t *)right;
+    mp_subinterval_t *const *intervals = context;
+    int order = num_cmp((*intervals)[a].error, (*intervals)[b].error);
+    return order ? order : (a < b) - (a > b);
+}
 
 typedef int (*mp_eval_fn)(void *ctx, const number_t x, number_t *out);
 
@@ -676,6 +688,7 @@ static int mp_adaptive_integral(mp_eval_fn eval, void *ctx, integrator_t *ig, nu
                                 number_t *error_est)
 {
     mp_subinterval_t *intervals = NULL;
+    priority_queue_t *priorities = NULL;
     number_t total = NUM_ZERO;
     number_t total_err = NUM_ZERO;
     number_t abs_tol = NUM_ZERO;
@@ -788,6 +801,10 @@ static int mp_adaptive_integral(mp_eval_fn eval, void *ctx, integrator_t *ig, nu
         goto fail;
 
     count = 1u;
+    priorities = pq_new(sizeof(size_t), mp_interval_priority, NULL, &intervals);
+    size_t initial = 0;
+    if (!priorities || !pq_reserve(priorities, capacity) || !pq_push(priorities, &initial))
+        goto fail;
     num_destroy(&total);
     total = num_clone(intervals[0].result);
     num_destroy(&total_err);
@@ -810,19 +827,23 @@ static int mp_adaptive_integral(mp_eval_fn eval, void *ctx, integrator_t *ig, nu
             break;
         }
 
-        for (size_t i = 1u; i < count; ++i) {
-            if (num_gt(intervals[i].error, intervals[worst].error))
-                worst = i;
-        }
+        if (!pq_pop(priorities, &worst))
+            goto fail;
 
         if (count >= capacity) {
             mp_subinterval_t *tmp;
 
+            if (capacity > SIZE_MAX / 2u / sizeof(*intervals)) {
+                errno = EOVERFLOW;
+                goto fail;
+            }
             capacity *= 2u;
             tmp = realloc(intervals, capacity * sizeof(*intervals));
             if (!tmp)
                 goto fail;
             intervals = tmp;
+            if (!pq_reserve(priorities, capacity))
+                goto fail;
         }
 
         {
@@ -883,6 +904,9 @@ static int mp_adaptive_integral(mp_eval_fn eval, void *ctx, integrator_t *ig, nu
             num_destroy(&old_error);
             num_destroy(&old_result);
         }
+        size_t added = count - 1;
+        if (!pq_push(priorities, &worst) || !pq_push(priorities, &added))
+            goto fail;
     }
 
     *result = total;
@@ -904,6 +928,7 @@ cleanup:
     num_set_default_prec_bits(user_bits);
     num_destroy(&b_work);
     num_destroy(&a_work);
+    pq_free(priorities);
     for (size_t i = 0u; i < count; ++i)
         mp_subinterval_clear(&intervals[i]);
     free(intervals);

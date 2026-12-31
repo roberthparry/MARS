@@ -163,6 +163,7 @@ int checks_markdown_api(const string_t *root)
         {"number-t.h", "number.md"},
         {"plot-t.h", "plot.md"},
         {"polynomial-t.h", "polynomial.md"},
+        {"priority_queue-t.h", "priority_queue.md"},
         {"process-t.h", "process.md"},
         {"protobuf-t.h", "protobuf.md"},
         {"protobuf_wire-t.h", "protobuf.md"},

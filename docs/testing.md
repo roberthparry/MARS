@@ -1685,6 +1685,40 @@ the execution, reporting, and failure machinery.
 
 ## Benchmarks
 
+The sampler's global refinement-order cases are stored in
+`tests/sampler/test_sampler.sql`. They record callback parameters under a hard
+evaluation cap, checking left/right priority, relative tolerance, deterministic
+ties, both parametric coordinates and derivative callbacks. Native fixtures also
+check callback cache ownership. `build/release/bench/sampler/bench_sampler`
+reports complete-construction timings and point/evaluation counts with geometry
+fingerprints; use `--check` to validate curves without collecting timings.
+Build it with `make -j1 build/release/bench/sampler/bench_sampler`.
+
+Priority queue ordering cases live in
+`tests/priority_queue/test_priority_queue.sql`. Native fixtures additionally
+check ownership transfer, cleanup, aligned payloads, reserved and automatic
+growth, changing priorities and a logarithmic comparison-work bound.
+Integrator fixtures in `tests/integrator/test_integrator.sql` retain numerical
+results, error estimates and interval counts from the former linear selection
+path, including growth beyond its initial capacity.
+
+`build/release/bench/priority_queue/bench_priority_queue` compares the shared
+queue with the former linear scan on identical numerical error refinements.
+It checks selection fingerprints, reports comparison counts and alternates
+timing order across seven samples. This isolates priority maintenance from
+integrand evaluation; it does not claim the same ratio for a complete integral.
+Build it with `make -j1 build/release/bench/priority_queue/bench_priority_queue`.
+Use `--check` to validate the selections without collecting timings.
+
+The focused benchmark `build/release/bench/integrator/bench_integrator_priority`
+reports full-lifetime numerical integration timings over seven sequential
+samples. Its `--check` mode emits status, interval count, Gauss–Kronrod progress
+count, value and error fingerprints without collecting timings. Build it with
+`make -j1 build/release/bench/integrator/bench_integrator_priority`.
+Set `MARS_BENCH_INTEGRATOR_CASE` to `smooth`, `cusp`, `oscillatory_8`,
+`oscillatory_64` or `oscillatory_512` to select one workload for closer paired
+measurements.
+
 The polynomial module has SQL-backed arithmetic, evaluation and interpolation
 cases in `tests/polynomial/test_polynomial.sql`, plus native ownership,
 expression-conversion, precision and cancellation fixtures. Its README

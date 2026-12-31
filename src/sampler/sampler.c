@@ -11,8 +11,9 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "sampler-t.h"
 #define MARS_SHARED_COMPUTATION_INTERNAL_ACCESS
-#include "internal/computation_internal.h"
+#include "computation_internal.h"
 #define MARS_SAMPLER_INTERNAL_ACCESS
 #include "sampler_internal.h"
 
@@ -159,8 +160,7 @@ static sampler_t *sample(sampler_callback_t callback, sampler_derivative_callbac
             ok = false;
         }
         if (ok)
-            ok = settings.method == SAMPLER_UNIFORM ? sampler_append(sampler, &right, false) :
-                                                     sampler_refine(sampler, &left, &right, 0);
+            ok = sampler_append(sampler, &right, false);
         sampler_point_clear(&left);
         left = right;
         num_destroy(&parameter);
@@ -169,6 +169,8 @@ static sampler_t *sample(sampler_callback_t callback, sampler_derivative_callbac
     }
     sampler_point_clear(&left);
     num_destroy(&span);
+    if (ok && settings.method == SAMPLER_ADAPTIVE)
+        ok = sampler_refine(sampler);
     if (!ok || !computation_poll_current()) {
         sampler_free(sampler);
         return NULL;
