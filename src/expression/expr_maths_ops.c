@@ -5698,6 +5698,7 @@ static expr_t *deriv_zetainvn(expr_t *expr)
 
 const expr_ops_t ops_zetainvn = {
     .result_display = NUM_DISPLAY_FLOATING,
+    .ranked_result = true,
     .eval = eval_zetainvn,
     .deriv = deriv_zetainvn,
     .reverse = reverse_zetainv,

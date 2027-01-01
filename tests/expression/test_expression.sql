@@ -1,5 +1,34 @@
 -- expression regression inputs and expectations. Checking logic remains in the module's C tests.
 
+CREATE TABLE IF NOT EXISTS expression_plot_form_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 78, enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('expression.plot_forms','tests/expression/test_expr_numeric.c','tests.test_expr_numeric_callables',
+     'expression_plot_form_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
+    table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO expression_plot_form_cases(name,operation,input,expected) VALUES
+    ('ranked_target','forms','zetainvn(x,5)','yes,no'),
+    ('bound_ranked_target','forms','{zetainvn(x,n)|x=0;n=5}','yes,no'),
+    ('ranked_ordinal','forms','{zetainvn(0,n)|n=5}','yes,no'),
+    ('ranked_alias','forms','zetainv_n(x,5)','yes,no'),
+    ('ranked_greek','forms','ζₙ⁻¹(x,5)','yes,no'),
+    ('ranked_real_projection','forms','re(zetainvn(x,5))','yes,no'),
+    ('ranked_imaginary_projection','forms','im(zetainvn(x,5))','yes,no'),
+    ('ranked_magnitude','forms','abs(zetainvn(x,5))','yes,no'),
+    ('nested_ranked_target','forms','sin(x)+zetainvn(x,5)','yes,no'),
+    ('large_ranked_ordinal','forms','zetainvn(x,1000000)','yes,no'),
+    ('fixed_ranked_coefficient','forms','sin(x)+zetainvn(0,1)','yes,yes'),
+    ('ordinary_real','forms','sin(x)','yes,yes'),
+    ('ordinary_complex','forms','ln(-x^3)','yes,yes'),
+    ('piecewise_curve','forms','abs(x)','yes,yes'),
+    ('numerical_integral','forms','integral(sin(t^t),t,0,x)','yes,yes'),
+    ('supported_transform','forms','Laplace(exp(-x),x,s)','yes,yes'),
+    ('unresolved_transform','forms','Laplace(asin(-x^2),x,s)','no,no')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;
+
 CREATE TABLE IF NOT EXISTS expression_general_root_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
     precision INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))

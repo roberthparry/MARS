@@ -115,6 +115,15 @@ graph and binding snapshots over a real interval; it never overwrites the source
 variable's binding. [`plot_t`](plot.md) can render these samples directly as SVG.
 
 Native plotting workers can additionally use the controlled internal
+`expr_has_plot_form()` check before requesting a curve or surface. It distinguishes
+supported numerical evaluation from plotting semantics without sampling or changing
+bindings. Live ranked selections such as `zetainvn` remain numerically evaluable
+but are not treated as continued curves, including when nested inside other
+operations. Numerically bound variables remain variable; genuinely fixed ranked
+values may be coefficients. Complex curves, piecewise functions and supported
+numerical integrals retain their existing plotting support.
+
+The controlled internal
 `expr_real_sample_new()`, `expr_real_sample_eval()` and `expr_real_sample_free()`
 interface. This bounded plan snapshots finite real constants and accepts up to
 three double-precision coordinates. Addition, subtraction, multiplication,

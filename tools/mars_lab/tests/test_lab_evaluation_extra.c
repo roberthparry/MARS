@@ -2552,6 +2552,29 @@ static void test_lab_extra_help_examples(void)
     expect_response("/equation-eval", "{\"equation\":\"(x+1)^4 = 1\"}", 200u, "display_solutions", "± i");
 }
 
+static void plot_form_protocol_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    json_t *expected = json_from_text(row->expected);
+    unsigned status = 0;
+    json_t *fields = request("/eval", string_c_str(row->input), &status);
+    bool rejected = !strcmp(test_lab_text(expected, "status"), "422");
+    const char *value = test_lab_text(expected, "value");
+    const char *calculus = test_lab_text(expected, "calculus");
+    bool adapted = !*calculus || lab_presentation_adapt(fields);
+    const json_t *card = *calculus ? test_lab_member(test_lab_member(test_lab_member(fields, "presentation"),
+                                                                               "calculus"), calculus) : NULL;
+    bool ok = adapted && status == (rejected ? 422u : 200u) &&
+              !strcmp(lab_eval_text(fields, "plot_available"), test_lab_text(expected, "available")) &&
+              !*lab_eval_text(fields, "plot_svg") && (!*value || contains(fields, "value", value)) &&
+              (!*calculus || !strcmp(test_lab_text(card, "plot_available"), "no"));
+    if (!ok)
+        show_failure(fields);
+    TEST_ASSERT_TRUE(ok, "native plot eligibility rejects ranked selections while preserving numerical results");
+    json_free(fields);
+    json_free(expected);
+}
+
 static void test_lab_extra_plot_availability(void)
 {
     static const struct {
@@ -2584,6 +2607,7 @@ static void test_lab_extra_plot_availability(void)
     }
     expect_response("/eval", "{\"expression\":\"Laplace(asin(-x^2),x,s)\",\"action\":\"plot\",\"wrt\":\"s\"}",
                     422u, "plot_available", "no");
+    test_run_database_cases(__FILE__, __LINE__, "mars_lab.plot_forms", NULL, plot_form_protocol_row);
 }
 
 static void test_lab_extra_constant_identity(void)

@@ -760,6 +760,16 @@ bool expr_child_exprs(const expr_t *expr, const expr_t **left_out, const expr_t 
 bool expr_has_numeric_form(const expr_t *expr);
 
 /**
+ * @brief Check native curve/surface eligibility without numerical sampling or input substitution.
+ * @param expr Borrowed graph, retained by its caller throughout this operation; never modified.
+ * @return False for missing graphs, unresolved numerical forms, ranked selections with variable inputs,
+ * or cancelled work; otherwise true. A bound variable remains variable, while a fixed ranked value can
+ * be a coefficient. True does not establish finite values, suitable bounds or convergence.
+ * Resolves supported transforms structurally. No ownership transfers; mutable access requires synchronisation.
+ */
+bool expr_has_plot_form(const expr_t *expr);
+
+/**
  * @brief Report whether a borrowed expression represents an unevaluated formal derivative.
  * @param expr Borrowed source expression to inspect or transform without transferring ownership.
  * @return True when the documented structural property holds; false otherwise.

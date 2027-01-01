@@ -2195,7 +2195,7 @@ int lab_worker_expression(int argc, char **argv)
     print_bindings("binding", bindings);
     printf("differentiable  %s\n", expr_is_differentiable(display_expr) ? "yes" : "no");
     printf("evaluation_ready  %s\n", expression_evaluation_ready(expr) ? "yes" : "no");
-    printf("plot_available  %s\n", expr_has_numeric_form(display_expr) ? "yes" : "no");
+    printf("plot_available  %s\n", expr_has_plot_form(display_expr) ? "yes" : "no");
     if (evaluate_request)
         print_explicit_root_family(expr, precision);
     value_note[0] = '\0';
@@ -2365,6 +2365,7 @@ int lab_worker_expression(int argc, char **argv)
         }
         printf("derivative_function  %s\n", deriv_func_text ? deriv_func_text : "(null)");
         printf("derivative_TeX  %s\n", deriv_TeX_text ? deriv_TeX_text : "");
+        printf("derivative_plot_available %s\n", expr_has_plot_form(display_deriv) ? "yes" : "no");
         print_expression_tree_bindings("derivative_binding", deriv);
         if (deriv_values_text)
             printf("d values     %s\n", deriv_values_text);
@@ -2455,7 +2456,8 @@ int lab_worker_expression(int argc, char **argv)
                 printf("integral_function  %s\n", integral_func_text ? integral_func_text : "(null)");
                 printf("integral_TeX  %s\n", integral_TeX_text ? integral_TeX_text : "");
                 number_t coordinate_value = expr_get_val(wrt);
-                printf("integral_plot_available %s\n", num_is_nan(coordinate_value) ? "yes" : "no");
+                printf("integral_plot_available %s\n",
+                       num_is_nan(coordinate_value) && expr_has_plot_form(display_integral) ? "yes" : "no");
                 num_destroy(&coordinate_value);
                 print_expression_tree_bindings("integral_binding", integral);
                 print_owned_number("i value", expr_eval(integral), precision);

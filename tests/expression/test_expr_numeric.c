@@ -3,6 +3,7 @@
  * @brief Database-backed numerical callable coverage and the exact-integer README programme.
  *
  * Checks parsed numerical helpers, precision-replayable bindings, symbolic round trips and semantic TeX output.
+ * Structural plot capabilities distinguish evaluable ranked roots from supported curve/surface forms.
  * The documented example runs separately after ordinary expression tests.
  */
 #include <stdio.h>
@@ -13,6 +14,8 @@
 #include "string-t.h"
 #include "expression-t.h"
 #include "matrix-t.h"
+#define MARS_SHARED_EXPR_INTERNAL_ACCESS
+#include "internal/expr_internal.h"
 #include "test_harness.h"
 #include "test_database.h"
 #include "test_expr.h"
@@ -179,6 +182,20 @@ static void render_row(const void *data)
     TEST_ASSERT_TRUE(ok, "native, Function and TeX output retain complete operands and round-trip correctly");
 }
 
+static void plot_form_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    expr_t *expression = expr_from_text(row->input, NULL);
+    char actual[16];
+    snprintf(actual, sizeof actual, "%s,%s", expr_has_numeric_form(expression) ? "yes" : "no",
+             expr_has_plot_form(expression) ? "yes" : "no");
+    if (!expression || strcmp(actual, string_c_str(row->expected)))
+        fmt_print("Plot form {:s}: expected {:s}, got {:s}\n", FMT(row->name), FMT(row->expected), FMT(actual));
+    TEST_ASSERT_TRUE(expression && !strcmp(actual, string_c_str(row->expected)),
+                     "native numerical and plot capabilities preserve live-variable dependence");
+    expr_free(expression);
+}
+
 static void differentiability_row(const void *data)
 {
     const test_database_case_t *row = data;
@@ -197,6 +214,7 @@ static void differentiability_row(const void *data)
 
 void test_expr_numeric_callables(void)
 {
+    test_run_database_cases(__FILE__, __LINE__, "expression.plot_forms", NULL, plot_form_row);
     test_run_database_cases(__FILE__, __LINE__, "expression.general_root", NULL, general_root_row);
     test_run_database_cases(__FILE__, __LINE__, "expression.differentiability", NULL, differentiability_row);
     test_run_database_cases(__FILE__, __LINE__, "expression.numeric_callables", NULL, numeric_row);

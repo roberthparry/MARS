@@ -1043,3 +1043,35 @@ INSERT INTO mars_lab_cases(name, operation, input, expected, precision) VALUES
      '{"prefix":"8.263931688331","exponent":"+5565708","complex":"yes","maximum":"4096"}', 32)
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation, input=excluded.input,
     expected=excluded.expected, precision=excluded.precision;
+-- Structural plot eligibility and ranked numerical selections, checked through the native endpoint.
+CREATE TABLE IF NOT EXISTS mars_lab_plot_form_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL DEFAULT 78, enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('mars_lab.plot_forms','tools/mars_lab/tests/test_lab_evaluation_extra.c','tests.test_lab_extra_plot_availability',
+     'mars_lab_plot_form_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
+    table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO mars_lab_plot_form_cases(name,operation,input,expected) VALUES
+    ('ranked_target','eval','{"expression":"zetainvn(x,5)"}',
+     '{"status":"200","available":"no"}'),
+    ('bound_ranked_target','eval','{"expression":"{zetainvn(x,n)|x=0;n=5}","precision":116}',
+     '{"status":"200","available":"no","value":"32.935061"}'),
+    ('ranked_ordinal','eval','{"expression":"{zetainvn(0,n)|n=5}"}',
+     '{"status":"200","available":"no","value":"32.935061"}'),
+    ('ranked_alias','eval','{"expression":"zetainv_n(x,5)"}',
+     '{"status":"200","available":"no"}'),
+    ('ranked_projection','eval','{"expression":"re(zetainvn(x,5))"}',
+     '{"status":"200","available":"no"}'),
+    ('ranked_derivative','eval','{"expression":"zetainvn(x,5)","action":"derivative","wrt":"x"}',
+     '{"status":"200","available":"no","calculus":"derivative"}'),
+    ('ranked_integral','eval','{"expression":"zetainvn(x,5)","action":"integral","wrt":"x"}',
+     '{"status":"200","available":"no","calculus":"integral"}'),
+    ('ranked_explicit_curve','plot','{"expression":"{zetainvn(x,n)|x=0;n=5}","action":"plot","wrt":"x"}',
+     '{"status":"422","available":"no"}'),
+    ('ranked_explicit_surface','plot','{"expression":"zetainvn(x,n)","action":"plot","wrt":"x","plot_kind":"surface","plot_second":"n"}',
+     '{"status":"422","available":"no"}'),
+    ('large_ordinal_rejected_before_evaluation','plot','{"expression":"{zetainvn(x,n)|x=0;n=1000000}","action":"plot","wrt":"x"}',
+     '{"status":"422","available":"no"}')
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,expected=excluded.expected;

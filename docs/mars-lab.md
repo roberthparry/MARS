@@ -3441,7 +3441,14 @@ nonlinear products of distributions are not approximated as narrow peaks.
 mathematical result cards first, then generates a separate **Plot** card asynchronously.
 Expression results without a non-constant plotting variable, or with an unresolved
 transform or undefined function that prevents numerical evaluation, leave the Plot
-card hidden. Native operation metadata determines this before scheduling a plot;
+card hidden. Varying ranked solution selectors, including `zetainvn`, also omit
+the card: selecting a root by height at each input does not define a continued
+curve. Numerical evaluation and the ordinary result cards remain available.
+The same native eligibility check rejects direct curve and surface requests;
+wrapping a ranked selection in a real-part, imaginary-part or magnitude operation
+does not make it a supported curve. A genuinely fixed ranked value may still be
+a coefficient in an otherwise supported expression.
+Native operation metadata determines this before scheduling a plot;
 an unsuccessful automatic range search alone does not make a result ineligible.
 Supported numerical integrals and sums remain eligible even without an elementary
 closed form. There is no separate Plot button.

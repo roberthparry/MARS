@@ -322,6 +322,7 @@ struct _expr_ops_t {
     num_display_t result_display;                      /**< Native result category, independent of numeric storage. */
     const num_display_t (*result_display_matrix)[2];   /**< Optional explicit exact/floating binary result table. */
     expr_diff_kind_t diff_kind;                        /**< Differentiability classification used by native calculus. */
+    bool ranked_result;                               /**< Selects among ordered solutions instead of continuing a branch. */
     const char *expression_name;                       /**< Borrowed mathematical spelling for Expression output. */
     const char *function_name;                         /**< Borrowed callable spelling for Function output. */
     const expr_ops_t *direct_inverse;                  /**< Borrowed inverse operator definition, or NULL. */
@@ -549,6 +550,15 @@ expr_t *expr_transform_result(const expr_t *transform);
 
 /** @brief Check for unresolved transforms or undefined functions without numerical sampling; domains may still fail. */
 bool expr_has_numeric_form(const expr_t *expr);
+
+/**
+ * @brief Inspect native curve/surface eligibility without evaluating or modifying the graph.
+ * @param expr Borrowed source; live variables remain variable even when numerically bound.
+ * @return False for missing graphs, unresolved operations, varying ranked selections or cancelled work;
+ * otherwise true. Fixed ranked values may be coefficients. Bounds and convergence remain unchecked.
+ * No ownership transfers; callers must synchronise access to mutable graphs.
+ */
+bool expr_has_plot_form(const expr_t *expr);
 
 /** Differentiate a recognised transform result, retaining its domain or a formal derivative when unresolved. */
 expr_t *expr_transform_deriv(expr_t *transform);

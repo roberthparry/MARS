@@ -45,6 +45,7 @@ static const field_t field_table[] = {
     {"derivative_binding", "derivative_bindings", false},
     {"derivative_function", "derivative_function", true},
     {"derivative_input_expression", "derivative_input_expression", false},
+    {"derivative_plot_available", "derivative_plot_available", false},
     {"derivative_plot_expression", "derivative_plot_expression", false},
     {"derivative_value_source", "derivative_value_source", false},
     {"diagnostic", "diagnostic", false},
