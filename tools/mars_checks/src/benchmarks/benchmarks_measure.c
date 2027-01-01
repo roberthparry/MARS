@@ -272,8 +272,11 @@ static bool benchmark_change(benchmark_state_t *state)
 {
     number_t step = num_create_from_frac(1, 128);
     bool ok = true;
+    unsigned eligible = state->operation->complex_mask;
+    /* A real indexed target may vary, while its ordinal must remain an exact integer. */
+    if (!strcmp(state->operation->name, "zetainvn")) eligible = 1;
     for (unsigned i = 0; i < state->operation->arity; ++i) {
-        if (state->operation->complex_mask && !(state->operation->complex_mask & (1u << i))) continue;
+        if (eligible && !(eligible & (1u << i))) continue;
         if (state->fixed_real) {
             state->real[i] = qf_add(state->real[i], qf_from_double(1.0 / 128));
             ok = benchmark_real_finite(state->real[i]) && ok;

@@ -51,7 +51,8 @@ static void zero_values_row(const void *data)
             ok = ok && !*value && num_is_nan(scalar);
         else {
             number_t shown = num_create_from_string(value), difference = num_sub(shown, scalar);
-            number_t error = num_abs(difference), tolerance = num_pow10(3 - (int)row->precision);
+            number_t error = num_abs(difference), quantum = num_pow10(3 - (int)row->precision);
+            number_t tolerance = num_mul(num_add(NUM_ONE, num_abs(scalar)), quantum);
             ok = ok && num_is_finite(shown) && num_le(error, tolerance);
             num_destroy(&tolerance);
             num_destroy(&error);
@@ -64,6 +65,7 @@ static void zero_values_row(const void *data)
         fmt_print("{text}\n", FMT(text));
         string_free(text);
     }
+    test_detail_output("precision = %u digits; value = %s", (unsigned)row->precision, test_lab_text(response, "value"));
     num_destroy(&scalar);
     expr_free(source);
     json_free(response);

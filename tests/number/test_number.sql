@@ -17,6 +17,10 @@ INSERT INTO number_indexed_zeta_cases(name,operation,input,expected,precision) V
     -- Independent ordinal checks: https://www.fungrim.org/topic/Zeros_of_the_Riemann_zeta_function.html
     ('fifteenth_zero','15:0:224','0','0.5+65.1125440480816066608750542531837050293481492951667224059665i',58),
     ('fiftieth_zero','50:0:256','0','0.5+143.11184580762063273940512386891392996623310243035i',78),
+    -- NumberDB/LMFDB ordinal 175: https://numberdb.org/Zeros_of_the_Riemann_zeta_function?entry=1
+    ('index_175_320','175:0:320','0','0.5+357.9526851016322737551289189827774i',97),
+    ('index_175_352','175:0:352','0','0.5+357.9526851016322737551289189827774i',97),
+    ('lower_175_320','-175:0:320','0','0.5-357.9526851016322737551289189827774i',97),
     ('lower_fifteenth','-15:0:224','0','0.5-65.1125440480816066608750542531837050293481492951667224059665i',58),
     ('lower_first','-1:0','0','0.5-14.134725141734694i',50),
     ('lower_second','-2:0','0','0.5-21.022039638771555i',50),
@@ -29,15 +33,45 @@ INSERT INTO number_indexed_zeta_cases(name,operation,input,expected,precision) V
     ('qcomplex_zero_index','0:1','0','NAN',50),
     ('qfloat_nonreal','1:2','0','NAN',34),
     ('zero_index','0:0','0','NAN',50),
-    ('index_limit','513:0','0','NAN',50),
+    -- The former boundary at 513 is retained as a valid case; overflow has its own rejection case.
+    ('index_limit','513:0','0','0.5+828.3401743004899003705042150759218i',50),
+    ('ordinal_overflow','2147483648:0','0','NAN',50),
     ('nonfinite_target','1:0','INF','NAN',50)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+-- Ordinal 30000 is 25755.348274561 +/-3e-9 in Odlyzko's zeros1 table; MPC checks the finer root residual.
+-- https://www-users.cse.umn.edu/~odlyzko/zeta_tables/zeros1
+INSERT INTO number_indexed_zeta_cases(name,operation,input,expected,precision) VALUES
+    ('index_30000_320','30000:0:320','0','0.5+25755.3482745615095514581871369546838i',97),
+    ('index_30000_352','30000:0:352','0','0.5+25755.3482745615095514581871369546838i',97),
+    ('lower_30000_320','-30000:0:320','0','0.5-25755.3482745615095514581871369546838i',97)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+-- Published ordinal 1000 and the lower conjugate; the 10000th height is also independently tabulated.
+INSERT INTO number_indexed_zeta_cases(name,operation,input,expected,precision) VALUES
+    ('index_1000_320','1000:0:320','0','0.5+1419.4224809459956864659890380799166i',97),
+    ('index_1000_352','1000:0:352','0','0.5+1419.4224809459956864659890380799166i',97),
+    ('lower_1000_320','-1000:0:320','0','0.5-1419.4224809459956864659890380799166i',97),
+    ('index_10000_320','10000:0:320','0','0.5+9877.7826540055011427740990706901236i',97),
+    ('qcomplex_high_index','1000:1','0','0.5+1419.4224809459956864659890380799166i',50)
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
     expected=excluded.expected,precision=excluded.precision;
 INSERT INTO number_indexed_zeta_cases(name,operation,input,expected,precision) VALUES
     ('maximum_precision','1:0:6656','0','0.5+14.134725141734694i',2000),
+    ('full_precision_upper','1:0:8192','2-0.25i','germ',2000),
+    ('full_precision_lower','-1:0:8192','2+0.25i','germ',2000),
     ('near_one_exclusion','1:0',
      '100000000000000000000000000000000000000000000000001/100000000000000000000000000000000000000000000000000','NAN',50),
     ('left_boundary_root','1:0','-0.5','NAN',50)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+-- The published 500000th ordinate is 319387.219309230 +/-4e-9 (Odlyzko, zeros6).
+INSERT INTO number_indexed_zeta_cases(name,operation,input,expected,precision) VALUES
+    ('index_500000_332','500000:0:332','0','0.5+319387.2193092304877637483337216418818i',100),
+    ('index_500000_352','500000:0:352','0','0.5+319387.2193092304877637483337216418818i',100),
+    ('lower_500000_332','-500000:0:332','0','0.5-319387.2193092304877637483337216418818i',100),
+    ('qcomplex_index_500000','500000:1','0','0.5+319387.2193092304877637483337216418818i',50)
 ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
     expected=excluded.expected,precision=excluded.precision;
 
@@ -369,6 +403,15 @@ ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.inpu
 
 -- Benchmark operands are checked by forward composition outside every timed interval.
 INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
+WITH functions(i,label,target) AS (VALUES
+    (1,'digammainv','1'),(2,'trigammainv','1'),(3,'tetragammainv','-1')),
+offsets(label,suffix) AS (VALUES ('upper','+0.125i'),('lower','-0.125i'))
+SELECT functions.label||'_full_guard_'||offsets.label,i||':0:3',target||suffix,target||suffix,2466
+FROM functions CROSS JOIN offsets WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+INSERT INTO number_inverse_cases(name,operation,input,expected,precision)
 WITH precisions(digits) AS (VALUES (150),(300),(1250)),
 offsets(label,suffix) AS (VALUES ('upper','+0.125i'),('lower','-0.125i'))
 SELECT 'zetapinv_guard_budget_'||label||'_'||digits,'15:0:3',
@@ -421,6 +464,14 @@ ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
 
 -- The precision column is a binary bit budget for these guard-boundary checks.
 INSERT INTO number_guard_precision_cases(name,operation,input,expected,precision)
+WITH precisions(bits) AS (VALUES (256),(768),(1024),(8192)),
+inputs(label,value) AS (VALUES ('positive','2.345+0.125i'),('negative','-2.25+0.125i'),('axial','0.001i'))
+SELECT 'riemann_retained_'||label||'_'||bits,'11',value,'paired value and slope',bits
+FROM inputs CROSS JOIN precisions WHERE true
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
+INSERT INTO number_guard_precision_cases(name,operation,input,expected,precision)
 WITH functions(i,label,value) AS (VALUES
     (0,'zetainv','2+0.125i'),(1,'zetapinv','-1+0.125i'),
     (2,'invzetah_s','1+0.125i;1.5'),(3,'invzetah_a','1+0.125i;2'),
@@ -435,6 +486,16 @@ ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.inpu
     expected=excluded.expected,precision=excluded.precision;
 
 -- Binary precision probes straddle the coefficient-retention boundary and final Newton guard stages.
+INSERT INTO number_guard_precision_cases(name,operation,input,expected,precision) VALUES
+    ('inverse_Ei_guard_4096','12','2+0.125i','2+0.125i',4096),
+    ('inverse_Ei_guard_8192','12','2+0.125i','2+0.125i',8192),
+    ('inverse_E1_guard_4096','13','0.5+0.125i','0.5+0.125i',4096),
+    ('inverse_E1_guard_8192','13','0.5+0.125i','0.5+0.125i',8192),
+    ('inverse_Li_guard_4096','14','2+0.125i','2+0.125i',4096),
+    ('inverse_Li_guard_8192','14','2+0.125i','2+0.125i',8192)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
 INSERT INTO number_guard_precision_cases(name,operation,input,expected,precision)
 WITH functions(i,label,value,expected) AS (VALUES
     (0,'zeta_real_guard','2','2'),(1,'zeta_slope_real_guard','-1','-1'),

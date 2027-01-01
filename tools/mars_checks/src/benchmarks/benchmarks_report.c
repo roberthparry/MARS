@@ -187,8 +187,8 @@ static string_t *benchmark_document(sqlite_t *db, long run, bool latest, const c
         {"number-double", "number / double precision"},
         {"qfloat", NULL},
         {"qcomplex", NULL},
-        {"mpfr", "number / multi-precision floating point"},
-        {"mpc", "number / multi-precision complex floating point"},
+        {"mpfr", ""},
+        {"mpc", ""},
         {"exact-integer", "number / unrestricted integer"},
         {"exact-fraction", "number / unrestricted fraction"}
     };
@@ -196,8 +196,11 @@ static string_t *benchmark_document(sqlite_t *db, long run, bool latest, const c
     for (size_t i = 0; ok && i < sizeof backends / sizeof *backends; ++i) {
         bool selected = !strcmp(module, "all") || (number_module && backends[i].number_heading) ||
             !strcmp(module, backends[i].key);
-        const char *heading = number_module ? backends[i].number_heading :
-                              benchmark_backend_exact(backends[i].key) ? benchmark_backend_title(backends[i].key) : NULL;
+        const char *heading = number_module ? backends[i].number_heading : NULL;
+        if (!heading || !*heading) {
+            const char *title = benchmark_backend_title(backends[i].key);
+            heading = strcmp(title, backends[i].key) ? title : NULL;
+        }
         if (selected && number_module && !strcmp(backends[i].key, "exact-fraction")) {
             string_append_cstr(out,
                 "\n### number / unrestricted fraction\n\n"

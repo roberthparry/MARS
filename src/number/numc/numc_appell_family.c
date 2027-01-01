@@ -436,9 +436,13 @@ static bool gaussian_grid_linear(const gaussian_grid_t state[4], const gaussian_
     return true;
 }
 
-static bool gaussian_grid_shift(gaussian_grid_t *value, unsigned bits)
+static bool gaussian_grid_denominator(gaussian_grid_t *value, uint64_t denominator)
 {
-    return grid_shift(value->part, bits) && grid_shift(value->part + 1, bits);
+    if (!(denominator & (denominator - 1))) {
+        unsigned bits = (unsigned)__builtin_ctzll(denominator);
+        return grid_shift(value->part, bits) && grid_shift(value->part + 1, bits);
+    }
+    return grid_divide(value->part, denominator) && grid_divide(value->part + 1, denominator);
 }
 
 static bool gaussian_grid_divide(gaussian_grid_t *value, gaussian_integer_t denominator, size_t capacity,
@@ -454,12 +458,12 @@ static bool gaussian_grid_divide(gaussian_grid_t *value, gaussian_integer_t deno
 }
 
 static long double gaussian_error_sum(const long double errors[4], const gaussian_integer_t factors[4],
-                                       unsigned denominator_bits)
+                                       long double denominator)
 {
     long double result = 0;
     for (unsigned k = 0; k < 4; ++k)
         result = positive_sum(result, positive_product(errors[k],
-            ldexpl(gaussian_norm(factors[k]), -(int)denominator_bits)));
+            positive_quotient(gaussian_norm(factors[k]), denominator)));
     return result;
 }
 
@@ -731,20 +735,21 @@ static int real_grid(unsigned family, const numr_t *const *sources, size_t degre
     return 1;
 }
 
-static int complex_grid(unsigned family, const numr_t *const *sources, size_t degree, size_t precision,
-                          size_t working, numf_t *result[2], __int128 *error)
+/* A common small rational denominator keeps every recurrence factor exact. */
+int numc_appell_family_rational_parts(unsigned family, const __int128 *coordinates, unsigned denominator_value,
+                                       size_t degree, size_t precision, size_t working,
+                                       numf_t *result[2], __int128 *error)
 {
-    unsigned count = family == 4 ? 6 : 7, argument = count - 2, bits;
-    __int128 coordinates[14];
-    int status = numc_appell_grid_dyadics(sources, 2 * count, 1, coordinates, &bits);
-    if (status <= 0) return status;
-    if (bits > 8) return 0;
-    __int128 d = (__int128)1 << bits, d2 = d * d;
+    if (family < 2 || family > 4 || !coordinates || !result || !error || !denominator_value ||
+        denominator_value > 256 || !precision || working < precision + 64 || working >= 15936 ||
+        (degree != SIZE_MAX && (!degree || degree > 64))) return 0;
+    unsigned count = family == 4 ? 6 : 7, argument = count - 2;
+    __int128 d = denominator_value, d2 = d * d;
     gaussian_integer_t z[7];
     long double norms[7];
     for (unsigned k = 0; k < count; ++k) {
         z[k] = (gaussian_integer_t){coordinates[2 * k], coordinates[2 * k + 1]};
-        norms[k] = ldexpl(gaussian_norm(z[k]), -(int)bits);
+        norms[k] = positive_quotient(gaussian_norm(z[k]), denominator_value);
         if (norms[k] >= 32) return 0;
     }
     unsigned lower = family == 2 ? 3 : family == 3 ? 4 : 2;
@@ -791,10 +796,10 @@ static int complex_grid(unsigned family, const numr_t *const *sources, size_t de
     for (size_t n = 0; ok && n < 65536; ++n) {
         gaussian_integer_t coefficients[4] = {{0}}, common_a = gaussian_add(z[0], (gaussian_integer_t){n * d, 0});
         gaussian_integer_t common_b = gaussian_add(z[1], (gaussian_integer_t){n * d, 0}), common_product = common_a;
-        long double common_norm = ldexpl(gaussian_norm(common_a), -(int)bits), next_errors[4] = {0};
+        long double common_norm = positive_quotient(gaussian_norm(common_a), denominator_value), next_errors[4] = {0};
         if (family == 4) {
             ok = gaussian_product(common_a, common_b, &common_product);
-            common_norm = ldexpl(gaussian_norm(common_product), -(int)(2 * bits));
+            common_norm = positive_quotient(gaussian_norm(common_product), (long double)d2);
         }
         gaussian_integer_t denominator = {0};
         if (ok && family == 3) {
@@ -806,9 +811,9 @@ static int complex_grid(unsigned family, const numr_t *const *sources, size_t de
                 gaussian_grid_linear(state, coefficients, capacity, &work, scratch) &&
                 gaussian_grid_multiply(&work, z[argument], capacity, &multiplier, scratch + 2) &&
                 gaussian_grid_multiply(&work, z[argument + 1], capacity, &multiplier, scratch + 2) &&
-                gaussian_grid_shift(&work, 2 * bits) &&
+                gaussian_grid_denominator(&work, (uint64_t)d2) &&
                 gaussian_grid_divide(&work, denominator, capacity, &multiplier, scratch + 2);
-            next_errors[3] = positive_sum(positive_product(gaussian_error_sum(errors, coefficients, 2 * bits),
+            next_errors[3] = positive_sum(positive_product(gaussian_error_sum(errors, coefficients, (long double)d2),
                                                            gaussian_ratio_norm(xy, denominator)), 8);
         } else if (ok && n) {
             coefficients[1] = cross[1]; coefficients[2] = cross[0];
@@ -818,9 +823,9 @@ static int complex_grid(unsigned family, const numr_t *const *sources, size_t de
                 gaussian_grid_multiply(&work, common_a, capacity, &multiplier, scratch + 2);
             if (ok && family == 4)
                 ok = gaussian_grid_multiply(&work, common_b, capacity, &multiplier, scratch + 2);
-            if (ok) ok = gaussian_grid_shift(&work, 2 * bits) &&
+            if (ok) ok = gaussian_grid_denominator(&work, (uint64_t)d2) &&
                 gaussian_grid_divide(&work, denominator, capacity, &multiplier, scratch + 2);
-            long double base = gaussian_error_sum(errors, coefficients, family == 2 ? 2 * bits : bits);
+            long double base = gaussian_error_sum(errors, coefficients, family == 2 ? (long double)d2 : (long double)d);
             next_errors[3] = positive_sum(positive_product(positive_product(base, common_norm),
                 gaussian_ratio_norm((gaussian_integer_t){d, 0}, denominator)), 8);
         } else {
@@ -838,10 +843,10 @@ static int complex_grid(unsigned family, const numr_t *const *sources, size_t de
                 denominator = gaussian_add(z[4], (gaussian_integer_t){n * d, 0});
                 ok = gaussian_grid_linear(state, coefficients, capacity, &work, scratch) &&
                     gaussian_grid_multiply(&work, z[argument + axis], capacity, &multiplier, scratch + 2) &&
-                    gaussian_grid_shift(&work, 2 * bits) &&
+                    gaussian_grid_denominator(&work, (uint64_t)d2) &&
                     gaussian_grid_divide(&work, denominator, capacity, &multiplier, scratch + 2);
                 next_errors[axis + 1] = positive_sum(positive_product(
-                    gaussian_error_sum(errors, coefficients, 2 * bits),
+                    gaussian_error_sum(errors, coefficients, (long double)d2),
                     gaussian_ratio_norm(z[argument + axis], denominator)), 8);
             } else {
                 coefficients[axis + 1] = linear[axis];
@@ -850,12 +855,12 @@ static int complex_grid(unsigned family, const numr_t *const *sources, size_t de
                     gaussian_grid_multiply(&work, common_a, capacity, &multiplier, scratch + 2);
                 if (ok && family == 4)
                     ok = gaussian_grid_multiply(&work, common_b, capacity, &multiplier, scratch + 2);
-                if (ok) ok = gaussian_grid_shift(&work, 2 * bits) &&
+                if (ok) ok = gaussian_grid_denominator(&work, (uint64_t)d2) &&
                     numc_appell_grid_gaussian_product(next[3].part, d, 0, capacity, addition.part, scratch[2].part) &&
                     gaussian_grid_sum(&work, &addition, capacity, scratch);
                 if (ok) gaussian_grid_swap(&work, scratch);
                 if (ok) ok = gaussian_grid_divide(&work, denominator, capacity, &multiplier, scratch + 2);
-                long double base = gaussian_error_sum(errors, coefficients, family == 2 ? 2 * bits : bits);
+                long double base = gaussian_error_sum(errors, coefficients, family == 2 ? (long double)d2 : (long double)d);
                 next_errors[axis + 1] = positive_sum(positive_product(positive_sum(
                     positive_product(base, common_norm), next_errors[3]),
                     gaussian_ratio_norm((gaussian_integer_t){d, 0}, denominator)), 8);
@@ -902,6 +907,16 @@ static int complex_grid(unsigned family, const numr_t *const *sources, size_t de
     if (total) frexpl(total, &exponent);
     result[0] = answer[0]; result[1] = answer[1]; *error = total ? exponent : INT64_MIN;
     return 1;
+}
+
+static int complex_grid(unsigned family, const numr_t *const *sources, size_t degree, size_t precision,
+                          size_t working, numf_t *result[2], __int128 *error)
+{
+    unsigned count = family == 4 ? 6 : 7, bits;
+    __int128 coordinates[14];
+    int status = numc_appell_grid_dyadics(sources, 2 * count, 1, coordinates, &bits);
+    if (status <= 0 || bits > 8) return status < 0 ? status : 0;
+    return numc_appell_family_rational_parts(family, coordinates, 1u << bits, degree, precision, working, result, error);
 }
 
 /* The independent defining-series tail plan is shared by owning and word-grid convolutions. */
@@ -1103,6 +1118,22 @@ static int real_convolution_grid(const numr_t *const *sources, size_t degree, si
     return 1;
 }
 
+/* Four derivative states bound the next recurrence work. Their propagated radii retain every
+ * shortening error; the original defining-series tail and final rounding remain independent. */
+static size_t recurrence_precision(const enclosure_t state[4], const enclosure_t *sum, size_t working)
+{
+    if (working < 1024) return working;
+    long double bound = 0, common = norm_bound(&sum->value);
+    for (unsigned k = 0; k < 4; ++k) bound = positive_sum(bound, source_norm_bound(state + k));
+    if (!(bound > 0) || !(common > 0) || !isfinite(bound)) return working;
+    int exponent, common_exponent;
+    frexpl(bound, &exponent); frexpl(common, &common_exponent);
+    __int128 needed = (__int128)working + exponent - common_exponent + 64;
+    if (needed >= (__int128)working) return working;
+    size_t rounded = needed < 128 ? 128 : ((size_t)needed + 63) / 64 * 64;
+    return rounded < working ? rounded : working;
+}
+
 /* Numerical result publication and guarded retries remain with the original-source facade. */
 bool numc_appell_family_work_parts(unsigned family, const numr_t *const *sources, size_t degree,
                                    size_t precision, size_t working, numf_t *result[2], __int128 *error)
@@ -1176,6 +1207,7 @@ bool numc_appell_family_work_parts(unsigned family, const numr_t *const *sources
     }
     for (size_t n = 0; ok && !converged && n < 65536; ++n) {
         enclosure_t next[4] = {0};
+        plan.working = recurrence_precision(state, &sum, working);
         ok = selected->advance(&plan, state, n, next) && replace(&sum, binary(&sum, next, false, working));
         for (unsigned k = 0; k < 4; ++k) {
             if (ok) { clear(state + k); state[k] = next[k]; }

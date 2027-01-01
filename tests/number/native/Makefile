@@ -663,11 +663,11 @@ test-decimal: $(BUILD_DIR)/test_decimal
 
 bench-reference-tests-run: test-decimal
 
-$(BUILD_DIR)/qdigamma_reference.o: tests/number/native/maths/qdigamma_reference.c tests/number/native/include/qdigamma_reference.h
+$(BUILD_DIR)/qdigamma_reference.o: tests/number/native/maths/qdigamma_reference.c tests/number/native/include/qdigamma_reference.h tests/number/native/include/polygamma_complex_reference.h
 	$(CC) $(TEST_CPPFLAGS) $(PFQ_FIXTURE_SQL_CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/test_qdigamma: tests/number/native/maths/test_qdigamma.c tests/number/native/include/qdigamma_reference.h tests/tests.db $(BUILD_DIR)/qdigamma_reference.o $(BUILD_DIR)/test_numeric_reference.o $(LIBRARY)
-	$(CC) $(TEST_CPPFLAGS) $(PFQ_FIXTURE_SQL_CPPFLAGS) $(CFLAGS) $< $(BUILD_DIR)/qdigamma_reference.o $(BUILD_DIR)/test_numeric_reference.o $(LIBRARY) $(PFQ_FIXTURE_SQL_LIBS) -lmpc -lmpfr -lgmp -lm -pthread -o $@
+$(BUILD_DIR)/test_qdigamma: tests/number/native/maths/test_qdigamma.c tests/number/native/include/qdigamma_reference.h tests/tests.db $(BUILD_DIR)/qdigamma_reference.o $(BUILD_DIR)/polygamma_complex_reference.o $(BUILD_DIR)/test_numeric_reference.o $(LIBRARY)
+	$(CC) $(TEST_CPPFLAGS) $(PFQ_FIXTURE_SQL_CPPFLAGS) $(CFLAGS) $< $(BUILD_DIR)/qdigamma_reference.o $(BUILD_DIR)/polygamma_complex_reference.o $(BUILD_DIR)/test_numeric_reference.o $(LIBRARY) $(PFQ_FIXTURE_SQL_LIBS) -lmpc -lmpfr -lgmp -lm -pthread -o $@
 
 .PHONY: test-qdigamma
 test-qdigamma: $(BUILD_DIR)/test_qdigamma
@@ -1369,8 +1369,9 @@ bench-div-multi: bench-reference-tests $(BUILD_DIR)/bench_divide_multi
 show-backend:
 	@printf 'Compiler target: %s\nWord backend: %s\nBuild directory: %s\n' '$(TARGET_MACHINE)' '$(BACKEND)' '$(BUILD_DIR)'
 
-$(BUILD_DIR)/test_zeta: tests/number/native/maths/test_zeta.c $(LIBRARY) $(MARS_LIBRARY)
-	$(CC) $(TEST_CPPFLAGS) $(CFLAGS) $< $(LIBRARY) $(MARS_LIBRARY) $(MARS_REFERENCE_LIBS) -o $@
+$(BUILD_DIR)/test_zeta: tests/number/native/maths/test_zeta.c tests/tests.db src/number/internal/number_zeta_inverse.h \
+    src/number/internal/number_zeta.h bench/number/reference/internal/number_oracle_internal.h $(LIBRARY) $(MARS_LIBRARY)
+	$(CC) $(TEST_CPPFLAGS) $(PFQ_FIXTURE_SQL_CPPFLAGS) $(CFLAGS) $< $(LIBRARY) $(MARS_LIBRARY) $(MARS_REFERENCE_LIBS) $(PFQ_FIXTURE_SQL_LIBS) -o $@
 
 .PHONY: test-zeta
 test-zeta: $(BUILD_DIR)/test_zeta

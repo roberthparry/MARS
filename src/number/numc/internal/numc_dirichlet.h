@@ -40,14 +40,15 @@ numc_zeta_pair_t numc_dirichlet_power(const numc_zeta_pair_t *exponent, const nu
  * @param shift Borrowed finite shift pair away from non-positive real poles, unchanged.
  * @param count Positive coefficient count, at most4096 for retention.
  * @param working Guarded significant budget, at most16384 for retention.
+ * @param differentiated Whether log-weighted coefficients are required; value-only generations omit them.
  * @return Acquired immutable bank, released with numc_dirichlet_release(), or NULL on a retention
  * decline or allocation/domain/range failure. Callers retain the identical uncached mathematical route.
- * Four bounded slots retain at most sixteen MiB of term significands. Key copies and active references
+ * Indexed four-way sets retain at most sixty-four MiB of term significands. Key copies and active references
  * outlive slot replacement; no caller address or complete summed answer is retained. Publication is
  * synchronised, and no default or host mode changes. Borrowed term views expire on release.
  */
 numc_dirichlet_t *numc_dirichlet_acquire(const numc_zeta_pair_t *exponent, const numc_zeta_pair_t *shift,
-                                         unsigned count, size_t working);
+                                         unsigned count, size_t working, bool differentiated);
 
 /**
  * @brief Borrow one immutable inverse-power coefficient while holding its acquired generation.
@@ -64,7 +65,8 @@ const numc_zeta_pair_t *numc_dirichlet_term(const numc_dirichlet_t *bank, unsign
  * @param count Prefix length at most the generation's coefficient count.
  * @param working Significant sum precision, no greater than the generation's work precision.
  * @param[out] value Required empty destination receiving an independent finite pair on success.
- * @param[out] slope Optional distinct empty destination receiving the derivative, including its minus sign.
+ * @param[out] slope Optional distinct empty destination receiving the derivative, including its minus sign;
+ * the bank must have been acquired with differentiated work when this destination is supplied.
  * @return Positive on success, zero when the exact accumulator declines this range, or negative with errno
  * on invalid input or allocation/range failure. Failed destinations remain unchanged. Release successful
  * pairs with numc_zeta_pair_clear() within their workspace lifetime. Independent acquired reads are reentrant.

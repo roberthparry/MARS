@@ -4,6 +4,7 @@
  *
  * Forward composition checks the real and complex inverse families at their complete requested bit budgets.
  * Shift recurrences, independent wider evaluations and intervening input changes check retained Hurwitz work.
+ * Riemann generations alternate value-only and differentiated requests before rechecking both coordinates.
  * A stored independent MPC fixture checks both Lerch coordinates at the complete public precision limit.
  * An independently organised rational finite sum checks both Lambert coordinates, including the tiny
  * imaginary part produced by a rounded unit-circle source. These ordinary public-API tests use no oracle library.
@@ -135,6 +136,20 @@ static bool hurwitz_precision(number_t source, number_t shift, size_t bits, bool
            coordinates_close(difference, power, bits);
 }
 
+static bool riemann_precision(number_t source, size_t bits, number_t *result)
+{
+    *result = num_zeta(source);
+    number_t repeated = num_zeta(source), derivative = num_zetap(source), paired_slope = {0};
+    number_t paired = num_zeta_pair(source, &paired_slope);
+    number_t replacement = num_zeta(num_add(source, NUM_HALF));
+    number_t restored = num_zeta(source);
+    number_t wide_source = num_const_prec(source, bits + 128), wide_slope = {0};
+    number_t wider = num_zeta_pair(wide_source, &wide_slope);
+    return num_is_finite(replacement) && num_get_prec_bits(*result) == bits && num_eq(*result, repeated) &&
+           num_eq(*result, restored) && num_eq(*result, paired) && num_eq(derivative, paired_slope) &&
+           coordinates_close(*result, wider, bits) && coordinates_close(derivative, wide_slope, bits);
+}
+
 static bool lerch_precision(number_t argument, number_t order, number_t shift, size_t bits, number_t *result)
 {
     *result = num_lerch_phi(argument, order, shift);
@@ -205,6 +220,21 @@ static void guard_precision_row(const void *data)
         number_t repeated = num_lerch_phi(source, parameter, shift);
         ok = num_get_prec_bits(result) == bits && num_eq(result, expected) &&
              num_eq(result, repeated) && num_eq(shift, retained) && ok;
+    } else if (ok && index >= 12 && index < 15) {
+        static number_t (*const inverse[])(number_t) = {num_invEi, num_invE1, num_invLi};
+        static number_t (*const forward[])(number_t) = {num_Ei, num_E1, num_Li};
+        errno = 0;
+        result = inverse[index - 12](source);
+        error = errno;
+        number_t widened = num_const_prec(result, bits + 128);
+        number_t residual = num_is_finite(result) ? forward[index - 12](widened) : (number_t){0};
+        number_t expected = num_create_from_text(row->expected);
+        ok = num_is_finite(result) && num_get_prec_bits(result) == bits &&
+             coordinates_close(residual, expected, bits) && ok;
+    } else if (ok && index == 11) {
+        errno = 0;
+        ok = riemann_precision(source, bits, &result);
+        error = errno;
     } else ok = false;
     ok = num_get_default_prec_bits() == bits && num_eq(source, original) && num_eq(parameter, fixed_original) && ok;
     test_detail_output("requested = %zu bits; finite = %d; result = %zu bits; operation errno = %d",

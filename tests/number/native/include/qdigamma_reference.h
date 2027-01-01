@@ -48,7 +48,7 @@ bool test_qdigamma_capture(number_t source, mpfr_ptr output);
  * @param guard Additional significant bits for an independently repeated reference calculation.
  * @param[out] output Initialised MPFR destination receiving final nearest-even rounding.
  * @return True for finite converged reference work, false for domain, conversion or resource failure.
- * Positive arguments use a Lambert series distinct from the native geometric-power recurrence;
+ * Positive arguments use a separately implemented, fixed-precision MPFR Lambert series;
  * negative arguments use exact-source recurrence offsets. No Number defaults or inputs change.
  * Reference work is developer-only and independent calls are reentrant.
  */
@@ -69,7 +69,7 @@ bool test_qdigamma_complex_capture(number_t source, mpc_ptr output);
  * @param guard Non-zero extra significant bits for independent reference repetition.
  * @param[out] output Initialised MPC destination receiving final nearest-even coordinate roundings.
  * @return True for a converged finite result, false for domain, conversion or resource failure.
- * Complex work shifts the argument until a distinct Lambert series converges, then applies backward
+ * Complex work shifts the argument until its fixed-precision MPC Lambert series converges, then applies backward
  * recurrence. Real work uses the shared real reference. No Number defaults or sources change.
  * Reference-only independent calculations are reentrant and release all temporary reference owners.
  */

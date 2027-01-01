@@ -445,7 +445,16 @@ static void *native_work(void *context)
         ok = offset[0] != NULL;
     }
     if (ok) {
-        int status = numc_lambert_sum_work(sources, split ? offset : NULL, request->twice_anchor,
+        bool radial = request->order == -1 && !request->enclosure && !split && !request->source_guard;
+        for (unsigned k = 0; radial && k < 3; ++k) {
+            for (unsigned c = 0; radial && c < 2; ++c) {
+                numr_kind_t kind = numr_kind(request->parts[k][c]);
+                radial = (kind == NUMR_INTEGER || kind == NUMR_FLOAT) && !numr_is_named(request->parts[k][c]);
+            }
+        }
+        int status = radial ? numc_lambert_radial_work(sources, request->weight, request->count,
+                                                       request->working, value) : 0;
+        if (!status) status = numc_lambert_sum_work(sources, split ? offset : NULL, request->twice_anchor,
             request->weight, request->order, request->count,
             request->cartesian, request->enclosure, request->working, value);
         if (!status) request->enclosure_status = 0;

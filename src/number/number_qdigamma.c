@@ -51,7 +51,27 @@ static number_t work_capture(number_t source, size_t precision)
     return num_complex_publish(result);
 }
 
-/* The complex series retains principal logarithms and uses a geometric modulus bound on its tail. */
+/* Retain the smaller output coordinate when selecting contribution precision. Exact zero
+ * coordinates decline shortening, so a tiny emerging imaginary result cannot inherit a fixed floor. */
+static size_t series_precision(number_t power, number_t sum, size_t working, long tail_exponent)
+{
+    if (working < 1024) return working;
+    NUM_SCOPE(scope);
+    number_t snapshot = num_const_prec(sum, 64);
+    number_t real = num_abs(num_real_part(snapshot)), imaginary = num_abs(num_imag_part(snapshot));
+    if (num_is_zero(real) || num_is_zero(imaginary)) return working;
+    long scale = num_get_exponent2(real), other = num_get_exponent2(imaginary);
+    if (other < scale) scale = other;
+    number_t magnitude = num_abs(num_const_prec(power, 64));
+    if (!num_is_finite(magnitude) || num_is_zero(magnitude)) return working;
+    __int128 needed = (__int128)working + num_get_exponent2(magnitude) - scale + 64;
+    if (tail_exponent > 0) needed += tail_exponent;
+    if (needed >= (__int128)working) return working;
+    return needed < 128 ? 128 : (size_t)needed;
+}
+
+/* Interchange the absolutely convergent double series when |q^z|<|q|. Both forms
+ * retain principal logarithms; positive geometric bounds decide termination independently. */
 static number_t complex_work(const void *context, size_t precision)
 {
     const complex_request_t *request = context;
@@ -70,26 +90,46 @@ static number_t complex_work(const void *context, size_t precision)
     if (!num_lt(reduced_magnitude, NUM_ONE)) { errno = EDOM; return (number_t){0}; }
     number_t sum = num_neg(num_log1p(num_neg(q)));
     number_t product = num_mul(logarithm, z), power = num_exp(product);
-    number_t tail_factor = num_div(num_ldexp(num_abs(logarithm), 1),
-                                    num_sub(NUM_ONE, reduced_magnitude));
+    number_t power_size = num_abs(power);
+    bool transposed = num_lt(power_size, reduced_magnitude);
+    number_t numerator_step = num_clone(transposed ? power : q);
+    number_t denominator_power = transposed ? num_clone(q) : (number_t){0};
+    number_t gap = num_sub(NUM_ONE, reduced_magnitude);
+    if (transposed) gap = num_mul(gap, num_sub(NUM_ONE, power_size));
+    number_t tail_factor = num_div(num_ldexp(num_abs(logarithm), 1), gap);
     if (!num_is_valid(sum) || !num_is_valid(power) || !num_is_valid(tail_factor)) return (number_t){0};
     long factor_exponent = num_get_exponent2(tail_factor);
     bool done = false;
     for (unsigned k = 0; k < 100000; ++k) {
-        number_t denominator = k ? num_sub(NUM_ONE, power) : num_neg(num_expm1(product));
-        number_t quotient = num_div(power, denominator);
-        number_t term = num_mul(logarithm, quotient);
-        number_t next_sum = num_add(sum, term), next_power = num_mul(power, q);
+        size_t bits = series_precision(power, sum, precision, factor_exponent);
+        number_t numerator = num_const_prec(power, bits), step = num_const_prec(numerator_step, bits);
+        number_t small_log = num_const_prec(logarithm, bits);
+        number_t reduced = transposed ? num_const_prec(denominator_power, bits) : num_clone(numerator);
+        number_t denominator = k ? num_sub(NUM_ONE, reduced) :
+            num_const_prec(num_neg(num_expm1(transposed ? logarithm : product)), bits);
+        number_t quotient = num_div(numerator, denominator);
+        number_t term = num_mul(small_log, quotient);
+        number_t next_sum = num_add(sum, term), next_power = num_mul(numerator, step);
+        number_t base_step = transposed ? num_const_prec(q, bits) : (number_t){0};
+        number_t next_denominator_power = transposed ? num_mul(reduced, base_step) : (number_t){0};
         num_destroy(&denominator); num_destroy(&quotient); num_destroy(&term);
+        num_destroy(&numerator); num_destroy(&step); num_destroy(&small_log); num_destroy(&reduced);
+        num_destroy(&base_step);
         num_destroy(&sum); num_destroy(&power);
         sum = next_sum; power = next_power;
-        if (!num_is_valid(sum) || !num_is_valid(power)) return (number_t){0};
+        if (transposed) {
+            num_destroy(&denominator_power); denominator_power = next_denominator_power;
+        }
+        if (!num_is_valid(sum) || !num_is_valid(power) ||
+            (transposed && !num_is_valid(denominator_power))) return (number_t){0};
         if ((k & 7u) == 7u) {
-            number_t power_size = num_abs(power), sum_size = num_abs(sum);
+            number_t short_power = num_const_prec(power, 64), short_sum = num_const_prec(sum, 64);
+            number_t power_size = num_abs(short_power), sum_size = num_abs(short_sum);
+            num_destroy(&short_power); num_destroy(&short_sum);
             if (!num_is_valid(power_size) || !num_is_valid(sum_size)) return (number_t){0};
             long power_exponent = num_get_exponent2(power_size), sum_exponent = num_get_exponent2(sum_size);
             done = power_exponent < -1 &&
-                (__int128)factor_exponent + power_exponent + 2 < (__int128)sum_exponent - precision - 8;
+                (__int128)factor_exponent + power_exponent + 4 < (__int128)sum_exponent - precision - 12;
             num_destroy(&power_size); num_destroy(&sum_size);
             if (done) break;
         }

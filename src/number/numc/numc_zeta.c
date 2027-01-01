@@ -27,6 +27,8 @@
 #include "number_numeric.h"
 #define MARS_NUMBER_ZETA_INTERNAL_ACCESS
 #include "number_zeta.h"
+#define MARS_NUMBER_ZETA_LIMITS_INTERNAL_ACCESS
+#include "number_zeta_limits.h"
 #define MARS_NUMC_ZETA_INTERNAL_ACCESS
 #include "numc_zeta.h"
 #define MARS_NUMC_DIRICHLET_INTERNAL_ACCESS
@@ -68,6 +70,32 @@ void numc_zeta_pair_clear(numc_zeta_pair_t *value)
 static bool valid(const numc_zeta_pair_t *value)
 {
     return value->part[0] != NULL;
+}
+
+/* Canonical odd significands give equal finite values the same index even after precision changes. */
+uint64_t numc_zeta_pair_hash(const numc_zeta_pair_t *value, uint64_t seed)
+{
+    uint64_t hash = seed;
+    for (unsigned component = 0; component < 2; ++component) {
+        numf_view_t view;
+        hash = (hash ^ (component + 1u)) * UINT64_C(0x100000001b3);
+        if (!value->part[component] || !numf_borrow(value->part[component], &view) || !view.count) continue;
+        size_t first = 0;
+        while (first < view.count && !view.words[first]) ++first;
+        if (first == view.count) continue;
+        unsigned shift = (unsigned)__builtin_ctzll(view.words[first]);
+        hash = (hash ^ ((uint64_t)view.scale + (uint64_t)first * 64 + shift)) * UINT64_C(0x100000001b3);
+        hash = (hash ^ view.negative) * UINT64_C(0x100000001b3);
+        for (size_t index = first; index < view.count; ++index) {
+            uint64_t word = view.words[index] >> shift;
+            if (shift && index + 1 < view.count) word |= view.words[index + 1] << (64 - shift);
+            if (word || index + 1 < view.count) hash = (hash ^ word) * UINT64_C(0x100000001b3);
+        }
+    }
+    hash ^= hash >> 30;
+    hash *= UINT64_C(0xbf58476d1ce4e5b9);
+    hash ^= hash >> 27;
+    return hash ^ (hash >> 31);
 }
 
 /* An absent imaginary coordinate denotes an exact zero, never a failed required allocation. */
@@ -484,26 +512,31 @@ struct _numc_dirichlet_t {
     numc_zeta_pair_t *powers, *slopes;
 };
 
-/* Two precision buckets with two source ways retain at most sixteen MiB of term significands. Active callers
+/* Indexed four-way sets retain at most sixty-four MiB of term significands. Active callers
  * retain a reference independently, so changing inputs never invalidates borrowed terms. Complete
  * Hurwitz values and finite sums are deliberately recomputed rather than memoised. */
-static numc_dirichlet_t *shifted_banks[2][2];
-static unsigned shifted_next[2];
+enum { SHIFTED_SETS = 64, SHIFTED_WAYS = 4, SHIFTED_SLOTS = SHIFTED_SETS * SHIFTED_WAYS };
+static numc_dirichlet_t *shifted_banks[SHIFTED_SETS][SHIFTED_WAYS];
+static unsigned shifted_next[SHIFTED_SETS], shifted_clock;
 static size_t shifted_bytes;
 static pthread_mutex_t shifted_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void numc_dirichlet_release(numc_dirichlet_t *bank)
 {
     if (!bank || atomic_fetch_sub_explicit(&bank->references, 1, memory_order_acq_rel) != 1) return;
-    for (unsigned k = 0; k < bank->count; ++k) { numc_zeta_pair_clear(bank->powers + k); numc_zeta_pair_clear(bank->slopes + k); }
+    for (unsigned k = 0; k < bank->count; ++k) {
+        numc_zeta_pair_clear(bank->powers + k);
+        if (bank->slopes) numc_zeta_pair_clear(bank->slopes + k);
+    }
     numf_clear(bank->key, 4); numf_free(bank->last_logarithm);
     free(bank->powers); free(bank->slopes); free(bank);
 }
 
 static bool shifted_same(const numc_dirichlet_t *bank, const numc_zeta_pair_t *source,
-                          const numc_zeta_pair_t *point, unsigned count, size_t working)
+                          const numc_zeta_pair_t *point, unsigned count, size_t working, bool differentiated)
 {
-    return bank && bank->working >= working && bank->working <= working + 64 && bank->count >= count &&
+    return bank && (!differentiated || bank->slopes) && bank->working >= working &&
+           bank->working <= working + 64 && bank->count >= count &&
            !numf_order(bank->key[0], source->part[0]) &&
            ((!bank->key[1] && !source->part[1]) || (bank->key[1] && source->part[1] &&
              !numf_order(bank->key[1], source->part[1]))) && !numf_order(bank->key[2], point->part[0]) &&
@@ -516,40 +549,67 @@ static bool pair_escape(numc_zeta_pair_t *value)
     return numf_escape(value->part) && (!value->part[1] || numf_escape(value->part + 1));
 }
 
+/* Admit exactly one, including significands whose binary scale has not been normalised. */
+static bool unit_shift(const numc_zeta_pair_t *shift)
+{
+    numf_view_t view;
+    if (shift->part[1] || !numf_borrow(shift->part[0], &view) || view.negative || view.count != 1) return false;
+    uint64_t word = view.words[0];
+    return word && !(word & (word - 1)) && view.scale == -(63 - (int)__builtin_clzll(word));
+}
+
 static numc_dirichlet_t *shifted_create(const numc_zeta_pair_t *source, const numc_zeta_pair_t *shift,
-                                       unsigned count, size_t working)
+                                       unsigned count, size_t working, bool differentiated)
 {
     numc_dirichlet_t *bank = calloc(1, sizeof(*bank));
     if (!bank) return NULL;
     atomic_init(&bank->references, 1);
     bank->working = working;
     bank->powers = calloc(count, sizeof(*bank->powers));
-    bank->slopes = calloc(count, sizeof(*bank->slopes));
+    if (differentiated) bank->slopes = calloc(count, sizeof(*bank->slopes));
     bank->key[0] = numf_with_precision(source->part[0], numf_precision(source->part[0]));
     if (source->part[1]) bank->key[1] = numf_with_precision(source->part[1], numf_precision(source->part[1]));
     bank->key[2] = numf_with_precision(shift->part[0], numf_precision(shift->part[0]));
     if (shift->part[1]) bank->key[3] = numf_with_precision(shift->part[1], numf_precision(shift->part[1]));
-    bool ok = bank->powers && bank->slopes && bank->key[0] && bank->key[2] &&
+    bool ok = bank->powers && (!differentiated || bank->slopes) && bank->key[0] && bank->key[2] &&
               (!source->part[1] || bank->key[1]) && (!shift->part[1] || bank->key[3]);
+    bool riemann = unit_shift(shift);
+    size_t factor_count = 0;
+    const unsigned *factors = riemann ? numf_zeta_factor_view(count, &factor_count) : NULL;
+    ok = ok && (!riemann || (factors && count < factor_count));
     for (unsigned c = 0; ok && c < 4; ++c) if (bank->key[c]) ok = numf_escape(bank->key + c);
     for (unsigned k = 0; ok && k < count; ++k) {
         if (!(k & 15) && !number_work_step("Hurwitz coefficients")) { ok = false; break; }
-        numc_zeta_pair_t base = pair(numf_with_long(shift->part[0], k, NUMF_ADD, working + 32),
-            shift->part[1] ? numf_with_precision(shift->part[1], working + 32) : NULL,
-            shift->part[1] != NULL), logarithm = {0};
-        if (valid(&base)) {
-            if (!base.part[1]) logarithm.part[0] = numf_eval_work(NUMF_LOG, base.part[0], working + 32);
-            else numc_elementary_work_parts(base.part[0], base.part[1], NUMF_LOG, working + 32,
-                                            logarithm.part, logarithm.part + 1);
-        }
+        numc_zeta_pair_t base = {0}, logarithm = {0};
         bank->count = k + 1;
-        if (valid(&logarithm)) bank->powers[k] = numc_dirichlet_power(source, &base, &logarithm, working);
-        if (valid(bank->powers + k)) bank->slopes[k] = numc_zeta_pair_product(bank->powers + k, &logarithm, working);
-        ok = valid(bank->powers + k) && valid(bank->slopes + k) &&
-             pair_escape(bank->powers + k) && pair_escape(bank->slopes + k);
+        if (riemann) {
+            unsigned integer = k + 1, prime = factors[integer];
+            bool needs_log = differentiated || prime == integer || integer == count;
+            const numf_t *cached = needs_log ? numf_zeta_logarithm(integer, working + 32) : NULL;
+            if (cached) logarithm.part[0] = numf_with_precision(cached, working + 32);
+            if (integer == 1) bank->powers[k] = numc_zeta_pair_small(1, working);
+            else if (prime != integer)
+                bank->powers[k] = numc_zeta_pair_product(bank->powers + prime - 1,
+                                                          bank->powers + integer / prime - 1, working);
+            else if (valid(&logarithm)) bank->powers[k] = power(source, integer, logarithm.part[0], working);
+        } else {
+            base = pair(numf_with_long(shift->part[0], k, NUMF_ADD, working + 32),
+            shift->part[1] ? numf_with_precision(shift->part[1], working + 32) : NULL,
+            shift->part[1] != NULL);
+            if (valid(&base)) {
+                if (!base.part[1]) logarithm.part[0] = numf_eval_work(NUMF_LOG, base.part[0], working + 32);
+                else numc_elementary_work_parts(base.part[0], base.part[1], NUMF_LOG, working + 32,
+                                                logarithm.part, logarithm.part + 1);
+            }
+            if (valid(&logarithm)) bank->powers[k] = numc_dirichlet_power(source, &base, &logarithm, working);
+        }
+        if (differentiated && valid(bank->powers + k) && valid(&logarithm))
+            bank->slopes[k] = numc_zeta_pair_product(bank->powers + k, &logarithm, working);
+        ok = valid(bank->powers + k) && pair_escape(bank->powers + k) &&
+             (!differentiated || (valid(bank->slopes + k) && pair_escape(bank->slopes + k)));
         if (ok && k + 1 == count) {
             bank->last_logarithm = logarithm.part[0]; logarithm.part[0] = NULL;
-            ok = numf_escape(&bank->last_logarithm);
+            ok = bank->last_logarithm && numf_escape(&bank->last_logarithm);
         }
         numc_zeta_pair_clear(&base); numc_zeta_pair_clear(&logarithm);
     }
@@ -557,62 +617,75 @@ static numc_dirichlet_t *shifted_create(const numc_zeta_pair_t *source, const nu
     return bank;
 }
 
-/* Inspect the four bounded ways, preferring the directly indexed precision bucket. A wider generation
- * can serve the adjacent verification budget: its coefficients are more accurate, while each expansion
- * still rounds its own finite sum and tail at its independently selected working precision. */
-static numc_dirichlet_t *shifted_match(unsigned slot, const numc_zeta_pair_t *source,
-                                       const numc_zeta_pair_t *shift, unsigned count, size_t working)
+/* Combine the numerical source index with a guarded precision bucket. */
+static unsigned shifted_slot(uint64_t hash, size_t working)
 {
-    for (unsigned index = 0; index < 4; ++index) {
-        numc_dirichlet_t *bank = shifted_banks[slot ^ (index >> 1)][index & 1u];
-        if (shifted_same(bank, source, shift, count, working)) return bank;
+    unsigned band = working < 512 ? 0 : working < 2048 ? 1 : working < 8192 ? 2 : 3;
+    return band * 16 + ((unsigned)(hash ^ ((working >> 6) * UINT64_C(0x9e3779b97f4a7c15))) & 15u);
+}
+
+static numc_dirichlet_t *shifted_match(uint64_t hash, const numc_zeta_pair_t *source,
+                                       const numc_zeta_pair_t *shift, unsigned count, size_t working, bool differentiated)
+{
+    /* A compatible wider generation can occupy this precision bucket or the adjacent one.
+     * Exactly eight complete keys are inspected, independently of retained population. */
+    for (unsigned index = 0; index < 2 * SHIFTED_WAYS; ++index) {
+        unsigned slot = shifted_slot(hash, working + (index / SHIFTED_WAYS) * 64);
+        numc_dirichlet_t *bank = shifted_banks[slot][index % SHIFTED_WAYS];
+        if (shifted_same(bank, source, shift, count, working, differentiated)) return bank;
     }
     return NULL;
 }
 
 /* Share immutable coefficients, never a complete Hurwitz or Lerch result. */
 numc_dirichlet_t *numc_dirichlet_acquire(const numc_zeta_pair_t *source, const numc_zeta_pair_t *shift,
-                                         unsigned count, size_t working)
+                                         unsigned count, size_t working, bool differentiated)
 {
     if (!source || !shift || !count || !valid(source) || !valid(shift)) { errno = EINVAL; return NULL; }
     if (count > 4096 || working > 16384) return NULL;
     size_t bytes = ((working + 63) / 64 + 2) * sizeof(uint64_t);
     /* Positive real bases and real exponents allocate no imaginary significands. Charging them for
      * four coordinates wrongly rejected the 8192-bit real bank despite its actual two-coordinate size. */
-    unsigned coordinates = !source->part[1] && !shift->part[1] && numf_sign(shift->part[0]) > 0 ? 2 : 4;
-    const size_t limit = 16 * 1024 * 1024;
+    unsigned coordinates = !source->part[1] && !shift->part[1] && numf_sign(shift->part[0]) > 0 ? 1 : 2;
+    if (differentiated) coordinates *= 2;
+    const size_t limit = 64 * 1024 * 1024;
     if (bytes > limit / (coordinates * (size_t)count)) return NULL;
     bytes *= coordinates * (size_t)count;
-    unsigned slot = (unsigned)(working >> 5) & 1u;
+    uint64_t hash = numc_zeta_pair_hash(shift, numc_zeta_pair_hash(source, UINT64_C(0xcbf29ce484222325)));
+    unsigned slot = shifted_slot(hash, working);
     int status = pthread_mutex_lock(&shifted_lock);
     if (status) { errno = status; return NULL; }
-    numc_dirichlet_t *old = shifted_match(slot, source, shift, count, working);
+    numc_dirichlet_t *old = shifted_match(hash, source, shift, count, working, differentiated);
     if (old) {
         atomic_fetch_add_explicit(&old->references, 1, memory_order_relaxed);
         pthread_mutex_unlock(&shifted_lock);
         return old;
     }
     pthread_mutex_unlock(&shifted_lock);
-    numc_dirichlet_t *next = shifted_create(source, shift, count, working);
+    numc_dirichlet_t *next = shifted_create(source, shift, count, working, differentiated);
     if (!next) return NULL;
     next->retained_bytes = bytes;
     status = pthread_mutex_lock(&shifted_lock);
     if (status) { numc_dirichlet_release(next); errno = status; return NULL; }
-    old = shifted_match(slot, source, shift, count, working);
+    old = shifted_match(hash, source, shift, count, working, differentiated);
     if (old) {
         atomic_fetch_add_explicit(&old->references, 1, memory_order_relaxed);
         pthread_mutex_unlock(&shifted_lock); numc_dirichlet_release(next);
         return old;
     }
-    unsigned way = shifted_next[slot]++ & 1u;
-    numc_dirichlet_t *retired[4] = {0};
-    unsigned removed = 0, first = slot * 2 + way;
-    /* The sixteen-MiB budget belongs to the complete four-way cache, rather than an artificial
-     * four-MiB limit per generation. At most four victims can be needed; active readers retain owners. */
-    for (unsigned index = 0; index < 4; ++index) {
-        unsigned victim = (first + index) & 3u;
-        numc_dirichlet_t **entry = &shifted_banks[victim >> 1][victim & 1u];
-        if (*entry && (!index || shifted_bytes + bytes > limit)) {
+    unsigned way = shifted_next[slot]++ % SHIFTED_WAYS;
+    numc_dirichlet_t *retired[SHIFTED_SLOTS + 1] = {0};
+    unsigned removed = 0;
+    if (shifted_banks[slot][way]) {
+        retired[removed++] = shifted_banks[slot][way];
+        shifted_bytes -= shifted_banks[slot][way]->retained_bytes;
+        shifted_banks[slot][way] = NULL;
+    }
+    /* Only budget pressure walks the bounded clock. Ordinary lookup always uses direct sets. */
+    for (unsigned index = 0; shifted_bytes + bytes > limit && index < SHIFTED_SLOTS; ++index) {
+        unsigned victim = shifted_clock++ % SHIFTED_SLOTS;
+        numc_dirichlet_t **entry = &shifted_banks[victim / SHIFTED_WAYS][victim % SHIFTED_WAYS];
+        if (*entry) {
             retired[removed++] = *entry;
             shifted_bytes -= (*entry)->retained_bytes;
             *entry = NULL;
@@ -633,22 +706,23 @@ const numc_zeta_pair_t *numc_dirichlet_term(const numc_dirichlet_t *bank, unsign
 }
 
 static numc_dirichlet_t *shifted_acquire(const numc_zeta_pair_t *source, const numf_t *shift,
-                                         unsigned count, size_t working)
+                                         unsigned count, size_t working, bool differentiated)
 {
     const numc_zeta_pair_t point = {{(numf_t *)shift, NULL}};
-    return numc_dirichlet_acquire(source, &point, count, working);
+    return numc_dirichlet_acquire(source, &point, count, working, differentiated);
 }
 
 static void __attribute__((destructor(101))) shifted_shutdown(void)
 {
-    for (unsigned slot = 0; slot < 2; ++slot)
-        for (unsigned way = 0; way < 2; ++way) numc_dirichlet_release(shifted_banks[slot][way]);
+    for (unsigned slot = 0; slot < SHIFTED_SETS; ++slot)
+        for (unsigned way = 0; way < SHIFTED_WAYS; ++way) numc_dirichlet_release(shifted_banks[slot][way]);
 }
 
 static bool shifted_endpoint(const numc_zeta_pair_t *source, const numf_t *shift, const numf_t *base,
-                              unsigned endpoint, size_t working, numf_t **logarithm, numc_zeta_pair_t *power)
+                              unsigned endpoint, size_t working, bool differentiated,
+                              numf_t **logarithm, numc_zeta_pair_t *power)
 {
-    numc_dirichlet_t *bank = shifted_acquire(source, shift, endpoint + 1, working);
+    numc_dirichlet_t *bank = shifted_acquire(source, shift, endpoint + 1, working, differentiated);
     numf_t *owned_log = bank && bank->count == endpoint + 1 ?
         numf_with_precision(bank->last_logarithm, working + 32) :
                               numf_eval_work(NUMF_LOG, base, working + 32);
@@ -682,7 +756,8 @@ static int shifted_sum_pairs(const numc_zeta_pair_t *terms, unsigned count, size
 int numc_dirichlet_sum(const numc_dirichlet_t *bank, unsigned count, size_t working,
                         numc_zeta_pair_t *value, numc_zeta_pair_t *slope)
 {
-    if (!bank || !value || value == slope || count > bank->count || working > bank->working) {
+    if (!bank || !value || value == slope || (slope && !bank->slopes) ||
+        count > bank->count || working > bank->working) {
         errno = EINVAL; return -1;
     }
     numc_zeta_pair_t sum = {0}, derivative = {0};
@@ -702,7 +777,7 @@ static bool shifted_finite_sum(const numc_zeta_pair_t *source, const numf_t *shi
 {
     numc_zeta_pair_t sum = numc_zeta_pair_small(0, working), derivative = numc_zeta_pair_small(0, working);
     bool ok = valid(&sum) && valid(&derivative);
-    numc_dirichlet_t *bank = ok ? shifted_acquire(source, shift, endpoint + 1, working) : NULL;
+    numc_dirichlet_t *bank = ok ? shifted_acquire(source, shift, endpoint + 1, working, differentiated) : NULL;
     if (bank) {
         numc_zeta_pair_t exact_sum = {0}, exact_slope = {0};
         int status = numc_dirichlet_sum(bank, endpoint, working, &exact_sum, differentiated ? &exact_slope : NULL);
@@ -887,7 +962,7 @@ static bool tail_done(const numc_zeta_pair_t *term, const numc_zeta_pair_t *slop
  * and accumulators retain full work. The extra34 bits keep each shortened product's
  * absolute rounding below2^(-working-32), before the bounded8192-term accumulation.
  * The larger of both pair majorants protects small coordinates as well as large ones. */
-static size_t tail_precision(const numc_zeta_pair_t *scaled, const numc_zeta_pair_t *slope,
+size_t numc_zeta_tail_precision(const numc_zeta_pair_t *scaled, const numc_zeta_pair_t *slope,
                              bool logarithmic, unsigned order, size_t working)
 {
     if (working < 256) return working;
@@ -900,12 +975,35 @@ static size_t tail_precision(const numc_zeta_pair_t *scaled, const numc_zeta_pai
     return bits < 64 ? 64 : (size_t)bits;
 }
 
+/* Only coefficient products shorten; recurrence states and all accumulators remain at full work. */
+numc_zeta_pair_t numc_zeta_tail_scale(const numc_zeta_pair_t *value, const numf_t *factor,
+                                      size_t precision, size_t working)
+{
+    if (precision + 64 >= working) return numc_zeta_pair_scale(value, factor, precision);
+    numc_zeta_pair_t captured = pair(numf_with_precision(value->part[0], precision + 64),
+        value->part[1] ? numf_with_precision(value->part[1], precision + 64) : NULL, value->part[1] != NULL);
+    numf_t *coefficient = valid(&captured) ? numf_with_precision(factor, precision + 64) : NULL;
+    numc_zeta_pair_t result = coefficient ?
+        numc_zeta_pair_scale(&captured, coefficient, precision) : (numc_zeta_pair_t){0};
+    numc_zeta_pair_clear(&captured); numf_free(coefficient);
+    return result;
+}
+
 static bool finite_sum(const numc_zeta_pair_t *source, unsigned endpoint, size_t working,
                         numc_zeta_pair_t *value, numc_zeta_pair_t *slope, zeta_cache_t *cache)
 {
     bool differentiated = slope != NULL;
+    numc_zeta_pair_t unit = numc_zeta_pair_small(1, working);
+    numc_dirichlet_t *bank = valid(&unit) ?
+        numc_dirichlet_acquire(source, &unit, endpoint - 1, working, differentiated) : NULL;
+    numc_zeta_pair_clear(&unit);
+    if (bank) {
+        int status = numc_dirichlet_sum(bank, endpoint - 1, working, value, slope);
+        numc_dirichlet_release(bank);
+        if (status) return status > 0;
+    }
     size_t factor_count;
-    const unsigned *factors = numf_zeta_factor_view(&factor_count);
+    const unsigned *factors = numf_zeta_factor_view(endpoint, &factor_count);
     if (!factors) return false;
     if (endpoint > factor_count) { errno = ERANGE; return false; }
     if (cache && endpoint > cache->capacity) { errno = ERANGE; return false; }
@@ -945,6 +1043,16 @@ static bool finite_sum(const numc_zeta_pair_t *source, unsigned endpoint, size_t
     return ok;
 }
 
+/* Both ordinary work and paired scratch allocation must cover the same source coordinates. */
+static unsigned finite_endpoint(double real, double imaginary, size_t working, unsigned divisor)
+{
+    unsigned height_divisor = fabs(imaginary) > NUMBER_ZETA_HIGH_THRESHOLD ? 4 : 2;
+    unsigned endpoint = 8 + (unsigned)working / divisor + (unsigned)ceil(fabs(imaginary) / height_divisor) +
+                        (unsigned)ceil(fmax(0, -real));
+    if (real > 64) endpoint += (unsigned)ceil(real / 4);
+    return endpoint;
+}
+
 static void *evaluate(void *context)
 {
     zeta_request_t *request = context;
@@ -961,22 +1069,23 @@ static void *evaluate(void *context)
     if (!offset_imaginary.count) offset.part[1] = NULL;
     double real = numf_trial_value(&real_view), imaginary = numf_trial_value(&imaginary_view);
     double real_limit = real > 1 ? 4096 : 64;
-    if (!isfinite(real) || !isfinite(imaginary) || fabs(real) > real_limit || fabs(imaginary) > 1024) {
+    if (!isfinite(real) || !isfinite(imaginary) || fabs(real) > real_limit ||
+        fabs(imaginary) > NUMBER_ZETA_HEIGHT_LIMIT) {
         errno = ERANGE;
         return NULL;
     }
     if (magnitude(&offset) == INT64_MIN) { errno = EDOM; return NULL; }
     if (request->pole_working && (offset.part[1] || magnitude(&offset) >= -16)) { errno = ERANGE; return NULL; }
     zeta_grid_t grid;
-    bool logarithmic_slope = !request->shift && working >= 768 && word_grid(&real_view, &imaginary_view, &grid);
+    bool logarithmic_slope = !request->shift && working >= 768 && fabs(imaginary) <= 1024 &&
+                             word_grid(&real_view, &imaginary_view, &grid);
     /* The quadratic tail is cheaper than extra logarithm/exponential terms. Its least-term
      * region grows as pi*N; retain extra endpoint room for left-half-plane polynomial growth.
      * The unchanged analytic majorants must still accept both omitted tails before publication. */
     unsigned divisor = logarithmic_slope ? 9 : 8;
+    if (fabs(imaginary) > NUMBER_ZETA_HIGH_THRESHOLD) divisor = 4;
     if (logarithmic_slope && !real_view.count && numf_top(source.part[1]) <= -8) divisor = 6;
-    unsigned endpoint = 8 + (unsigned)working / divisor + (unsigned)ceil(fabs(imaginary) / 2) +
-                        (unsigned)ceil(fmax(0, -real));
-    if (real > 64) endpoint += (unsigned)ceil(real / 4);
+    unsigned endpoint = finite_endpoint(real, imaginary, working, divisor);
     numc_zeta_pair_t sum = {0}, derivative = {0}, endpoint_power = {0}, integral = {0};
     numc_zeta_pair_t scaled = {0}, scaled_slope = {0};
     numc_zeta_pair_t log_derivative = {0};
@@ -990,7 +1099,8 @@ static void *evaluate(void *context)
     numf_t *inverse_square = NULL, *second_difference = NULL, *slope_increment = NULL;
     numf_t *owned_log = NULL;
     bool endpoint_ready = !request->shift || (base_point &&
-        shifted_endpoint(&source, request->shift, base_point, endpoint, working, &owned_log, &endpoint_power));
+        shifted_endpoint(&source, request->shift, base_point, endpoint, working, differentiated,
+                            &owned_log, &endpoint_power));
     const numf_t *logarithm = request->shift ? owned_log : numf_zeta_logarithm(endpoint, working);
     unsigned logarithm_bound = length(2u * length(endpoint) + 1u);
     if (base_point) {
@@ -1084,12 +1194,14 @@ static void *evaluate(void *context)
     for (unsigned order = 1; ok && !bounded && order <= 8192; ++order) {
         const numc_zeta_pair_t *slope_state = !differentiated ? NULL :
                                          logarithmic_slope ? &log_derivative : &scaled_slope;
-        size_t term_bits = tail_precision(&scaled, slope_state, logarithmic_slope, order, working);
+        size_t term_bits = numc_zeta_tail_precision(&scaled, slope_state, logarithmic_slope, order, working);
         const numf_t *coefficient = numf_zeta_coefficient(order, term_bits);
-        numc_zeta_pair_t term = coefficient ? numc_zeta_pair_scale(&scaled, coefficient, term_bits) : (numc_zeta_pair_t){0};
+        numc_zeta_pair_t term = coefficient ? numc_zeta_tail_scale(&scaled, coefficient, term_bits, working) :
+                                                (numc_zeta_pair_t){0};
         numc_zeta_pair_t slope = coefficient && differentiated ?
                                          (logarithmic_slope ? numc_zeta_pair_product(&term, &log_derivative, term_bits) :
-                                                               numc_zeta_pair_scale(&scaled_slope, coefficient, term_bits)) :
+                                                               numc_zeta_tail_scale(&scaled_slope, coefficient,
+                                                                                       term_bits, working)) :
                                           (numc_zeta_pair_t){0};
         numc_zeta_pair_t last = shift(&source, 2 * order - 1, working);
         ok = ok && valid(&term) && (!differentiated || valid(&slope)) && valid(&last) &&
@@ -1302,10 +1414,19 @@ static void *refinement_work(void *context)
     zeta_request_t *low = request->work, *high = low + 1;
     bool share = !numf_order(low->source[0], high->source[0]) &&
                  !numf_order(low->source[1], high->source[1]);
+    numf_view_t real_view, imaginary_view;
+    double real = 0, imaginary = 0;
     if (share) {
-        /* The non-real rectangle needs at most working/6+584 terms. The extended positive
-         * real interval adds at most4096/4 to working/8+8, below working/6+1100. */
-        cache.capacity = (high->working + 64) / 6 + 1100;
+        if (!numf_borrow(high->source[0], &real_view) || !numf_borrow(high->source[1], &imaginary_view)) return NULL;
+        real = numf_trial_value(&real_view);
+        imaginary = numf_trial_value(&imaginary_view);
+        share = isfinite(real) && isfinite(imaginary) && fabs(real) <= (real > 1 ? 4096 : 64) &&
+                fabs(imaginary) <= NUMBER_ZETA_HEIGHT_LIMIT;
+    }
+    if (share) {
+        /* Divisor six covers every worker path; lattice identities may add64 working bits. */
+        unsigned divisor = fabs(imaginary) > NUMBER_ZETA_HIGH_THRESHOLD ? 4 : 6;
+        cache.capacity = finite_endpoint(real, imaginary, high->working + 64, divisor);
         cache.terms = calloc(cache.capacity, sizeof(*cache.terms));
         if (!cache.terms) return NULL;
         low->cache = high->cache = &cache;

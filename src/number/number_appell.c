@@ -290,6 +290,18 @@ static number_t polynomial_work(const void *context, size_t precision)
 static void *evaluate(void *context)
 {
     const fd_request_t *request = context;
+    if (request->variables == 2 && !request->product_identity) {
+        numf_t *rounded[2] = {0};
+        int status = number_appell_local(1, request->sources, request->precision, request->real, rounded);
+        if (status < 0) return NULL;
+        if (status > 0) {
+            void *answer = NULL;
+            if (request->cartesian) answer = numc_capture_floats(rounded[0], rounded[1]);
+            else if (numf_escape(rounded)) { answer = rounded[0]; rounded[0] = NULL; }
+            numf_clear(rounded, 2);
+            return answer;
+        }
+    }
     if (request->real && !request->paired_real && request->variables == 2 && !request->product_identity) {
         numf_t *short_result = NULL;
         int status = numc_appell_fd_fixed_real(request->sources, request->precision, &short_result);
@@ -740,6 +752,18 @@ static number_t appell_small_polynomial(const appell_request_t *request)
 static void *appell_evaluate(void *context)
 {
     const appell_request_t *request = context;
+    if (request->degree == SIZE_MAX) {
+        numf_t *rounded[2] = {0};
+        int status = number_appell_local(request->family, request->sources, request->precision, request->real, rounded);
+        if (status < 0) return NULL;
+        if (status > 0) {
+            void *answer = NULL;
+            if (request->cartesian) answer = numc_capture_floats(rounded[0], rounded[1]);
+            else if (numf_escape(rounded)) { answer = rounded[0]; rounded[0] = NULL; }
+            numf_clear(rounded, 2);
+            return answer;
+        }
+    }
     for (size_t extra = request->guard; request->precision + extra < 15936; extra += extra / 2) {
         numf_t *value[2] = {0}, *rounded[2] = {0};
         __int128 error;

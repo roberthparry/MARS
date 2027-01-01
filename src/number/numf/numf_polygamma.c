@@ -726,7 +726,9 @@ int numf_polygamma_inverse_enclosed(const numf_t *target, unsigned order, size_t
             status = 0;
             break;
         }
-        stage = stage > working / 2 ? working : 2 * stage;
+        size_t next_stage = working;
+        while ((next_stage + 1) / 2 > stage) next_stage = (next_stage + 1) / 2;
+        stage = next_stage;
     }
 finish:
     numf_free(x);

@@ -533,6 +533,8 @@ and [WeatherAPI terms](https://www.weatherapi.com/terms.aspx).
 
 ## Run Tests
 
+Git LFS is required to retrieve the shared test database and its recorded history.
+
 ```sh
 make test
 ```

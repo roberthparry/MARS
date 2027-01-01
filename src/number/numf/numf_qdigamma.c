@@ -141,6 +141,7 @@ static void *evaluate(void *context)
     size_t precision = request->precision;
     numf_t *input[6] = {0}, *one = numf_small(1, precision), *logarithm = NULL;
     numf_t *base = NULL, *gap = NULL, *power = NULL, *sum = NULL, *result = NULL;
+    numf_t *numerator_step = NULL, *denominator_power = NULL;
     for (unsigned i = 0; i < 6; ++i) {
         input[i] = numr_float_copy(request->sources + i, precision);
         if (!input[i]) goto finish;
@@ -171,9 +172,29 @@ static void *evaluate(void *context)
     power = exponent ? numf_eval_work(NUMF_EXP, exponent, precision) : NULL;
     numf_free(exponent);
     if (!power) goto finish;
+    /* Absolute convergence permits exchanging the two geometric sums. Faster decay of
+     * q^z reduces the term count while the original recurrence and pole offsets remain intact. */
+    bool transposed = numf_order(power, base) < 0;
+    numerator_step = numf_with_precision(transposed ? power : base, precision);
+    denominator_power = transposed ? numf_with_precision(base, precision) : NULL;
+    numf_t *numerator_gap = transposed ? numf_binary(one, power, NUMF_SUBTRACT, precision) : NULL;
+    numf_t *tail_gap = transposed && numerator_gap ? numf_binary(gap, numerator_gap, NUMF_MULTIPLY, precision) :
+                                                    numf_with_precision(gap, precision);
+    numf_free(numerator_gap);
+    if (!numerator_step || !tail_gap || (transposed && !denominator_power)) {
+        numf_free(tail_gap); goto finish;
+    }
+    numf_free(gap); gap = tail_gap;
     bool done = false;
     for (unsigned long k = 0; k < 1000000; ++k) {
-        numf_t *denominator = numf_binary(one, power, NUMF_SUBTRACT, precision);
+        size_t bits = precision;
+        if (precision >= 1024 && sign(sum)) {
+            __int128 needed = (__int128)precision + numf_top(power) - numf_top(sum) + 64;
+            if (numf_top(logarithm) > 0) needed += numf_top(logarithm);
+            if (numf_top(gap) < 0) needed -= numf_top(gap);
+            if (needed < (__int128)bits) bits = needed < 128 ? 128 : (size_t)needed;
+        }
+        numf_t *denominator = numf_binary(one, transposed ? denominator_power : power, NUMF_SUBTRACT, bits);
         if (!denominator) goto finish;
         if (!sign(denominator)) {
             if (k) { numf_free(denominator); errno = ERANGE; goto finish; }
@@ -186,15 +207,19 @@ static void *evaluate(void *context)
             }
             numf_free(term);
         } else {
-            numf_t *term = numf_binary(power, denominator, NUMF_DIVIDE, precision);
+            numf_t *term = numf_binary(power, denominator, NUMF_DIVIDE, bits);
             numf_free(denominator);
-            if (!term || !numf_replace(&term, numf_binary(logarithm, term, NUMF_MULTIPLY, precision)) ||
+            if (!term || !numf_replace(&term, numf_binary(logarithm, term, NUMF_MULTIPLY, bits)) ||
                 !numf_replace(&sum, numf_binary(sum, term, NUMF_ADD, precision))) {
                 numf_free(term); goto finish;
             }
             numf_free(term);
         }
-        if (!numf_replace(&power, numf_binary(power, base, NUMF_MULTIPLY, precision))) goto finish;
+        numf_t *step = numf_with_precision(numerator_step, bits + 16);
+        bool advanced = step && numf_replace(&power, numf_binary(power, step, NUMF_MULTIPLY, bits));
+        numf_free(step);
+        if (!advanced || (transposed &&
+            !numf_replace(&denominator_power, numf_binary(denominator_power, base, NUMF_MULTIPLY, bits)))) goto finish;
         /* Once power < 1/2, omitted terms have magnitude below 2*|log(q)|*power/(1-q). */
         if (numf_top(power) < 0 &&
             numf_top(logarithm) + numf_top(power) - numf_top(gap) + 3 <
@@ -231,6 +256,7 @@ finish:
     numf_clear(input, 6);
     numf_free(one); numf_free(logarithm); numf_free(base); numf_free(gap);
     numf_free(power); numf_free(sum);
+    numf_free(numerator_step); numf_free(denominator_power);
     return result;
 }
 

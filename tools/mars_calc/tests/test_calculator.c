@@ -163,6 +163,65 @@ static void test_calculator_cases(void)
     test_run_database_cases(__FILE__, __LINE__, "calculator", "tests.test_calculator_cases", test_calculator_case);
 }
 
+typedef struct {
+    calc_t *calculator;
+    const char *input;
+    bool script;
+} indexed_zeta_request_t;
+
+static bool test_calculator_indexed_work(void *context)
+{
+    indexed_zeta_request_t *request = context;
+    return request->script ? test_calculator_script(request->calculator, request->input) :
+                             calc_enter(request->calculator, request->input);
+}
+
+static void test_calculator_indexed_row(const void *data)
+{
+    const test_database_case_t *row = data;
+    NUM_SCOPE(scope);
+    size_t saved = num_get_default_prec_bits();
+    unsigned bits = row->precision, working = bits + CALC_GUARD_BITS;
+    calc_t *calculator = calc_new();
+    bool setup = calculator && calc_set_precision(calculator, bits);
+    indexed_zeta_request_t request = {calculator, string_c_str(row->input),
+                                     !strcmp(string_c_str(row->operation), "rpn")};
+    computation_options_t options = {.work_limit = CALC_OPERATION_WORK_LIMIT, .timeout_ms = 10000};
+    computation_t *control = computation_new(&options);
+    bool ok = setup && control && computation_run(control, test_calculator_indexed_work, &request) &&
+              computation_complete(control);
+    number_t actual = calculator ? calc_result(calculator) : NUM_NAN;
+    num_set_default_prec_bits(working + 128);
+    number_t expected = num_create_from_text(row->expected);
+    number_t wider = num_is_finite(actual) ? num_const_prec(actual, working + 128) : NUM_NAN;
+    number_t residual = num_is_finite(wider) ? num_zeta(wider) : NUM_NAN;
+    number_t tolerance = num_ldexp(NUM_ONE, 16 - (long)working);
+    if (num_is_finite(residual) && num_gt(num_abs(residual), tolerance)) {
+        /* Propagate a large root's relative rounding step through its local slope. */
+        number_t slope = num_zetap(wider);
+        number_t rounding = num_mul(num_ldexp(NUM_ONE, 2 - (long)working),
+            num_mul(num_add(NUM_ONE, num_abs(actual)), num_add(NUM_ONE, num_abs(slope))));
+        if (num_is_finite(rounding) && num_gt(rounding, tolerance)) tolerance = rounding;
+    }
+    ok = num_is_finite(actual) && num_get_prec_bits(actual) == working &&
+         num_le(num_abs(num_sub(actual, expected)), num_create_from_string("1e-28")) &&
+         num_le(num_abs(residual), tolerance) && ok;
+    if (request.script) ok = calc_depth(calculator) == 1 && ok;
+    test_detail_output("display = %u bits; result = %zu bits; work = %llu; finite = %d",
+                       bits, num_get_prec_bits(actual), (unsigned long long)computation_work_used(control),
+                       num_is_finite(actual));
+    computation_free(control);
+    calc_free(calculator);
+    num_set_default_prec_bits(saved);
+    TEST_ASSERT_TRUE(ok, "indexed zeta retains its ordinal and guarded precision within the desktop work and time limits");
+}
+
+static void test_calculator_indexed_zeta(void)
+{
+    test_run_database_cases(__FILE__, __LINE__, "calculator.indexed_zeta",
+                            "tests.test_calculator_indexed_zeta", test_calculator_indexed_row);
+}
+
 static void test_calculator_clipboard_case(const void *data)
 {
     const test_database_case_t *row = data;
@@ -1279,6 +1338,7 @@ int tests_main(void)
 {
     TEST_RUN_IN_GROUP(run_calc_session_tests, tests, "calculator,session");
     TEST_RUN_IN_GROUP(test_calculator_cases, tests, "calculator,numeric");
+    TEST_RUN_IN_GROUP(test_calculator_indexed_zeta, tests, "calculator,zeta,precision");
     TEST_RUN_IN_GROUP(test_calculator_clipboard, tests, "calculator,clipboard,precision");
     TEST_RUN_IN_GROUP(test_calculator_presentations, tests, "calculator,presentation,percent,fraction");
     TEST_RUN_IN_GROUP(run_calc_fraction_tests, tests, "calculator,fraction,approximation,precision");

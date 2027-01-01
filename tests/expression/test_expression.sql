@@ -37,6 +37,11 @@ INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
     ('expression.inverse','tests/expression/test_expr_inverse.c','tests.test_expr_inverse','expression_inverse_cases',NULL)
 ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
     table_name=excluded.table_name,operation=excluded.operation;
+INSERT INTO expression_inverse_cases(name,operation,input,expected,precision) VALUES
+    ('zetainvn_bound_500000','value','{zetainvn(0,n) | n=500000}',
+     '0.5+319387.21930923048776374833372164188184184799110680980265892966220062371007776807728530879744846626848i',100)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
 INSERT INTO expression_inverse_cases(name,operation,input,expected) VALUES
     ('gamma_branch_zero_alias','render','{Γ₀⁻¹(x) | x=1}','2'),
     ('gamma_branch_negative_one_alias','render','{Γ₋₁⁻¹(x) | x=1}','1'),

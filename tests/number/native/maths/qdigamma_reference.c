@@ -1,6 +1,6 @@
 /**
  * @file qdigamma_reference.c
- * @brief Persistent q-digamma source pairs and independent MPFR Lambert-series reference work.
+ * @brief Persistent q-digamma pairs with independent Lambert-series and ordinary-digamma references.
  *
  * The native candidate never enters this developer reference. Original rationals, stored dyadics and
  * named identities are imported independently before a widened result is rounded to the requested budget.
@@ -12,6 +12,7 @@
 
 #include "number-t.h"
 #include "test_numeric_reference.h"
+#include "polygamma_complex_reference.h"
 #include "qdigamma_reference.h"
 
 static number_t operand(const char *text, bool cartesian, const char *imaginary_text)
@@ -139,9 +140,12 @@ static void complex_log_one_minus(mpc_ptr output, mpc_srcptr q)
     mpfr_clears(magnitude, u, v, w, (mpfr_ptr)0);
 }
 
-/* Shift until |q^z|<3/4, then sum powers indexed by the Lambert exponent rather than the native k. */
+/* Shift until |q^z|<3/4, then sum the independently widened MPC Lambert series. */
 bool test_qdigamma_pair_reference(const number_t sources[2], size_t guard, mpc_ptr output)
 {
+    if (num_is_real(sources[0]) && num_is_exact(sources[0]) && num_eq(sources[0], NUM_ONE) &&
+        !num_is_real(sources[1]))
+        return test_polygamma_complex_reference(sources[1], 0, guard < 128 ? 128 : guard, output);
     if (num_is_real(sources[0]) && num_is_real(sources[1])) {
         mpfr_set_zero(mpc_imagref(output), 1);
         return test_qdigamma_reference(sources, guard, mpc_realref(output));

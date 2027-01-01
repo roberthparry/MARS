@@ -1113,8 +1113,24 @@ preimages can have Re(s) > 1. Complex targets have independently ordered upper a
 the negative index is not generally the conjugate of the positive-index result at the same complex target.
 This is height ordering, not continuation of numbered zeroes as the target varies.
 
-Current finite resources limit indices and imaginary heights to 512, the right search boundary to 64, target precision
-to 65536 bits, and contour observations to two million. Unresolved boundary roots (including the target −1/2 at s = 0), height ties,
+The ordinal magnitude must fit a positive C `int`. Current finite resources limit imaginary heights to 1048576,
+the right search boundary to 64, indexed target precision to 8192 bits, and contour observations to two million.
+For zero targets at larger ordinals, the Riemann–von Mangoldt formula counts every nontrivial zero below
+each proposed height. A continuous horizontal argument of zeta and a bounded Stirling expansion of
+log-gamma establish the count; an asymptotic height only proposes a bracket. Two endpoint counts must
+differ by exactly one before refinement. This does not assume the Riemann hypothesis: an off-line zero
+would have a reflected partner and prevent that acceptance. Nonzero targets retain full rectangle counts.
+Once the global counts isolate a single zero, bounded Hardy-Z signs narrow its bracket without repeating
+the full argument count. Above height 65536, contour work uses a short Riemann–Siegel expansion with
+four correction orders and an explicit asymptotic remainder. Cauchy sampling handles the correction
+function's removable half-integer points. Ambiguous term boundaries retain the Euler–Maclaurin fallback.
+Result digits still come from independently widened native multiprecision Euler–Maclaurin work; its
+shorter high-height finite sums retain the original analytic remainder and final agreement checks.
+Coarse zero brackets use a bounded cache; significant digits are recomputed for each request.
+The [large-index benchmark controls](benchmarks.md#large-indexed-zeta-at-100-digits) cover ordinal 500000
+at 100 digits, including native API, calculator and Lab value checks.
+The finite height, scratch and computation budgets can still reject a mathematically valid ordinal.
+Unresolved boundary roots (including the target −1/2 at s = 0), height ties,
 cancellation or failed refinement return NaN rather than another branch. Native elementary error
 allowances and agreement at increasing precision remain experimental, not a universal rounding proof.
 The target's precision selects the result precision; exact targets use the current default and the
@@ -1361,6 +1377,24 @@ shortens coefficient precision using an absolute Bernoulli bound; complex powers
 and accumulators retain full working precision.
 A rejected input or unresolved calculation
 returns an invalid number rather than a lower-precision answer.
+
+Complex inverse Ei, E1 and Li also increase Newton precision in stages planned
+backwards from the complete working budget. Original target coordinates are
+recaptured at each stage. The final stage must still establish the branch domain,
+residual enclosure and both component roundings before publishing a result. Real
+inverse polygamma includes its surplus bits inside the same backwards precision
+schedule, avoiding a redundant near-final stage.
+
+Real and complex q-digamma can exchange their absolutely convergent double sum
+when `abs(q^z) < abs(q)`, so successive numerators decay by `q^z` instead of `q`.
+Late terms use decreasing contribution precision while the accumulator keeps the
+complete working precision. The complex budget accounts for the smaller nonzero
+output coordinate; a zero coordinate retains full work until a usable scale
+appears. Geometric tail checks, original pole offsets, reciprocal-base handling
+and independently wider final agreement remain required. Mixed exact and ordinary
+inputs use the greatest stored operand precision; the process default applies
+when all operands are exact. At base one, ordinary digamma supplies the limit for
+both real and complex arguments.
 
 Real inverse erf and erfc use guarded native refinement that preserves very small
 complementary probabilities. Complex inverse
@@ -1800,6 +1834,25 @@ products use three real multiplications inside the existing absolute roundoff
 allowance. Terminating numerators use their finite degree rather than the infinite-series radius restriction.
 Lower-parameter poles and cancellation checks remain enforced.
 
+The general F₁/Lauricella coefficient ring and the four-state F₂/F₃/F₄ recurrence
+also shorten late-state precision from 1024 working bits. Their contribution
+norms include propagated numerical errors, while the accumulator retains its full
+budget. Each operation contributes its actual rounding allowance to the existing
+absolute error radius. The defining-series tail and final coordinate checks
+remain independent of this precision choice; failure still requires wider work.
+
+At 1024 through 8192 bits, bounded Appell inputs close to small rational
+coordinates can use a local expansion. Exact word factors evaluate the rational
+centre, while a 256-bit central difference supplies a correction from every
+original binary coordinate. Cauchy bounds cover the derivative approximation,
+source capture and second-order remainder before the final component endpoint
+checks. The centre must have a common denominator at most 256, parameter
+one-norms at most four and lower real parts at least 3/2, with a radius-1/64
+analytic neighbourhood inside the defining-series domain. F1 also requires a
+positive integer centre difference c-a of at most three. Named parameters,
+unsupported centres and ambiguous component rounding retain ordinary work.
+This path recomputes its numerical value and correction for every request.
+
 For those short rising-factorial quotients, both native real and complex kernels can reduce
 the precision of late coefficient states at 1024–8320 working bits. The checked
 region requires `|x|, |y| <= 7/16`, `|b1| + |b2| <= 8` and
@@ -2063,17 +2116,19 @@ and its existing continuation and domain restrictions remain in use.
 Multiprecision digamma and polygamma balance argument shifts against their
 asymptotic correction series. Trigamma and tetragamma share this kernel for native
 real and complex operands. Corrections stop below the guarded precision target.
-At 640–32768 working bits, positive-real-part complex recurrence sums for orders
+At 2048–16384 working bits, positive-real-part complex recurrence sums for orders
 zero through three use sixteen-factor rising polynomials. Exact integer coefficients
 and reusable argument powers provide normalised derivatives; Newton's identities
 recover the reciprocal power sums with one reciprocal per block. The 128 working
 guard bits cover polynomial and low-order identity cancellation. Real operands
 share the zero-imaginary kernel from 3072 output bits, preserving cheaper ordinary
 real division below that threshold. Other orders, precisions and left-half-plane
-arguments retain individual recurrence shifts. For supported low orders at
-512–8192 complex output bits or 3072–8192 real output bits, the cheaper blocks
-permit a larger shift target, reducing the required Bernoulli prefix without
-excessive work on changing inputs.
+arguments retain individual recurrence shifts. The complex work window includes
+the surplus precision required by 8192-bit inverse results. Its shorter reciprocal
+prefix balances block evaluation against the contribution-scaled Horner tail,
+avoiding repeated long block polynomials at each Newton correction. The original
+reciprocal-count, tail-remainder and rounding-interior bounds still decide acceptance.
+Real output from 3072 through 8192 bits retains its separately chosen shift target.
 
 For complex digamma and both real and complex polygamma orders up to 64,
 Bernoulli coefficient precision decreases as the weighted terms shrink.
@@ -2344,6 +2399,50 @@ slowdown flags. Independent full-width series references cover both precision
 crossovers, complex orders, negative-axis branches, derivative weights and
 fallbacks; accepted and rejected attempts also check output aliases.
 
+### Uncompared special-function timings
+
+The floating point real and floating point complex tables below include the
+532-case refresh in runs **620–621**, covering 38 candidate operations at all seven
+precisions. At 8192 bits, complex inverse E1/Ei/Li now take 58–69 ms, q-digamma
+takes 91 ms real and 466 ms complex, and the unit-circle Lambert workload takes
+157–158 ms. Appell and Lauricella also improve, while several cases remain above
+100 ms. The [benchmark guide](benchmarks.md#uncompared-functions-above-100-ms)
+records before/after measurements, numerical verification, timing flags and the
+complete remaining list. The three 31-sample confirmations in **622–623** replace
+their matching table cells; earlier flagged observations remain in the database.
+
+Appell runs **629–630** subsequently refresh all seven columns for F1–F4.
+At 8192 bits their complex medians are **52.192, 86.075, 114.250 and 92.150 ms**,
+respectively, compared with **617.223, 530.360, 776.878 and 709.022 ms** before
+the bounded local correction. Their real counterparts take **20.839, 29.829,
+39.146 and 22.388 ms**. Independent widened MPC comparisons include the full
+8192-bit complex inputs, last-place variations, tiny components and all four
+host rounding modes. The [benchmark update](benchmarks.md#appell-high-precision-update)
+records the qualification bounds and retained timing warnings. Two 31-sample
+F3 confirmations in **631–632** replace the corresponding 256- and 8192-bit cells.
+
+### Real zeta timings
+
+High-ordinal preimage counting retains centre uncertainty separately from its
+input-disk radius and takes the tighter of the original disk, derivative-integral
+and quadratic Taylor enclosures for the finite Euler–Maclaurin expression. The
+uniform analytic tail and winding-number acceptance checks remain in force.
+The initial height uses the requested ordinal as a search hint while the count
+still covers the entire region from the real axis. An unresolved initial contour
+retries the original height sequence. This removes the calculator timeout for
+target zero and ordinal 175 at a 320-bit display precision with its 32 working
+guard bits; the ten-second deadline is unchanged. See the
+[calculator-precision measurements](benchmarks.md#indexed-zeta-at-calculator-precision).
+
+The earlier real zeta measurements are superseded by the 31-sample confirmations
+in runs **624–625**. All 56 real and complex cases passed at the seven precisions
+without timing flags. At 8192 bits, real `zetainv`, `zetainvn`, `zetap` and
+`zetapinv` take **32.847, 44.614, 9.344 and 106.499 ms** respectively. These
+confirm the existing optimisations and are faster than their complex-profile
+measurements in the same confirmation. The indexed zero workload returns a
+complex result in both profiles. See the [before/after comparison](benchmarks.md#real-zeta-confirmation)
+and the complete timing tables below for the actual inputs and all precisions.
+
 ### MARS-defined Lambert sum timings
 
 The generated [complete-catalogue tables](#full-catalogue-warm-protocol) below
@@ -2360,6 +2459,14 @@ complex-base calculation; their labels distinguish the phase representation.
 The finite Lambert calculation also supports 8192-bit results. A rounded complex
 base can lie slightly off the unit circle; any resulting small imaginary component
 is retained rather than assumed to be zero.
+Finite order-minus-one sections with ordinary stored coordinates, amplitude plus
+or minus one, integer starting exponent and a separated phase arc can propagate
+the squared-norm defect independently of the Cartesian powers. The initial defect
+uses exact significand products; its recurrence preserves the small radial scale.
+The rational polylogarithm then computes the small imaginary result directly.
+Denominator checks and independently wider final agreement remain mandatory;
+exact rational and named sources retain the general evaluator. This path does
+not assume that a rounded exponential has unit norm.
 For the fixed-precision workloads, see the generated [qfloat](qfloat.md#benchmark-coverage)
 and [qcomplex](qcomplex.md#benchmark-coverage) tables. Keeping these values in the
 generated tables ensures that later documentation refreshes update every precision consistently.
@@ -2921,6 +3028,42 @@ tables retain their original flags.
 
 ### Zeta and Hurwitz confirmation, 31 December 2026
 
+The current native paths retain bounded coefficient generations rather than complete
+answers. Riemann value-only work omits log-weighted derivative storage; derivative and
+paired requests can share the wider generation. Cartesian Hurwitz endpoints use the
+same exponent-polynomial coefficients with a sector-bounded, contribution-scaled Horner
+tail. Inverse corrections avoid nested public forward refinement and reuse a rounded
+predictor only after branch selection, recapturing the original target at higher work
+precision before final agreement. See the [benchmark guide](benchmarks.md#complex-zeta-and-inverse-work)
+for the relationship to FLINT's algorithms and the continually refreshed timing tables.
+Real continuation germs now receive an explicit floating precision for ordinary short
+seeds, including exact integers; near-one germs retain their original exact-distance
+policy. Precision-partitioned coefficient sets preserve final-stage work across repeated
+calls, and indexed refinement waits for a short correction before widening its budget.
+Large Horner stages at integral real endpoints use exact word division; short stages retain
+the fused product-sum. Shared Bernoulli
+work chooses between exact recovery and an enclosed finite formula using the requested
+budget and coefficient order, avoiding an unnecessarily large exact fraction for a finite
+tail coefficient. Explicit exact-coefficient requests retain their exact rational result.
+The original remainder and rounding checks continue to govern acceptance.
+Final complex confirmations **589–595** passed at all seven precisions with 31 samples
+and no timing flags. Short Horner stages retain fused evaluation after a reproduced
+768-bit real-zeta slowdown; run **588** recorded 126.3 µs and matched MPFR. That run and
+**598–603** matched MPFR at all seven real precisions. The complete catalogue tables
+retain their published coverage snapshot, with the final filtered observations merged
+after retention expired its database anchor; see the benchmark guide for provenance and
+the separate warm, cold and changing-input results.
+
+Runs **607–613** subsequently refreshed nine complex Gamma-derivative and inverse
+workloads at all seven precisions, with 31 samples each and no timing flags. At 8192
+bits, `tetragammainv` measured 256.974 ms, `zetainv` 72.504 ms and `zetainvn`
+45.427 ms. The polygamma work window now includes inverse guard bits, and a shorter
+blocked recurrence balances the Horner tail. Full-precision composition, independent
+forward fixtures and 1024-bit inverse roundings passed; the separate 8192-bit legacy
+inverse-oracle comparison was stopped for cost. The benchmark guide records the
+complete validation scope and the cold and changing-input observations from runs
+**614–615**.
+
 Runs **478–479** checked 196 real and complex workloads across 256, 512, 768, 1024,
 2048, 4096 and 8192 bits, with seven timed samples per case. All passed without
 numerical failures or timeouts. Runs **480–481** confirmed 56 affected workloads
@@ -3218,7 +3361,7 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | zetap | 2.345 | 77.7 µs |
 | zetapinv | -1 | 4.423 ms |
 
-### number / multi-precision floating point
+### Floating point real
 
 | Operation | Inputs | 256 bits | 512 bits | 768 bits | 1024 bits | 2048 bits | 4096 bits | 8192 bits |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -3235,10 +3378,10 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | add | 0.7, 0.7 | 38.1 ns | 29.7 ns | 36.0 ns | 34.4 ns | 43.5 ns | 70.4 ns | 122.3 ns |
 | add_long | 17, 3 | 281.8 ns | 254.2 ns | 263.9 ns | 606.5 ns | 355.5 ns | 262.2 ns | 262.8 ns |
 | addmul | 0.7, 0.7, 0.7 | 127.6 ns | 199.4 ns | 306.2 ns | 493.7 ns | 1.0 µs | 1.7 µs | 4.4 µs |
-| appell_F1 | 0.5, 0.7, 0.8, 2.5, 0.2, 0.3 | 109.1 µs | 234.6 µs | 407.1 µs | 781.7 µs | 3.402 ms | 15.629 ms | 83.915 ms |
-| appell_F2 | 0.5, 0.7, 0.8, 2.5, 2.6, 0.125, 0.0625 | 1.741 ms | 2.821 ms | 5.127 ms | 7.028 ms | 22.962 ms | 73.589 ms | 427.869 ms |
-| appell_F3 | 0.5, 0.6, 0.7, 0.8, 2.5, 0.2, 0.3 | 2.051 ms | 3.594 ms | 6.019 ms | 12.174 ms | 31.286 ms | 131.322 ms | 827.867 ms |
-| appell_F4 | 0.5, 0.7, 2.5, 2.6, 0.025, 0.04 | 1.075 ms | 2.160 ms | 3.363 ms | 5.566 ms | 15.768 ms | 71.445 ms | 411.528 ms |
+| appell_F1 | 0.5, 0.7, 0.8, 2.5, 0.2, 0.3 | 94.8 µs | 210.1 µs | 377.8 µs | 857.3 µs | 1.856 ms | 6.109 ms | 20.839 ms |
+| appell_F2 | 0.5, 0.7, 0.8, 2.5, 2.6, 0.125, 0.0625 | 1.419 ms | 2.389 ms | 3.988 ms | 3.449 ms | 5.183 ms | 10.779 ms | 29.829 ms |
+| appell_F3 | 0.5, 0.6, 0.7, 0.8, 2.5, 0.2, 0.3 | 2.015 ms | 3.588 ms | 6.316 ms | 5.151 ms | 7.907 ms | 14.877 ms | 39.146 ms |
+| appell_F4 | 0.5, 0.7, 2.5, 2.6, 0.025, 0.04 | 883.8 µs | 1.871 ms | 2.988 ms | 2.359 ms | 4.010 ms | 8.080 ms | 22.388 ms |
 | arccovercos | 0.5 | 5.0 µs | 10.2 µs | 12.2 µs | 21.4 µs | 73.1 µs | 260.1 µs | 1.039 ms |
 | arccoversin | 0.5 | 5.0 µs | 10.9 µs | 12.2 µs | 20.4 µs | 69.9 µs | 194.2 µs | 1.025 ms |
 | archacovercos | 0.5 | 633.1 ns | 608.1 ns | 565.2 ns | 590.5 ns | 564.0 ns | 571.7 ns | 614.2 ns |
@@ -3259,7 +3402,7 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | bessel_J | 2, 0.7 | 5.2 µs | 14.5 µs | 24.2 µs | 48.8 µs | 174.1 µs | 891.0 µs | 4.518 ms |
 | bessel_K | 2, 0.7 | 26.0 µs | 61.1 µs | 90.8 µs | 159.1 µs | 498.2 µs | 1.998 ms | 10.347 ms |
 | bessel_Y | 2, 0.7 | 32.4 µs | 60.2 µs | 93.1 µs | 165.8 µs | 491.1 µs | 2.037 ms | 9.926 ms |
-| beta | 2.3, 4.5 | 152.6 µs † | 222.8 µs | 392.3 µs | 749.8 µs | 2.232 ms | 10.857 ms | 67.150 ms |
+| beta | 2.3, 4.5 | 112.8 µs | 242.9 µs | 398.8 µs | 661.5 µs | 2.467 ms | 11.560 ms | 64.288 ms |
 | beta_pdf | 0.5, 2.5, 3.5 | 94.9 µs | 198.0 µs | 320.7 µs | 561.6 µs | 1.965 ms | 10.560 ms | 59.969 ms |
 | binomial | 5, 2 | 1.6 µs | 1.7 µs | 1.6 µs | 1.8 µs | 1.6 µs | 1.6 µs | 1.8 µs |
 | ceil | 0.7 | 27.9 ns | 28.4 ns | 25.5 ns | 32.0 ns | 27.6 ns | 26.5 ns | 25.8 ns |
@@ -3280,9 +3423,9 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | coversin | 0.7 | 2.2 µs | 4.8 µs | 8.7 µs | 14.2 µs | 42.2 µs | 157.6 µs | 462.6 µs |
 | cubrt | 0.7 | 687.9 ns | 1.2 µs | 1.4 µs | 1.7 µs | 3.2 µs | 9.3 µs | 22.5 µs |
 | digamma | 2.345 | 29.3 µs | 78.9 µs | 142.0 µs | 241.5 µs | 806.9 µs | 3.220 ms | 16.119 ms |
-| digammainv | 1 | 356.5 µs | 1.003 ms | 1.356 ms | 1.971 ms | 6.765 ms | 22.928 ms | 124.720 ms |
+| digammainv | 1 | 325.9 µs | 747.9 µs | 1.380 ms | 1.331 ms | 4.678 ms | 16.879 ms | 79.953 ms |
 | dilog | 0.7 | 28.8 µs | 64.7 µs | 109.2 µs | 175.3 µs | 619.9 µs | 2.496 ms | 18.397 ms |
-| diloginv | 0.5 | 90.2 µs | 223.2 µs | 353.5 µs | 487.6 µs | 1.334 ms | 6.346 ms | 34.959 ms |
+| diloginv | 0.5 | 91.2 µs | 206.9 µs | 477.5 µs | 426.3 µs | 1.655 ms | 7.149 ms | 35.895 ms |
 | div | 0.7, 0.7 | 49.8 ns | 59.8 ns | 59.2 ns | 60.7 ns | 61.1 ns | 61.8 ns | 77.8 ns |
 | erf | 0.7 | 11.5 µs | 23.8 µs | 45.7 µs | 94.1 µs | 396.6 µs | 1.546 ms | 9.746 ms |
 | erfc | 0.7 | 12.2 µs | 22.7 µs | 47.0 µs | 82.0 µs | 296.7 µs | 1.580 ms | 10.857 ms |
@@ -3292,15 +3435,15 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | exp10 | 0.7 | 2.6 µs | 5.9 µs | 9.6 µs | 15.9 µs | 45.8 µs | 115.1 µs | 443.7 µs |
 | exp2 | 0.7 | 2.6 µs | 5.9 µs | 8.9 µs | 15.3 µs | 43.6 µs | 98.7 µs | 433.5 µs |
 | expm1 | 0.7 | 2.1 µs | 5.7 µs | 8.9 µs | 14.4 µs | 49.9 µs | 142.4 µs | 538.2 µs |
-| factorialinv | 2 | 238.9 µs | 523.6 µs | 903.1 µs | 1.373 ms | 4.397 ms | 19.549 ms | 115.192 ms |
+| factorialinv | 2 | 253.0 µs | 542.4 µs | 1.241 ms | 1.170 ms | 4.522 ms | 19.544 ms | 96.933 ms |
 | floor | 0.7 | 25.1 ns | 25.3 ns | 27.0 ns | 29.9 ns | 24.8 ns | 24.8 ns | 26.8 ns |
 | gamma | 2.345 | 34.9 µs | 72.0 µs | 139.0 µs | 255.3 µs | 734.7 µs | 3.879 ms | 22.131 ms |
-| gammainc_P | 2.3, 1.4 | 97.9 µs | 177.1 µs | 337.2 µs | 605.0 µs | 1.939 ms | 10.138 ms | 50.016 ms |
-| gammainc_Q | 2.3, 1.4 | 96.0 µs | 181.6 µs | 353.9 µs | 595.9 µs | 2.035 ms | 9.571 ms | 46.786 ms |
-| gammainc_lower | 2.3, 1.4 | 57.1 µs | 137.6 µs | 187.7 µs | 322.5 µs | 1.116 ms | 6.573 ms | 30.971 ms |
-| gammainc_upper | 2.3, 1.4 | 98.5 µs | 228.3 µs | 328.4 µs | 468.8 µs | 1.944 ms | 13.241 ms | 53.218 ms |
-| gammainv | 9.5 | 254.6 µs | 438.1 µs | 965.3 µs | 1.344 ms | 4.679 ms | 28.340 ms | 118.771 ms |
-| gammainv_m1 | 2 | 265.4 µs | 565.6 µs | 1.135 ms | 1.435 ms | 5.123 ms | 23.943 ms | 118.080 ms |
+| gammainc_P | 2.3, 1.4 | 96.1 µs | 197.9 µs | 332.2 µs | 528.2 µs | 2.140 ms | 8.419 ms | 44.941 ms |
+| gammainc_Q | 2.3, 1.4 | 108.3 µs | 197.0 µs | 340.0 µs | 532.6 µs | 1.662 ms | 8.117 ms | 44.602 ms |
+| gammainc_lower | 2.3, 1.4 | 58.8 µs | 117.3 µs | 171.8 µs | 307.0 µs | 1.030 ms | 5.103 ms | 24.185 ms |
+| gammainc_upper | 2.3, 1.4 | 106.6 µs | 198.8 µs | 317.0 µs | 517.3 µs | 1.785 ms | 8.600 ms | 43.821 ms |
+| gammainv | 9.5 | 272.3 µs | 481.8 µs | 876.8 µs | 1.354 ms | 4.565 ms | 18.575 ms | 119.211 ms |
+| gammainv_m1 | 2 | 290.2 µs | 515.5 µs | 966.1 µs | 1.320 ms | 4.503 ms | 20.900 ms | 88.288 ms |
 | hacovercos | 0.7 | 2.4 µs | 4.9 µs | 7.3 µs | 12.6 µs | 46.8 µs | 151.4 µs | 507.3 µs |
 | hacoversin | 0.7 | 2.3 µs | 4.5 µs | 7.4 µs | 12.7 µs | 48.6 µs | 151.4 µs | 504.5 µs |
 | harmonic_poly | 2, 0.7 | 2.0 µs | 1.8 µs | 1.9 µs | 2.5 µs | 4.3 µs | 8.3 µs | 21.9 µs |
@@ -3311,37 +3454,37 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | hypot | 0.7, 1.2 | 317.3 ns | 555.2 ns | 851.1 ns | 1.1 µs | 2.8 µs | 6.5 µs | 21.2 µs |
 | imag_part | 0.7 | 6.1 ns | 5.9 ns | 6.6 ns | 6.3 ns | 6.8 ns | 6.7 ns | 6.5 ns |
 | inv | 0.7 | 148.6 ns | 224.8 ns | 322.4 ns | 508.1 ns | 1.6 µs | 4.9 µs | 14.1 µs |
-| invE1 | 0.25 | 77.3 µs | 144.9 µs | 284.5 µs | 373.7 µs | 1.353 ms | 5.157 ms | 23.074 ms |
-| invEi | 1 | 74.5 µs | 133.8 µs | 315.0 µs | 350.0 µs | 1.334 ms | 5.246 ms | 21.753 ms |
-| invLi | 1 | 131.0 µs | 237.4 µs | 256.8 µs | 666.7 µs | 2.433 ms | 9.928 ms | 42.427 ms |
-| invsinc | 0.5 | 30.4 µs | 54.3 µs | 83.8 µs | 86.3 µs | 294.9 µs | 869.0 µs | 2.444 ms |
-| invzetah_a | 1, 2 | 495.4 µs | 1.067 ms | 1.677 ms | 2.325 ms | 7.137 ms | 26.715 ms | 120.036 ms |
-| invzetah_s | 1, 1.5 | 6.273 ms | 9.573 ms | 12.832 ms | 19.592 ms | 58.177 ms | 273.785 ms | 1.325 s |
+| invE1 | 0.25 | 78.1 µs | 154.5 µs | 273.3 µs | 354.5 µs | 1.185 ms | 5.270 ms | 20.276 ms |
+| invEi | 1 | 72.5 µs | 138.3 µs | 264.4 µs | 331.9 µs | 1.190 ms | 5.013 ms | 19.382 ms |
+| invLi | 1 | 128.6 µs | 232.7 µs | 280.7 µs | 642.7 µs | 1.993 ms | 9.495 ms | 38.196 ms |
+| invsinc | 0.5 | 30.3 µs | 44.8 µs | 81.5 µs | 83.3 µs | 248.5 µs | 810.5 µs | 2.626 ms |
+| invzetah_a | 1, 2 | 458.0 µs | 872.8 µs | 1.395 ms | 1.838 ms | 5.431 ms | 19.620 ms | 80.490 ms |
+| invzetah_s | 1, 1.5 | 696.6 µs | 1.173 ms | 1.683 ms | 4.629 ms | 5.550 ms | 13.439 ms | 34.503 ms |
 | lambert_S | 0.5, 0.25, 1.25, 1, -1, inf | 36.3 µs | 52.5 µs | 63.0 µs | 85.8 µs | 264.6 µs | 861.6 µs | 2.192 ms |
 | lambert_S (constant base) | -1, 1, 1, 1, -1, 1000 | 1.8 µs | 1.9 µs | 1.7 µs | 1.8 µs | 2.7 µs | 2.0 µs | 1.8 µs |
-| lambert_S (finite section) | -1, 0.7, 1, 1, -1, 1000 | 147.9 µs | 301.4 µs | 424.2 µs | 793.6 µs | 1.811 ms | 7.021 ms | 25.161 ms |
-| lambert_S (unit-circle base) | 0.001 | 12.216 ms | 29.831 ms | 60.301 ms | 72.722 ms | 218.889 ms | 709.210 ms | 2.310 s |
+| lambert_S (finite section) | -1, 0.7, 1, 1, -1, 1000 | 136.1 µs | 266.5 µs | 381.6 µs | 1.416 ms | 1.830 ms | 7.167 ms | 25.584 ms |
+| lambert_S (unit-circle base) | 0.001 | 4.850 ms | 6.583 ms | 7.153 ms | 12.951 ms | 22.176 ms | 56.536 ms | 157.104 ms |
 | lambert_W0 | 0.7 | 24.1 µs | 40.7 µs | 56.6 µs | 99.7 µs | 258.5 µs | 609.5 µs | 1.789 ms |
 | lambert_Wm1 | -0.2 | 25.1 µs | 45.2 µs | 57.4 µs | 104.3 µs | 253.1 µs | 748.6 µs | 1.946 ms |
 | lambert_Wn | 1, 0.7 | 49.6 µs | 111.8 µs | 122.0 µs | 241.3 µs | 520.8 µs | 1.217 ms | 3.751 ms |
-| lauricella_F | 0.5, 0.3, 2.5 | 784.3 µs | 1.662 ms | 2.736 ms | 4.648 ms | 12.960 ms | 53.275 ms | 286.268 ms |
+| lauricella_F | 0.5, 0.3, 2.5 | 717.5 µs | 1.643 ms | 2.498 ms | 3.981 ms | 9.445 ms | 33.990 ms | 139.135 ms |
 | ldexp | 1.23456789, 3 | 64.8 ns | 62.1 ns | 63.1 ns | 55.4 ns | 62.3 ns | 76.0 ns | 106.1 ns |
-| legendre_chi | 2, 0.7 | 171.5 µs | 281.2 µs | 490.8 µs | 789.6 µs | 2.440 ms | 10.347 ms | 57.311 ms |
+| legendre_chi | 2, 0.7 | 135.8 µs | 265.6 µs | 413.0 µs | 767.7 µs | 2.245 ms | 9.119 ms | 55.307 ms |
 | lerch_phi | 0.3, 2, 1.4 | 51.4 µs | 1.8 µs | 1.9 µs | 1.7 µs | 2.4 µs | 2.0 µs | 2.0 µs |
 | lerch_phi (integer order) | 0.3125, -15, 0.375 | 21.8 µs | 22.8 µs | 31.4 µs | 22.9 µs | 31.3 µs | 28.0 µs | 23.0 µs |
 | lerch_phi (negative order) | 0.3125, -15, 0.375 | 21.4 µs | 26.3 µs | 25.5 µs | 31.0 µs | 31.5 µs | 21.4 µs | 35.0 µs |
 | lg | 2.345678 | 2.8 µs | 4.5 µs | 8.0 µs | 11.7 µs | 29.3 µs | 107.8 µs | 460.7 µs |
 | lgamma | 2.345 | 47.7 µs † | 78.7 µs | 125.7 µs | 195.5 µs | 683.1 µs | 4.145 ms | 20.497 ms |
-| lgammainv | 1 | 324.6 µs | 619.1 µs | 1.022 ms | 1.403 ms | 4.535 ms | 20.810 ms | 127.742 ms |
-| lgammainv_m1 | 1 | 307.6 µs | 601.8 µs | 1.135 ms | 1.372 ms | 6.842 ms | 21.455 ms | 121.395 ms |
+| lgammainv | 1 | 276.3 µs | 549.4 µs | 992.6 µs | 1.249 ms | 4.296 ms | 19.635 ms | 92.394 ms |
+| lgammainv_m1 | 1 | 277.7 µs | 550.6 µs | 1.002 ms | 1.448 ms | 5.150 ms | 18.738 ms | 97.686 ms |
 | ln | 2.345678 | 3.2 µs | 3.8 µs | 6.7 µs | 10.1 µs | 28.4 µs | 121.9 µs | 415.3 µs |
 | log | 2.345678 | 3.2 µs | 4.1 µs | 6.6 µs | 10.7 µs | 29.7 µs | 125.9 µs | 446.2 µs |
 | log10 | 2.345678 | 3.4 µs | 4.3 µs | 6.7 µs | 11.4 µs | 30.8 µs | 126.7 µs | 484.0 µs |
 | log1p | 0.7 | 3.6 µs | 6.0 µs | 9.4 µs | 17.4 µs | 43.7 µs | 124.9 µs | 450.5 µs |
 | log2 | 2.345678 | 3.1 µs | 4.6 µs | 6.7 µs | 13.2 µs | 32.2 µs | 128.2 µs | 449.3 µs |
-| logbeta | 2.3, 4.5 | 123.7 µs | 230.7 µs | 375.4 µs | 700.4 µs | 2.385 ms | 8.928 ms | 65.520 ms |
+| logbeta | 2.3, 4.5 | 109.3 µs | 213.1 µs | 346.0 µs | 577.2 µs | 3.322 ms | 11.541 ms | 55.082 ms |
 | logbeta_pdf | 0.5, 2.5, 3.5 | 98.5 µs | 188.0 µs | 330.8 µs | 563.9 µs | 2.095 ms | 9.514 ms | 65.532 ms |
-| lommel_S | 0.5, 0.7, 1.2 | 31.2 µs | 64.8 µs | 107.6 µs | 408.6 µs | 1.595 ms | 6.841 ms | 43.048 ms |
+| lommel_S | 0.5, 0.7, 1.2 | 26.4 µs | 58.2 µs | 101.8 µs | 322.7 µs | 1.980 ms | 7.244 ms | 33.956 ms |
 | mul | 0.7, 0.7 | 78.7 ns | 144.0 ns | 164.2 ns | 255.1 ns | 597.7 ns | 1.4 µs | 3.8 µs |
 | mul_long | 17, 3 | 250.1 ns | 378.3 ns | 237.7 ns | 283.4 ns | 249.3 ns | 247.7 ns | 250.4 ns |
 | mul_pow10 | 1.23456789, 3 | 104.7 ns | 136.3 ns | 115.6 ns | 131.8 ns | 154.1 ns | 192.8 ns | 317.1 ns |
@@ -3360,7 +3503,7 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | pow_int | 1.23456789, 3 | 225.6 ns | 411.3 ns | 540.3 ns | 921.5 ns | 1.9 µs | 5.3 µs | 13.4 µs |
 | pow_integer | 1.23456789, 3 | 196.1 ns | 389.6 ns | 560.9 ns | 944.0 ns | 1.9 µs | 5.0 µs | 13.2 µs |
 | productlog | 0.7 | 25.0 µs | 45.3 µs | 58.2 µs | 124.2 µs | 258.2 µs | 640.6 µs | 1.693 ms |
-| qdigamma | 0.5, 2.3 | 401.5 µs | 1.124 ms | 1.877 ms | 3.563 ms | 14.163 ms | 75.741 ms | 394.493 ms |
+| qdigamma | 0.5, 2.3 | 224.8 µs | 505.6 µs | 842.4 µs | 3.651 ms | 5.938 ms | 18.900 ms | 91.075 ms |
 | real_part | 0.7 | 17.8 ns | 20.0 ns | 21.5 ns | 25.2 ns | 32.9 ns | 41.1 ns | 85.2 ns |
 | rect | 0.7 | 27.5 ns | 28.1 ns | 24.9 ns | 25.1 ns | 27.0 ns | 26.8 ns | 25.6 ns |
 | root | 1.2345, 3 | 1.3 µs | 1.6 µs | 1.8 µs | 2.3 µs | 4.3 µs | 10.6 µs | 25.2 µs |
@@ -3378,30 +3521,30 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | sqr | 0.7 | 70.5 ns | 104.7 ns | 174.4 ns | 228.4 ns | 558.6 ns | 1.4 µs | 4.2 µs |
 | sqrt | 1.23456789 | 243.5 ns | 373.1 ns | 531.6 ns | 661.1 ns | 1.3 µs | 3.3 µs | 9.7 µs |
 | step | 0.7 | 22.4 ns | 18.2 ns | 19.6 ns | 23.7 ns | 19.4 ns | 19.5 ns | 19.0 ns |
-| struve_H | 2, 0.7 | 14.1 µs | 26.3 µs | 39.9 µs | 100.4 µs | 300.5 µs | 1.330 ms | 6.066 ms |
-| struve_L | 2, 0.7 | 15.2 µs | 25.0 µs | 46.0 µs | 108.7 µs | 339.6 µs | 1.281 ms | 6.835 ms |
+| struve_H | 2, 0.7 | 12.1 µs | 27.1 µs | 42.7 µs | 89.0 µs | 1.433 ms | 1.507 ms | 6.017 ms |
+| struve_L | 2, 0.7 | 14.5 µs | 28.4 µs | 45.1 µs | 83.9 µs | 324.7 µs | 1.490 ms | 6.265 ms |
 | sub | 0.7, 0.7 | 27.3 ns | 26.9 ns | 27.8 ns | 33.4 ns | 34.9 ns | 35.1 ns | 47.2 ns |
 | submul | 0.7, 0.7, 0.7 | 127.9 ns | 209.5 ns | 302.8 ns | 404.5 ns | 754.3 ns | 1.6 µs | 4.0 µs |
 | tan | 0.7 | 3.0 µs | 5.9 µs | 9.1 µs | 13.8 µs | 47.6 µs | 137.7 µs | 483.6 µs |
 | tanh | 0.7 | 3.3 µs | 6.3 µs | 9.0 µs | 13.8 µs | 46.6 µs | 132.9 µs | 611.6 µs |
 | tetragamma | 2.345 | 38.9 µs | 125.1 µs | 215.4 µs | 306.1 µs | 1.085 ms | 4.134 ms | 21.920 ms |
-| tetragammainv | -1 | 345.5 µs | 792.6 µs | 1.238 ms | 1.955 ms | 5.942 ms | 22.958 ms | 93.249 ms |
+| tetragammainv | -1 | 251.2 µs | 739.3 µs | 989.0 µs | 1.797 ms | 4.343 ms | 15.707 ms | 81.971 ms |
 | tri | 0.7 | 127.4 ns | 117.7 ns | 126.7 ns | 125.1 ns | 145.0 ns | 198.6 ns | 315.7 ns |
 | trigamma | 2.345 | 35.6 µs | 93.6 µs | 205.3 µs | 245.1 µs | 805.7 µs | 3.625 ms | 19.754 ms |
-| trigammainv | 1 | 449.0 µs | 904.3 µs | 1.915 ms | 2.397 ms | 9.295 ms | 24.491 ms | 123.521 ms |
+| trigammainv | 1 | 392.2 µs | 853.4 µs | 1.224 ms | 2.052 ms | 5.352 ms | 18.930 ms | 85.908 ms |
 | vercos | 0.7 | 2.2 µs | 3.6 µs | 7.8 µs | 11.4 µs | 44.4 µs | 198.9 µs | 450.5 µs |
 | versin | 0.7 | 2.2 µs | 3.8 µs | 10.2 µs | 11.7 µs | 56.0 µs | 214.0 µs | 442.7 µs |
 | zatahp | 2.3, 1.4 | 86.9 µs | 147.5 µs | 269.4 µs | 384.1 µs | 1.223 ms | 6.019 ms | 26.507 ms |
 | zatahp (integer order) | -4, 0.75 | 65.7 µs | 121.1 µs | 151.9 µs | 320.1 µs | 678.9 µs | 3.431 ms | 17.877 ms |
-| zeta | 2.345 | 192.2 µs | 254.5 µs | 473.0 µs | 941.3 µs | 3.368 ms | 17.274 ms | 101.984 ms |
-| zeta_pair | 2.345 | 296.9 µs | 448.2 µs | 723.1 µs | 1.242 ms | 6.077 ms | 26.441 ms | 128.440 ms |
+| zeta | 2.345 | 78.9 µs | 90.4 µs | 126.3 µs | 207.2 µs | 606.0 µs | 1.934 ms | 4.856 ms |
+| zeta_pair | 2.345 | 212.5 µs | 180.2 µs | 273.1 µs | 419.5 µs | 1.200 ms | 3.496 ms | 9.148 ms |
 | zetah | 2.3, 1.4 | 59.3 µs | 98.2 µs | 150.5 µs | 239.0 µs | 634.4 µs | 3.023 ms | 12.413 ms |
-| zetainv | 2 | 2.915 ms | 5.414 ms | 8.491 ms | 14.185 ms | 47.226 ms | 206.204 ms | 1.169 s |
-| zetainvn | 0, 1 | 6.572 ms | 19.620 ms | 35.929 ms | 64.621 ms | 236.117 ms | 1.153 s | 5.260 s |
-| zetap | 2.345 | 285.0 µs | 394.1 µs | 656.5 µs | 1.397 ms | 5.171 ms | 22.277 ms | 130.970 ms |
-| zetapinv | -1 | 8.727 ms | 14.196 ms | 18.865 ms | 33.457 ms | 103.460 ms | 476.858 ms | 2.354 s |
+| zetainv | 2 | 1.458 ms | 1.725 ms | 2.180 ms | 3.122 ms | 8.521 ms | 12.681 ms | 32.847 ms |
+| zetainvn | 0, 1 | 1.303 ms | 1.243 ms | 2.286 ms | 2.634 ms | 6.777 ms | 17.733 ms | 62.136 ms |
+| zetap | 2.345 | 165.5 µs | 136.8 µs | 254.1 µs | 352.7 µs | 969.6 µs | 2.760 ms | 9.344 ms |
+| zetapinv | -1 | 6.600 ms | 6.653 ms | 9.011 ms | 10.308 ms | 18.868 ms | 33.587 ms | 106.499 ms |
 
-### number / multi-precision complex floating point
+### Floating point complex
 
 | Operation | Inputs | 256 bits | 512 bits | 768 bits | 1024 bits | 2048 bits | 4096 bits | 8192 bits |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -3418,10 +3561,10 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | add | 0.7+0.125i, 0.7+0.125i | 106.4 ns | 124.4 ns | 132.7 ns | 130.2 ns | 133.8 ns | 150.9 ns | 190.0 ns |
 | add_long | 17+0.125i, 3 | 342.6 ns | 324.8 ns | 325.4 ns | 442.3 ns | 324.9 ns | 388.1 ns | 310.0 ns |
 | addmul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 452.0 ns | 658.9 ns | 824.9 ns | 907.0 ns | 1.4 µs | 3.1 µs | 10.5 µs |
-| appell_F1 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 0.8+0.125i, 2.5+<br/>0.125i, 0.2+0.125i, 0.3+0.125i</span> | 3.260 ms | 7.624 ms | 14.973 ms | 27.203 ms | 71.882 ms | 324.967 ms | 1.977 s |
-| appell_F2 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 0.8+0.125i, 2.5+<br/>0.125i, 2.6+0.125i, 0.125+0.125i, 0.0625</span> | 4.678 ms | 10.193 ms | 17.553 ms | 29.560 ms | 79.705 ms | 343.316 ms | 1.984 s |
-| appell_F3 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.6+0.125i, 0.7+0.125i, 0.8+<br/>0.125i, 2.5+0.125i, 0.2+0.125i, 0.3</span> | 5.166 ms | 10.253 ms | 18.751 ms | 36.979 ms | 89.253 ms | 370.458 ms | 2.286 s |
-| appell_F4 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 2.5+0.125i, 2.6+<br/>0.125i, 0.025+0.125i, 0.04</span> | 4.578 ms | 10.870 ms | 19.311 ms | 32.343 ms | 98.150 ms | 523.195 ms | 2.868 s |
+| appell_F1 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 0.8+0.125i, 2.5+<br/>0.125i, 0.2+0.125i, 0.3+0.125i</span> | 2.646 ms | 5.479 ms | 11.182 ms | 7.160 ms | 9.634 ms | 18.660 ms | 52.192 ms |
+| appell_F2 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 0.8+0.125i, 2.5+<br/>0.125i, 2.6+0.125i, 0.125+0.125i, 0.0625</span> | 4.080 ms | 8.010 ms | 13.633 ms | 12.387 ms | 15.939 ms | 30.549 ms | 86.075 ms |
+| appell_F3 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.6+0.125i, 0.7+0.125i, 0.8+<br/>0.125i, 2.5+0.125i, 0.2+0.125i, 0.3</span> | 4.581 ms | 9.152 ms | 14.284 ms | 12.296 ms | 16.631 ms | 35.283 ms | 114.250 ms |
+| appell_F4 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 2.5+0.125i, 2.6+<br/>0.125i, 0.025+0.125i, 0.04</span> | 4.010 ms | 8.498 ms | 15.495 ms | 11.378 ms | 16.494 ms | 32.588 ms | 92.150 ms |
 | arccovercos | 0.5+0.125i | 9.9 µs | 21.2 µs | 29.3 µs | 48.2 µs | 112.4 µs | 456.4 µs | 1.407 ms |
 | arccoversin | 0.5+0.125i | 9.8 µs | 17.7 µs | 26.9 µs | 36.0 µs | 95.3 µs | 409.7 µs | 1.760 ms |
 | archacovercos | 0.5+0.125i | 24.8 µs | 42.7 µs | 69.7 µs | 86.1 µs | 187.8 µs | 666.6 µs | 2.483 ms |
@@ -3442,7 +3585,7 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | bessel_J | 2, 0.7+0.125i | 59.3 µs | 116.9 µs | 166.2 µs | 355.4 µs | 899.5 µs | 3.919 ms | 97.907 ms |
 | bessel_K | 2, 0.7+0.125i | 192.1 µs | 360.9 µs | 520.2 µs | 878.4 µs | 2.668 ms | 11.255 ms | 57.032 ms |
 | bessel_Y | 2, 0.7+0.125i | 169.7 µs | 340.1 µs | 541.7 µs | 827.4 µs | 2.767 ms | 11.454 ms | 57.196 ms |
-| beta | 2.3+0.125i, 4.5+0.125i | 453.0 µs | 768.0 µs | 1.130 ms | 2.070 ms | 6.022 ms | 24.549 ms | 126.743 ms |
+| beta | 2.3+0.125i, 4.5+0.125i | 368.8 µs | 957.6 µs | 1.176 ms | 1.942 ms | 6.138 ms | 25.471 ms | 126.328 ms |
 | beta_pdf | 0.5+0.125i, 2.5+0.125i, 3.5+0.125i | 487.0 µs | 861.9 µs | 1.346 ms | 2.131 ms | 5.252 ms | 20.364 ms | 83.967 ms |
 | binomial | 5+0.125i, 2+0.125i | 62.4 µs | 72.2 µs | 68.2 µs | 81.3 µs | 94.3 µs | 183.1 µs | 360.7 µs |
 | ceil | 0.7+0.125i | 66.7 ns | 68.1 ns | 75.0 ns | 66.1 ns | 102.7 ns | 68.5 ns | 65.8 ns |
@@ -3462,10 +3605,10 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | covercos | 0.7+0.125i | 6.0 µs | 10.1 µs | 17.0 µs | 26.6 µs | 72.7 µs | 202.6 µs | 633.9 µs |
 | coversin | 0.7+0.125i | 5.9 µs | 11.6 µs | 16.3 µs | 25.3 µs | 85.7 µs | 202.6 µs | 631.6 µs |
 | cubrt | 0.7+0.125i | 35.7 µs | 57.6 µs | 101.1 µs | 153.8 µs | 483.9 µs | 1.445 ms | 4.925 ms |
-| digamma | 2.345+0.125i | 141.2 µs | 315.3 µs | 689.5 µs | 673.1 µs | 2.364 ms | 8.788 ms | 139.834 ms |
-| digammainv | 1+0.125i | 6.495 ms | 7.727 ms | 9.372 ms | 11.431 ms | 23.444 ms | 65.887 ms | 789.737 ms |
+| digamma | 2.345+0.125i | 167.9 µs | 280.8 µs | 595.7 µs | 547.5 µs | 1.583 ms | 5.938 ms | 29.822 ms |
+| digammainv | 1+0.125i | 6.010 ms | 7.936 ms | 8.590 ms | 9.855 ms | 14.827 ms | 44.482 ms | 148.273 ms |
 | dilog | 0.7+0.125i | 56.3 µs | 99.3 µs | 195.2 µs | 304.5 µs | 1.246 ms | 5.461 ms | 20.803 ms |
-| diloginv | 0.5+0.125i | 3.105 ms | 4.799 ms | 5.916 ms | 7.359 ms | 15.143 ms | 38.823 ms | 190.183 ms |
+| diloginv | 0.5+0.125i | 2.252 ms | 2.800 ms | 3.417 ms | 4.055 ms | 8.106 ms | 32.520 ms | 178.930 ms |
 | div | 0.7+0.125i, 0.7+0.125i | 725.0 ns | 805.9 ns | 778.9 ns | 1.3 µs | 5.3 µs | 14.1 µs † | 52.2 µs |
 | erf | 0.7+0.125i | 41.4 µs | 78.7 µs | 197.3 µs | 354.0 µs | 1.114 ms | 5.025 ms | 25.066 ms |
 | erfc | 0.7+0.125i | 40.9 µs | 77.8 µs | 197.5 µs | 331.5 µs | 1.157 ms | 4.976 ms | 22.615 ms |
@@ -3475,15 +3618,15 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | exp10 | 0.7+0.125i | 17.4 µs | 25.5 µs | 47.2 µs | 66.9 µs | 189.6 µs | 568.5 µs | 1.644 ms |
 | exp2 | 0.7+0.125i | 16.2 µs | 25.1 µs | 43.1 µs | 63.5 µs | 200.2 µs | 568.1 µs | 1.764 ms |
 | expm1 | 0.7+0.125i | 6.8 µs | 10.6 µs | 16.3 µs | 21.9 µs | 66.8 µs | 163.4 µs | 468.3 µs |
-| factorialinv | 2+0.125i | 2.053 ms | 3.023 ms | 4.195 ms | 5.937 ms | 22.179 ms | 81.190 ms | 409.371 ms |
+| factorialinv | 2+0.125i | 1.859 ms | 3.023 ms | 3.800 ms | 5.812 ms | 16.132 ms | 63.299 ms | 291.512 ms |
 | floor | 0.7+0.125i | 60.2 ns | 58.2 ns | 64.5 ns | 56.1 ns | 66.2 ns | 76.7 ns | 57.3 ns |
 | gamma | 2.345+0.125i | 140.1 µs | 246.8 µs | 432.9 µs | 655.4 µs | 2.602 ms | 9.980 ms | 49.570 ms |
-| gammainc_P | 2.3+0.125i, 1.4+0.125i | 332.4 µs | 597.8 µs | 1.122 ms | 1.959 ms | 6.534 ms | 27.886 ms | 134.981 ms |
-| gammainc_Q | 2.3+0.125i, 1.4+0.125i | 332.1 µs | 584.5 µs | 1.125 ms | 1.933 ms | 6.341 ms | 27.995 ms | 126.434 ms |
-| gammainc_lower | 2.3+0.125i, 1.4+0.125i | 161.4 µs | 306.5 µs | 684.7 µs | 990.2 µs | 4.309 ms | 34.803 ms | 154.179 ms |
-| gammainc_upper | 2.3+0.125i, 1.4+0.125i | 353.4 µs | 592.0 µs | 1.351 ms | 1.669 ms | 7.078 ms | 27.463 ms | 125.571 ms |
-| gammainv | 9.5+0.125i | 2.000 ms | 2.657 ms | 4.708 ms | 6.512 ms | 20.848 ms | 92.469 ms | 429.114 ms |
-| gammainv_m1 | 2+0.125i | 1.885 ms | 2.940 ms | 5.203 ms | 6.425 ms | 23.208 ms | 95.267 ms | 374.727 ms |
+| gammainc_P | 2.3+0.125i, 1.4+0.125i | 334.8 µs | 681.5 µs | 1.021 ms | 1.703 ms | 7.235 ms | 32.389 ms | 122.929 ms |
+| gammainc_Q | 2.3+0.125i, 1.4+0.125i | 438.0 µs | 671.6 µs | 1.038 ms | 1.870 ms | 5.811 ms | 25.022 ms | 137.130 ms |
+| gammainc_lower | 2.3+0.125i, 1.4+0.125i | 309.4 µs | 338.7 µs | 560.8 µs | 1.293 ms | 3.528 ms | 32.557 ms | 177.451 ms |
+| gammainc_upper | 2.3+0.125i, 1.4+0.125i | 316.1 µs | 662.8 µs | 1.067 ms | 1.674 ms | 5.892 ms | 26.258 ms | 122.215 ms |
+| gammainv | 9.5+0.125i | 1.812 ms | 2.797 ms | 3.738 ms | 5.337 ms | 16.128 ms | 66.573 ms | 302.136 ms |
+| gammainv_m1 | 2+0.125i | 1.912 ms | 2.752 ms | 3.294 ms | 5.166 ms | 15.321 ms | 59.597 ms | 341.961 ms |
 | hacovercos | 0.7+0.125i | 5.1 µs | 9.8 µs | 14.9 µs | 22.1 µs | 72.4 µs | 210.8 µs | 834.6 µs |
 | hacoversin | 0.7+0.125i | 5.2 µs | 10.0 µs | 17.7 µs | 21.7 µs | 73.0 µs | 216.2 µs | 585.5 µs |
 | harmonic_poly | 2, 0.7+0.125i | 6.2 µs | 6.4 µs | 6.8 µs | 8.1 µs | 10.4 µs | 15.7 µs | 27.5 µs |
@@ -3494,37 +3637,37 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | hypot | 0.7+0.125i, 1.2+0.125i | 1.6 µs | 2.1 µs | 1.9 µs | 1.9 µs | 3.7 µs | 7.8 µs | 33.6 µs |
 | imag_part | 0.7+0.125i | 67.2 ns | 68.2 ns | 73.9 ns | 72.9 ns | 72.8 ns | 73.1 ns | 67.0 ns |
 | inv | 0.7+0.125i | 958.7 ns | 1.1 µs | 1.5 µs | 1.9 µs | 4.0 µs | 10.2 µs | 30.8 µs |
-| invE1 | 0.25+0.125i | 505.9 µs | 1.123 ms | 2.394 ms | 4.588 ms | 19.549 ms | 93.099 ms | 528.018 ms |
-| invEi | 1+0.125i | 357.6 µs | 850.1 µs | 1.775 ms | 3.402 ms | 11.225 ms | 71.368 ms | 358.114 ms |
-| invLi | 1+0.125i | 423.0 µs | 959.6 µs | 1.913 ms | 3.081 ms | 13.046 ms | 73.307 ms | 368.460 ms |
-| invsinc | 0.5+0.125i | 2.602 ms | 4.456 ms | 7.196 ms | 12.089 ms | 36.985 ms | 97.676 ms | 415.482 ms |
-| invzetah_a | 1+0.125i, 2 | 16.881 ms | 28.349 ms | 41.383 ms | 40.125 ms | 91.289 ms | 226.645 ms | 1.981 s |
-| invzetah_s | 1+0.125i, 1.5 | 46.998 ms | 65.137 ms | 95.474 ms | 99.165 ms | 302.503 ms | 975.796 ms | 4.349 s |
+| invE1 | 0.25+0.125i | 306.4 µs | 553.5 µs | 668.6 µs | 1.006 ms | 3.250 ms | 18.626 ms | 69.227 ms |
+| invEi | 1+0.125i | 248.0 µs | 479.9 µs | 664.3 µs | 992.3 µs | 3.072 ms | 13.711 ms | 58.052 ms |
+| invLi | 1+0.125i | 260.9 µs | 522.1 µs | 671.3 µs | 1.038 ms | 3.273 ms | 12.986 ms | 66.945 ms |
+| invsinc | 0.5+0.125i | 1.544 ms | 2.532 ms | 3.185 ms | 5.199 ms | 14.237 ms | 47.666 ms | 224.851 ms |
+| invzetah_a | 1+0.125i, 2 | 9.819 ms | 15.317 ms | 18.228 ms | 19.711 ms | 36.304 ms | 104.575 ms | 462.379 ms |
+| invzetah_s | 1+0.125i, 1.5 | 9.227 ms | 10.761 ms | 10.507 ms | 14.039 ms | 23.236 ms | 58.710 ms | 145.407 ms |
 | lambert_S | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.25+0.125i, 1.25+0.125i, 1,<br/> -1, inf</span> | 175.5 µs | 297.7 µs | 567.3 µs | 770.3 µs | 1.872 ms | 6.521 ms | 25.997 ms |
 | lambert_S (constant base) | -1+0.125i, 1, 1+0.125i, 1, -1, 1000 | 8.0 µs | 9.6 µs | 9.9 µs | 11.4 µs | 9.6 µs | 10.3 µs | 11.4 µs |
-| lambert_S (finite section) | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">-1+0.125i, 0.7+0.125i, 1+0.125i, 1, -1, <br/>1000</span> | 405.0 µs | 989.8 µs | 1.598 ms | 2.600 ms | 8.226 ms | 30.002 ms | 118.857 ms |
-| lambert_S (unit-circle base) | 0.001 | 11.856 ms | 28.525 ms | 59.087 ms | 84.689 ms | 227.268 ms | 689.117 ms | 2.405 s |
+| lambert_S (finite section) | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">-1+0.125i, 0.7+0.125i, 1+0.125i, 1, -1, <br/>1000</span> | 599.5 µs | 1.036 ms | 1.589 ms | 2.569 ms | 8.834 ms | 29.458 ms | 115.415 ms |
+| lambert_S (unit-circle base) | 0.001 | 4.742 ms | 6.374 ms | 8.117 ms | 11.189 ms | 24.304 ms | 56.502 ms | 158.372 ms |
 | lambert_W0 | 0.7+0.125i | 42.5 µs | 115.7 µs | 103.3 µs | 217.7 µs | 487.2 µs | 1.194 ms | 3.598 ms |
 | lambert_Wm1 | -0.2+0.125i | 40.3 µs | 110.3 µs | 123.4 µs | 243.1 µs | 489.4 µs | 1.299 ms | 4.737 ms |
 | lambert_Wn | 1, 0.7+0.125i | 48.2 µs | 141.2 µs | 131.8 µs | 254.2 µs | 524.6 µs | 1.449 ms | 5.823 ms |
-| lauricella_F | 0.5+0.125i, 0.3+0.125i, 2.5+0.125i | 2.377 ms | 5.412 ms | 10.736 ms | 18.395 ms | 59.397 ms | 287.723 ms | 1.693 s |
+| lauricella_F | 0.5+0.125i, 0.3+0.125i, 2.5+0.125i | 2.386 ms | 5.522 ms | 9.361 ms | 10.817 ms | 41.358 ms | 123.335 ms | 505.037 ms |
 | ldexp | 1.23456789+0.125i, 3 | 540.6 ns | 521.0 ns | 612.4 ns | 575.5 ns | 671.9 ns | 796.1 ns | 1.1 µs |
-| legendre_chi | 2, 0.7+0.125i | 306.4 µs | 429.4 µs | 941.7 µs | 1.494 ms | 4.957 ms | 26.391 ms | 223.533 ms |
+| legendre_chi | 2, 0.7+0.125i | 365.6 µs | 547.4 µs | 814.4 µs | 1.263 ms | 5.160 ms | 27.973 ms | 204.939 ms |
 | lerch_phi | 0.3+0.125i, 2+0.125i, 1.4+0.125i | 162.4 µs | 2.0 µs | 1.9 µs | 2.0 µs | 2.4 µs | 2.2 µs | 5.1 µs |
 | lerch_phi (integer order) | 0.3125+0.125i, -15, 0.375+0.125i | 42.6 µs | 44.4 µs | 44.3 µs | 43.1 µs | 49.4 µs | 43.7 µs | 67.8 µs |
 | lerch_phi (negative order) | 0.3125+0.125i, -15+0.125i, 0.375+0.125i | 170.0 µs | 2.0 µs | 1.9 µs | 2.0 µs | 1.9 µs | 2.2 µs | 3.0 µs |
 | lg | 2.345678+0.125i | 9.5 µs | 15.4 µs | 25.3 µs | 45.5 µs | 136.3 µs | 494.2 µs | 1.254 ms |
 | lgamma | 2.345+0.125i | 147.9 µs | 235.4 µs | 383.2 µs | 675.1 µs | 2.466 ms | 10.104 ms | 42.906 ms |
-| lgammainv | 1+0.125i | 2.137 ms | 3.090 ms | 3.776 ms | 5.710 ms | 23.346 ms | 92.892 ms | 364.776 ms |
-| lgammainv_m1 | 1+0.125i | 2.205 ms | 2.645 ms | 3.510 ms | 6.898 ms | 21.523 ms | 89.721 ms | 424.214 ms |
+| lgammainv | 1+0.125i | 2.540 ms | 2.871 ms | 3.506 ms | 5.187 ms | 18.390 ms | 67.991 ms | 327.278 ms |
+| lgammainv_m1 | 1+0.125i | 2.202 ms | 2.880 ms | 3.499 ms | 5.459 ms | 18.504 ms | 61.158 ms | 325.716 ms |
 | ln | 2.345678+0.125i | 10.6 µs | 13.8 µs | 30.3 µs | 43.1 µs | 125.8 µs | 407.9 µs | 1.186 ms |
 | log | 2.345678+0.125i | 10.1 µs | 17.3 µs | 23.5 µs | 44.4 µs | 124.8 µs | 417.8 µs | 1.198 ms |
 | log10 | 2.345678+0.125i | 8.9 µs | 17.7 µs | 26.1 µs | 36.0 µs | 124.4 µs | 412.8 µs | 1.243 ms |
 | log1p | 0.7+0.125i | 12.2 µs | 26.2 µs | 31.6 µs | 60.5 µs | 132.3 µs | 416.6 µs | 1.419 ms |
 | log2 | 2.345678+0.125i | 10.9 µs | 15.9 µs | 26.5 µs | 48.3 µs | 128.2 µs | 419.4 µs | 1.635 ms |
-| logbeta | 2.3+0.125i, 4.5+0.125i | 425.6 µs | 723.4 µs | 1.138 ms | 1.876 ms | 6.523 ms | 23.492 ms | 105.629 ms |
+| logbeta | 2.3+0.125i, 4.5+0.125i | 500.4 µs | 722.6 µs | 1.096 ms | 1.594 ms | 6.247 ms | 23.358 ms | 123.138 ms |
 | logbeta_pdf | 0.5+0.125i, 2.5+0.125i, 3.5+0.125i | 515.9 µs | 886.2 µs | 1.211 ms | 2.010 ms | 5.487 ms | 19.319 ms | 82.688 ms |
-| lommel_S | 0.5+0.125i, 0.7+0.125i, 1.2+0.125i | 280.7 µs | 604.0 µs | 1.037 ms | 1.860 ms | 7.205 ms | 30.396 ms | 308.401 ms |
+| lommel_S | 0.5+0.125i, 0.7+0.125i, 1.2+0.125i | 291.4 µs | 523.4 µs | 967.9 µs | 1.705 ms | 7.242 ms | 28.262 ms | 315.530 ms |
 | mul | 0.7+0.125i, 0.7+0.125i | 361.8 ns | 440.4 ns | 496.3 ns | 685.6 ns | 1.4 µs | 3.0 µs | 14.7 µs † |
 | mul_long | 17+0.125i, 3 | 507.9 ns | 438.8 ns | 490.2 ns | 480.8 ns | 459.9 ns | 505.2 ns | 497.6 ns |
 | mul_pow10 | 1.23456789+0.125i, 3 | 291.6 ns | 260.6 ns | 269.6 ns | 294.2 ns | 348.0 ns | 424.0 ns | 568.0 ns |
@@ -3534,7 +3677,7 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | normal_logpdfinv | -2+0.125i | 1.5 µs | 2.6 µs | 2.6 µs | 3.5 µs | 5.8 µs | 16.1 µs | 46.2 µs |
 | normal_pdf | 0.7+0.125i | 7.6 µs | 16.4 µs | 21.0 µs | 35.2 µs | 98.7 µs | 266.6 µs | 2.041 ms |
 | normal_pdfinv | 0.125+0.125i | 2.8 µs | 3.8 µs | 4.7 µs | 5.3 µs | 9.2 µs | 19.3 µs | 53.2 µs |
-| polygamma | 3, 2.345+0.125i | 173.0 µs | 395.7 µs | 672.5 µs | 971.7 µs | 4.485 ms | 23.602 ms | 197.031 ms |
+| polygamma | 3, 2.345+0.125i | 149.6 µs | 360.9 µs | 711.3 µs | 928.2 µs | 2.798 ms | 10.717 ms | 60.247 ms |
 | polylog | 2, 0.7+0.125i | 51.9 µs | 109.5 µs | 176.9 µs | 300.5 µs | 1.081 ms | 4.843 ms | 22.443 ms |
 | polylog1 | 0.7+0.125i | 9.7 µs | 16.4 µs | 25.8 µs | 38.3 µs | 116.7 µs | 400.9 µs | 1.249 ms |
 | polylog1inv | 0.5+0.125i | 6.3 µs | 10.2 µs | 15.4 µs | 19.3 µs | 27.3 µs | 63.6 µs | 189.7 µs |
@@ -3543,7 +3686,7 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | pow_int | 1.23456789+0.125i, 3 | 1.0 µs | 1.2 µs | 1.5 µs | 2.1 µs | 4.8 µs | 10.9 µs | 31.4 µs |
 | pow_integer | 1.23456789+0.125i, 3 | 962.7 ns | 1.6 µs | 1.5 µs | 2.1 µs | 4.6 µs | 10.3 µs | 30.7 µs |
 | productlog | 0.7+0.125i | 39.9 µs | 93.0 µs | 107.1 µs | 226.9 µs | 520.8 µs | 1.759 ms | 3.720 ms |
-| qdigamma | 0.5+0.125i, 2.3+0.125i | 3.671 ms | 6.825 ms | 12.593 ms | 22.753 ms | 93.016 ms | 454.397 ms | 2.586 s |
+| qdigamma | 0.5+0.125i, 2.3+0.125i | 2.033 ms | 3.957 ms | 7.139 ms | 10.426 ms | 31.402 ms | 97.455 ms | 466.186 ms |
 | real_part | 0.7+0.125i | 76.5 ns | 70.3 ns | 70.0 ns | 81.8 ns | 88.2 ns | 97.4 ns | 175.2 ns |
 | rect | 0.7 | 124.9 ns | 105.7 ns | 103.6 ns | 122.6 ns | 128.4 ns | 137.5 ns | 166.3 ns |
 | root | 1.2345+0.125i, 3 | 44.3 µs | 62.6 µs | 104.2 µs | 191.4 µs | 494.2 µs | 1.506 ms | 5.048 ms |
@@ -3561,28 +3704,28 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 | sqr | 0.7+0.125i | 322.6 ns | 424.0 ns | 448.8 ns | 438.7 ns | 1.2 µs | 2.0 µs | 5.9 µs |
 | sqrt | 1.23456789+0.125i | 1.3 µs | 1.5 µs | 2.2 µs | 2.6 µs | 6.1 µs | 14.2 µs | 42.2 µs |
 | step | 0.7 | 115.8 ns | 115.3 ns | 109.8 ns | 118.3 ns | 114.0 ns | 156.4 ns | 115.1 ns |
-| struve_H | 2, 0.7+0.125i | 84.0 µs | 176.2 µs | 225.6 µs | 338.5 µs | 1.047 ms | 6.117 ms | 106.489 ms |
-| struve_L | 2, 0.7+0.125i | 85.1 µs | 176.7 µs | 226.7 µs | 330.2 µs | 1.085 ms | 4.217 ms | 119.865 ms |
+| struve_H | 2, 0.7+0.125i | 81.2 µs | 130.8 µs | 199.7 µs | 289.3 µs | 1.054 ms | 3.702 ms | 131.750 ms |
+| struve_L | 2, 0.7+0.125i | 85.7 µs | 134.6 µs | 200.2 µs | 327.4 µs | 1.057 ms | 3.733 ms | 118.530 ms |
 | sub | 0.7+0.125i, 0.7+0.125i | 89.6 ns | 117.2 ns | 119.3 ns | 101.0 ns | 98.8 ns | 123.7 ns | 115.6 ns |
 | submul | 0.7+0.125i, 0.7+0.125i, 0.7+0.125i | 495.8 ns | 550.2 ns | 763.1 ns | 750.3 ns | 1.3 µs | 3.8 µs | 15.9 µs |
 | tan | 0.7+0.125i | 7.3 µs | 12.9 µs | 20.7 µs | 24.6 µs | 80.5 µs | 282.2 µs | 812.4 µs |
 | tanh | 0.7+0.125i | 7.4 µs | 15.4 µs | 20.5 µs | 27.4 µs | 88.3 µs | 206.9 µs | 794.0 µs |
-| tetragamma | 2.345+0.125i | 186.3 µs | 472.1 µs | 838.1 µs | 983.4 µs | 4.682 ms | 21.223 ms | 222.986 ms |
-| tetragammainv | -1+0.125i | 8.186 ms | 11.470 ms | 11.995 ms | 14.061 ms | 36.871 ms | 155.684 ms | 1.509 s |
+| tetragamma | 2.345+0.125i | 159.9 µs | 375.9 µs | 778.4 µs | 1.006 ms | 2.261 ms | 8.468 ms | 61.065 ms |
+| tetragammainv | -1+0.125i | 6.868 ms | 9.304 ms | 11.557 ms | 14.075 ms | 22.240 ms | 55.539 ms | 262.156 ms |
 | tri | 0.7 | 223.8 ns | 228.2 ns | 198.5 ns | 219.7 ns | 252.1 ns | 304.3 ns | 497.9 ns |
-| trigamma | 2.345+0.125i | 176.3 µs | 399.0 µs | 989.6 µs | 754.6 µs | 3.031 ms | 14.003 ms | 155.870 ms |
-| trigammainv | 1+0.125i | 7.756 ms | 11.000 ms | 10.205 ms | 12.210 ms | 28.918 ms | 113.901 ms | 918.758 ms |
+| trigamma | 2.345+0.125i | 138.5 µs | 332.9 µs | 641.2 µs | 772.1 µs | 2.119 ms | 7.528 ms | 34.858 ms |
+| trigammainv | 1+0.125i | 6.374 ms | 8.889 ms | 11.005 ms | 10.184 ms | 22.106 ms | 47.478 ms | 205.542 ms |
 | vercos | 0.7+0.125i | 5.9 µs | 13.6 µs | 17.0 µs | 23.3 µs | 67.7 µs | 181.0 µs | 627.1 µs |
 | versin | 0.7+0.125i | 5.7 µs | 12.3 µs | 16.7 µs | 21.3 µs | 67.9 µs | 194.5 µs | 579.5 µs |
-| zatahp | 2.3+0.125i, 1.4+0.125i | 466.5 µs | 761.7 µs | 2.575 ms | 3.270 ms | 16.815 ms | 83.592 ms | 469.904 ms |
-| zatahp (integer order) | -4, 0.75+0.125i | 263.1 µs | 587.0 µs | 1.305 ms | 1.707 ms | 9.750 ms | 40.286 ms | 181.925 ms |
-| zeta | 2.345+0.125i | 315.2 µs | 500.2 µs | 1.059 ms | 1.830 ms | 7.142 ms | 37.383 ms | 236.340 ms |
-| zeta_pair | 2.345+0.125i | 500.7 µs | 805.3 µs | 1.565 ms | 2.596 ms | 9.951 ms | 51.386 ms | 293.826 ms |
-| zetah | 2.3+0.125i, 1.4+0.125i | 210.0 µs | 452.9 µs | 1.135 ms | 1.536 ms | 8.156 ms | 33.896 ms | 201.320 ms |
-| zetainv | 2+0.125i | 27.284 ms | 39.602 ms | 48.514 ms | 71.980 ms | 166.734 ms | 693.829 ms | 3.230 s |
-| zetainvn | 0, 1 | 6.185 ms | 16.262 ms | 40.394 ms | 59.719 ms | 217.960 ms | 1.149 s | 5.059 s |
-| zetap | 2.345+0.125i | 524.5 µs | 721.4 µs | 1.513 ms | 2.350 ms | 10.022 ms | 49.374 ms | 293.548 ms |
-| zetapinv | -1+0.125i | 85.654 ms | 119.521 ms | 133.498 ms | 181.266 ms | 382.959 ms | 1.363 s | 5.448 s |
+| zatahp | 2.3+0.125i, 1.4+0.125i | 570.7 µs | 723.3 µs | 1.197 ms | 1.784 ms | 6.462 ms | 18.943 ms | 78.215 ms |
+| zatahp (integer order) | -4, 0.75+0.125i | 348.7 µs | 454.2 µs | 574.7 µs | 1.267 ms | 3.179 ms | 9.571 ms | 47.788 ms |
+| zeta | 2.345+0.125i | 259.7 µs | 221.2 µs | 326.3 µs | 520.4 µs | 1.660 ms | 6.076 ms | 32.307 ms |
+| zeta_pair | 2.345+0.125i | 350.9 µs | 384.5 µs | 735.7 µs | 680.4 µs | 2.895 ms | 7.389 ms | 21.286 ms |
+| zetah | 2.3+0.125i, 1.4+0.125i | 178.3 µs | 282.8 µs | 457.8 µs | 789.8 µs | 2.758 ms | 9.879 ms | 48.234 ms |
+| zetainv | 2+0.125i | 12.672 ms | 12.030 ms | 14.742 ms | 14.353 ms | 20.715 ms | 32.862 ms | 73.521 ms |
+| zetainvn | 0, 1 | 1.415 ms | 1.402 ms | 2.499 ms | 2.864 ms | 6.732 ms | 17.333 ms | 52.766 ms |
+| zetap | 2.345+0.125i | 366.5 µs | 297.8 µs | 450.1 µs | 727.7 µs | 2.278 ms | 6.404 ms | 21.279 ms |
+| zetapinv | -1+0.125i | 32.441 ms | 34.458 ms | 36.459 ms | 34.054 ms | 55.612 ms | 73.372 ms | 141.952 ms |
 
 ### number / unrestricted integer
 
@@ -4139,13 +4282,13 @@ These comparisons use the latest completed observation for each case from run 45
 | tanh | 0.7 | 2048 bits | 46.6 µs | 59.2 µs | 0.788× | 458 | 7/7 | MPFR 4.2.2; direct |
 | tanh | 0.7 | 4096 bits | 132.9 µs | 213.7 µs | 0.622× | 458 | 7/7 | MPFR 4.2.2; direct |
 | tanh | 0.7 | 8192 bits | 611.6 µs | 659.1 µs | 0.928× | 458 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 256 bits | 192.2 µs | 1.163 ms | 0.165× | 478 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 512 bits | 254.5 µs | 4.391 ms | 0.058× | 478 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 768 bits | 473.0 µs | 10.354 ms | 0.046× | 478 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 1024 bits | 941.3 µs | 25.293 ms | 0.037× | 478 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 2048 bits | 3.368 ms | 136.366 ms | 0.025× | 478 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 4096 bits | 17.274 ms | 950.919 ms | 0.018× | 478 | 7/7 | MPFR 4.2.2; direct |
-| zeta | 2.345 | 8192 bits | 101.984 ms | 5.491 s | 0.019× | 478 | 7/7 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 256 bits | 78.9 µs | 948.3 µs | 0.083× | 598 | 31/31 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 512 bits | 90.4 µs | 4.070 ms | 0.022× | 599 | 31/31 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 768 bits | 126.3 µs | 8.928 ms | 0.014× | 588 | 31/31 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 1024 bits | 207.2 µs | 21.261 ms | 0.010× | 600 | 31/31 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 2048 bits | 606.0 µs | 132.855 ms | 0.005× | 601 | 7/7 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 4096 bits | 1.934 ms | 867.349 ms | 0.002× | 602 | 7/7 | MPFR 4.2.2; direct |
+| zeta | 2.345 | 8192 bits | 4.856 ms | 6.029 s | 0.001× | 603 | 7/7 | MPFR 4.2.2; direct |
 
 ### Native Number complex compared with MPC
 
@@ -4422,7 +4565,9 @@ These comparisons use the latest completed observation for each case from run 45
 
 ### Comparison run provenance
 
-Each row above uses both timings from its stated run. Source fingerprints identify the builds measured; older observations remain historical evidence, not a claim about unmeasured builds.
+Reference pairs use both timings from their stated run. Source fingerprints also include newer native-only refreshes;
+an em dash marks a run without a reference worker. Older observations remain historical evidence, not a claim about
+unmeasured builds.
 
 | Run | Started (UTC) | MARS library SHA-256 | MARS worker SHA-256 | Reference worker SHA-256 |
 |---:|---|---|---|---|
@@ -4439,8 +4584,45 @@ Each row above uses both timings from its stated run. Source fingerprints identi
 | 470 | 2026-12-31T17:10:13.623Z | `05eee170a354e03e5c74495278210d7769ffdc0ef4e768012eb9f8605b812ce3` | `078632011eb67b8c67614d68404a4a0274af9a5ec1565666a3bb3e30a8214af8` | `8333e2c710d1dba4920d889f277ecddfbaa56a496a861697d85133aef2fef20c` |
 | 471 | 2026-12-31T17:10:16.826Z | `05eee170a354e03e5c74495278210d7769ffdc0ef4e768012eb9f8605b812ce3` | `078632011eb67b8c67614d68404a4a0274af9a5ec1565666a3bb3e30a8214af8` | `8333e2c710d1dba4920d889f277ecddfbaa56a496a861697d85133aef2fef20c` |
 | 474 | 2026-12-31T17:10:47.150Z | `05eee170a354e03e5c74495278210d7769ffdc0ef4e768012eb9f8605b812ce3` | `078632011eb67b8c67614d68404a4a0274af9a5ec1565666a3bb3e30a8214af8` | `8333e2c710d1dba4920d889f277ecddfbaa56a496a861697d85133aef2fef20c` |
-| 478 | 2026-12-31T17:38:45.635Z | `ebfbfff3344c9278464cbff08d55f11e05b7e7a11bbb74f5ad2793b7bfc68359` | `1a69e74b75645093cb9c1a268654f4c4c522791139ebb1a4300a59c2460bb6a7` | `188f7196401ce5f590f0b7c5003701be06cd07a985d01694c89d880a89593d0f` |
 | 482 | 2026-12-31T18:20:20.511Z | `a2f9ce4df862417a5a8a0ce408607bdcdce90647ca23941afc5f687c1f7fc960` | `4d4d816031b5d6e53f9922b32c607ea08a016c7c22b24dd1d81d09009b898aa8` | `500bba6dce53325e70d2f229f556a7f0c8f568c7ca3d7604936096feb9719986` |
+| 570 | 2026-12-31T22:26:36.777Z | `2ee6e7ff42b6642e111101075570b9326e097afb9159984d11532e37e0c71723` | `984f976df0cd4f80d0e19149f3a1014729e32fd2bfaf36b91df8c2cb16526174` | `121728d5a8a2fc119b6d263f2497fb66930f2c22e2853fbf774fd760cc2c478d` |
+| 571 | 2026-12-31T22:27:00.220Z | `2ee6e7ff42b6642e111101075570b9326e097afb9159984d11532e37e0c71723` | `984f976df0cd4f80d0e19149f3a1014729e32fd2bfaf36b91df8c2cb16526174` | `121728d5a8a2fc119b6d263f2497fb66930f2c22e2853fbf774fd760cc2c478d` |
+| 581 | 2026-12-31T22:49:53.431Z | `9d4f1babf0160f529508767d70af6a6df2c1ecd45576428da0b756eceb7503d0` | `c92fcfbcd920065daa90d9abb9012812425a259919f1dc6547eabe730d3da857` | `d22223124b50e63b3d90c4db757685c202fa31c70206aff9e5d3509a12c6278c` |
+| 582 | 2026-12-31T22:50:11.161Z | `9d4f1babf0160f529508767d70af6a6df2c1ecd45576428da0b756eceb7503d0` | `c92fcfbcd920065daa90d9abb9012812425a259919f1dc6547eabe730d3da857` | `d22223124b50e63b3d90c4db757685c202fa31c70206aff9e5d3509a12c6278c` |
+| 583 | 2026-12-31T22:50:28.244Z | `9d4f1babf0160f529508767d70af6a6df2c1ecd45576428da0b756eceb7503d0` | `c92fcfbcd920065daa90d9abb9012812425a259919f1dc6547eabe730d3da857` | `d22223124b50e63b3d90c4db757685c202fa31c70206aff9e5d3509a12c6278c` |
+| 584 | 2026-12-31T22:50:47.931Z | `9d4f1babf0160f529508767d70af6a6df2c1ecd45576428da0b756eceb7503d0` | `c92fcfbcd920065daa90d9abb9012812425a259919f1dc6547eabe730d3da857` | `d22223124b50e63b3d90c4db757685c202fa31c70206aff9e5d3509a12c6278c` |
+| 585 | 2026-12-31T22:51:05.284Z | `9d4f1babf0160f529508767d70af6a6df2c1ecd45576428da0b756eceb7503d0` | `c92fcfbcd920065daa90d9abb9012812425a259919f1dc6547eabe730d3da857` | `d22223124b50e63b3d90c4db757685c202fa31c70206aff9e5d3509a12c6278c` |
+| 588 | 2026-12-31T23:04:59.439Z | `0a7be64279697bb7036039c6cf9be78464dc72e7a288a671d5dc3008fde8d002` | `e3b0bd2229a8b40017f097bb767f78687ed78d458ccbb3d8b1b99f8b2b7a2e78` | `9b573ec1cfd1b63284b2befc138ad0ba90c6a241503c6d817b8fccdc876596a9` |
+| 598 | 2026-12-31T23:08:22.008Z | `0a7be64279697bb7036039c6cf9be78464dc72e7a288a671d5dc3008fde8d002` | `e3b0bd2229a8b40017f097bb767f78687ed78d458ccbb3d8b1b99f8b2b7a2e78` | `9b573ec1cfd1b63284b2befc138ad0ba90c6a241503c6d817b8fccdc876596a9` |
+| 599 | 2026-12-31T23:08:23.220Z | `0a7be64279697bb7036039c6cf9be78464dc72e7a288a671d5dc3008fde8d002` | `e3b0bd2229a8b40017f097bb767f78687ed78d458ccbb3d8b1b99f8b2b7a2e78` | `9b573ec1cfd1b63284b2befc138ad0ba90c6a241503c6d817b8fccdc876596a9` |
+| 600 | 2026-12-31T23:08:24.476Z | `0a7be64279697bb7036039c6cf9be78464dc72e7a288a671d5dc3008fde8d002` | `e3b0bd2229a8b40017f097bb767f78687ed78d458ccbb3d8b1b99f8b2b7a2e78` | `9b573ec1cfd1b63284b2befc138ad0ba90c6a241503c6d817b8fccdc876596a9` |
+| 601 | 2026-12-31T23:08:26.243Z | `0a7be64279697bb7036039c6cf9be78464dc72e7a288a671d5dc3008fde8d002` | `e3b0bd2229a8b40017f097bb767f78687ed78d458ccbb3d8b1b99f8b2b7a2e78` | `9b573ec1cfd1b63284b2befc138ad0ba90c6a241503c6d817b8fccdc876596a9` |
+| 602 | 2026-12-31T23:08:28.474Z | `0a7be64279697bb7036039c6cf9be78464dc72e7a288a671d5dc3008fde8d002` | `e3b0bd2229a8b40017f097bb767f78687ed78d458ccbb3d8b1b99f8b2b7a2e78` | `9b573ec1cfd1b63284b2befc138ad0ba90c6a241503c6d817b8fccdc876596a9` |
+| 603 | 2026-12-31T23:08:39.156Z | `0a7be64279697bb7036039c6cf9be78464dc72e7a288a671d5dc3008fde8d002` | `e3b0bd2229a8b40017f097bb767f78687ed78d458ccbb3d8b1b99f8b2b7a2e78` | `9b573ec1cfd1b63284b2befc138ad0ba90c6a241503c6d817b8fccdc876596a9` |
+| 607 | 2026-12-31T23:49:31.457Z | `ff39b9e2e6027523c8e6c9cca43c688d04d9103ca4da889d3302bc1e4eaae36c` | `c78399378d2bd54b37e2f531a2aaa583feacbbc4f454aac71485d1191696b5bb` | — |
+| 608 | 2026-12-31T23:50:13.801Z | `ff39b9e2e6027523c8e6c9cca43c688d04d9103ca4da889d3302bc1e4eaae36c` | `c78399378d2bd54b37e2f531a2aaa583feacbbc4f454aac71485d1191696b5bb` | — |
+| 609 | 2026-12-31T23:50:27.112Z | `ff39b9e2e6027523c8e6c9cca43c688d04d9103ca4da889d3302bc1e4eaae36c` | `c78399378d2bd54b37e2f531a2aaa583feacbbc4f454aac71485d1191696b5bb` | — |
+| 610 | 2026-12-31T23:50:35.655Z | `ff39b9e2e6027523c8e6c9cca43c688d04d9103ca4da889d3302bc1e4eaae36c` | `c78399378d2bd54b37e2f531a2aaa583feacbbc4f454aac71485d1191696b5bb` | — |
+| 611 | 2026-12-31T23:50:42.153Z | `ff39b9e2e6027523c8e6c9cca43c688d04d9103ca4da889d3302bc1e4eaae36c` | `c78399378d2bd54b37e2f531a2aaa583feacbbc4f454aac71485d1191696b5bb` | — |
+| 612 | 2026-12-31T23:50:48.577Z | `ff39b9e2e6027523c8e6c9cca43c688d04d9103ca4da889d3302bc1e4eaae36c` | `c78399378d2bd54b37e2f531a2aaa583feacbbc4f454aac71485d1191696b5bb` | — |
+| 613 | 2026-12-31T23:50:54.980Z | `ff39b9e2e6027523c8e6c9cca43c688d04d9103ca4da889d3302bc1e4eaae36c` | `c78399378d2bd54b37e2f531a2aaa583feacbbc4f454aac71485d1191696b5bb` | — |
+| 616 | 2027-01-01T08:16:24.055Z | `ff39b9e2e6027523c8e6c9cca43c688d04d9103ca4da889d3302bc1e4eaae36c` | `c78399378d2bd54b37e2f531a2aaa583feacbbc4f454aac71485d1191696b5bb` | — |
+| 617 | 2027-01-01T08:26:23.159Z | `16877dc5a395e0b0902d088a8247240236ca12b3512518f3cc302dce9d78ba57` | `d260d87f98e040bf5dce6317c6fe99ab8c5cea22f5c6764b9a166795f4ddee71` | — |
+| 618 | 2027-01-01T08:31:19.857Z | `fdffdea22a7b902244c0b1f16f5f7324dc1c35d4c37bf529c53f781750048029` | `f1d34a8422eb6a4f7a0fa1692f326776f324431810e97a7237120e45dd0e8218` | — |
+| 619 | 2027-01-01T08:55:24.965Z | `bafd31486fadab70e47e98c9de05a7e538b186931174ab7caacb310657e767b4` | `7802b1c08b4775d008a999361f6689cbce48b74f6e664ec84075afe1032d26eb` | — |
+| 620 | 2027-01-01T09:07:03.064Z | `bafd31486fadab70e47e98c9de05a7e538b186931174ab7caacb310657e767b4` | `7802b1c08b4775d008a999361f6689cbce48b74f6e664ec84075afe1032d26eb` | — |
+| 621 | 2027-01-01T09:08:47.206Z | `bafd31486fadab70e47e98c9de05a7e538b186931174ab7caacb310657e767b4` | `7802b1c08b4775d008a999361f6689cbce48b74f6e664ec84075afe1032d26eb` | — |
+| 622 | 2027-01-01T09:12:07.018Z | `bafd31486fadab70e47e98c9de05a7e538b186931174ab7caacb310657e767b4` | `7802b1c08b4775d008a999361f6689cbce48b74f6e664ec84075afe1032d26eb` | — |
+| 623 | 2027-01-01T09:12:13.506Z | `bafd31486fadab70e47e98c9de05a7e538b186931174ab7caacb310657e767b4` | `7802b1c08b4775d008a999361f6689cbce48b74f6e664ec84075afe1032d26eb` | — |
+| 624 | 2027-01-01T09:23:24.495Z | `bafd31486fadab70e47e98c9de05a7e538b186931174ab7caacb310657e767b4` | `7802b1c08b4775d008a999361f6689cbce48b74f6e664ec84075afe1032d26eb` | — |
+| 625 | 2027-01-01T09:24:15.506Z | `bafd31486fadab70e47e98c9de05a7e538b186931174ab7caacb310657e767b4` | `7802b1c08b4775d008a999361f6689cbce48b74f6e664ec84075afe1032d26eb` | — |
+| 626 | 2027-01-01T11:30:11.454Z | `9d2cc508f49af69b24dd7c1c8ba5a562dc553495d8eb3f814def50f57e8aa3c2` | `4fc713993f440b243f964e26923cc4503a16d5694f6237c224f132d72dbfaf51` | — |
+| 627 | 2027-01-01T12:31:32.406Z | `70a7ac12db3ee21bff6a4180ed9eaadadb8f57c2cb9d028c3a20cede64f520df` | `ba43715a674f8c9dff7b37b5a797d7ae3b682d1dff9070093d52b81ddb4f7733` | — |
+| 628 | 2027-01-01T14:24:59.816Z | `fa3e29d53d40b9711cee2bdd2398ed73efe1784c95f68564917a06cf1b7c984c` | `c1f5984ef6b8747d6f0b1d71e0bd48bb6820a4e8d4c841c09afc0bb50a0dc9e7` | — |
+| 629 | 2027-01-01T15:35:04.315Z | `2d7cfef39347b82518e8871068a06e28b92c25b2fb020d1c0c0c62ee5c62e9ed` | `cd53fbbab9cd42ee55a765b59e69374f7953f83b8fd05cb484d715a05a197c6a` | — |
+| 630 | 2027-01-01T15:35:19.832Z | `2d7cfef39347b82518e8871068a06e28b92c25b2fb020d1c0c0c62ee5c62e9ed` | `cd53fbbab9cd42ee55a765b59e69374f7953f83b8fd05cb484d715a05a197c6a` | — |
+| 631 | 2027-01-01T15:42:28.353Z | `2d7cfef39347b82518e8871068a06e28b92c25b2fb020d1c0c0c62ee5c62e9ed` | `cd53fbbab9cd42ee55a765b59e69374f7953f83b8fd05cb484d715a05a197c6a` | — |
+| 632 | 2027-01-01T15:42:31.084Z | `2d7cfef39347b82518e8871068a06e28b92c25b2fb020d1c0c0c62ee5c62e9ed` | `cd53fbbab9cd42ee55a765b59e69374f7953f83b8fd05cb484d715a05a197c6a` | — |
 
 <!-- MARS-BENCHMARKS:END -->
 

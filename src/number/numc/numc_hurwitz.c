@@ -3,7 +3,8 @@
  * @brief Principal complex-shift Hurwitz sums and their analytic exponent derivatives.
  *
  * Native Cartesian power and logarithm kernels supply finite terms. A coupled Euler--Maclaurin
- * recurrence supplies the tail. Moving the endpoint into a narrow right-hand sector permits an
+ * recurrence supplies the fallback tail; cached exponent polynomials share shortened Cartesian Horner work.
+ * Moving the endpoint into a narrow right-hand sector permits an
  * explicit angular remainder majorant; independent wider agreement belongs to Number's coordinator.
  * No reference arithmetic or public intermediate numerical owners participate in this work.
  */
@@ -115,7 +116,7 @@ static bool finite_sum(const numc_zeta_pair_t *source, const numc_zeta_pair_t *s
     /* The positive-real half-plane has no signed-zero branch ambiguity. Reuse coefficient work only;
      * every invocation still forms its finite sum and bounded tail at the requested work precision. */
     numc_dirichlet_t *bank = !lower_bank && numf_sign(shift->part[0]) > 0 ?
-        numc_dirichlet_acquire(source, shift, count, working) : NULL;
+        numc_dirichlet_acquire(source, shift, count, working, differentiated) : NULL;
     if (bank) {
         int status = numc_dirichlet_sum(bank, count, working, sum, slope);
         numc_dirichlet_release(bank);
@@ -226,8 +227,22 @@ bool numc_hurwitz_complex_work_parts(const numf_t *const exponent[2], const numf
     ok = ok && scaled.part[0] && (!derivative || scaled_slope.part[0]) &&
          finite_sum(&source, &shift, count, working, lower_bank, &sum, derivative ? &slope : NULL) &&
          add_endpoint(&offset, &base, &log, &power, working, &sum, derivative ? &slope : NULL);
+    bool bounded = false;
+    if (ok && working >= 512) {
+        numc_zeta_pair_t tail = {0}, tail_slope = {0};
+        int status = numc_zeta_cartesian_tail(&source, &base, &power, &log, working,
+                                                derivative != NULL, &tail, &tail_slope);
+        ok = status >= 0;
+        if (status > 0) {
+            ok = replace_pair(&sum, numc_zeta_pair_binary(&sum, &tail, NUMF_ADD, working)) &&
+                 (!derivative || replace_pair(&slope,
+                     numc_zeta_pair_binary(&slope, &tail_slope, NUMF_ADD, working)));
+            bounded = ok;
+        }
+        numc_zeta_pair_clear(&tail); numc_zeta_pair_clear(&tail_slope);
+    }
     bool differenced = !derivative || working >= 512;
-    if (ok && differenced) {
+    if (ok && !bounded && differenced) {
         /* F_m=(s+2m-1)(s+2m)/w^2 has constant second difference 8/w^2.
          * Its exponent derivative advances by 4/w^2. These Cartesian differences
          * avoid rebuilding both products at every term, including at Pochhammer zeros. */
@@ -244,14 +259,15 @@ bool numc_hurwitz_complex_work_parts(const numf_t *const exponent[2], const numf
         }
         numc_zeta_pair_clear(&first);
     }
-    bool bounded = false;
     for (unsigned order = 1; ok && !bounded && order <= 8192; ++order) {
         if (!(order & 31) && !number_work_step("Hurwitz tail")) { ok = false; break; }
-        const numf_t *coefficient = numf_zeta_coefficient(order, working);
-        numc_zeta_pair_t term = coefficient ? numc_zeta_pair_scale(&scaled, coefficient, working) :
+        size_t contribution = numc_zeta_tail_precision(&scaled, derivative ? &scaled_slope : NULL,
+                                                         false, order, working);
+        const numf_t *coefficient = numf_zeta_coefficient(order, contribution);
+        numc_zeta_pair_t term = coefficient ? numc_zeta_tail_scale(&scaled, coefficient, contribution, working) :
                                                (numc_zeta_pair_t){0};
         numc_zeta_pair_t term_slope = coefficient && derivative ?
-            numc_zeta_pair_scale(&scaled_slope, coefficient, working) : (numc_zeta_pair_t){0};
+            numc_zeta_tail_scale(&scaled_slope, coefficient, contribution, working) : (numc_zeta_pair_t){0};
         numc_zeta_pair_t last = numc_zeta_pair_shift(&source, 2 * order - 1, working);
         ok = term.part[0] && last.part[0] && (!derivative || term_slope.part[0]) &&
              replace_pair(&sum, numc_zeta_pair_binary(&sum, &term, NUMF_ADD, working)) &&

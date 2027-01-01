@@ -215,7 +215,7 @@ INSERT INTO qdigamma_case VALUES
     (49,256,'2','1/3',1,1,0),
     (50,53,'-1/2','1/3',1,1,0),
     (51,106,'0','1',1,0,1),
-    (52,256,'1','1',0,1,1),
+    (52,256,'1','1',0,1,0),
     (53,1,'@catalan','1/2',0,0,0),
     (54,7,'@catalan','1/2',0,0,0),
     (55,256,'@catalan','1/2',0,0,0),
@@ -243,7 +243,11 @@ INSERT INTO qdigamma_case VALUES
     (77,53,'1e1000','3/2',0,0,0),
     (78,53,'1/2','-2',0,0,0),
     (79,53,'0.00001','32',0,0,0),
-    (80,53,'1e1000','3/2',0,1,0)
+    (80,53,'1e1000','3/2',0,1,0),
+    (81,2048,'0.5','2.3',1,1,0),
+    (82,8192,'0.5','2.3',1,1,0),
+    (83,2048,'2','2.3',1,1,0),
+    (84,2048,'1/2','23/10',0,1,0)
 ON CONFLICT(id) DO UPDATE SET precision=excluded.precision,q=excluded.q,z=excluded.z,
     q_cartesian=excluded.q_cartesian,z_cartesian=excluded.z_cartesian,domain_error=excluded.domain_error;
 CREATE TABLE IF NOT EXISTS qdigamma_coordinate (
@@ -255,7 +259,9 @@ INSERT INTO qdigamma_coordinate VALUES
     (46,1,'1/4'),(47,1,'1/2'),(48,0,'1/2'),(48,1,'1/4'),(49,0,'1/2'),(49,1,'1/4'),
     (50,0,'1/4'),(50,1,'1/8'),(51,0,'1'),(52,1,'1'),
     (61,1,'1/8'),(62,1,'1/8'),(63,1,'3'),(64,1,'4'),
-    (65,1,'1/4'),(66,1,'-1/2'),(67,1,'3'),(68,1,'1/32'),(80,1,'1e-1000')
+    (65,1,'1/4'),(66,1,'-1/2'),(67,1,'3'),(68,1,'1/32'),(80,1,'1e-1000'),
+    (81,0,'0.125'),(81,1,'0.125'),(82,0,'0.125'),(82,1,'0.125'),
+    (83,0,'0.125'),(83,1,'-0.125'),(84,1,'1e-80')
 ON CONFLICT(case_id,operand) DO UPDATE SET imaginary=excluded.imaginary;
 CREATE TABLE IF NOT EXISTS qdigamma_source_adjustment (
     case_id INTEGER NOT NULL REFERENCES qdigamma_case(id), operand INTEGER NOT NULL,
@@ -1830,7 +1836,7 @@ INSERT INTO appell_fd_case VALUES
 (21,128,'0.5',NULL,'2.5',NULL,3,0,0),
 (22,128,'0.75','0.125','1.75','0.125',3,0,0),
 (23,128,'2',NULL,'2',NULL,3,0,0),
-(24,128,'1',NULL,'2',NULL,2,2,0),
+(24,128,'1',NULL,'2',NULL,2,0,0),
 (25,128,'1/2',NULL,'-1/2',NULL,2,2,0),
 (26,128,'-2',NULL,'3',NULL,2,0,1)
 ON CONFLICT(id) DO UPDATE SET bits=excluded.bits,a_real=excluded.a_real,a_imag=excluded.a_imag,
@@ -2085,6 +2091,57 @@ SELECT t.id,o.ordinal,
 FROM targets AS t JOIN appell_family_operand AS o ON o.case_id=11 WHERE true
 ON CONFLICT(case_id,ordinal) DO UPDATE SET real=excluded.real,imaginary=excluded.imaginary,
     source_bits=excluded.source_bits;
+-- Local Appell corrections retain every original decimal digit, including small complex components.
+INSERT INTO appell_fd_case VALUES
+(43,1024,'0.5','0.125','2.5','0.125',2,0,0),
+(44,1024,'0.5',NULL,'2.5',NULL,2,0,0),
+(45,8192,'0.5','0.125','2.5','0.125',2,0,0),
+(46,1024,'0.5','0.125','2.5','0.125',2,0,0),
+(47,1024,'0.5','0.125','2.5','0.125',2,0,0),
+(48,1024,'0.5','1e-500','2.5',NULL,2,0,0)
+ON CONFLICT(id) DO UPDATE SET bits=excluded.bits,a_real=excluded.a_real,a_imag=excluded.a_imag,
+    c_real=excluded.c_real,c_imag=excluded.c_imag,variables=excluded.variables,
+    error_kind=excluded.error_kind,exact_result=excluded.exact_result;
+WITH targets(id) AS (VALUES(43),(44),(45),(46),(47),(48)),
+    axes(ordinal,b,x) AS (VALUES(0,'0.7','0.2'),(1,'0.8','0.3'))
+INSERT INTO appell_fd_axis
+SELECT t.id,a.ordinal,
+    CASE WHEN t.id=46 AND a.ordinal=0 THEN '0.7'||printf('%0306d',0)||'2'
+         WHEN t.id=47 AND a.ordinal=0 THEN '0.6'||replace(printf('%0306d',0),'0','9')||'8' ELSE a.b END,
+    CASE WHEN t.id IN(44,48) THEN NULL ELSE '0.125' END,
+    a.x,CASE WHEN t.id IN(44,48) THEN NULL ELSE '0.125' END
+FROM targets t CROSS JOIN axes a WHERE true
+ON CONFLICT(case_id,ordinal) DO UPDATE SET b_real=excluded.b_real,b_imag=excluded.b_imag,
+    x_real=excluded.x_real,x_imag=excluded.x_imag;
+
+-- Tiny imaginary family outputs retain the existing ERANGE rejection when relative rounding cannot be certified.
+WITH families(family,first_id) AS (VALUES(2,79),(3,84),(4,89)),
+    cases(offset,bits) AS (VALUES(0,1024),(1,1024),(2,8192),(3,1024),(4,1024))
+INSERT INTO appell_family_case
+SELECT f.first_id+c.offset,f.family,c.bits,CASE WHEN c.offset=4 THEN 2 ELSE 0 END,0
+FROM families f CROSS JOIN cases c WHERE true
+ON CONFLICT(id) DO UPDATE SET family=excluded.family,bits=excluded.bits,
+    error_kind=excluded.error_kind,exact_result=0;
+WITH operands(family,ordinal,real) AS (
+    VALUES(2,0,'0.5'),(2,1,'0.7'),(2,2,'0.8'),(2,3,'2.5'),(2,4,'2.6'),(2,5,'0.125'),(2,6,'0.0625'),
+          (3,0,'0.5'),(3,1,'0.6'),(3,2,'0.7'),(3,3,'0.8'),(3,4,'2.5'),(3,5,'0.2'),(3,6,'0.3'),
+          (4,0,'0.5'),(4,1,'0.7'),(4,2,'2.5'),(4,3,'2.6'),(4,4,'0.025'),(4,5,'0.04')
+)
+INSERT INTO appell_family_operand
+SELECT c.id,o.ordinal,
+    CASE WHEN c.id IN(82,87,92) AND o.real='0.7' THEN '0.7'||printf('%0306d',0)||'2' ELSE o.real END,
+    CASE WHEN c.id IN(80,85,90,83,88,93) THEN CASE WHEN c.id IN(83,88,93) AND o.ordinal=0 THEN '1e-500' END
+         WHEN o.ordinal=CASE WHEN c.family=4 THEN 5 ELSE 6 END THEN NULL ELSE '0.125' END,
+    NULL
+FROM appell_family_case c JOIN operands o ON c.family=o.family WHERE c.id BETWEEN 79 AND 93
+ON CONFLICT(case_id,ordinal) DO UPDATE SET real=excluded.real,imaginary=excluded.imaginary,
+    source_bits=excluded.source_bits;
+INSERT INTO appell_fd_case VALUES(49,1024,'0.5',NULL,'2.5',NULL,2,0,0)
+ON CONFLICT(id) DO NOTHING;
+INSERT INTO appell_fd_axis VALUES
+    (49,0,'1e-500',NULL,'0.2',NULL),(49,1,'1e-550',NULL,'0.3',NULL)
+ON CONFLICT(case_id,ordinal) DO NOTHING;
+-- End local Appell correction fixtures.
 -- Persistent non-finite constructor and mixed arithmetic fixtures.
 CREATE TABLE IF NOT EXISTS nonfinite_value_case (
     id INTEGER PRIMARY KEY,
@@ -3443,6 +3500,12 @@ CREATE TABLE IF NOT EXISTS complex_gamma_inverse_family_case (
 INSERT INTO complex_gamma_inverse_family_case VALUES
     (1,255),(2,255),(3,255),(4,255),(5,255),(6,255),
     (7,255),(8,255),(9,255),(10,255),(11,255),(12,255)
+ON CONFLICT(id) DO UPDATE SET operations=excluded.operations;
+
+-- Complete-precision tetragamma targets exercise the guarded Cartesian work window and both conjugate branches.
+INSERT INTO complex_gamma_inverse_case(id,real,imaginary) VALUES (27,'-1','1/8'),(28,'-1','-1/8')
+ON CONFLICT(id) DO UPDATE SET real=excluded.real,imaginary=excluded.imaginary;
+INSERT INTO complex_gamma_inverse_family_case(id,operations) VALUES (27,128),(28,128)
 ON CONFLICT(id) DO UPDATE SET operations=excluded.operations;
 -- The bounded path is also exhausted by the legacy inverse at these near-axis targets.
 -- Keep the fixtures as explicit range expectations; no numerical answer or timing win is fabricated.
@@ -58962,3 +59025,62 @@ INSERT INTO lambert_exact_expected VALUES(120,0,'0','1',0);
 INSERT INTO lambert_exact_expected VALUES(120,1,'5','2',0);
 INSERT INTO lambert_exact_expected VALUES(121,0,'17','49',0);
 INSERT INTO lambert_exact_expected VALUES(121,1,'24','49',0);
+
+-- Native contour probes: dyadic centres, radii and target uncertainties for independent MPC sampling.
+CREATE TABLE IF NOT EXISTS zeta_probe_case (
+    id INTEGER PRIMARY KEY, real TEXT NOT NULL, imaginary TEXT NOT NULL, radius TEXT NOT NULL,
+    target_real TEXT NOT NULL, target_imaginary TEXT NOT NULL, target_radius TEXT NOT NULL
+);
+INSERT INTO zeta_probe_case VALUES
+    (1,'0','512','0.015625','0','0','0'),
+    (2,'0','358','0.03125','0','0','0'),
+    (3,'0.5','357.953125','0.015625','0','0','0'),
+    (4,'4','512','0.125','2','0.125','0.0009765625'),
+    (5,'1','0','0.25','1','-0.5','0.0009765625'),
+    (6,'0.25','-358','0.03125','-0.5','0.25','0')
+ON CONFLICT(id) DO UPDATE SET real=excluded.real,imaginary=excluded.imaginary,radius=excluded.radius,
+    target_real=excluded.target_real,target_imaginary=excluded.target_imaginary,target_radius=excluded.target_radius;
+
+-- Global counts bracket published adjacent zero ordinates, including the thousandth zero.
+CREATE TABLE IF NOT EXISTS zeta_zero_count_case (
+    id INTEGER PRIMARY KEY, height TEXT NOT NULL, expected INTEGER NOT NULL
+);
+INSERT INTO zeta_zero_count_case VALUES
+    (1,'16',1),(2,'32',4),(3,'64',14),(4,'128',42),(5,'512',278),
+    (6,'1419',999),(7,'1420',1000),(8,'9877.5',9999),
+    (9,'1419.4224809459956864659890380799166',-1),
+    -- Adjacent ordinals 29999/30000/30001: Odlyzko's first 100000 zeroes, https://www-users.cse.umn.edu/~odlyzko/zeta_tables/zeros1
+    (10,'25755',29999),(11,'25755.5',30000),(12,'25756',30001),
+    -- Odlyzko zeros6: adjacent ordinates 319386.733315534,319387.219309230,319388.079742230.
+    (13,'319387',499999),(14,'319387.5',500000),(15,'319388.25',500001),
+    (16,'319387.2193092304877637483337216418818',-1)
+ON CONFLICT(id) DO UPDATE SET height=excluded.height,expected=excluded.expected;
+
+INSERT INTO zeta_probe_case VALUES
+    (7,'0','2048','0.03125','0','0','0'),
+    (8,'0.5','9878','0.015625','0','0','0'),
+    (9,'0.5','25756','0.00390625','0','0','0'),
+    (10,'0.5','100000','0.00390625','0','0','0'),
+    (11,'1.25','319388','0.015625','0','0','0'),
+    (12,'2','100000','0','1','-0.5','0.0009765625'),
+    (13,'0.5','318793.5068359375','0','0','0','0'),
+    (14,'0.5','320210.365234375','0','0','0','0'),
+    (15,'0.5','318086.255859375','0.015625','0','0','0'),
+    (16,'0.5','1048576','0','0','0','0'),
+    (17,'3','100000','0','0','0','0'),
+    (18,'0','100000','0','0','0','0')
+ON CONFLICT(id) DO UPDATE SET real=excluded.real,imaginary=excluded.imaginary,radius=excluded.radius,
+    target_real=excluded.target_real,target_imaginary=excluded.target_imaginary,target_radius=excluded.target_radius;
+
+-- Riemann--Siegel selection includes removable half-integers and an ambiguous term boundary.
+CREATE TABLE IF NOT EXISTS zeta_rs_case (
+    id INTEGER PRIMARY KEY, real TEXT NOT NULL, imaginary TEXT NOT NULL, radius TEXT NOT NULL,
+    expected INTEGER NOT NULL
+);
+INSERT INTO zeta_rs_case VALUES
+    (1,'0.5','65536','0',0),(2,'0.5','100000','0',1),(3,'1.25','319388','0.015625',1),
+    (4,'0.5','318793.5068359375','0',1),(5,'0.5','320210.365234375','0',1),
+    (6,'0.5','318086.255859375','0.015625',0),(7,'3','100000','0',1),
+    (8,'0','100000','0',1),(9,'0.5','1048577','0',0),(10,'0.5','-100000','0',0)
+ON CONFLICT(id) DO UPDATE SET real=excluded.real,imaginary=excluded.imaginary,radius=excluded.radius,
+    expected=excluded.expected;

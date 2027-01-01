@@ -289,6 +289,25 @@ static bool fd_weight(const numc_zeta_pair_t *a, const numc_zeta_pair_t *c, size
     return ok;
 }
 
+/* The coefficient ring has at most sixteen entries. Its norm and propagated errors select work
+ * only; every shortened operation still contributes its actual radius to final acceptance. */
+static size_t fd_term_precision(const numc_zeta_pair_t *coefficients, const positive_bound_t *errors,
+                                size_t variables, const numc_zeta_pair_t *weight, positive_bound_t weight_error,
+                                const numc_zeta_pair_t *sum, size_t working)
+{
+    if (working < 1024) return working;
+    positive_bound_t bound = {0};
+    for (size_t k = 0; k < variables; ++k)
+        bound = bound_add(bound, bound_add(bound_pair(coefficients + k), errors[k]));
+    positive_bound_t common = bound_pair(sum);
+    positive_bound_t weighted = bound_product(bound, bound_add(bound_pair(weight), weight_error));
+    if (!common.fraction || !weighted.fraction || !isfinite(weighted.fraction)) return working;
+    __int128 needed = (__int128)working + weighted.exponent - common.exponent + 64;
+    if (needed >= (__int128)working) return working;
+    size_t rounded = needed < 128 ? 128 : ((size_t)needed + 63) / 64 * 64;
+    return rounded < working ? rounded : working;
+}
+
 /* A separate positive majorant permits termination even when computed terms cancel or vanish. */
 static bool fd_series(const numc_zeta_pair_t *common, const numc_zeta_pair_t *lower,
                       const numc_zeta_pair_t *a, const numc_zeta_pair_t *b, size_t variables,
@@ -305,9 +324,10 @@ static bool fd_series(const numc_zeta_pair_t *common, const numc_zeta_pair_t *lo
     for (size_t n = 0; ok && n < 65536; ++n) {
         numc_zeta_pair_t coefficient = {0};
         positive_bound_t coefficient_error;
-        ok = fd_coefficient(a, b, coefficients, errors, variables, n, working, construction_error,
+        size_t term_working = fd_term_precision(coefficients, errors, variables, &weight, weight_error, &sum, working);
+        ok = fd_coefficient(a, b, coefficients, errors, variables, n, term_working, construction_error,
                              &coefficient, &coefficient_error) &&
-             fd_weight(common, lower, n, working, &weight, &weight_error);
+             fd_weight(common, lower, n, term_working, &weight, &weight_error);
         numc_zeta_pair_t term = ok ? numc_zeta_pair_product(&weight, &coefficient, working) :
                                     (numc_zeta_pair_t){0};
         numc_zeta_pair_t next = complete(&term) ? numc_zeta_pair_binary(&sum, &term, NUMF_ADD, working) :
@@ -334,7 +354,7 @@ static bool fd_series(const numc_zeta_pair_t *common, const numc_zeta_pair_t *lo
             double distance = nextafter(1 - ratio, -INFINITY);
             tail = bound_scale(majorant, upward(ratio / distance));
             positive_bound_t magnitude = bound_pair(&sum);
-            if (tail.exponent < magnitude.exponent - (__int128)working + 32) {
+            if (!tail.fraction || tail.exponent < magnitude.exponent - (__int128)working + 32) {
                 converged = true; break;
             }
         }
@@ -468,7 +488,7 @@ static int fixed_real_small(const numr_t *const *sources, size_t precision, numf
             positive_bound_t tail = bound_scale(majorant, upward(ratio / nextafter(1 - ratio, -INFINITY)));
             __int128 magnitude = sum.count ? (__int128)(sum.count - 1) * 64 +
                 64 - __builtin_clzll(sum.words[sum.count - 1]) - fractional : 0;
-            if (tail.exponent < magnitude - precision - 48) {
+            if (!tail.fraction || tail.exponent < magnitude - precision - 48) {
                 positive_bound_t arithmetic = bound_shift(sum_error, -(__int128)fractional);
                 positive_bound_t total_error = bound_add(arithmetic, tail);
                 numf_t *captured = numf_from_words(sum.words, sum.count, -(int64_t)fractional, sum.negative,
@@ -622,7 +642,7 @@ static int fixed_real_wide(const numr_t *const *sources, size_t precision, numf_
         if (ratio < 1) {
             positive_bound_t tail = bound_scale(majorant, upward(ratio / nextafter(1 - ratio, -INFINITY)));
             positive_bound_t magnitude = fixed_bound(&sum, fractional);
-            if (tail.exponent < magnitude.exponent - precision - 64) {
+            if (!tail.fraction || tail.exponent < magnitude.exponent - precision - 64) {
                 positive_bound_t error = bound_add(sum_error, tail);
                 numf_t *value = numf_from_words(sum.words, sum.count, -(int64_t)fractional, sum.negative,
                                                 sum.count ? 64 * sum.count : 64), *rounded = NULL;
@@ -663,32 +683,31 @@ static bool fixed_gaussian_product(const fixed_span_t value[2], fixed_gaussian_t
     return numc_appell_grid_gaussian_product(value, factor.real, factor.imaginary, capacity, result, scratch);
 }
 
-static positive_bound_t fixed_gaussian_bound(fixed_gaussian_t value, unsigned bits)
+static positive_bound_t fixed_gaussian_bound(fixed_gaussian_t value, uint64_t denominator)
 {
     unsigned __int128 norm = fixed_norm(value);
-    return norm ? normalise_bound(upward((double)norm), -(__int128)bits) : (positive_bound_t){0};
+    return norm ? bound_scale(normalise_bound(upward((double)norm), 0), upward(1.0 / denominator)) :
+        (positive_bound_t){0};
 }
 
-/* Complex dyadics retain exact Gaussian factors and one scalar denominator for each weight. */
-int numc_appell_fd_fixed_complex(const numr_t *const *sources, size_t precision, bool real_result, numf_t *result[2])
+/* Small rational centres retain exact Gaussian factors and one-word weight quotients. */
+int numc_appell_fd_rational_parts(const __int128 *integers, unsigned denominator, size_t precision,
+                                  numf_t *result[2], __int128 *error)
 {
-    if (!sources || !result || !precision) { errno = EINVAL; return -1; }
-    if (precision > 8192) return 0;
-    for (unsigned k = 0; k < 12; ++k) if (!sources[k]) { errno = EINVAL; return -1; }
-    __int128 integers[12];
-    unsigned bits;
-    int status = fixed_components(sources, 12, 1, integers, &bits);
-    if (status <= 0) return status;
+    if (!integers || !result || !error || !denominator || denominator > 65536 || !precision || precision > 8256) return 0;
+    int status = 0;
     fixed_gaussian_t values[6];
     for (unsigned k = 0; k < 6; ++k) values[k] = (fixed_gaussian_t){integers[2 * k], integers[2 * k + 1]};
-    uint64_t denominator = (uint64_t)1 << bits;
     __int128 d = denominator, d2 = d * d;
+    __int128 difference = values[1].real - values[0].real;
     if (values[0].real < 0 || !fixed_norm(values[0]) || fixed_norm(values[0]) > (unsigned __int128)(128 * d) ||
-        values[1].real - values[0].real != d || values[1].imaginary != values[0].imaginary ||
+        difference <= 0 || difference > 3 * d || difference % d ||
+        values[1].imaginary != values[0].imaginary ||
         fixed_norm(values[0]) > (unsigned __int128)values[1].real ||
         fixed_norm(values[2]) > (unsigned __int128)(128 * d) ||
         fixed_norm(values[4]) > (unsigned __int128)(128 * d) ||
         2 * fixed_norm(values[3]) >= denominator || 2 * fixed_norm(values[5]) >= denominator) return 0;
+    unsigned rising = (unsigned)(difference / d);
     fixed_gaussian_t xy, bx, by, backward;
     if (!num_gaussian128_product(values[3].real, values[3].imaginary, values[5].real, values[5].imaginary,
                                   &xy.real, &xy.imaginary) ||
@@ -710,7 +729,7 @@ int numc_appell_fd_fixed_complex(const numr_t *const *sources, size_t precision,
     if (!radius) {
         numf_t *one = numf_small(1, precision), *zero = one ? numf_small(0, precision) : NULL;
         if (!zero) { numf_free(one); return -1; }
-        result[0] = one; result[1] = zero; return 1;
+        result[0] = one; result[1] = zero; *error = INT64_MIN; return 1;
     }
     size_t fractional = precision + 160, capacity = (fractional + 512 + 63) / 64 + 3;
     uint64_t *storage = malloc(18 * capacity * sizeof(*storage));
@@ -736,31 +755,38 @@ int numc_appell_fd_fixed_complex(const numr_t *const *sources, size_t precision,
         for (unsigned c = 0; ok && c < 2; ++c) {
             ok = fixed_sum(left + c, right + c, true, capacity, next + c);
             if (!ok) break;
-            number_integer_view_t source = fixed_view(next + c);
-            next[c].count = num_integer_shift_right_words(next[c].words, &source, 3 * bits, NULL, NULL);
-            if (next[c].count == SIZE_MAX) { status = -1; ok = false; break; }
+            num_integer_divide_word_span(next[c].words, next[c].words, next[c].count,
+                (uint64_t)denominator * denominator * denominator);
             if (n) num_integer_divide_word_span(next[c].words, next[c].words, next[c].count, n + 1);
             fixed_normalise(next + c);
         }
         if (!ok) break;
-        __int128 real_denominator = values[0].real + (__int128)(n + 1) * d;
-        __int128 imaginary = values[0].imaginary;
-        unsigned __int128 norm = real_denominator * real_denominator + imaginary * imaginary;
-        if (!norm || norm > UINT64_MAX) break;
-        fixed_gaussian_t weight = {values[0].real * real_denominator + imaginary * imaginary,
-                                    imaginary * (__int128)(n + 1) * d};
-        if (!fixed_gaussian_product(next, weight, capacity, left, scratch)) break;
+        for (unsigned c = 0; c < 2; ++c) {
+            memcpy(term[c].words, next[c].words, next[c].count * sizeof(*term[c].words));
+            term[c].count = next[c].count; term[c].negative = next[c].negative;
+        }
+        for (unsigned j = 0; ok && j < rising; ++j) {
+            __int128 real_denominator = values[0].real + (__int128)(n + 1 + j) * d;
+            __int128 imaginary = values[0].imaginary, numerator = values[0].real + (__int128)j * d;
+            unsigned __int128 norm = real_denominator * real_denominator + imaginary * imaginary;
+            fixed_gaussian_t weight = {numerator * real_denominator + imaginary * imaginary,
+                                        imaginary * (__int128)(n + 1) * d};
+            ok = norm && norm <= UINT64_MAX && fixed_gaussian_product(term, weight, capacity, left, scratch);
+            for (unsigned c = 0; ok && c < 2; ++c) {
+                num_integer_divide_word_span(term[c].words, left[c].words, left[c].count, (uint64_t)norm);
+                term[c].count = left[c].count; term[c].negative = left[c].negative; fixed_normalise(term + c);
+            }
+        }
         for (unsigned c = 0; ok && c < 2; ++c) {
-            num_integer_divide_word_span(term[c].words, left[c].words, left[c].count, (uint64_t)norm);
-            term[c].count = left[c].count; term[c].negative = left[c].negative; fixed_normalise(term + c);
             ok = fixed_sum(sum + c, term + c, false, capacity, next_sum + c);
         }
         if (!ok) break;
-        positive_bound_t first_error = bound_product(fixed_gaussian_bound(forward, 3 * bits), current_error);
-        positive_bound_t second_error = bound_product(fixed_gaussian_bound(backward, 3 * bits), previous_error);
+        uint64_t cube = (uint64_t)denominator * denominator * denominator;
+        positive_bound_t first_error = bound_product(fixed_gaussian_bound(forward, cube), current_error);
+        positive_bound_t second_error = bound_product(fixed_gaussian_bound(backward, cube), previous_error);
         positive_bound_t next_error = bound_add(bound_scale(bound_add(first_error, second_error),
                                                              upward(1.0 / ((double)n + 1))), two);
-        sum_error = bound_add(sum_error, bound_add(bound_scale(next_error, 2), two));
+        sum_error = bound_add(sum_error, bound_add(bound_scale(next_error, 8), bound_power(4)));
         previous_error = current_error; current_error = next_error;
         for (unsigned c = 0; c < 2; ++c) {
             fixed_span_t temporary = previous[c]; previous[c] = current[c]; current[c] = next[c]; next[c] = temporary;
@@ -778,33 +804,53 @@ int numc_appell_fd_fixed_complex(const numr_t *const *sources, size_t precision,
                 if (top > magnitude) magnitude = top;
             }
             if (magnitude == INT64_MIN) magnitude = 0;
-            if (tail.exponent < magnitude - precision - 64) {
+            if (!tail.fraction || tail.exponent < magnitude - precision - 64) {
                 positive_bound_t arithmetic = bound_shift(sum_error, -(__int128)fractional);
                 positive_bound_t total_error = bound_add(arithmetic, tail);
-                numf_t *captured[2] = {0}, *rounded[2] = {0};
-                int accepted = 1;
-                for (unsigned c = 0; accepted > 0 && c < (real_result ? 1u : 2u); ++c) {
+                numf_t *captured[2] = {0};
+                for (unsigned c = 0; c < 2; ++c) {
                     captured[c] = numf_from_words(sum[c].words, sum[c].count, -(int64_t)fractional,
                                                    sum[c].negative, sum[c].count ? 64 * sum[c].count : 64);
-                    accepted = captured[c] ? numf_round_absolute(captured[c], total_error.exponent + 2,
-                                                                  precision, rounded + c) : -1;
                 }
-                if (accepted > 0 && real_result) {
-                    rounded[1] = numf_small(0, precision);
-                    if (!rounded[1]) accepted = -1;
+                if (captured[0] && captured[1]) {
+                    result[0] = captured[0]; result[1] = captured[1];
+                    *error = total_error.fraction ? total_error.exponent : INT64_MIN;
+                    status = 1;
+                } else {
+                    numf_clear(captured, 2);
+                    status = -1;
                 }
-                numf_clear(captured, 2);
-                if (accepted > 0) { result[0] = rounded[0]; result[1] = rounded[1]; status = 1; break; }
-                numf_clear(rounded, 2);
-                if (accepted < 0) { status = -1; break; }
-                if (tail.exponent + 16 < arithmetic.exponent || arithmetic.exponent > magnitude - precision - 16)
-                    break;
+                break;
             }
         }
         forward.real += forward_step.real; forward.imaginary += forward_step.imaginary;
         backward.real += backward_step.real; backward.imaginary += backward_step.imaginary;
     }
     free(storage);
+    return status;
+}
+
+/* Original dyadics share the rational kernel and retain their final endpoint agreement check. */
+int numc_appell_fd_fixed_complex(const numr_t *const *sources, size_t precision, bool real_result, numf_t *result[2])
+{
+    if (!sources || !result || !precision) { errno = EINVAL; return -1; }
+    if (precision > 8192) return 0;
+    for (unsigned k = 0; k < 12; ++k) if (!sources[k]) { errno = EINVAL; return -1; }
+    __int128 integers[12], error;
+    unsigned bits;
+    int status = fixed_components(sources, 12, 1, integers, &bits);
+    if (status <= 0) return status;
+    numf_t *work[2] = {0}, *rounded[2] = {0};
+    status = numc_appell_fd_rational_parts(integers, 1u << bits, precision, work, &error);
+    for (unsigned c = 0; status > 0 && c < (real_result ? 1u : 2u); ++c)
+        status = numf_round_absolute(work[c], error + 2, precision, rounded + c);
+    if (status > 0 && real_result) {
+        rounded[1] = numf_small(0, precision);
+        if (!rounded[1]) status = -1;
+    }
+    numf_clear(work, 2);
+    if (status > 0) { result[0] = rounded[0]; result[1] = rounded[1]; }
+    else numf_clear(rounded, 2);
     return status;
 }
 

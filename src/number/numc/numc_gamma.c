@@ -1067,7 +1067,11 @@ static gamma_pair_t inverse_refine(const gamma_inverse_request_t *request, size_
         pair_clear(&logarithm); pair_clear(&slope); pair_clear(&residual); pair_clear(&step);
         if (!ok || accepted) break;
         if (small && working < final) {
-            working = working > final / 2 ? final : working * 2;
+            /* Put surplus bits inside the precision ladder: avoid an almost-full stage
+             * followed by another full solve merely to add the final guard bits. */
+            size_t next = final;
+            while ((next + 1) / 2 > working) next = (next + 1) / 2;
+            working = next;
             gamma_pair_t wider = {{numf_with_precision(point.part[0], working),
                 numf_with_precision(point.part[1], working)}};
             if (!pair_replace(&point, wider)) break;

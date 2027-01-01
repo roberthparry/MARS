@@ -1,4 +1,30 @@
 -- Numeric calculator inputs and independent expectations; executable checking and stateful ownership remain in C.
+-- Binary display precision; the controller retains its ordinary additional 32 working bits.
+CREATE TABLE IF NOT EXISTS calculator_indexed_zeta_cases (
+    name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
+    precision INTEGER NOT NULL CHECK (precision BETWEEN 53 AND 10000),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
+) WITHOUT ROWID;
+INSERT INTO test_case_runner(module,source,parent,table_name,operation) VALUES
+    ('calculator.indexed_zeta','tools/mars_calc/tests/test_calculator.c',
+     'tests.test_calculator_indexed_zeta','calculator_indexed_zeta_cases',NULL)
+ON CONFLICT(module) DO UPDATE SET source=excluded.source,parent=excluded.parent,
+    table_name=excluded.table_name,operation=excluded.operation;
+-- Independent ordinal height: https://numberdb.org/Zeros_of_the_Riemann_zeta_function?entry=1
+INSERT INTO calculator_indexed_zeta_cases(name,operation,input,expected,precision) VALUES
+    ('index_175_rpn','rpn','=0 =175 zetainvn','0.5+357.9526851016322737551289189827774i',320),
+    ('index_175_infix','infix','zetainvn(0,175)','0.5+357.9526851016322737551289189827774i',320),
+    ('index_1000_rpn','rpn','=0 =1000 zetainvn','0.5+1419.4224809459956864659890380799166i',320),
+    ('index_1000_infix','infix','zetainvn(0,1000)','0.5+1419.4224809459956864659890380799166i',320),
+    ('lower_1000_rpn','rpn','=0 =-1000 zetainvn','0.5-1419.4224809459956864659890380799166i',320),
+    ('index_10000_rpn','rpn','=0 =10000 zetainvn','0.5+9877.7826540055011427740990706901236i',320),
+    ('index_30000_rpn','rpn','=0 =30000 zetainvn','0.5+25755.3482745615095514581871369546838i',320),
+    ('index_30000_infix','infix','zetainvn(0,30000)','0.5+25755.3482745615095514581871369546838i',320),
+    ('index_500000_rpn','rpn','=0 =500000 zetainvn','0.5+319387.2193092304877637483337216418818i',320),
+    ('index_500000_infix','infix','zetainvn(0,500000)','0.5+319387.2193092304877637483337216418818i',320)
+ON CONFLICT(name) DO UPDATE SET operation=excluded.operation,input=excluded.input,
+    expected=excluded.expected,precision=excluded.precision;
+
 CREATE TABLE IF NOT EXISTS calculator_clipboard_cases (
     name TEXT PRIMARY KEY, operation TEXT NOT NULL, input TEXT NOT NULL, expected TEXT NOT NULL,
     precision INTEGER NOT NULL DEFAULT 116 CHECK (precision BETWEEN 1 AND 10000),

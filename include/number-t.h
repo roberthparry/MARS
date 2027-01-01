@@ -2451,8 +2451,9 @@ number_t num_polygamma(unsigned int order, const number_t number);
  * and never retained; real one selects the implemented ordinary real/Cartesian digamma domain.
  * @param z Borrowed real or Cartesian argument away from the selected branch's poles, unchanged
  * and never retained. Real non-positive integral arguments are poles for positive real bases.
- * @return Independent floating or complex value at the widest effective input precision,
- * released with num_destroy(), or invalid with EINVAL/EDOM/ENOMEM/EOVERFLOW/ERANGE. Bases greater
+ * @return Independent floating or complex owner at the greatest stored input precision, or the
+ * current default when both inputs are exact. Release it with num_destroy(). Failures return an
+ * invalid handle with EINVAL/EDOM/ENOMEM/EOVERFLOW/ERANGE. Bases greater
  * than one use reciprocal-base continuation; base one gives ordinary digamma. Real argument
  * magnitudes above1024 and exhausted numerical resources fail explicitly. Complex branches and
  * base-one restrictions follow num_digamma(). Correct rounding is not guaranteed for every input.
@@ -2771,8 +2772,10 @@ number_t num_zetainv(const number_t target);
  * @param n Borrowed non-zero real integer ordinal: positive above the axis, negative below it.
  * @return Independent complex owner with positive real part, released with num_destroy(), or invalid
  * with EINVAL/EDOM/ENOMEM/EOVERFLOW/ERANGE when input, ordinal, boundary ordering or refinement fails.
- * Counted solutions exclude real and non-positive-real-part preimages. Ordinals and imaginary heights
- * are bounded by 512 and the right search boundary by 64. Target precision selects the result; the index
+ * Counted solutions exclude real and non-positive-real-part preimages. The ordinal magnitude must fit
+ * a positive C int; finite work admits heights through 1048576 and a right search boundary through 64.
+ * Zero targets use continuous global zero counts for higher ordinals. Work, memory or unresolved
+ * boundary limits can reject otherwise valid inputs. Target precision selects the result; the index
  * does not raise it. Ordering and correct rounding are not guaranteed for every target; an unresolved
  * ordering, boundary or accuracy decision fails with ERANGE. Source values, precision defaults and host
  * rounding modes are unchanged. Ordinary temporary scopes apply; independent immutable calls are reentrant.

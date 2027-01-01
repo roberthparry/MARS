@@ -335,7 +335,7 @@ static int transverse_taylor(const inverse_request_t *request, numc_t **result)
 
 static int solve(const inverse_request_t *request, size_t working, numc_t **result)
 {
-    size_t precision = working + 32;
+    size_t stage = working < 128 ? working : 128, precision = stage + 32;
     numf_t *target[2] = {0}, *point[2] = {0}, *axis_slope[2] = {0};
     int status = -1;
     if (!capture(request->source, precision, target)) goto finish;
@@ -362,7 +362,7 @@ static int solve(const inverse_request_t *request, size_t working, numc_t **resu
         static int (*const forwards[])(const numf_t *, const numf_t *, size_t, numf_t **, __int128 *) = {
             numc_expint_work_parts, numc_expint_e1_work_parts
         };
-        int evaluated = forwards[request->family == 1](point[0], point[1], working, value, errors);
+        int evaluated = forwards[request->family == 1](point[0], point[1], stage, value, errors);
         if (evaluated <= 0) { if (!evaluated) errno = ERANGE; clear_pairs(value, 1); goto finish; }
         for (unsigned part = 0; part < 2; ++part)
             residual[part] = numf_binary(value[part], target[part], NUMF_SUBTRACT, precision);
@@ -372,7 +372,8 @@ static int solve(const inverse_request_t *request, size_t working, numc_t **resu
         int enclosed = ok ? root_radius(request, (const numf_t *const *)point, (const numf_t *const *)target,
             (const numf_t *const *)value, (const numf_t *const *)residual, errors, floor, precision, &radius) : -1;
         const __int128 radii[] = {enclosed > 0 ? radius : 0, enclosed > 0 ? radius : 0};
-        int accepted = enclosed > 0 ? rounded(request, (const numf_t *const *)point, radii, precision, result) : enclosed;
+        int accepted = enclosed > 0 && stage == working ?
+            rounded(request, (const numf_t *const *)point, radii, precision, result) : enclosed < 0 ? -1 : 0;
         if (accepted) {
             clear_pairs(value, 1); clear_pairs(residual, 1); clear_pairs(derivative, 1);
             status = accepted;
@@ -380,6 +381,8 @@ static int solve(const inverse_request_t *request, size_t working, numc_t **resu
         }
         ok = numc_quotient_work_parts((const numf_t *const *)residual, (const numf_t *const *)derivative,
                                        precision, correction);
+        bool close = ok && maximum(numf_top(correction[0]), numf_top(correction[1])) <
+            maximum(numf_top(point[0]), numf_top(point[1])) - (__int128)stage / 2 + 12;
         bool moved = false, stable = false;
         for (unsigned damping = 0; ok && damping < 16; ++damping) {
             for (unsigned part = 0; part < 2; ++part)
@@ -400,7 +403,18 @@ static int solve(const inverse_request_t *request, size_t working, numc_t **resu
         clear_pairs(value, 1); clear_pairs(residual, 1); clear_pairs(derivative, 1);
         clear_pairs(correction, 1); clear_pairs(next, 1);
         if (!ok) goto finish;
-        if (!moved || stable) { status = 0; goto finish; }
+        if (!moved) { status = 0; goto finish; }
+        if ((close || stable) && stage < working) {
+            /* Build the ladder backwards from the complete budget, including surplus bits.
+             * Only the final stage may publish a residual-enclosed, rounded root. */
+            size_t next_stage = working;
+            while ((next_stage + 1) / 2 > stage) next_stage = (next_stage + 1) / 2;
+            stage = next_stage; precision = stage + 32;
+            numf_clear(target, 2);
+            if (!capture(request->source, precision, target)) goto finish;
+            for (unsigned part = 0; part < 2; ++part)
+                if (!numf_replace(point + part, numf_with_precision(point[part], precision))) goto finish;
+        } else if (stable) { status = 0; goto finish; }
     }
     status = 0;
 finish:

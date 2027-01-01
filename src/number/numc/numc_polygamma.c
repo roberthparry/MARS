@@ -29,6 +29,10 @@ typedef struct {
     bool positive_transverse;
 } polygamma_request_t;
 
+/* Include the surplus precision of 8192-bit callers in the tuned recurrence and tail window.
+ * The arithmetic enclosures separately bound the actual reciprocal and contribution counts. */
+enum { POLYGAMMA_FAST_WORK_LIMIT = 16384 };
+
 static __int128 maximum(__int128 a, __int128 b)
 {
     return a > b ? a : b;
@@ -199,14 +203,15 @@ enum {
 /* A first pass uses only positive 64-bit magnitude bounds. A ratio bound of one half keeps
  * each Horner suffix below twice its leading coefficient. At level n, contribution-scaled
  * precision leaves 40 extra bits: local scalar/product perturbations are below
- * 2^(common_peak-working-20). Summing at most 4096 such errors stays far inside the enclosing
+ * 2^(common_peak-working-20). Summing at most 8192 such errors stays far inside the enclosing
  * 2^48 work-ulp radius, including final multiplication and the original reciprocal's error.
  * Prefix work retains its separately propagated radius. Widely separated output components
  * retain the general forward path. */
 static int horner_tail(const polygamma_request_t *request, size_t working, numf_t **v,
                          __int128 peak[2], __int128 tail_error[2], size_t *terms)
 {
-    if (request->order > 16 || working < 1024 || working > 8192 || numf_top(v[SHIFTED_REAL]) < 6 ||
+    if (request->order > 16 || working < 1024 || working > POLYGAMMA_FAST_WORK_LIMIT ||
+        numf_top(v[SHIFTED_REAL]) < 6 ||
         numf_top(v[IMAGINARY]) > numf_top(v[SHIFTED_REAL]) - 4 ||
         peak[0] - peak[1] > 32 || peak[1] - peak[0] > 32) return 0;
     size_t bits[working / 2 + 1], count = 0;
@@ -281,9 +286,10 @@ static int derivative_parts(const polygamma_request_t *request, size_t working, 
     v[IMAGINARY] = numr_float_copy(request->imaginary, working + 32);
     if (!v[IMAGINARY]) goto finish;
     if (numf_classification(v[IMAGINARY]) != NUMF_CLASS_FINITE) { errno = EDOM; goto finish; }
-    /* A near-minimal short reduction is useful at small budgets. Wider low-order sums can
-     * afford a longer recurrence: it removes a much larger prefix of full-width Bernoulli
-     * products. Higher orders and extreme budgets retain the ordinary sixth-bit reduction. */
+    /* A near-minimal short reduction is useful at small budgets. Wider low-order sums balance
+     * a blocked reciprocal prefix against contribution-scaled Horner work. A shorter prefix
+     * avoids repeating full-width block polynomials at every inverse correction. Higher orders
+     * and extreme budgets retain the ordinary sixth-bit reduction. */
     size_t boundary = working < 2048 ? working / 9 + 10 + request->order :
                                      working / 6 + 18 + request->order;
     if (request->order > 16) {
@@ -294,8 +300,8 @@ static int derivative_parts(const polygamma_request_t *request, size_t working, 
         boundary = working < 2048 ? working / 10 + 12 + request->order / 4 :
                                    working / 8 + 18 + request->order / 4;
     }
-    if (working >= 2048 && working <= 8192 && request->order <= 3)
-        boundary = working / 3 + 32 + request->order;
+    if (working >= 2048 && working <= POLYGAMMA_FAST_WORK_LIMIT && request->order <= 3)
+        boundary = working / 8 + 32 + request->order;
     unsigned boundary_bits = 64u - (unsigned)__builtin_clzll(boundary);
     __int128 imaginary_top = numf_top(v[IMAGINARY]);
     bool sufficient_imaginary = imaginary_top > boundary_bits ||
@@ -334,7 +340,8 @@ static int derivative_parts(const polygamma_request_t *request, size_t working, 
     long block_start = count, block_count = 0;
     __int128 shifted_top = numf_top(v[SHIFTED_REAL]);
     bool comparable_coordinates = shifted_top - imaginary_top <= 32 && imaginary_top - shifted_top <= 32;
-    if (working >= 2048 && working <= 8192 && request->order <= 3 && count >= 64 && comparable_coordinates) {
+    if (working >= 2048 && working <= POLYGAMMA_FAST_WORK_LIMIT && request->order <= 3 &&
+        count >= 64 && comparable_coordinates) {
         double prefix = ceil(2 - coarse) + 2;
         if (isfinite(prefix) && prefix < (double)count - 32) {
             block_start = prefix > 0 ? (long)prefix : 0;

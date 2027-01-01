@@ -125,3 +125,58 @@ int numc_appell_fd_finite(const numr_t *const *sources, size_t degree, size_t pr
  */
 bool numc_appell_family_work_parts(unsigned family, const numr_t *const *sources, size_t degree,
                                    size_t precision, size_t working, numf_t *result[2], __int128 *error);
+
+/**
+ * @brief Evaluate an exact small rational F1 centre on a signed word grid.
+ * @param coordinates Twelve borrowed signed numerators for a,c,b1,x,b2,y in Cartesian pairs.
+ * @param denominator Common positive denominator, at most65536; coordinates must satisfy the bounded F1 domain.
+ * @param precision Tail target from one through8256 bits; internal work adds160 bits.
+ * @param[out] result Fresh two-slot destination receiving independent numf_free() owners on success only.
+ * @param[out] error Fresh destination receiving a common absolute coordinate error exponent.
+ * @return One on success, zero for unsupported parameters or exhausted bounds, minus one for allocation failure.
+ * Admission requires c-a to be a positive real integer at most three, non-negative Re(a), |a|_1<=Re(c),
+ * upper norms at most128, argument norms below1/2 and |x+y|_1+|xy|_1<=7/8. Exact Gaussian factors and
+ * explicit truncation radii retain a separate defining-series tail. No argument or default changes; disjoint
+ * calls are reentrant. Returned temporary-region owners need capture or escape before that region expires.
+ */
+int numc_appell_fd_rational_parts(const __int128 *coordinates, unsigned denominator, size_t precision,
+                                  numf_t *result[2], __int128 *error);
+
+/**
+ * @brief Evaluate an exact rational F2, F3 or F4 centre through the four-state word recurrence.
+ * @param family Required index2,3 or4.
+ * @param coordinates Borrowed Cartesian numerator pairs in public API order; fourteen entries for F2/F3,
+ * twelve for F4. Each complex coordinate divided by denominator must have one-norm below32.
+ * @param denominator Common positive denominator, at most256.
+ * @param degree Finite total degree from one through64, or SIZE_MAX for an infinite defining series.
+ * @param precision Tail target in bits, positive and at most working-64.
+ * @param working Guarded grid scale, below15936 bits.
+ * @param[out] result Fresh two-slot destination receiving independent numf_free() owners only on success.
+ * @param[out] error Fresh destination receiving a common absolute coordinate error exponent.
+ * @return One on completion, zero for unsupported parameters or exhausted bounds, minus one for allocation failure.
+ * Lower real parts must be at least one. The same separate defining-series majorant and domain restrictions
+ * as ordinary family work apply. F3 with x+y=0 declines. No input/default/host-mode changes occur; disjoint
+ * calls are reentrant. Temporary-region owners need capture or escape before that region expires.
+ */
+int numc_appell_family_rational_parts(unsigned family, const __int128 *coordinates, unsigned denominator,
+                                       size_t degree, size_t precision, size_t working,
+                                       numf_t *result[2], __int128 *error);
+
+/**
+ * @brief Attempt a bounded local expansion retaining complete original Appell coordinates.
+ * @param family Index one through four; F1 uses a,c,b1,x,b2,y order and other families use public API order.
+ * @param sources Borrowed Cartesian source pairs, twelve pointers for F1/F4 and fourteen for F2/F3.
+ * @param precision Required result precision, supported from1024 through8192 bits.
+ * @param real_result Caller-proved real symmetry, permitting a final exact imaginary zero.
+ * @param[out] result Fresh two-slot destination receiving independent numf_free() owners on acceptance only.
+ * @return One after final absolute-error endpoints agree, zero for unsupported or ambiguous work,
+ * minus one for invalid arguments or allocation failure. Original dyadics must lie within2^(8-precision)
+ * of rational coordinates with common denominator at most256. Parameter norms are at most four, lower
+ * real parts at least3/2, and an argument neighbourhood of radius1/64 stays inside the defining-series domain.
+ * A 256-bit central difference corrects every original coordinate; Cauchy bounds cover its truncation,
+ * input capture, numerical evaluation and the second-order remainder. Named and non-dyadic exact sources
+ * retain ordinary work. No source/default/host-mode mutation occurs. Independent calls are reentrant;
+ * accepted owners need capture or escape before the calling temporary region expires.
+ */
+int number_appell_local(unsigned family, const numr_t *const *sources, size_t precision, bool real_result,
+                         numf_t *result[2]);

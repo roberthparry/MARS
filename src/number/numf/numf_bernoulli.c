@@ -3,8 +3,8 @@
  * @brief Exact Stirling coefficients and immutable, precision-aware finite generations.
  *
  * A small exact integer seed table and independent Bernoulli numerator recovery provide exact fractions.
- * Later, small finite requests use an enclosed factorial/zeta formula without constructing an
- * unnecessarily large rational. Both paths share native evaluation and preserve process-lifetime
+ * Finite requests below an estimate of the exact numerator's recovery budget use an enclosed
+ * factorial/zeta formula without constructing an unnecessarily large rational. Both paths preserve process-lifetime
  * cache owners; finite gamma-family consumers never receive mutable storage.
  * Module shutdown releases the exact owners and every retained finite generation.
  */
@@ -431,6 +431,16 @@ number_t numf_stirling_coefficient(size_t index)
     return num_is_valid(value) ? num_clone(value) : (number_t){0};
 }
 
+/* Exact numerator recovery needs about 2*n*(log2(n)-3) bits. Use a conservative word-log
+ * estimate to choose the cheaper finite formula; both routes retain their original rounding enclosures. */
+static bool prefer_finite(size_t index, size_t precision)
+{
+    if (index < 32) return false;
+    unsigned logarithm = 63u - (unsigned)__builtin_clzll((unsigned long long)index);
+    unsigned factor = logarithm > 5 ? 2 * logarithm - 6 : 4;
+    return precision / index < factor;
+}
+
 /* Coefficients retain immutable precision generations, avoiding the same large quotient on every call. */
 const numf_t *numf_stirling_borrow(size_t index, size_t precision)
 {
@@ -449,7 +459,7 @@ const numf_t *numf_stirling_borrow(size_t index, size_t precision)
         num_precision_valid(old->precision * 2))
         working = old->precision * 2;
     numf_t *value = NULL;
-    if (index >= 32 && working < 4 * index) {
+    if (prefer_finite(index, working)) {
         value = finite_recovery(index, working);
     } else {
         number_t exact = coefficient_locked(index);

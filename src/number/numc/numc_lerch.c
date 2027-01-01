@@ -439,7 +439,7 @@ static bool lerch_work(const numf_t *const sources[3][2], bool real, size_t work
             capacity = (unsigned)fmin(4096, ceil((demand + reserve) / 64) * 64);
         }
     }
-    numc_dirichlet_t *bank = ok ? numc_dirichlet_acquire(&order, &offset, capacity, working) : NULL;
+    numc_dirichlet_t *bank = ok ? numc_dirichlet_acquire(&order, &offset, capacity, working, false) : NULL;
     bool decreasing = ok && real && numf_to_double(order.part[0]) >= 0;
     __int128 peak = INT64_MIN, bound = 0;
     int fast = ok ? horner(bank, &argument, count, rho, order_bound, offset_bound,

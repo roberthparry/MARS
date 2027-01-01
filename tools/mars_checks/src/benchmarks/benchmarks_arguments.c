@@ -25,6 +25,8 @@ bool benchmark_backend_exact(const char *backend)
 /* Keep saved backend identifiers stable while displaying the requested descriptive names. */
 const char *benchmark_backend_title(const char *backend)
 {
+    if (!strcmp(backend, "mpfr")) return "Floating point real";
+    if (!strcmp(backend, "mpc")) return "Floating point complex";
     if (!strcmp(backend, "exact-integer")) return "number / unrestricted integer";
     if (!strcmp(backend, "exact-fraction")) return "number / unrestricted fraction";
     return backend;

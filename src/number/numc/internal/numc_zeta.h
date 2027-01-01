@@ -14,6 +14,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define MARS_NUMBER_FLOAT_INTERNAL_ACCESS
 #include "number_float.h"
@@ -25,6 +26,16 @@ typedef struct _numr_t numr_t;
 typedef struct {
     numf_t *part[2]; /**< Real owner and optional imaginary owner; borrowed views must never be cleared. */
 } numc_zeta_pair_t;
+
+/**
+ * @brief Hash the numerical coordinates of a finite pair for bounded coefficient-cache indexing.
+ * @param value Borrowed finite pair, unchanged; an absent imaginary component denotes exact zero.
+ * @param seed Initial hash state, allowing independent pairs to contribute to one index.
+ * @return Numerical fingerprint independent of stored precision and redundant binary factors. Callers
+ * must compare complete keys before reuse; collisions never establish equality. No allocation, retention,
+ * source/default mutation or host-mode change occurs, and immutable calls are reentrant.
+ */
+uint64_t numc_zeta_pair_hash(const numc_zeta_pair_t *value, uint64_t seed);
 
 /**
  * @brief Release both independently owned coordinates and clear their slots.
@@ -89,6 +100,33 @@ numc_zeta_pair_t numc_zeta_pair_binary(const numc_zeta_pair_t *a, const numc_zet
 numc_zeta_pair_t numc_zeta_pair_scale(const numc_zeta_pair_t *value, const numf_t *factor, size_t working);
 
 /**
+ * @brief Choose contribution precision for a Bernoulli-weighted tail term.
+ * @param scaled Borrowed unweighted recurrence state, unchanged.
+ * @param slope Optional borrowed derivative state, unchanged.
+ * @param logarithmic Whether slope is a logarithmic derivative multiplying scaled.
+ * @param order Positive Bernoulli coefficient index.
+ * @param working Full accumulator precision, unchanged.
+ * @return Precision from64 through working, with absolute product-rounding margin beyond the full
+ * accumulation budget. Does not allocate, retain inputs or change host modes; calls are reentrant.
+ */
+size_t numc_zeta_tail_precision(const numc_zeta_pair_t *scaled, const numc_zeta_pair_t *slope,
+                                 bool logarithmic, unsigned order, size_t working);
+
+/**
+ * @brief Multiply an attenuated tail contribution with shortened operand captures.
+ * @param value Borrowed finite recurrence state, unchanged and never retained.
+ * @param factor Borrowed finite coefficient, unchanged and never retained.
+ * @param precision Contribution budget selected by numc_zeta_tail_precision().
+ * @param working Full accumulator budget, at least precision.
+ * @return Independent numc_zeta_pair_clear() work owner, or empty with allocation/range errno.
+ * Captures retain64 additional bits before multiplication; no shortened value feeds recurrence state.
+ * Owners remain subject to their workspace lifetime. Defaults and host modes remain unchanged;
+ * separate immutable calls are reentrant.
+ */
+numc_zeta_pair_t numc_zeta_tail_scale(const numc_zeta_pair_t *value, const numf_t *factor,
+                                      size_t precision, size_t working);
+
+/**
  * @brief Multiply two finite Cartesian work pairs with the shared native product kernel.
  * @param a Borrowed complete left pair, unchanged and never retained.
  * @param b Borrowed complete right pair, possibly equal to a, unchanged and never retained.
@@ -139,5 +177,25 @@ numc_zeta_pair_t numc_zeta_pair_with_long(const numc_zeta_pair_t *value, long fa
  */
 int numc_zeta_polynomial_tail(const numc_zeta_pair_t *source, const numf_t *endpoint,
                                const numc_zeta_pair_t *endpoint_power, const numf_t *logarithm,
+                               size_t working, bool differentiated,
+                               numc_zeta_pair_t *value, numc_zeta_pair_t *slope);
+
+/**
+ * @brief Evaluate the shared tail polynomial at a Cartesian endpoint in the positive 1/16 sector.
+ * @param source Borrowed complete finite exponent pair, unchanged and never retained.
+ * @param endpoint Borrowed endpoint with positive real part and |imaginary| <= real/16, unchanged.
+ * @param endpoint_power Borrowed principal endpoint^(-source), unchanged.
+ * @param logarithm Borrowed principal logarithm of endpoint, unchanged.
+ * @param working Guarded work budget; final rounding belongs to the owning coordinator.
+ * @param differentiated Whether to evaluate the analytic exponent derivative too.
+ * @param[out] value Required fresh destination receiving an independent correction owner.
+ * @param[out] slope Required distinct fresh destination, empty on value-only success.
+ * @return One after angular remainder admission, zero for a declined endpoint/work budget, or minus one
+ * with allocation/range errno. Destinations remain unchanged on decline/failure. Release successful pairs
+ * with numc_zeta_pair_clear() within their workspace lifetime. No caller address, result or default is retained
+ * or changed; immutable calls are reentrant and coefficients use the same bounded reference-counted banks.
+ */
+int numc_zeta_cartesian_tail(const numc_zeta_pair_t *source, const numc_zeta_pair_t *endpoint,
+                               const numc_zeta_pair_t *endpoint_power, const numc_zeta_pair_t *logarithm,
                                size_t working, bool differentiated,
                                numc_zeta_pair_t *value, numc_zeta_pair_t *slope);

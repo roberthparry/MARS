@@ -12,6 +12,7 @@
  * inputs. Original targets and root digits are still recaptured and recomputed on every invocation.
  */
 #include <errno.h>
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -25,6 +26,8 @@
 #include "number_inverse.h"
 #define MARS_SHARED_NUMBER_ZETA_INVERSE_INTERNAL_ACCESS
 #include "number_zeta_inverse.h"
+#define MARS_NUMBER_ZETA_LIMITS_INTERNAL_ACCESS
+#include "number_zeta_limits.h"
 #define MARS_NUMBER_DISPATCH_INTERNAL_ACCESS
 #include "number_dispatch.h"
 #define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
@@ -164,6 +167,18 @@ static bool zeta_work(number_t source, size_t working, number_t *value, number_t
     number_t derivative = publish_work_pair(slopes, real);
     if (!num_is_valid(sum) || !num_is_valid(derivative)) return false;
     return leave_with_pair(&scope, sum, derivative, value, slope);
+}
+
+/* Inverse work already carries its own guards and independent final root agreement. */
+number_t number_inverse_zeta_pair(number_t source, number_t *slope)
+{
+    if (!slope || !num_is_finite(source)) { errno = EINVAL; return (number_t){0}; }
+    size_t working = num_get_effective_prec_bits(source);
+    if (working < 64) working = 64;
+    number_t value = {0}, derivative = {0};
+    if (!zeta_work(source, working, &value, &derivative)) return (number_t){0};
+    *slope = derivative;
+    return value;
 }
 
 /* The forward scope retains captures while the two expansions share only same-point transient powers. */
@@ -352,13 +367,16 @@ static number_t native_trial(long double real, long double imaginary, size_t bit
     return num_create_from_parts(a, b);
 }
 
-static number_t refine(number_t original, int index, const number_zeta_box_t *box, size_t bits, size_t extra)
+static number_t refine(number_t original, int index, const number_zeta_box_t *box,
+                         size_t bits, size_t extra, number_t seed)
 {
     NUM_SCOPE(scope);
     if (!scope) return (number_t){0};
     size_t work = bits + extra;
-    size_t budget = work < 128 ? work : 128;
-    number_t point = native_trial((box->left + box->right) / 2, (box->bottom + box->top) / 2, budget);
+    bool seeded = num_is_valid(seed);
+    size_t budget = seeded || work < 128 ? work : 128;
+    number_t point = seeded ? capture(index < 0 ? num_conj(seed) : seed, budget) :
+        native_trial((box->left + box->right) / 2, (box->bottom + box->top) / 2, budget);
     for (unsigned iteration = 0; iteration < 64; ++iteration) {
         if (!number_work_step("Indexed zeta refinement")) return (number_t){0};
         /* Early corrections cannot use thousands of significand bits from the coarse box seed.
@@ -372,16 +390,18 @@ static number_t refine(number_t original, int index, const number_zeta_box_t *bo
         number_t correction = num_div(num_sub(value, target), slope);
         point = num_sub(point, correction);
         if (!num_is_valid(point)) return point;
-        if (budget == work && tiny(num_abs(correction), -(long)bits - 40)) {
+        if ((!seeded || iteration > 0) && budget == work && tiny(num_abs(correction), -(long)bits - 40)) {
             double real = num_to_double(num_real_part(point)), imag = num_to_double(num_imag_part(point));
             if (real <= box->left || real >= box->right || imag <= box->bottom || imag >= box->top) break;
             if (index < 0) point = num_conj(point);
             if (num_set_prec_bits(&point, bits)) return (number_t){0};
             return number_scope_result(&scope, point);
         }
-        if (budget < work) {
+        if (budget < work && tiny(num_abs(correction), 32 - (long)(budget / 2))) {
             /* Guard bits belong to the target ladder: avoid an almost-full power-of-two stage
-             * followed immediately by another full evaluation merely to add those guard bits. */
+             * followed immediately by another full evaluation merely to add those guard bits.
+             * Grow only after a short correction: a coarse ordinal box does not yet carry
+             * enough root digits to make wider work useful. Final acceptance is unchanged. */
             size_t next = work;
             while ((next + 1) / 2 > budget) next = (next + 1) / 2;
             budget = next;
@@ -463,7 +483,7 @@ number_t num_zetainvn(const number_t target, const number_t n)
     if (!scope) return (number_t){0};
     double ordinal = num_to_double(n);
     if (!num_is_finite(target) || !num_is_real(n) || !num_is_integer(n) ||
-        !isfinite(ordinal) || ordinal == 0 || fabs(ordinal) > 512) { errno = EDOM; return (number_t){0}; }
+        !isfinite(ordinal) || ordinal == 0 || fabs(ordinal) > INT_MAX) { errno = EDOM; return (number_t){0}; }
     int index = (int)ordinal;
     size_t bits = num_get_effective_prec_bits(target);
     if (!bits || bits > 8192) { errno = ERANGE; return (number_t){0}; }
@@ -483,9 +503,11 @@ number_t num_zetainvn(const number_t target, const number_t n)
     number_zeta_box_t box;
     if (!indexed_box(coarse, error, right, num_is_real(target),
         (unsigned)abs(index), &box)) return (number_t){0};
-    number_t a = refine(target, index, &box, bits, 96);
+    number_t a = refine(target, index, &box, bits, 96, (number_t){0});
     if (!num_is_valid(a)) return a;
-    number_t b = refine(target, index, &box, bits, 160);
+    /* The certified ordinal box remains authoritative. Reuse the first rounded root only
+     * as a seed; the wider pass recaptures the target and makes fresh corrections before acceptance. */
+    number_t b = refine(target, index, &box, bits, 160, a);
     if (!num_is_valid(b)) return b;
     if (!num_eq(a, b)) { errno = ERANGE; return (number_t){0}; }
     return number_scope_result(&scope, b);

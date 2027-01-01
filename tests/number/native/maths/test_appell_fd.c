@@ -82,12 +82,19 @@ static void check_record(sqlite3 *database, sqlite3_stmt *row)
     bool exact = sqlite3_column_int(row, 8);
     unsigned entries = variables == 2 ? 2 : 1;
     if (invalid) {
-        for (unsigned entry = 0; entry < entries; ++entry) {
-            errno = 0;
-            number_t result = evaluate(inputs, variables, entry != 0);
-            require(!num_is_valid(result) && errno == (invalid == 1 ? EDOM : ERANGE), "pole or unsupported range");
-            num_destroy(&result);
+        int saved_mode = fegetround();
+        static const int invalid_modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+        for (unsigned mode = 0; mode < sizeof(invalid_modes) / sizeof(*invalid_modes); ++mode) {
+            require(!fesetround(invalid_modes[mode]), "rejection host rounding selection");
+            for (unsigned entry = 0; entry < entries; ++entry) {
+                errno = 0;
+                number_t result = evaluate(inputs, variables, entry != 0);
+                require(!num_is_valid(result) && errno == (invalid == 1 ? EDOM : ERANGE), "pole or unsupported range");
+                require(fegetround() == invalid_modes[mode], "rejection preserves host rounding");
+                num_destroy(&result);
+            }
         }
+        require(!fesetround(saved_mode), "restore rejection host rounding");
         return;
     }
     mpfr_t expected[2], wider[2], actual;

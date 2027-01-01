@@ -35,13 +35,15 @@ typedef struct _number_zeta_work_t {
 
 /**
  * @brief Borrow the bounded smallest-factor index shared by zeta powers and logarithm generations.
+ * @param through Largest required positive integer within the finite endpoint budget.
  * @param[out] count Required destination receiving the number of indexed entries, including zero and one.
- * @return Process-lifetime read-only index, or NULL with EINVAL or a synchronisation error. Entries
+ * @return Process-lifetime read-only index, or NULL with EINVAL/ERANGE or a synchronisation error. Entries
  * zero and one contain their indices; primes contain themselves and composites contain a prime divisor.
- * Never modify or release the index. Initialisation is synchronised; immutable calls are reentrant,
+ * The returned prefix through count-1 is immutable; later calls may extend its fixed backing storage.
+ * Never modify or release the index. Growth is synchronised; immutable calls are reentrant,
  * no caller state is retained and defaults remain unchanged.
  */
-const unsigned *numf_zeta_factor_view(size_t *count);
+const unsigned *numf_zeta_factor_view(unsigned through, size_t *count);
 
 /**
  * @brief Borrow an immutable native logarithm of a positive integer.

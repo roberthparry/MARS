@@ -48,6 +48,18 @@ number_t number_inverse_continued(number_t target, number_t parameter,
                                    number_inverse_kind_t kind, size_t precision);
 
 /**
+ * @brief Evaluate one guarded zeta value and analytic slope for an inverse correction.
+ * @param source Borrowed finite captured iterate, unchanged and never retained; its precision is the work budget.
+ * @param[out] slope Required fresh destination receiving an independent num_destroy() owner on success.
+ * @return Independent value owner released with num_destroy(), or invalid with EINVAL/EDOM/ERANGE or an
+ * allocation error, preserving slope. The inverse caller must provide surplus precision and retain its
+ * independent final solves; this internal expansion does not perform public forward-rounding agreement.
+ * Original pole distances are captured separately. Defaults and host modes remain unchanged; separate
+ * immutable calls are reentrant and no temporary-region storage escapes.
+ */
+number_t number_inverse_zeta_pair(number_t source, number_t *slope);
+
+/**
  * @brief Share independently guarded Hurwitz value and exponent-slope work for inverse refinement.
  * @param exponent Borrowed original exponent, unchanged and never retained.
  * @param shift Borrowed original shift, unchanged and never retained.

@@ -160,6 +160,25 @@ static void test_benchmarks_inverse_measurements(void)
     TEST_ASSERT_TRUE(ok, "all selected inverses have executable, precision-preserving direct benchmark backends");
 }
 
+static void test_benchmarks_indexed_changing(void)
+{
+    string_t *root = test_checks_root();
+    const char *backends[] = {"mpc", "qcomplex"}, *bits[] = {"256", "106"};
+    bool ok = benchmark_test_fixture(root);
+    for (size_t i = 0; ok && i < sizeof backends / sizeof *backends; ++i) {
+        const char *run[] = {"run", "--operation", "zetainvn", "--backend", backends[i], "--bits", bits[i],
+                             "--samples", "3", "--timeout", "15", "--mode", "changing"};
+        ok = benchmark_test_command(root, run, sizeof run / sizeof *run, 0, NULL);
+    }
+    sqlite_t *db = ok ? benchmark_test_open(root) : NULL;
+    ok = db && benchmark_test_integer(db, "SELECT count(*) FROM benchmark_result WHERE outcome='pass' "
+                                           "AND complex_mask=0") == 2 &&
+         benchmark_test_integer(db, "SELECT count(*) FROM benchmark_sample") == 6 && ok;
+    sqlite_close(db);
+    ok = test_checks_finish(root) && ok;
+    TEST_ASSERT_TRUE(ok, "changing indexed workloads vary the target while retaining a valid integer ordinal");
+}
+
 static void test_benchmarks_precision(void)
 {
     string_t *root = test_checks_root();
@@ -1646,12 +1665,15 @@ static void test_benchmarks_documentation(void)
         if (ok && i < 2) {
             ok = string_find(source, "| lerch_phi (integer order) | 0.3125, -15, 0.375 | 2.0 µs |") >= 0 &&
                  string_find(source, "| lerch_phi (negative order) | 0.3125, -15, 0.375 | 3.0 µs |") >= 0 &&
-                 string_find(source, "| zatahp (integer order) | -4, 0.75 | 4.0 µs |") >= 0;
+                 string_find(source, "| zatahp (integer order) | -4, 0.75 | 4.0 µs |") >= 0 &&
+                 string_find(source, "### Floating point real\n") >= 0 &&
+                 string_find(source, "### Floating point complex\n") >= 0 &&
+                 string_find(source, "### `mpfr`\n") < 0 && string_find(source, "### `mpc`\n") < 0;
         }
         if (ok && i == 1) {
             ok = string_find(source, "### number / double precision\n") >= 0 &&
-                string_find(source, "### number / multi-precision floating point\n") >= 0 &&
-                string_find(source, "### number / multi-precision complex floating point\n") >= 0 &&
+                string_find(source, "### Floating point real\n") >= 0 &&
+                string_find(source, "### Floating point complex\n") >= 0 &&
                 string_find(source, "### number / unrestricted integer\n") >= 0 &&
                 string_find(source, "### number / unrestricted fraction\n") >= 0 &&
                 string_find(source, "native exact rational arithmetic") >= 0 &&
@@ -2070,6 +2092,7 @@ void test_checks_benchmark_cases(void)
     TEST_RUN_IN_GROUP(test_benchmarks_precision, tests, "benchmark,precision");
     TEST_RUN_IN_GROUP(test_benchmarks_api_coverage, tests, "benchmark,coverage");
     TEST_RUN_IN_GROUP(test_benchmarks_inverse_measurements, tests, "benchmark,inverse,precision");
+    TEST_RUN_IN_GROUP(test_benchmarks_indexed_changing, tests, "benchmark,inverse,precision");
     TEST_RUN_IN_GROUP(test_benchmarks_appell_measurements, tests, "benchmark,appell,precision");
     TEST_RUN_IN_GROUP(test_benchmarks_reference_measurements, tests, "benchmark,reference,precision");
     TEST_RUN_IN_GROUP(test_benchmarks_reference_bit_not, tests, "benchmark,reference,integer");

@@ -15,6 +15,8 @@
 #include "number-t.h"
 #define MARS_NUMBER_CONTROL_INTERNAL_ACCESS
 #include "number_control.h"
+#define MARS_NUMBER_NUMERIC_INTERNAL_ACCESS
+#include "number_numeric.h"
 #define MARS_NUMBER_SCOPE_INTERNAL_ACCESS
 #include "number_scope.h"
 #define MARS_NUMBER_INVERSE_INTERNAL_ACCESS
@@ -28,6 +30,7 @@ typedef struct {
     bool (*enclose)(number_t, number_t, number_t, number_t, size_t);
     double anchor;
     bool second_derivative;
+    number_t (*work)(number_t, number_t, number_t *);
 } inverse_profile_t;
 
 static bool small(number_t difference, number_t scale, long bits)
@@ -46,7 +49,7 @@ static bool small(number_t difference, number_t scale, long bits)
  * Thus any segment in this convex rectangle has |delta zeta'|>=|delta s|/16.
  * Rouche's theorem gives a unique local root when the residual radius fits inside it.
  * The forward recurrence's surplus bits and bounded positive-half-plane sums leave
- * ample room for a conservative 2^16 published-ulp allowance. This proves a stronger
+ * ample room for a conservative 2^40 working-ulp allowance, including native tail uncertainty. This proves a stronger
  * distance test without evaluating another finite-difference slope at an already settled point. */
 static bool zeta_slope_box(number_t point, number_t value, number_t target, number_t residual, size_t goal)
 {
@@ -60,7 +63,7 @@ static bool zeta_slope_box(number_t point, number_t value, number_t target, numb
     number_t scale = num_abs(value), other = num_abs(target);
     if (num_lt(scale, other)) scale = other;
     if (num_lt(scale, NUM_ONE)) scale = NUM_ONE;
-    number_t uncertainty = num_ldexp(scale, 16 - (long)working);
+    number_t uncertainty = num_ldexp(scale, 40 - (long)working);
     number_t radius = num_mul_long(num_add(num_abs(residual), uncertainty), 32);
     return small(radius, point, (long)goal + 24) &&
            num_gt(num_mul_long(num_sub(real, radius), 4), seven) &&
@@ -92,6 +95,22 @@ static number_t zeta_pair(number_t x, number_t parameter, number_t *slope)
     return num_zeta_pair(x, slope);
 }
 
+static number_t zeta_work_pair(number_t x, number_t parameter, number_t *slope)
+{
+    (void)parameter;
+    return number_inverse_zeta_pair(x, slope);
+}
+
+/* Curvature remains a separate shortened proposal; this callback supplies only its guarded residual. */
+static number_t zeta_slope_work(number_t x, number_t parameter, number_t *slope)
+{
+    (void)parameter;
+    (void)slope;
+    number_t derivative = {0}, value = number_inverse_zeta_pair(x, &derivative);
+    num_destroy(&value);
+    return derivative;
+}
+
 static number_t zeta_second(number_t x, number_t parameter)
 {
     (void)parameter;
@@ -110,7 +129,8 @@ static number_t zeta_second(number_t x, number_t parameter)
     size_t sampled = precision > 512 ? precision - precision / 4 + 48 : precision;
     number_t high_point = num_const_prec(num_add(x, h), sampled);
     number_t low_point = num_const_prec(num_sub(x, h), sampled);
-    number_t high = num_zetap(high_point), low = num_zetap(low_point);
+    number_t high = zeta_slope_work(high_point, parameter, NULL);
+    number_t low = zeta_slope_work(low_point, parameter, NULL);
     return number_scope_result(&scope, num_div(num_sub(high, low), num_mul(NUM_TWO, h)));
 }
 
@@ -181,12 +201,12 @@ static number_t hurwitz_pair(number_t x, number_t parameter, number_t *slope)
 }
 
 static const inverse_profile_t profiles[NUMBER_INVERSE_COUNT] = {
-    [NUMBER_INVERSE_ZETA]       = {zeta_value,  zeta_slope,    zeta_seed,       zeta_pair,    NULL,           2.0, false},
-    [NUMBER_INVERSE_ZETA_SLOPE] = {zeta_slope,  zeta_second,   zeta_slope_seed, NULL,         zeta_slope_box, 2.0, true },
-    [NUMBER_INVERSE_HURWITZ_S]  = {num_zetah,   hurwitz_slope, num_invzetah_s,  hurwitz_pair, NULL,           2.0, false},
-    [NUMBER_INVERSE_HURWITZ_A]  = {shift_value, shift_slope,   num_invzetah_a,  NULL,         NULL,           1.5, false},
-    [NUMBER_INVERSE_SINC]       = {sinc_value,  sinc_slope,    sinc_seed,       NULL,         NULL,           0.5, false},
-    [NUMBER_INVERSE_DILOG]      = {dilog_value, dilog_slope,   dilog_seed,      NULL,         NULL,           0.5, false}
+    [NUMBER_INVERSE_ZETA]       = {zeta_value, zeta_slope, zeta_seed, zeta_pair, NULL, 2.0, false, zeta_work_pair},
+    [NUMBER_INVERSE_ZETA_SLOPE] = {zeta_slope, zeta_second, zeta_slope_seed, NULL, zeta_slope_box, 2.0, true, zeta_slope_work},
+    [NUMBER_INVERSE_HURWITZ_S]  = {num_zetah,   hurwitz_slope, num_invzetah_s,  hurwitz_pair, NULL,           2.0, false, NULL},
+    [NUMBER_INVERSE_HURWITZ_A]  = {shift_value, shift_slope,   num_invzetah_a,  NULL,         NULL,           1.5, false, NULL},
+    [NUMBER_INVERSE_SINC]       = {sinc_value,  sinc_slope,    sinc_seed,       NULL,         NULL,           0.5, false, NULL},
+    [NUMBER_INVERSE_DILOG]      = {dilog_value, dilog_slope,   dilog_seed,      NULL,         NULL,           0.5, false, NULL}
 };
 
 static number_t cartesian(number_t value, size_t precision)
@@ -199,6 +219,18 @@ static number_t cartesian(number_t value, size_t precision)
     return number_scope_result(&scope, result);
 }
 
+/* Exact coordinates also need an explicit floating budget: a precision-free integer germ
+ * would make the public real inverse fall back to the caller's much larger default. */
+static number_t real_capture(number_t original, size_t precision)
+{
+    numr_t source = num_real_borrow(original);
+    numf_t *owned = NULL;
+    const numf_t *captured = numr_float_operand(&source, precision, &owned);
+    number_t result = num_float_publish(captured ? numf_with_precision(captured, precision) : NULL);
+    numf_free(owned);
+    return result;
+}
+
 static number_t advance(const inverse_profile_t *profile, number_t point, number_t target,
                           number_t parameter, number_t initial, number_t limit, size_t goal, bool refining)
 {
@@ -208,8 +240,11 @@ static number_t advance(const inverse_profile_t *profile, number_t point, number
         if (!number_work_step("Inverse continuation refinement")) return (number_t){0};
         number_t slope = {0};
         bool proposal = refining && profile->second_derivative && goal > 192;
-        number_t value = !proposal && profile->pair ? profile->pair(guess, parameter, &slope) :
-                                                    profile->value(guess, parameter);
+        /* Guarded Newton work must not recursively request public forward agreement at every
+         * iterate. Branch tracing retains its original public callbacks; both final solves and
+         * their original residual, correction and rounded-agreement checks remain mandatory. */
+        number_t value = refining && profile->work ? profile->work(guess, parameter, &slope) :
+            !proposal && profile->pair ? profile->pair(guess, parameter, &slope) : profile->value(guess, parameter);
         if (!num_is_finite(value)) break;
         number_t residual = num_sub(value, target);
         bool settled = small(residual, target, (long)goal + 24);
@@ -237,21 +272,34 @@ static number_t advance(const inverse_profile_t *profile, number_t point, number
 }
 
 static number_t solve(number_t original, number_t original_parameter, const inverse_profile_t *profile,
-                        size_t goal)
+                        size_t goal, number_t predictor_seed)
 {
     NUM_SCOPE(scope);
     size_t guard = profile->second_derivative ? 128 : 96;
     /* The final answer limit is not the working limit: both independent solves
      * need surplus bits, and each Newton stage needs its own residual guards. */
     if (goal > 16384 - guard) { errno = ERANGE; return (number_t){0}; }
+    if (num_is_valid(predictor_seed)) {
+        size_t working = goal + guard;
+        number_t target = cartesian(original, working), parameter = num_const_prec(original_parameter, working);
+        number_t point = cartesian(predictor_seed, working), limit = num_add(NUM_ONE, num_abs(point));
+        /* The first pass establishes the continuation branch. Its rounded output is only a
+         * predictor for this independent higher-budget residual and correction calculation. */
+        return number_scope_result(&scope,
+            advance(profile, point, target, parameter, point, limit, goal, true));
+    }
     number_t original_real = num_real_part(original);
     number_t distance = num_abs(num_sub(original_real, NUM_ONE));
     bool near_one = !num_is_zero(distance) && num_get_exponent2(distance) < -32;
     size_t path_goal = near_one || goal <= 192 ? goal : 96, working = path_goal + guard;
     number_t target = cartesian(original, working), parameter = num_const_prec(original_parameter, working);
     size_t seed_precision = near_one ? working : 64;
-    number_t real_target = num_const_prec(original_real, seed_precision);
-    number_t real_parameter = num_const_prec(num_real_part(original_parameter), 64);
+    /* Near-one germs retain the original exact-distance policy. Ordinary short germs need
+     * explicit floating owners so integral coordinates cannot request the default budget. */
+    number_t real_target = near_one ? num_const_prec(original_real, seed_precision) :
+                                     real_capture(original_real, seed_precision);
+    number_t parameter_real = num_real_part(original_parameter);
+    number_t real_parameter = near_one ? num_const_prec(parameter_real, 64) : real_capture(parameter_real, 64);
     number_t seed = profile->seed(real_target, real_parameter);
     if (!num_is_finite(seed)) seed = num_create_from_double(profile->anchor);
     number_t point = cartesian(seed, working);
@@ -310,9 +358,10 @@ number_t number_inverse_continued(number_t target, number_t parameter,
         !num_is_finite(target) || !num_is_finite(parameter)) { errno = EINVAL; return (number_t){0}; }
     NUM_SCOPE(scope);
     for (size_t extra = 48; extra <= 768; extra *= 2) {
-        number_t first = solve(target, parameter, profiles + kind, precision + extra);
+        number_t first = solve(target, parameter, profiles + kind, precision + extra, (number_t){0});
         if (!num_is_finite(first)) return (number_t){0};
-        number_t second = solve(target, parameter, profiles + kind, precision + extra + 32);
+        number_t seed = num_const_prec(first, precision);
+        number_t second = solve(target, parameter, profiles + kind, precision + extra + 32, seed);
         if (!num_is_finite(second)) return (number_t){0};
         first = num_const_prec(first, precision);
         second = num_const_prec(second, precision);

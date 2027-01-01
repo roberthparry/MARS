@@ -1,11 +1,12 @@
 /**
  * @file number_lambert_sum.h
- * @brief Declaration-only exact moments and rational kernels shared by Lambert-sum evaluation and tests.
+ * @brief Declaration-only exact moments and guarded rational Lambert kernels shared with numerical tests.
  *
  * The owning Lambert controller and focused ordinary tests share exact algebra before any floating
  * capture. Integer power sums avoid traversing a long finite section, and non-positive polylogarithm
  * orders reuse the Lerch generating polynomials. Numerical source controllers and concrete storage
- * remain private. Ordinary callers use number-t.h.
+ * remain private. Bounded radial work keeps small squared-norm defects separate from Cartesian
+ * phases; independent numerical refinement remains with the owning controller. Ordinary callers use number-t.h.
  *
  * This interface is private to Number and its own verification clients. Other modules use
  * number-t.h or the controlled Number facades in src/internal/.
@@ -201,3 +202,24 @@ number_t num_lambert_polylog_exact(number_t source, unsigned degree);
 int numc_lambert_sum_work(const numf_t *const sources[3][2], const numf_t *const coordinate_offset[2],
                             int twice_anchor, unsigned weight, int order, size_t count,
                             bool cartesian, unsigned enclosure, size_t working, numf_t *result[2]);
+
+/**
+ * @brief Try separated radial work for a finite Li-minus-one Lambert section near the unit circle.
+ * @param sources Three borrowed finite Cartesian captures for a,q,z. The controller must establish
+ * ordinary non-named floating or integer original components before capture; exact fractions decline.
+ * @param weight Polynomial degree through 64, unchanged by the evaluation.
+ * @param count Positive finite term count through 100000; infinite sections decline.
+ * @param working Guarded work precision from 128 through 32736.
+ * @param[out] result Fresh two-slot destination assigned independent numf_free() work owners on success.
+ * @return One on success, zero outside the bounded domain or at an unresolved denominator, minus one
+ * with EINVAL/ENOMEM/EOVERFLOW/ERANGE after failure. Destinations remain unchanged without success.
+ * Real a must be exactly plus or minus one and real z an integer in [0,100000]. Base coordinates have
+ * at most 32 exponent bits of separation and an exact squared-norm defect at most 2^-32. Separated
+ * phase arcs keep every squared denominator positive, and the small radial coordinate is retained.
+ * Final independently widened agreement remains the controller's responsibility rather than a
+ * universal rounding certificate.
+ * Capture or escape workspace owners before expiry. Sources, defaults and host modes remain unchanged;
+ * independent immutable calls are reentrant and no numerical answer is cached.
+ */
+int numc_lambert_radial_work(const numf_t *const sources[3][2], unsigned weight, size_t count,
+                             size_t working, numf_t *result[2]);

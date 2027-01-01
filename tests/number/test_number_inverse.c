@@ -237,7 +237,7 @@ static void indexed_zeta_row(const void *data)
     size_t saved = num_get_default_prec_bits();
     num_set_default_prec_digits(row->precision);
     size_t precision = num_get_default_prec_bits();
-    int index = 0;
+    char index[64] = {0};
     unsigned backend = 0;
     unsigned explicit_bits = 0;
     bool ok = fmt_scan(row->operation, "{index}:{backend}:{explicit_bits}",
@@ -248,7 +248,8 @@ static void indexed_zeta_row(const void *data)
         precision = num_get_default_prec_bits();
     }
     number_t target = num_create_from_text(row->input), original = num_clone(target);
-    number_t ordinal = num_create_from_long(index), result = NUM_NAN;
+    number_t ordinal = num_create_from_string(index), result = NUM_NAN;
+    ok = num_is_valid(ordinal) && ok;
     if (ok && backend == 0) result = num_zetainvn(target, ordinal);
     if (ok && backend == 1)
         result = num_create_from_qcomplex(qc_zetainvn(inverse_fixture_complex(target), inverse_fixture_complex(ordinal)));
@@ -262,10 +263,22 @@ static void indexed_zeta_row(const void *data)
         number_t residual = num_sub(num_zeta(result), target);
         unsigned bits = backend == 1 ? 100 : (unsigned)precision;
         number_t tolerance = num_mul(num_add(NUM_ONE, num_abs(target)), num_ldexp(NUM_ONE, 12 - (int)bits));
+        if (num_is_finite(result) && num_is_finite(residual) && num_gt(num_abs(residual), tolerance)) {
+            /* A fixed absolute residual budget cannot cover the rounding step of a large root.
+             * Propagate its relative ulp through the local derivative, independently of the index. */
+            number_t slope = num_zetap(result);
+            number_t rounding = num_mul(num_ldexp(NUM_ONE, 2 - (int)bits),
+                num_mul(num_add(NUM_ONE, num_abs(result)), num_add(NUM_ONE, num_abs(slope))));
+            if (num_is_finite(rounding) && num_gt(rounding, tolerance)) tolerance = rounding;
+        }
         ok = ok && num_is_finite(result) && num_gt(num_real_part(result), NUM_ZERO) &&
             num_le(num_abs(num_sub(result, reference)), num_create_from_string("1e-12")) &&
             num_le(num_abs(residual), tolerance) &&
             (backend == 1 || num_get_prec_bits(result) == precision);
+        string_t *error = num_to_string(residual);
+        test_detail_output("forward residual = %s; result precision = %zu bits",
+                           error ? string_c_str(error) : "missing", num_get_prec_bits(result));
+        string_free(error);
     }
     ok = ok && (num_is_nan(original) ? num_is_nan(target) : num_eq(original, target)) &&
         num_get_default_prec_bits() == precision;

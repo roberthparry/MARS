@@ -76,7 +76,7 @@ static void source_policy(void)
             inputs[ordinary] = num_create_from_string(ordinary ? "0.375" : "0.75");
             number_t before = num_clone(inputs[ordinary]);
             require(!num_set_default_prec_bits(standard), "change only exact-source default");
-            size_t precision = stored > standard ? stored : standard;
+            size_t precision = stored;
             mpc_t expected, wider, actual;
             mpc_init2(expected, precision); mpc_init2(wider, precision); mpc_init2(actual, precision);
             require(test_qdigamma_pair_reference(inputs, 384, expected) &&

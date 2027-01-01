@@ -1,5 +1,10 @@
 # Testing MARS
 
+Git LFS stores the shared `tests/tests.db` catalogue and its recorded history.
+Install Git LFS before cloning or updating the checkout so the database is
+materialised as SQLite data. The repository's Git hooks maintain LFS objects
+when checking out, merging, committing and pushing changes.
+
 The project provides per-module test targets. `make -j1 test_format`, `make -j1 test_expression` and other
 `test_<module>` targets run every selected case afresh and show its detailed output, including diagnostics and
 module README examples. The aggregate `make -j1 test` uses shortened progress for its module suites.

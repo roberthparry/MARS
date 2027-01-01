@@ -129,6 +129,19 @@ bool legacy_number_zeta_shifted_sum(mpc_ptr sum, mpc_ptr derivative, mpc_srcptr 
                              unsigned long count);
 
 /**
+ * @brief Evaluate the archived finite Dirichlet sum with an explicitly selected endpoint.
+ * @param[out] sum Caller-owned initialised MPC destination receiving terms from one through endpoint minus one.
+ * @param[out] derivative Optional distinct matching destination receiving the derivative in the exponent.
+ * @param[in] argument Borrowed finite exponent, distinct from either output and valid throughout the call.
+ * @param endpoint First omitted positive integer, at least two; the caller selects the convergence range.
+ * @return Nothing; non-finite arithmetic propagates to the outputs and must be rejected by the caller.
+ * Output precision selects the working precision. This finite sum requires a separately checked tail before
+ * acceptance as a zeta value. Temporary storage is released internally; shared coefficient access is serialised.
+ * No ownership transfers. Clear the caller-owned outputs with mpc_clear() after use.
+ */
+void legacy_number_zeta_finite_sum(mpc_ptr sum, mpc_ptr derivative, mpc_srcptr argument, unsigned long endpoint);
+
+/**
  * @brief Add the Euler–Maclaurin integral, endpoint and Bernoulli tail to a finite zeta sum.
  * @param[in,out] sum Caller-owned initialised MPC accumulator containing the finite value sum.
  * @param[in,out] derivative Optional matching MPC accumulator containing the finite derivative in s.

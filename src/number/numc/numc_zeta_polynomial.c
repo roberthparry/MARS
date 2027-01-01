@@ -3,12 +3,15 @@
  * @brief Guarded coefficient generations and contribution-scaled Horner tails for zeta.
  *
  * Bernoulli-weighted rising factorials and their analytic derivatives depend on the exponent, independently
- * of the shift. Two bounded slots retain immutable coefficient generations with explicit reader lifetime.
+ * of the shift. Indexed four-way sets retain immutable generations within sixty-four MiB of significands.
  * Positive-real value-only construction uses one quadratic product per row and omits slope storage.
+ * Bounded exponents with positive real part also share a coupled quadratic value/slope recurrence.
  * A common remainder bound limits construction and cache admission; shortened coefficient precisions
  * are checked against every new endpoint. Identical captured points can reuse a wider guarded generation
  * while their Horner operations retain independently selected working budgets.
+ * Large Horner stages at integral real endpoints use exact word division, avoiding long reciprocal products.
  * Endpoint-dependent Horner work still executes on every call. Analytic remainder majorants select the degree;
+ * Cartesian endpoints retain the positive-sector angular bound and use contribution-scaled complex products.
  * the owning coordinator retains its independently widened agreement rather than weakening its acceptance.
  * Cached owners are released during late module teardown, after ordinary finalisers finish.
  */
@@ -31,6 +34,7 @@
 typedef struct _polynomial_bank_t {
     _Atomic unsigned references;
     size_t working;
+    size_t retained_bytes;
     unsigned count;
     numf_t *key[2];
     numc_zeta_pair_t *values, *slopes;
@@ -38,16 +42,20 @@ typedef struct _polynomial_bank_t {
 
 typedef struct {
     const numc_zeta_pair_t *source;
+    uint64_t hash;
     size_t working;
     long decay;
     long denominator_base;
     unsigned source_bound;
     __int128 base, logarithm_top;
     bool differentiated;
+    bool sector;
 } tail_request_t;
 
-static polynomial_bank_t *banks[2];
-static unsigned replacement;
+enum { POLYNOMIAL_SETS = 64, POLYNOMIAL_WAYS = 4, POLYNOMIAL_SLOTS = POLYNOMIAL_SETS * POLYNOMIAL_WAYS };
+static polynomial_bank_t *banks[POLYNOMIAL_SETS][POLYNOMIAL_WAYS];
+static unsigned replacement[POLYNOMIAL_SETS], bank_clock;
+static size_t retained_bytes;
 static pthread_mutex_t bank_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static bool valid(const numc_zeta_pair_t *pair)
@@ -115,6 +123,11 @@ static bool omitted_small(const polynomial_bank_t *bank, unsigned k, const tail_
     __int128 last = length(request->source_bound + 2 * k);
     __int128 remainder = product_bound(term, last);
     if (remainder != INT64_MIN) remainder -= divisor;
+    /* In the complex endpoint's 1/16 sector, retain the angular majorant used by
+     * the direct Hurwitz tail, plus eight bits for its stricter remainder target. */
+    __int128 angular = request->sector ?
+        (request->source_bound + 2 * k + 255) / 256 + (request->source_bound + 3) / 4 + 12 : 0;
+    if (remainder != INT64_MIN) remainder += angular;
     __int128 derivative = INT64_MIN;
     if (request->differentiated) {
         __int128 slope = product_bound(magnitude(bank->slopes + k - 1), request->base);
@@ -125,6 +138,7 @@ static bool omitted_small(const polynomial_bank_t *bank, unsigned k, const tail_
         derivative = sum_bound(derivative,
             product_bound(remainder,
                 length(2u * (unsigned)(request->logarithm_top > 0 ? request->logarithm_top : 1) + 3u)));
+        if (derivative != INT64_MIN) derivative += angular;
     }
     return remainder < 24 - (__int128)request->working && derivative < 24 - (__int128)request->working;
 }
@@ -167,6 +181,7 @@ static bool escape(numc_zeta_pair_t *value)
 typedef struct {
     const numc_zeta_pair_t *source;
     numc_zeta_pair_t rising, slope;
+    numc_zeta_pair_t quadratic, difference, quadratic_slope;
     numf_t *factor, *increment;
     size_t precision;
     bool differentiated;
@@ -221,6 +236,51 @@ static bool prepare_quadratic(rising_work_t *work)
     return ok;
 }
 
+/* Positive real parts keep every factor away from zero. A bounded source norm and at most8192
+ * steps keep accumulated difference errors within the existing64-bit construction surplus. */
+static bool prepare_coupled(rising_work_t *work)
+{
+    numc_zeta_pair_t first = numc_zeta_pair_shift(work->source, 1, work->precision);
+    numc_zeta_pair_t second = numc_zeta_pair_shift(work->source, 2, work->precision);
+    if (valid(&first) && valid(&second))
+        work->quadratic = numc_zeta_pair_product(&first, &second, work->precision);
+    work->difference = numc_zeta_pair_with_long(work->source, 4, NUMF_MULTIPLY, work->precision);
+    bool ok = valid(&work->difference) && numf_replace(work->difference.part,
+        numf_with_long(work->difference.part[0], 10, NUMF_ADD, work->precision));
+    if (ok && work->differentiated && valid(&first) && valid(&second))
+        work->quadratic_slope = numc_zeta_pair_binary(&first, &second, NUMF_ADD, work->precision);
+    numc_zeta_pair_clear(&first); numc_zeta_pair_clear(&second);
+    return ok && valid(&work->quadratic) &&
+           (!work->differentiated || valid(&work->quadratic_slope));
+}
+
+static bool advance_coupled(rising_work_t *work, unsigned index)
+{
+    (void)index;
+    numc_zeta_pair_t next = numc_zeta_pair_product(&work->rising, &work->quadratic, work->precision);
+    numc_zeta_pair_t slope = {0}, cross = {0};
+    if (work->differentiated) {
+        slope = numc_zeta_pair_product(&work->slope, &work->quadratic, work->precision);
+        cross = numc_zeta_pair_product(&work->rising, &work->quadratic_slope, work->precision);
+    }
+    bool ok = valid(&next) && (!work->differentiated || (valid(&slope) && valid(&cross)));
+    if (ok && work->differentiated) {
+        numc_zeta_pair_t sum = numc_zeta_pair_binary(&slope, &cross, NUMF_ADD, work->precision);
+        numc_zeta_pair_clear(&slope); slope = sum; ok = valid(&slope);
+    }
+    numc_zeta_pair_clear(&work->rising); work->rising = next;
+    numc_zeta_pair_clear(&work->slope); work->slope = slope;
+    numc_zeta_pair_clear(&cross);
+    if (!ok) return false;
+    next = numc_zeta_pair_binary(&work->quadratic, &work->difference, NUMF_ADD, work->precision);
+    numc_zeta_pair_clear(&work->quadratic); work->quadratic = next;
+    ok = valid(&next) && numf_replace(work->difference.part,
+        numf_with_long(work->difference.part[0], 8, NUMF_ADD, work->precision));
+    if (ok && work->differentiated) ok = numf_replace(work->quadratic_slope.part,
+        numf_with_long(work->quadratic_slope.part[0], 4, NUMF_ADD, work->precision));
+    return ok;
+}
+
 /* Only positive-real value coefficients use shortened construction. An88-bit propagated
  * margin exceeds the72-bit cache admission requirement, including a possible exponent carry.
  * Recurrence state remains at full precision; discarded coefficient bits never feed later rows. */
@@ -256,12 +316,15 @@ static polynomial_bank_t *create(const tail_request_t *request)
     if (differentiated) work.slope = numc_zeta_pair_small(1, precision);
     bool quadratic = !differentiated && !source->part[1] && !numf_signbit(source->part[0]) &&
                      !numf_is_zero(source->part[0]);
+    bool coupled = !quadratic && numf_sign(source->part[0]) > 0 && request->source_bound <= 64;
     static bool (*const advances[])(rising_work_t *, unsigned) = {
         [0] = advance_linear,
         [1] = advance_quadratic,
+        [2] = advance_coupled,
     };
     bool ok = bank->values && (!differentiated || bank->slopes) && bank->key[0] && valid(&work.rising) &&
               (!differentiated || valid(&work.slope)) && (!quadratic || prepare_quadratic(&work)) &&
+              (!coupled || prepare_coupled(&work)) &&
               (!source->part[1] || bank->key[1]);
     for (unsigned c = 0; ok && c < 2; ++c) if (bank->key[c]) ok = numf_escape(bank->key + c);
     for (unsigned k = 0; ok && k < count; ++k) {
@@ -275,26 +338,36 @@ static polynomial_bank_t *create(const tail_request_t *request)
         ok = valid(bank->values + k) && escape(bank->values + k) &&
              (!differentiated || (valid(bank->slopes + k) && escape(bank->slopes + k)));
         if (ok && omitted_small(bank, k + 1, request)) break;
-        if (ok && k + 1 < count) ok = advances[quadratic](&work, k);
+        if (ok && k + 1 < count) ok = advances[coupled ? 2 : quadratic](&work, k);
     }
     numc_zeta_pair_clear(&work.rising); numc_zeta_pair_clear(&work.slope);
+    numc_zeta_pair_clear(&work.quadratic); numc_zeta_pair_clear(&work.difference);
+    numc_zeta_pair_clear(&work.quadratic_slope);
     numf_free(work.factor); numf_free(work.increment);
     if (!ok) { release(bank); return NULL; }
+    unsigned coordinates = (source->part[1] ? 2u : 1u) * (differentiated ? 2u : 1u);
+    bank->retained_bytes = ((precision + 63) / 64 + 2) * sizeof(uint64_t) * coordinates * bank->count;
     return bank;
 }
 
-/* Exactly two immutable generations are inspected under the lock; no growing cache or numerical result is retained. */
+static unsigned bank_slot(const tail_request_t *request, unsigned bucket)
+{
+    size_t working = request->working + bucket * 64;
+    unsigned band = working < 512 ? 0 : working < 2048 ? 1 : working < 8192 ? 2 : 3;
+    return band * 16 + ((unsigned)(request->hash ^ ((working >> 6) * UINT64_C(0x9e3779b97f4a7c15))) & 15u);
+}
+
+/* Two directly indexed four-way sets cover the permitted adjacent precision buckets. */
 static polynomial_bank_t *retain_cached(const tail_request_t *request, unsigned *count)
 {
-    unsigned slot = (unsigned)(request->working >> 5) & 1u;
-    for (unsigned probe = 0; probe < 2; ++probe, slot ^= 1u) {
-        polynomial_bank_t *bank = banks[slot];
+    unsigned slots[] = {bank_slot(request, 0), bank_slot(request, 1)};
+    for (unsigned probe = 0; probe < 2 * POLYNOMIAL_WAYS; ++probe) {
+        polynomial_bank_t *bank = banks[slots[probe / POLYNOMIAL_WAYS]][probe % POLYNOMIAL_WAYS];
         if (!same(bank, request->source, request->working, request->differentiated)) continue;
         unsigned needed = degree(bank, request);
         if (!needed) continue;
         *count = needed;
         atomic_fetch_add_explicit(&bank->references, 1, memory_order_relaxed);
-        replacement = slot ^ 1u;
         return bank;
     }
     return NULL;
@@ -318,19 +391,41 @@ static polynomial_bank_t *acquire(const tail_request_t *request, unsigned *count
     if (old) {
         pthread_mutex_unlock(&bank_lock); release(next); return old;
     }
-    unsigned slot = replacement;
     *count = next_count;
-    old = banks[slot];
-    banks[slot] = next;
-    replacement = slot ^ 1u;
+    const size_t limit = 64 * 1024 * 1024;
+    if (next->retained_bytes > limit) {
+        pthread_mutex_unlock(&bank_lock);
+        return next;
+    }
+    unsigned slot = bank_slot(request, 0), way = replacement[slot]++ % POLYNOMIAL_WAYS;
+    polynomial_bank_t *retired[POLYNOMIAL_SLOTS + 1] = {0};
+    unsigned removed = 0;
+    if (banks[slot][way]) {
+        retired[removed++] = banks[slot][way];
+        retained_bytes -= banks[slot][way]->retained_bytes;
+        banks[slot][way] = NULL;
+    }
+    /* Budget reclamation alone walks this fixed clock; active readers retain independent owners. */
+    for (unsigned index = 0; retained_bytes + next->retained_bytes > limit && index < POLYNOMIAL_SLOTS; ++index) {
+        unsigned victim = bank_clock++ % POLYNOMIAL_SLOTS;
+        polynomial_bank_t **entry = &banks[victim / POLYNOMIAL_WAYS][victim % POLYNOMIAL_WAYS];
+        if (!*entry) continue;
+        retired[removed++] = *entry;
+        retained_bytes -= (*entry)->retained_bytes;
+        *entry = NULL;
+    }
+    banks[slot][way] = next;
+    retained_bytes += next->retained_bytes;
     atomic_fetch_add_explicit(&next->references, 1, memory_order_relaxed);
-    pthread_mutex_unlock(&bank_lock); release(old);
+    pthread_mutex_unlock(&bank_lock);
+    for (unsigned index = 0; index < removed; ++index) release(retired[index]);
     return next;
 }
 
 static void __attribute__((destructor(101))) shutdown_banks(void)
 {
-    release(banks[0]); release(banks[1]);
+    for (unsigned slot = 0; slot < POLYNOMIAL_SETS; ++slot)
+        for (unsigned way = 0; way < POLYNOMIAL_WAYS; ++way) release(banks[slot][way]);
 }
 
 /* log2(endpoint)>decay/256. One full grid unit covers64-bit logarithm/conversion rounding,
@@ -354,14 +449,14 @@ static bool decay_bound(const numf_t *endpoint, long *decay)
  * full work budget. Coefficient/input uncertainty and the analytic remainder policy are unchanged. */
 static size_t horner_precision(const polynomial_bank_t *bank, unsigned index,
                                 const numc_zeta_pair_t *polynomial, const numc_zeta_pair_t *derivative,
-                                const numf_t *square, __int128 base_bound, long decay, bool differentiated,
+                                __int128 square_top, __int128 base_bound, long decay, bool differentiated,
                                 size_t working)
 {
     __int128 bound = sum_bound(magnitude(bank->values + index),
-                                product_bound(magnitude(polynomial), numf_top(square)));
+                                product_bound(magnitude(polynomial), square_top));
     if (differentiated) {
         __int128 slope = sum_bound(magnitude(bank->slopes + index),
-                                    product_bound(magnitude(derivative), numf_top(square)));
+                                    product_bound(magnitude(derivative), square_top));
         if (slope > bound) bound = slope;
     }
     if (bound == INT64_MIN) return 64;
@@ -372,7 +467,8 @@ static size_t horner_precision(const polynomial_bank_t *bank, unsigned index,
 }
 
 static bool horner_step(numc_zeta_pair_t *value, const numc_zeta_pair_t *coefficient,
-                         const numf_t *square, const numf_t *one, const numf_t *zero, size_t precision, size_t working)
+                         const numf_t *square, const numf_t *one, const numf_t *zero,
+                         uint64_t divisor, size_t precision, size_t working)
 {
     numc_zeta_pair_t next = {0};
     /* Only attenuation-selected stages shorten operands. Keeping64 extra bits bounds each
@@ -389,7 +485,16 @@ static bool horner_step(numc_zeta_pair_t *value, const numc_zeta_pair_t *coeffic
                   numf_borrow(coefficient->part[c] ? coefficient->part[c] : zero, &constant);
         if (ok) {
             shorten_view(&previous, capture); shorten_view(&constant, capture);
-            next.part[c] = numf_product_sum_views(&previous, &factor, &constant, &unit, false, precision);
+            if (divisor && precision >= 1024) {
+                /* The exact integer square replaces a rounded reciprocal. Eight quotient guards
+                 * put the separate division rounding below the unchanged Horner-stage allowance.
+                 * Short stages favour the fused product-sum's single allocation and rounding. */
+                numf_view_t denominator = {.words = &divisor, .count = 1}, quotient_view;
+                numf_t *quotient = numf_binary_views(&previous, &denominator, NUMF_DIVIDE, precision + 8);
+                if (quotient && numf_borrow(quotient, &quotient_view))
+                    next.part[c] = numf_binary_views(&quotient_view, &constant, NUMF_ADD, precision);
+                numf_free(quotient);
+            } else next.part[c] = numf_product_sum_views(&previous, &factor, &constant, &unit, false, precision);
         }
         if (!next.part[c]) { numc_zeta_pair_clear(&next); return false; }
     }
@@ -398,55 +503,122 @@ static bool horner_step(numc_zeta_pair_t *value, const numc_zeta_pair_t *coeffic
     return true;
 }
 
-/* Evaluate exponent-dependent coefficients while recomputing every shift-dependent tail polynomial. */
-int numc_zeta_polynomial_tail(const numc_zeta_pair_t *source, const numf_t *endpoint,
-                               const numc_zeta_pair_t *endpoint_power, const numf_t *logarithm,
+/* Both integer recognition and the final word-square check precede every narrowing conversion. */
+static uint64_t endpoint_square(const numc_zeta_pair_t *endpoint)
+{
+    if (endpoint->part[1] || !numf_is_integer(endpoint->part[0])) return 0;
+    double trial = numf_to_double(endpoint->part[0]);
+    if (!isfinite(trial) || trial < 1 || trial > sqrt((double)LONG_MAX)) return 0;
+    long integer = (long)trial;
+    return integer > LONG_MAX / integer ? 0 : (uint64_t)integer * (uint64_t)integer;
+}
+
+/* Cartesian Horner uses the same contribution budget; surplus capture and product bits
+ * put its extra rounding below the existing full-budget accumulation margin. */
+static bool cartesian_horner_step(numc_zeta_pair_t *value, const numc_zeta_pair_t *coefficient,
+                                   const numc_zeta_pair_t *square, size_t precision, size_t working)
+{
+    bool shortened = precision + 64 < working;
+    numc_zeta_pair_t left = shortened ? numc_zeta_pair_shift(value, 0, precision + 64) : *value;
+    numc_zeta_pair_t right = shortened ? numc_zeta_pair_shift(square, 0, precision + 64) : *square;
+    numc_zeta_pair_t product = valid(&left) && valid(&right) ?
+        numc_zeta_pair_product(&left, &right, precision + 8) : (numc_zeta_pair_t){0};
+    numc_zeta_pair_t next = valid(&product) ?
+        numc_zeta_pair_binary(&product, coefficient, NUMF_ADD, precision) : (numc_zeta_pair_t){0};
+    if (shortened) { numc_zeta_pair_clear(&left); numc_zeta_pair_clear(&right); }
+    numc_zeta_pair_clear(&product);
+    numc_zeta_pair_clear(value); *value = next;
+    return valid(value);
+}
+
+/* Real and sector-bounded Cartesian endpoints share coefficient generations and degree admission. */
+static int polynomial_tail(const numc_zeta_pair_t *source, const numc_zeta_pair_t *endpoint,
+                               const numc_zeta_pair_t *endpoint_power, const numc_zeta_pair_t *logarithm,
                                size_t working, bool differentiated,
                                numc_zeta_pair_t *value, numc_zeta_pair_t *slope)
 {
-    if (working > 16384 || numf_top(endpoint) < 2) return 0;
+    if (working > 16384 || numf_top(endpoint->part[0]) < 2) return 0;
     long decay;
-    if (!decay_bound(endpoint, &decay)) return -1;
+    if (!decay_bound(endpoint->part[0], &decay)) return -1;
     double real = numf_to_double(source->part[0]);
     double imaginary = source->part[1] ? numf_to_double(source->part[1]) : 0;
     tail_request_t request = {.source = source,
+        .hash = numc_zeta_pair_hash(source, UINT64_C(0xcbf29ce484222325)),
         .working = working, .decay = decay, .denominator_base = (long)floor(real) - 2,
         .source_bound = (unsigned)ceil(fabs(real)) + (unsigned)ceil(fabs(imaginary)) + 2,
-        .base = magnitude(endpoint_power), .logarithm_top = numf_top(logarithm), .differentiated = differentiated};
+        .base = magnitude(endpoint_power), .logarithm_top = magnitude(logarithm),
+        .differentiated = differentiated, .sector = endpoint->part[1] != NULL};
     unsigned count = 0;
     polynomial_bank_t *bank = acquire(&request, &count);
     if (!bank) return -1;
     if (!count) { release(bank); return 0; }
     numf_t *one = numf_small(1, working);
     numf_t *zero = numf_small(0, working);
-    numf_t *inverse = one ? numf_binary(one, endpoint, NUMF_DIVIDE, working) : NULL;
-    numf_t *square = inverse ? numf_binary(inverse, inverse, NUMF_MULTIPLY, working) : NULL;
+    numc_zeta_pair_t unit = {{one, NULL}};
+    numc_zeta_pair_t inverse = one ? numc_zeta_pair_quotient(&unit, endpoint, working) : (numc_zeta_pair_t){0};
+    numc_zeta_pair_t square = valid(&inverse) ?
+        numc_zeta_pair_product(&inverse, &inverse, working) : (numc_zeta_pair_t){0};
     numc_zeta_pair_t polynomial = numc_zeta_pair_small(0, working), derivative = {0};
     if (differentiated) derivative = numc_zeta_pair_small(0, working);
-    bool ok = square && zero && valid(&polynomial) && (!differentiated || valid(&derivative));
-    __int128 base_bound = product_bound(magnitude(endpoint_power), numf_top(inverse));
+    bool ok = valid(&square) && zero && valid(&polynomial) && (!differentiated || valid(&derivative));
+    __int128 base_bound = product_bound(magnitude(endpoint_power), magnitude(&inverse));
+    uint64_t divisor = endpoint_square(endpoint);
     for (unsigned j = count; ok && j-- > 0;) {
         size_t precision = horner_precision(bank, j, &polynomial, &derivative,
-                                             square, base_bound, decay, differentiated, working);
-        ok = horner_step(&polynomial, bank->values + j, square, one, zero, precision, working) &&
-             (!differentiated || horner_step(&derivative, bank->slopes + j, square, one, zero, precision, working));
+                                             magnitude(&square), base_bound, decay, differentiated, working);
+        if (square.part[1]) {
+            ok = cartesian_horner_step(&polynomial, bank->values + j, &square, precision, working) &&
+                 (!differentiated || cartesian_horner_step(&derivative, bank->slopes + j,
+                                                             &square, precision, working));
+        } else {
+            ok = horner_step(&polynomial, bank->values + j, square.part[0], one, zero, divisor, precision, working) &&
+                 (!differentiated || horner_step(&derivative, bank->slopes + j,
+                                                   square.part[0], one, zero, divisor, precision, working));
+        }
     }
-    numc_zeta_pair_t base = ok ? numc_zeta_pair_scale(endpoint_power, inverse, working) : (numc_zeta_pair_t){0};
+    numc_zeta_pair_t base = ok ? numc_zeta_pair_product(endpoint_power, &inverse, working) : (numc_zeta_pair_t){0};
     numc_zeta_pair_t result = valid(&base) ?
         numc_zeta_pair_product(&base, &polynomial, working) : (numc_zeta_pair_t){0};
     numc_zeta_pair_t result_slope = {0};
     if (valid(&result) && differentiated) {
-        numc_zeta_pair_t logarithmic = numc_zeta_pair_scale(&polynomial, logarithm, working);
+        numc_zeta_pair_t logarithmic = numc_zeta_pair_product(&polynomial, logarithm, working);
         numc_zeta_pair_t difference = valid(&logarithmic) ?
             numc_zeta_pair_binary(&derivative, &logarithmic, NUMF_SUBTRACT, working) : (numc_zeta_pair_t){0};
         if (valid(&difference)) result_slope = numc_zeta_pair_product(&base, &difference, working);
         numc_zeta_pair_clear(&logarithmic); numc_zeta_pair_clear(&difference);
     }
     ok = valid(&result) && (!differentiated || valid(&result_slope));
-    numf_free(one); numf_free(zero); numf_free(inverse); numf_free(square);
+    numf_free(one); numf_free(zero); numc_zeta_pair_clear(&inverse); numc_zeta_pair_clear(&square);
     numc_zeta_pair_clear(&polynomial); numc_zeta_pair_clear(&derivative); numc_zeta_pair_clear(&base);
     release(bank);
     if (!ok) { numc_zeta_pair_clear(&result); numc_zeta_pair_clear(&result_slope); return -1; }
     *value = result; *slope = result_slope;
     return 1;
+}
+
+/* Real endpoints retain their fused scalar Horner operations. */
+int numc_zeta_polynomial_tail(const numc_zeta_pair_t *source, const numf_t *endpoint,
+                               const numc_zeta_pair_t *endpoint_power, const numf_t *logarithm,
+                               size_t working, bool differentiated,
+                               numc_zeta_pair_t *value, numc_zeta_pair_t *slope)
+{
+    numc_zeta_pair_t point = {{(numf_t *)endpoint, NULL}}, log = {{(numf_t *)logarithm, NULL}};
+    return polynomial_tail(source, &point, endpoint_power, &log, working, differentiated, value, slope);
+}
+
+/* The owning Hurwitz coordinator admits this narrow positive endpoint sector before requesting work. */
+int numc_zeta_cartesian_tail(const numc_zeta_pair_t *source, const numc_zeta_pair_t *endpoint,
+                               const numc_zeta_pair_t *endpoint_power, const numc_zeta_pair_t *logarithm,
+                               size_t working, bool differentiated,
+                               numc_zeta_pair_t *value, numc_zeta_pair_t *slope)
+{
+    if (numf_sign(endpoint->part[0]) <= 0) return 0;
+    if (endpoint->part[1]) {
+        numf_t *extent = numf_scaled(endpoint->part[1], 4, numf_signbit(endpoint->part[1]), working);
+        if (!extent) return -1;
+        bool admitted = numf_order(endpoint->part[0], extent) >= 0;
+        numf_free(extent);
+        if (!admitted) return 0;
+    }
+    return polynomial_tail(source, endpoint, endpoint_power, logarithm, working, differentiated, value, slope);
 }
