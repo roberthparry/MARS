@@ -5,6 +5,8 @@
  * Two wider reference evaluations establish final roundings independently. Exact source distances
  * near log-gamma zeros survive input conversion. Integer identities cover small-precision midpoints;
  * source lifetimes, scope ownership, host rounding and invalid domains remain executable fixtures.
+ * SQL-selected inverse targets and adjacent stored values check bounded Newton refinement in every host mode.
+ * Retained non-real inputs check supported complex dispatch through independent MPC forward compositions.
  * An optional maximum caps precision matrices for a bounded implementation delta; absent that setting,
  * the ordinary suite retains all original cases and precisions through8192 bits.
  */
@@ -13,7 +15,9 @@
 #include <stdio.h>
 #include <gmp.h>
 #include <mpfr.h>
+#include <mpc.h>
 #include <pthread.h>
+#include <sqlite3.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
@@ -25,6 +29,8 @@
 #define MARS_NUMBER_MATH_INTERNAL_ACCESS
 #include "number_math.h"
 #include "test_numeric_reference.h"
+#include "gamma_complex_reference.h"
+#include "polygamma_complex_reference.h"
 
 static size_t assertions;
 static const char *context;
@@ -660,10 +666,11 @@ static void inverse_ownership(number_t (*const *functions)(number_t), unsigned c
             current_operation = order;
             for (unsigned selected = 0; selected < 3; ++selected) {
                 context = "inverse initial result with a different default precision";
+                size_t input_precision = num_get_effective_prec_bits(inputs[selected]);
                 number_t original = num_clone(inputs[selected]);
                 number_t expected = functions[order](inputs[selected]);
                 require(num_is_valid(original) && num_is_valid(expected));
-                require(num_get_effective_prec_bits(expected) == precision);
+                require(num_get_effective_prec_bits(expected) == input_precision);
                 allocation_requests = 0;
                 number_t baseline = functions[order](inputs[selected]);
                 size_t requests = allocation_requests;
@@ -693,7 +700,11 @@ static void inverse_ownership(number_t (*const *functions)(number_t), unsigned c
                     int reported = errno;
                     bool injected = allocation_requests > current_failure;
                     fail_at = SIZE_MAX;
-                    require(injected ? !num_is_valid(result) && reported == ENOMEM : num_is_valid(result));
+                    /* Optional identity work may recover after an allocation failure. A successful
+                     * fallback must retain the complete result; a failed call still reports ENOMEM. */
+                    require(injected && !num_is_valid(result) ? reported == ENOMEM :
+                        num_is_valid(result) && num_eq(result, expected) &&
+                        num_get_effective_prec_bits(result) == input_precision);
                     num_destroy(&result);
                     number_t retry = functions[order](inputs[selected]);
                     require(num_is_valid(retry) && num_eq(retry, expected));
@@ -712,6 +723,41 @@ static void inverse_ownership(number_t (*const *functions)(number_t), unsigned c
         num_destroy(&source);
     }
     current_failure = SIZE_MAX;
+}
+
+/* Retained non-real fixtures exercise the supported complex dispatch, with independent forward compositions. */
+static void complex_inverse_case(number_t (*inverse)(number_t), number_t source, unsigned order,
+                                  bool logarithmic, unsigned offset)
+{
+    context = "supported complex inverse dispatch and independent forward residual";
+    size_t saved = num_get_default_prec_bits(), bits = saved > 256 ? 256 : saved;
+    int mode = fegetround();
+    require(!num_set_default_prec_bits(bits));
+    NUM_SCOPE(scope);
+    number_t before = num_clone(source), answer = inverse(source);
+    require(num_is_finite(answer) && num_get_effective_prec_bits(answer) == bits);
+    number_t point = offset ? num_add(num_add(answer, num_new_with_prec_bits(bits + 128)), NUM_ONE) : answer;
+    mpc_t expected, confirm, target;
+    mpc_init2(expected, bits + 64); mpc_init2(confirm, bits + 64); mpc_init2(target, bits + 64);
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        mpc_ptr result = pass ? confirm : expected;
+        bool ok = order < 3 ? test_polygamma_complex_reference(point, order, pass ? 768 : 512, result) :
+                              test_gamma_complex_reference(point, logarithmic, pass ? 768 : 512, result);
+        require(ok);
+    }
+    require(mpfr_equal_p(mpc_realref(expected), mpc_realref(confirm)) &&
+            mpfr_equal_p(mpc_imagref(expected), mpc_imagref(confirm)));
+    mpc_set_ui(target, 1, MPC_RNDNN); mpfr_set_ui(mpc_imagref(target), 1, MPFR_RNDN);
+    mpc_sub(expected, expected, target, MPC_RNDNN);
+    mpfr_t error, tolerance;
+    mpfr_inits2(bits + 64, error, tolerance, (mpfr_ptr)0);
+    mpc_abs(error, expected, MPFR_RNDU);
+    mpfr_set_ui_2exp(tolerance, 1, 16 - (mpfr_exp_t)bits, MPFR_RNDD);
+    require(mpfr_cmp(error, tolerance) < 0 && num_eq(source, before) &&
+            num_get_default_prec_bits() == bits && fegetround() == mode);
+    mpfr_clears(error, tolerance, (mpfr_ptr)0);
+    mpc_clear(expected); mpc_clear(confirm); mpc_clear(target);
+    require(!num_set_default_prec_bits(saved));
 }
 
 static void inverse_cases(void)
@@ -783,8 +829,7 @@ static void inverse_cases(void)
         number_t nonreal = num_create_from_parts(NUM_ONE, NUM_ONE);
         require(num_is_valid(nonreal));
         errno = 0;
-        invalid = inverse_functions[order](nonreal);
-        require(!num_is_valid(invalid) && errno == EDOM);
+        complex_inverse_case(inverse_functions[order], nonreal, order, false, 0);
         num_destroy(&nonreal);
     }
     number_t domain[] = {NUM_ZERO, num_create_from_long(-1)};
@@ -914,6 +959,7 @@ static void gamma_branch_smoke(void)
 static void gamma_branch_compare(number_t source, mpfr_srcptr target, unsigned operation, size_t precision)
 {
     current_operation = operation;
+    size_t calling_precision = num_get_default_prec_bits();
     mpfr_t expected, confirm, actual;
     mpfr_inits2(precision, expected, confirm, actual, (mpfr_ptr)0);
     printf("REFERENCE Gamma branch operation=%u precision=%zu case=%zu\n", operation, precision, current_failure);
@@ -925,19 +971,57 @@ static void gamma_branch_compare(number_t source, mpfr_srcptr target, unsigned o
     number_t original = num_clone(source);
     require(num_is_valid(original));
     const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
-    unsigned mode_count = precision <= 106 ? 4 : 1;
     context = "Gamma branch final rounding, source and default preservation";
-    for (unsigned mode = 0; mode < mode_count; ++mode) {
+    for (unsigned mode = 0; mode < sizeof(modes) / sizeof(*modes); ++mode) {
         require(!fesetround(modes[mode]));
         number_t answer = gamma_branch_functions[operation](source);
         require(num_is_valid(answer) && num_get_effective_prec_bits(answer) == precision);
         require(test_num_to_mpfr(answer, actual) && mpfr_equal_p(expected, actual));
-        require(num_eq(source, original) && num_get_default_prec_bits() == precision);
+        require(num_eq(source, original) && num_get_default_prec_bits() == calling_precision &&
+                fegetround() == modes[mode]);
         num_destroy(&answer);
     }
     require(!fesetround(FE_TONEAREST));
     num_destroy(&original);
     mpfr_clears(expected, confirm, actual, (mpfr_ptr)0);
+}
+
+/* Persistent high-precision targets exercise final Newton certificates with independent MPFR roots. */
+static void gamma_branch_refinement_cases(void)
+{
+    context = "stored Gamma inverse refinement targets";
+    sqlite3 *database = NULL;
+    sqlite3_stmt *rows = NULL;
+    require(sqlite3_open_v2("tests/tests.db", &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
+            sqlite3_prepare_v2(database, "SELECT id,operation,bits,source_text,step_exponent,step_sign "
+                              "FROM gamma_inverse_refinement_case ORDER BY id", -1, &rows, NULL) == SQLITE_OK);
+    size_t saved = num_get_default_prec_bits(), inspected = 0, available = 0;
+    int saved_mode = fegetround(), status;
+    while ((status = sqlite3_step(rows)) == SQLITE_ROW) {
+        unsigned operation = (unsigned)sqlite3_column_int(rows, 1);
+        size_t precision = current_precision = (size_t)sqlite3_column_int(rows, 2);
+        current_failure = (size_t)sqlite3_column_int(rows, 0);
+        require(operation < 5 && precision >= 32 && precision <= 8192);
+        ++available;
+        if (precision > maximum_precision) continue;
+        NUM_SCOPE(scope);
+        require(!num_set_default_prec_bits(precision));
+        number_t parsed = num_create_from_string((const char *)sqlite3_column_text(rows, 3));
+        number_t source = num_add(parsed, num_new_with_prec_bits(precision));
+        int sign = sqlite3_column_int(rows, 5);
+        if (sign) source = num_add(source, num_ldexp(num_create_from_long(sign), sqlite3_column_int(rows, 4)));
+        require(num_is_finite(source) && num_get_prec_bits(source) == precision);
+        mpfr_t target;
+        mpfr_init2(target, 2 * precision + 1024);
+        require(test_num_to_mpfr(source, target) && !num_set_default_prec_bits(precision + 17));
+        gamma_branch_compare(source, target, operation, precision);
+        mpfr_clear(target);
+        ++inspected;
+    }
+    require(status == SQLITE_DONE && available);
+    sqlite3_finalize(rows); sqlite3_close(database);
+    require(!num_set_default_prec_bits(saved) && !fesetround(saved_mode));
+    printf("PASS stored Gamma inverse refinement: %zu cases\n", inspected);
 }
 
 /* Named targets regenerate mathematically; reference constants are formed independently at high precision. */
@@ -1005,6 +1089,27 @@ static void gamma_branch_identities(size_t precision)
     mpfr_clears(expected, actual, (mpfr_ptr)0);
 }
 
+static void gamma_branch_domains(void)
+{
+    for (unsigned operation = 0; operation < 5; ++operation) {
+        current_operation = operation;
+        number_t targets[3] = {0};
+        targets[1] = num_create_from_frac(-1, 8);
+        targets[2] = num_create_from_parts(NUM_ONE, NUM_ONE);
+        for (unsigned selected = 0; selected < 3; ++selected) {
+            if (selected == 2)
+                complex_inverse_case(gamma_branch_functions[operation], targets[selected], 3,
+                                       (operation & 2) != 0, operation >> 2);
+            else {
+                errno = 0;
+                number_t invalid = gamma_branch_functions[operation](targets[selected]);
+                require(!num_is_valid(invalid) && errno == (selected ? EDOM : EINVAL));
+            }
+            num_destroy(targets + selected);
+        }
+    }
+}
+
 static void gamma_branch_cases(void)
 {
     context = "independent positive Gamma and log Gamma branches";
@@ -1062,18 +1167,7 @@ static void gamma_branch_cases(void)
         fflush(stdout);
     }
     require(!fesetround(rounding));
-    for (unsigned operation = 0; operation < 5; ++operation) {
-        current_operation = operation;
-        number_t targets[3] = {0};
-        targets[1] = num_create_from_frac(-1, 8);
-        targets[2] = num_create_from_parts(NUM_ONE, NUM_ONE);
-        for (unsigned selected = 0; selected < 3; ++selected) {
-            errno = 0;
-            number_t invalid = gamma_branch_functions[operation](targets[selected]);
-            require(!num_is_valid(invalid) && errno == (selected ? EDOM : EINVAL));
-            num_destroy(targets + selected);
-        }
-    }
+    gamma_branch_domains();
     inverse_ownership(gamma_branch_functions, 5, 5, 4);
     current_failure = SIZE_MAX;
 }
@@ -1105,8 +1199,8 @@ static cold_report_t gamma_branch_cold_evaluate(unsigned operation, size_t preci
         report.requests = allocation_requests;
         bool injected = allocation_requests > failure;
         fail_at = SIZE_MAX;
-        if (injected) {
-            report.failure = num_is_valid(answer) || reported != ENOMEM;
+        if (injected && !num_is_valid(answer)) {
+            report.failure = reported != ENOMEM;
             num_destroy(&answer);
             if (!report.failure)
                 answer = gamma_branch_functions[operation](source);
@@ -1228,6 +1322,8 @@ int main(int argc, char **argv)
         {"inverses",         inverse_cases,           true},
         {"tetra-extremes",   tetragamma_inverse_extremes, true},
         {"branches",         gamma_branch_cases,      true},
+        {"branch-refinement", gamma_branch_refinement_cases, true},
+        {"branch-domains",   gamma_branch_domains,    false},
         {"branch-named",     gamma_branch_named_cases, false},
         {"branch-smoke",     gamma_branch_smoke,      false},
         {"cold",             cold_cache_failures,     false},

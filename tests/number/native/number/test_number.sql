@@ -59084,3 +59084,26 @@ INSERT INTO zeta_rs_case VALUES
     (8,'0','100000','0',1),(9,'0.5','1048577','0',0),(10,'0.5','-100000','0',0)
 ON CONFLICT(id) DO UPDATE SET real=excluded.real,imaginary=excluded.imaginary,radius=excluded.radius,
     expected=excluded.expected;
+-- High-precision real Gamma inverse refinement and neighbouring stored targets.
+CREATE TABLE IF NOT EXISTS gamma_inverse_refinement_case (
+    id INTEGER PRIMARY KEY,
+    operation INTEGER NOT NULL CHECK(operation BETWEEN 0 AND 4),
+    bits INTEGER NOT NULL CHECK(bits BETWEEN 32 AND 8192),
+    source_text TEXT NOT NULL,
+    step_exponent INTEGER NOT NULL,
+    step_sign INTEGER NOT NULL CHECK(step_sign BETWEEN -1 AND 1)
+);
+WITH operations(operation,source_text) AS (VALUES(0,'9.5'),(1,'2'),(2,'1'),(3,'1'),(4,'2')),
+    precisions(ordinal,bits) AS (VALUES(1,256),(2,1024),(3,4096),(4,8192))
+INSERT INTO gamma_inverse_refinement_case
+SELECT 4*operation+ordinal,operation,bits,source_text,0,0
+FROM operations CROSS JOIN precisions WHERE true
+ON CONFLICT(id) DO UPDATE SET operation=excluded.operation,bits=excluded.bits,source_text=excluded.source_text,
+    step_exponent=excluded.step_exponent,step_sign=excluded.step_sign;
+WITH operations(operation,source_text,binade) AS (VALUES(0,'9.5',4),(1,'2',2),(2,'1',1),(3,'1',1),(4,'2',2)),
+    directions(ordinal,sign) AS (VALUES(1,-1),(2,1))
+INSERT INTO gamma_inverse_refinement_case
+SELECT 20+2*operation+ordinal,operation,8192,source_text,binade-8192,sign
+FROM operations CROSS JOIN directions WHERE true
+ON CONFLICT(id) DO UPDATE SET operation=excluded.operation,bits=excluded.bits,source_text=excluded.source_text,
+    step_exponent=excluded.step_exponent,step_sign=excluded.step_sign;

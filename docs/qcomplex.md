@@ -1,6 +1,9 @@
 # `qcomplex_t`
 
-`qcomplex_t` is a double-double complex number with `qfloat_t` real and imaginary parts, providing approximately 106 bits of precision (~31–32 decimal digits) across the full complex plane.
+`qcomplex_t` stores `qfloat_t` real and imaginary parts, with approximately
+106 significand bits per normalised finite component (about 31–32 decimal
+digits). Function domains, branch cuts, exponent range and cancellation guards
+still apply.
 
 `qc_round(z)` rounds the real and imaginary components independently to their
 nearest integers, with exact halves away from zero. This is component-wise
@@ -12,7 +15,6 @@ The latter rejects zero digits with NaN components. These follow the correspondi
 qfloat functions, not the magnitude or phase of the complex number.
 
 ## Implementation organisation
-
 
 The implementation groups Bessel J/I/K/Y, Lommel s and Struve H/L adapters in
 `src/qcomplex/qcomplex_cylindrical.c` and polynomial and signal functions in
@@ -173,7 +175,7 @@ currently remains a transparent by-value struct.
 - trigonometric, versine/haversine, and hyperbolic functions (and their inverses)
 - special functions: erf, gamma, polygamma, beta, Lambert W, incomplete gamma,
   exponential integrals, polylogarithms, generalised hypergeometric pFq,
-  Lauricella F_D, Appell F₁, Bessel J/Y/I/K, Struve H/L, Riemann and Hurwitz zeta, and the normal
+  Lauricella F_D, Appell F₁–F₄, Bessel J/Y/I/K, Struve H/L, Riemann and Hurwitz zeta, and the normal
   distribution
 - polar form conversion
 - parsing from string
@@ -444,9 +446,13 @@ use the real implementation where applicable.
 The following APIs share the [number module's selected inverse branches](number.md#selected-special-function-inverses):
 
 Complex gamma, log gamma and their inverses use the same guarded native family
-kernels, rounding once to double-double components. The inverse therefore refines
-against the full-precision forward function. Real inputs retain their direct
-`qfloat` paths. The decreasing gamma and log-gamma branches also preserve relative
+kernels at a participating budget of 106 bits before conversion back to
+double-double components. Real gamma and log-gamma values, and real targets of
+`qc_gammainv`, retain their direct qfloat paths. The other selected gamma-family
+inverses use the guarded Number adapters for both real and non-real targets.
+In particular, real `qc_gammainv` shares the fixed-iteration limitations of
+[`qf_gammainv`](qfloat.md#selected-special-function-inverses).
+The decreasing gamma and log-gamma branches also preserve relative
 accuracy for tiny positive roots; the [number example](number.md#selected-special-function-inverses)
 shows both branch choices and their output.
 
@@ -465,7 +471,8 @@ then rounds the real and imaginary components to double-double precision. `qc_ze
 real branch for real targets greater than one; finite real targets at or below one select index +1.
 
 Each unary function accepts and returns `qcomplex_t`; the Hurwitz functions take
-the target followed by a fixed parameter whose imaginary component must be zero.
+the target followed by the fixed shift or exponent. Both operands may be
+complex and retain both components through the Number continuation solver.
 Most iterative inverses continue the documented real inverse germ along a checked
 straight path to a non-real target. An obstructed path returns NaN; these APIs
 do not enumerate all roots or promise a globally single-valued inverse.
@@ -477,9 +484,9 @@ fixed double-double components and the caller's precision remains unchanged.
 The density inverses use the closed forms
 `sqrt(-2*Log(y)-log(2*pi))` and `sqrt(-2*y-log(2*pi))`, with the principal
 logarithm and square root selecting the documented continuation branch.
-Iterative inverses reuse checked endpoint derivatives between continuation steps;
-see the [historical inverse timings](benchmarks.md#historical-special-function-inverse-timings),
-including the 106-bit qcomplex profile.
+The [current qcomplex table](#benchmark-coverage) records the measured 106-bit
+profile. The [historical inverse timings](benchmarks.md#historical-special-function-inverse-timings)
+retain earlier implementations and protocols.
 For example, `qc_polylog1inv(QC_ZERO)` returns zero and
 `qc_factorialinv(qc_make(qf_from_double(120), QF_ZERO))` returns 5.
 
@@ -780,13 +787,17 @@ If you need details about the implementation of a specific function or want to k
 The persistent catalogue measures `qcomplex_t` arithmetic, elementary and special
 functions at approximately **106 bits** per component.
 
+This is the representation's nominal precision, not a universal correct-rounding
+guarantee for every function or branch. Independent comparisons preserve strict
+rounding mismatches explicitly and omit their speed ratios.
+
 Persistent timings are now recorded by `make bench-db ARGS='run'` and published
 with `make bench-db ARGS='update-docs'`. These tables identify the exact run,
 machine, backend and precision. See [the benchmark guide](benchmarks.md#persistent-mathematical-benchmarks)
 for selection, interruption recovery and raw sample storage.
 
 <!-- MARS-BENCHMARKS:BEGIN -->
-Benchmark run **458**, 2026-12-31T16:27:32.809Z (UTC).
+Benchmark run **635**, 2027-01-01T17:29:08.168Z (UTC).
 
 Machine: Intel(R) N95.
 
@@ -815,207 +826,207 @@ Catalogue coverage comes from the full run above. Each timing cell uses the newe
 
 | Operation | Inputs | 106 bits |
 |---|---|---:|
-| E1 | 2.345678+0.125i | 15.8 µs |
-| Ei | 2.345678+0.125i | 15.2 µs |
-| Li | 2.345+0.125i | 13.0 µs |
-| abs | 0.7+0.125i | 160.5 ns |
-| acos | 0.7+0.125i | 1.6 µs |
-| acosec | 2.345+0.125i | 2.0 µs |
-| acosech | 0.7+0.125i | 1.9 µs |
-| acosh | 2.345+0.125i | 2.4 µs |
-| acot | 0.7+0.125i | 2.7 µs |
-| acoth | 2.345+0.125i | 1.6 µs |
-| add | 0.7+0.125i, 0.7+0.125i | 20.3 ns |
-| appell_F1 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 0.8+0.125i, 2.5+<br/>0.125i, 0.2+0.125i, 0.3+0.125i</span> | 563.3 µs |
-| appell_F2 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 0.8+0.125i, 2.5+<br/>0.125i, 2.6+0.125i, 0.125+0.125i, 0.0625</span> | 930.2 µs |
-| appell_F3 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.6+0.125i, 0.7+0.125i, 0.8+<br/>0.125i, 2.5+0.125i, 0.2+0.125i, 0.3</span> | 932.4 µs |
-| appell_F4 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 2.5+0.125i, 2.6+<br/>0.125i, 0.025+0.125i, 0.04</span> | 1.126 ms |
-| arccovercos | 0.5+0.125i | 1.6 µs |
-| arccoversin | 0.5+0.125i | 1.6 µs |
-| archacovercos | 0.5+0.125i | 778.7 ns |
-| archacoversin | 0.5+0.125i | 781.0 ns |
-| archavercos | 0.5+0.125i | 815.6 ns |
-| archaversin | 0.5+0.125i | 815.3 ns |
-| arcvercos | 0.5+0.125i | 2.2 µs |
-| arcversin | 0.5+0.125i | 1.8 µs |
-| arg | 0.7+0.125i | 746.5 ns |
-| asec | 2.345+0.125i | 2.1 µs |
-| asech | 0.7+0.125i | 2.5 µs |
-| asin | 0.7+0.125i | 1.9 µs |
-| asinh | 0.7+0.125i | 1.9 µs |
-| atan | 0.7+0.125i | 2.6 µs |
-| atan2 | 0.5+0.125i, -0.75+0.125i | 2.7 µs |
-| atanh | 0.7+0.125i | 1.6 µs |
-| bessel_I | 2, 0.7+0.125i | 53.1 µs |
-| bessel_J | 2, 0.7+0.125i | 52.7 µs |
-| bessel_K | 2, 0.7+0.125i | 104.9 µs |
-| bessel_Y | 2, 0.7+0.125i | 107.1 µs |
-| beta | 2.3+0.125i, 4.5+0.125i | 247.6 µs |
-| beta_pdf | 0.5+0.125i, 2.5+0.125i, 3.5+0.125i | 241.4 µs |
-| binomial | 5+0.125i, 2+0.125i | 171.5 µs |
-| chebyshev_Tn | 2, 0.7+0.125i | 135.8 ns |
-| chebyshev_Un | 2, 0.7+0.125i | 142.1 ns |
-| circ | 0.7 | 27.5 ns |
-| clausen | 3, 0.7+0.125i | 13.0 µs |
-| clausen2 | 0.7+0.125i | 7.9 µs |
-| clausen2inv | 0.5+0.125i | 225.7 µs |
-| conj | 0.7+0.125i | 4.5 ns |
-| cos | 0.7+0.125i | 1.8 µs |
-| cosec | 0.7+0.125i | 1.8 µs |
-| cosech | 0.7+0.125i | 1.8 µs |
+| E1 | 2.345678+0.125i | 13.7 µs |
+| Ei | 2.345678+0.125i | 14.0 µs |
+| Li | 2.345+0.125i | 10.5 µs |
+| abs | 0.7+0.125i | 130.7 ns |
+| acos | 0.7+0.125i | 1.7 µs |
+| acosec | 2.345+0.125i | 1.7 µs |
+| acosech | 0.7+0.125i | 1.8 µs |
+| acosh | 2.345+0.125i | 2.2 µs |
+| acot | 0.7+0.125i | 2.4 µs |
+| acoth | 2.345+0.125i | 1.5 µs |
+| add | 0.7+0.125i, 0.7+0.125i | 21.9 ns |
+| appell_F1 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 0.8+0.125i, 2.5+<br/>0.125i, 0.2+0.125i, 0.3+0.125i</span> | 492.6 µs |
+| appell_F2 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 0.8+0.125i, 2.5+<br/>0.125i, 2.6+0.125i, 0.125+0.125i, 0.0625</span> | 819.5 µs |
+| appell_F3 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.6+0.125i, 0.7+0.125i, 0.8+<br/>0.125i, 2.5+0.125i, 0.2+0.125i, 0.3</span> | 1.100 ms |
+| appell_F4 | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.7+0.125i, 2.5+0.125i, 2.6+<br/>0.125i, 0.025+0.125i, 0.04</span> | 1.324 ms |
+| arccovercos | 0.5+0.125i | 1.9 µs |
+| arccoversin | 0.5+0.125i | 1.7 µs |
+| archacovercos | 0.5+0.125i | 926.8 ns |
+| archacoversin | 0.5+0.125i | 853.2 ns |
+| archavercos | 0.5+0.125i | 805.9 ns |
+| archaversin | 0.5+0.125i | 871.9 ns |
+| arcvercos | 0.5+0.125i | 1.7 µs |
+| arcversin | 0.5+0.125i | 1.7 µs |
+| arg | 0.7+0.125i | 528.5 ns |
+| asec | 2.345+0.125i | 1.8 µs |
+| asech | 0.7+0.125i | 2.2 µs |
+| asin | 0.7+0.125i | 1.8 µs |
+| asinh | 0.7+0.125i | 1.7 µs |
+| atan | 0.7+0.125i | 2.7 µs |
+| atan2 | 0.5+0.125i, -0.75+0.125i | 2.5 µs |
+| atanh | 0.7+0.125i | 1.4 µs |
+| bessel_I | 2, 0.7+0.125i | 48.1 µs |
+| bessel_J | 2, 0.7+0.125i | 45.6 µs |
+| bessel_K | 2, 0.7+0.125i | 97.1 µs |
+| bessel_Y | 2, 0.7+0.125i | 114.4 µs |
+| beta | 2.3+0.125i, 4.5+0.125i | 231.0 µs |
+| beta_pdf | 0.5+0.125i, 2.5+0.125i, 3.5+0.125i | 185.3 µs |
+| binomial | 5+0.125i, 2+0.125i | 158.1 µs |
+| chebyshev_Tn | 2, 0.7+0.125i | 120.4 ns |
+| chebyshev_Un | 2, 0.7+0.125i | 123.4 ns |
+| circ | 0.7 | 25.3 ns |
+| clausen | 3, 0.7+0.125i | 13.3 µs |
+| clausen2 | 0.7+0.125i | 7.5 µs |
+| clausen2inv | 0.5+0.125i | 198.6 µs |
+| conj | 0.7+0.125i | 4.4 ns |
+| cos | 0.7+0.125i | 1.6 µs |
+| cosec | 0.7+0.125i | 1.7 µs |
+| cosech | 0.7+0.125i | 1.7 µs |
 | cosh | 0.7+0.125i | 1.7 µs |
-| cot | 0.7+0.125i | 1.9 µs |
-| coth | 0.7+0.125i | 1.9 µs |
+| cot | 0.7+0.125i | 2.1 µs |
+| coth | 0.7+0.125i | 1.8 µs |
 | covercos | 0.7+0.125i | 1.7 µs |
-| coversin | 0.7+0.125i | 1.8 µs |
-| cubrt | 0.7+0.125i | 2.9 µs |
-| digamma | 2.345+0.125i | 6.6 µs † |
-| digammainv | 1+0.125i | 6.382 ms |
-| dilog | 0.7+0.125i | 24.3 µs |
-| diloginv | 0.5+0.125i | 4.206 ms |
-| div | 0.7+0.125i, 0.7+0.125i | 161.8 ns |
-| erf | 0.7+0.125i | 26.9 µs |
-| erfc | 0.7+0.125i | 21.8 µs |
-| erfcinv | 0.5+0.125i | 90.7 µs |
-| erfinv | 0.5+0.125i | 96.6 µs |
-| exp | 1.23456789+0.125i | 1.7 µs |
-| factorialinv | 2+0.125i | 1.364 ms |
-| floor | 0.7+0.125i | 42.5 ns |
-| gamma | 2.345+0.125i | 77.3 µs |
-| gammainc_P | 2.3+0.125i, 1.4+0.125i | 100.5 µs |
-| gammainc_Q | 2.3+0.125i, 1.4+0.125i | 96.6 µs |
-| gammainc_lower | 2.3+0.125i, 1.4+0.125i | 19.3 µs |
-| gammainc_upper | 2.3+0.125i, 1.4+0.125i | 108.3 µs |
-| gammainv | 9.5+0.125i | 1.272 ms † |
-| gammainv_m1 | 2+0.125i | 1.291 ms |
-| hacovercos | 0.7+0.125i | 1.8 µs |
-| hacoversin | 0.7+0.125i | 1.8 µs |
-| harmonic_poly | 2, 0.7+0.125i | 189.0 ns |
-| havercos | 0.7+0.125i | 1.8 µs |
-| haversin | 0.7+0.125i | 1.9 µs |
-| hermite_Hn | 2, 0.7+0.125i | 122.2 ns |
-| hypergeometric_pFq | 0.7+0.125i, 2.5+0.125i, 0.3+0.125i | 16.6 µs |
-| hypot | 0.7+0.125i, 1.2+0.125i | 522.5 ns |
-| imag_part | 0.7+0.125i | 3.3 ns |
-| inv | 0.7+0.125i | 91.7 ns |
-| invE1 | 0.25+0.125i | 331.8 µs |
-| invEi | 1+0.125i | 247.8 µs |
-| invLi | 1+0.125i | 234.7 µs |
-| invsinc | 0.5+0.125i | 3.391 ms |
-| invzetah_a | 1+0.125i, 2 | 24.624 ms |
-| invzetah_s | 1+0.125i, 1.5 | 58.123 ms |
-| lambert_S | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.25+0.125i, 1.25+0.125i, 1,<br/> -1, inf</span> | 67.9 µs |
-| lambert_S (constant base) | -1+0.125i, 1, 1+0.125i, 1, -1, 1000 | 1.1 µs |
-| lambert_S (finite section) | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">-1+0.125i, 0.7+0.125i, 1+0.125i, 1, -1, <br/>1000</span> | 185.3 µs |
-| lambert_S (unit-circle base) | 0.001 | 397.4 µs |
-| lambert_W0 | 0.7+0.125i | 16.9 µs |
-| lambert_Wm1 | -0.2+0.125i | 11.2 µs |
-| lambert_Wn | 1, 0.7+0.125i | 12.1 µs |
-| lauricella_F | 0.5+0.125i, 0.3+0.125i, 2.5+0.125i | 74.7 µs |
-| ldexp | 1.23456789+0.125i, 3 | 25.1 ns |
-| legendre_chi | 2, 0.7+0.125i | 94.9 µs |
-| lerch_phi | 0.3+0.125i, 2+0.125i, 1.4+0.125i | 232.0 µs |
-| lerch_phi (integer order) | 0.3125+0.125i, -15, 0.375+0.125i | 101.6 µs |
-| lerch_phi (negative order) | 0.3125+0.125i, -15+0.125i, 0.375+0.125i | 445.8 µs |
-| lg | 2.345678+0.125i | 1.2 µs |
-| lgamma | 2.345+0.125i | 73.0 µs |
-| lgammainv | 1+0.125i | 1.392 ms |
-| lgammainv_m1 | 1+0.125i | 1.295 ms |
-| ln | 2.345678+0.125i | 1.4 µs |
+| coversin | 0.7+0.125i | 1.6 µs |
+| cubrt | 0.7+0.125i | 2.4 µs |
+| digamma | 2.345+0.125i | 6.6 µs |
+| digammainv | 1+0.125i | 4.825 ms |
+| dilog | 0.7+0.125i | 25.2 µs |
+| diloginv | 0.5+0.125i | 2.048 ms |
+| div | 0.7+0.125i, 0.7+0.125i | 141.4 ns |
+| erf | 0.7+0.125i | 25.9 µs |
+| erfc | 0.7+0.125i | 24.2 µs |
+| erfcinv | 0.5+0.125i | 100.3 µs |
+| erfinv | 0.5+0.125i | 103.1 µs |
+| exp | 1.23456789+0.125i | 1.8 µs |
+| factorialinv | 2+0.125i | 1.410 ms |
+| floor | 0.7+0.125i | 40.3 ns |
+| gamma | 2.345+0.125i | 79.5 µs |
+| gammainc_P | 2.3+0.125i, 1.4+0.125i | 106.1 µs |
+| gammainc_Q | 2.3+0.125i, 1.4+0.125i | 104.6 µs |
+| gammainc_lower | 2.3+0.125i, 1.4+0.125i | 16.5 µs |
+| gammainc_upper | 2.3+0.125i, 1.4+0.125i | 83.0 µs |
+| gammainv | 9.5+0.125i | 1.112 ms |
+| gammainv_m1 | 2+0.125i | 1.169 ms |
+| hacovercos | 0.7+0.125i | 1.6 µs |
+| hacoversin | 0.7+0.125i | 1.7 µs |
+| harmonic_poly | 2, 0.7+0.125i | 188.8 ns |
+| havercos | 0.7+0.125i | 2.0 µs |
+| haversin | 0.7+0.125i | 2.2 µs |
+| hermite_Hn | 2, 0.7+0.125i | 125.0 ns |
+| hypergeometric_pFq | 0.7+0.125i, 2.5+0.125i, 0.3+0.125i | 13.8 µs |
+| hypot | 0.7+0.125i, 1.2+0.125i | 425.4 ns |
+| imag_part | 0.7+0.125i | 2.8 ns |
+| inv | 0.7+0.125i | 87.2 ns |
+| invE1 | 0.25+0.125i | 235.1 µs |
+| invEi | 1+0.125i | 148.4 µs |
+| invLi | 1+0.125i | 179.1 µs |
+| invsinc | 0.5+0.125i | 1.881 ms |
+| invzetah_a | 1+0.125i, 2 | 10.054 ms |
+| invzetah_s | 1+0.125i, 1.5 | 9.025 ms |
+| lambert_S | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">0.5+0.125i, 0.25+0.125i, 1.25+0.125i, 1,<br/> -1, inf</span> | 51.8 µs |
+| lambert_S (constant base) | -1+0.125i, 1, 1+0.125i, 1, -1, 1000 | 1.2 µs |
+| lambert_S (finite section) | <span style="display:inline-block;width:40ch;max-width:100%;white-space:normal;overflow-wrap:anywhere">-1+0.125i, 0.7+0.125i, 1+0.125i, 1, -1, <br/>1000</span> | 201.1 µs |
+| lambert_S (unit-circle base) | 0.001 | 355.9 µs |
+| lambert_W0 | 0.7+0.125i | 15.1 µs |
+| lambert_Wm1 | -0.2+0.125i | 11.5 µs |
+| lambert_Wn | 1, 0.7+0.125i | 11.9 µs |
+| lauricella_F | 0.5+0.125i, 0.3+0.125i, 2.5+0.125i | 75.0 µs |
+| ldexp | 1.23456789+0.125i, 3 | 24.0 ns |
+| legendre_chi | 2, 0.7+0.125i | 95.7 µs |
+| lerch_phi | 0.3+0.125i, 2+0.125i, 1.4+0.125i | 236.7 µs |
+| lerch_phi (integer order) | 0.3125+0.125i, -15, 0.375+0.125i | 109.1 µs |
+| lerch_phi (negative order) | 0.3125+0.125i, -15+0.125i, 0.375+0.125i | 407.4 µs |
+| lg | 2.345678+0.125i | 1.3 µs |
+| lgamma | 2.345+0.125i | 75.7 µs |
+| lgammainv | 1+0.125i | 1.452 ms |
+| lgammainv_m1 | 1+0.125i | 1.441 ms |
+| ln | 2.345678+0.125i | 1.0 µs |
 | log | 2.345678+0.125i | 1.2 µs |
 | log10 | 2.345678+0.125i | 1.2 µs |
-| logbeta | 2.3+0.125i, 4.5+0.125i | 224.6 µs |
-| logbeta_pdf | 0.5+0.125i, 2.5+0.125i, 3.5+0.125i | 191.5 µs |
-| lommel_S | 0.5+0.125i, 0.7+0.125i, 1.2+0.125i | 146.8 µs |
-| mul | 0.7+0.125i, 0.7+0.125i | 50.9 ns |
-| neg | 0.7+0.125i | 6.8 ns |
-| normal_cdf | 0.7+0.125i | 28.1 µs |
-| normal_logpdf | 0.7+0.125i | 98.1 ns |
-| normal_logpdfinv | -2+0.125i | 3.3 µs |
+| logbeta | 2.3+0.125i, 4.5+0.125i | 214.6 µs |
+| logbeta_pdf | 0.5+0.125i, 2.5+0.125i, 3.5+0.125i | 200.2 µs |
+| lommel_S | 0.5+0.125i, 0.7+0.125i, 1.2+0.125i | 154.8 µs |
+| mul | 0.7+0.125i, 0.7+0.125i | 52.4 ns |
+| neg | 0.7+0.125i | 7.0 ns |
+| normal_cdf | 0.7+0.125i | 21.2 µs |
+| normal_logpdf | 0.7+0.125i | 86.9 ns |
+| normal_logpdfinv | -2+0.125i | 2.7 µs |
 | normal_pdf | 0.7+0.125i | 1.8 µs |
-| normal_pdfinv | 0.125+0.125i | 5.2 µs |
-| polygamma | 3, 2.345+0.125i | 9.0 µs |
-| polylog | 2, 0.7+0.125i | 26.4 µs |
-| polylog1 | 0.7+0.125i | 1.5 µs |
-| polylog1inv | 0.5+0.125i | 7.1 µs |
-| pow | 1.23456789+0.125i, 3.5+0.125i | 4.0 µs |
-| pow_integer | 1.23456789+0.125i, 3 | 138.7 ns |
-| productlog | 0.7+0.125i | 15.7 µs |
-| qdigamma | 0.5+0.125i, 2.3+0.125i | 70.3 µs |
-| real_part | 0.7+0.125i | 3.2 ns |
-| rect | 0.7 | 26.3 ns |
-| root | 1.2345+0.125i, 3 | 3.6 µs |
-| round | 0.7+0.125i | 107.8 ns |
-| roundn | 1.23456789+0.125i, 3 | 747.8 ns |
-| rounds | 1.23456789+0.125i, 3 | 1.7 µs |
+| normal_pdfinv | 0.125+0.125i | 4.1 µs |
+| polygamma | 3, 2.345+0.125i | 7.4 µs |
+| polylog | 2, 0.7+0.125i | 25.7 µs |
+| polylog1 | 0.7+0.125i | 1.2 µs |
+| polylog1inv | 0.5+0.125i | 6.0 µs |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 3.3 µs |
+| pow_integer | 1.23456789+0.125i, 3 | 136.6 ns |
+| productlog | 0.7+0.125i | 16.8 µs |
+| qdigamma | 0.5+0.125i, 2.3+0.125i | 65.4 µs |
+| real_part | 0.7+0.125i | 3.1 ns |
+| rect | 0.7 | 23.5 ns |
+| root | 1.2345+0.125i, 3 | 3.0 µs |
+| round | 0.7+0.125i | 89.8 ns |
+| roundn | 1.23456789+0.125i, 3 | 699.1 ns |
+| rounds | 1.23456789+0.125i, 3 | 1.4 µs |
 | sec | 0.7+0.125i | 2.0 µs |
-| sech | 0.7+0.125i | 2.0 µs |
-| sgn | 0.7 | 14.2 ns |
-| sin | 0.567+0.125i | 1.9 µs |
-| sinc | 0.7+0.125i | 2.3 µs |
-| sinh | 0.7+0.125i | 2.4 µs |
-| sqr | 0.7+0.125i | 61.1 ns |
-| sqrt | 1.23456789+0.125i | 496.3 ns |
-| step | 0.7 | 15.4 ns |
-| struve_H | 2, 0.7+0.125i | 79.2 µs |
-| struve_L | 2, 0.7+0.125i | 78.9 µs |
-| sub | 0.7+0.125i, 0.7+0.125i | 22.8 ns |
-| tan | 0.7+0.125i | 2.0 µs |
-| tanh | 0.7+0.125i | 2.2 µs |
-| tetragamma | 2.345+0.125i | 9.4 µs |
-| tetragammainv | -1+0.125i | 6.480 ms |
-| tri | 0.7 | 23.2 ns |
-| trigamma | 2.345+0.125i | 5.9 µs |
-| trigammainv | 1+0.125i | 7.073 ms |
+| sech | 0.7+0.125i | 2.3 µs |
+| sgn | 0.7 | 13.3 ns |
+| sin | 0.567+0.125i | 1.8 µs |
+| sinc | 0.7+0.125i | 1.9 µs |
+| sinh | 0.7+0.125i | 1.8 µs |
+| sqr | 0.7+0.125i | 65.2 ns |
+| sqrt | 1.23456789+0.125i | 382.2 ns |
+| step | 0.7 | 12.6 ns |
+| struve_H | 2, 0.7+0.125i | 82.6 µs |
+| struve_L | 2, 0.7+0.125i | 73.3 µs |
+| sub | 0.7+0.125i, 0.7+0.125i | 20.0 ns |
+| tan | 0.7+0.125i | 1.8 µs |
+| tanh | 0.7+0.125i | 2.0 µs |
+| tetragamma | 2.345+0.125i | 7.3 µs |
+| tetragammainv | -1+0.125i | 4.978 ms |
+| tri | 0.7 | 19.8 ns |
+| trigamma | 2.345+0.125i | 5.6 µs |
+| trigammainv | 1+0.125i | 5.426 ms |
 | vercos | 0.7+0.125i | 1.8 µs |
-| versin | 0.7+0.125i | 2.0 µs |
-| zatahp | 2.3+0.125i, 1.4+0.125i | 235.5 µs |
-| zatahp (integer order) | -4, 0.75+0.125i | 112.4 µs |
-| zeta | 2.345+0.125i | 152.2 µs |
-| zetah | 2.3+0.125i, 1.4+0.125i | 235.5 µs |
-| zetainv | 2+0.125i | 41.365 ms |
-| zetainvn | 0, 1 | 3.045 ms |
-| zetap | 2.345+0.125i | 156.1 µs |
-| zetapinv | -1+0.125i | 145.697 ms |
+| versin | 0.7+0.125i | 1.8 µs |
+| zatahp | 2.3+0.125i, 1.4+0.125i | 236.9 µs |
+| zatahp (integer order) | -4, 0.75+0.125i | 107.1 µs |
+| zeta | 2.345+0.125i | 144.8 µs |
+| zetah | 2.3+0.125i, 1.4+0.125i | 215.3 µs |
+| zetainv | 2+0.125i | 14.982 ms |
+| zetainvn | 0, 1 | 783.7 µs |
+| zetap | 2.345+0.125i | 146.0 µs |
+| zetapinv | -1+0.125i | 42.366 ms |
 
 ### Independent library comparisons
 
 Ratios are **MARS elapsed time / reference elapsed time**: **0.80× means MARS is faster; 1.20× means it is slower**. Inputs, output precision, sample count and timing protocol match within each pair. Fresh result creation is timed; parsing, validation and final disposal are outside the timer. The workers execute sequentially. Compositions are explicitly labelled. A ratio is omitted for an unavailable, failed or mismatching result. † retains the original slowdown warning on either observation; it is not a new accepted baseline.
 
-These comparisons use the latest completed observation for each case from run 458 onwards, on the same machine, CPU, system, compiler, build flags and timing protocol. The catalogue coverage above comes from run 458, with compatible later timing updates. Newer failures, timeouts and unavailable references are shown rather than replaced by older successes. Run and sample columns disclose filtered confirmations.
+These comparisons use the latest completed observation for each case from run 635 onwards, on the same machine, CPU, system, compiler, build flags and timing protocol. The catalogue coverage above comes from run 635, with compatible later timing updates. Newer failures, timeouts and unavailable references are shown rather than replaced by older successes. Run and sample columns disclose filtered confirmations.
 
 ### qcomplex (106 bits) compared with MPC
 
 | Operation | Inputs | Precision | MARS | MPC | MARS/MPC | Run | Samples (MARS/reference) | Reference |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| acos | 0.7+0.125i | 106 bits | 1.6 µs | 31.9 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| acosh | 2.345+0.125i | 106 bits | 2.4 µs | 66.7 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| add | 0.7+0.125i, 0.7+0.125i | 106 bits | 20.3 ns | 99.8 ns | 0.204× | 458 | 7/7 | MPC 1.3.1; direct |
-| asin | 0.7+0.125i | 106 bits | 1.9 µs | 33.0 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| asinh | 0.7+0.125i | 106 bits | 1.9 µs | 30.0 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| atan | 0.7+0.125i | 106 bits | 2.6 µs | 23.0 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| atanh | 0.7+0.125i | 106 bits | 1.6 µs | 22.4 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| conj | 0.7+0.125i | 106 bits | 4.5 ns | 76.7 ns | 0.059× | 458 | 7/7 | MPC 1.3.1; direct |
-| cos | 0.7+0.125i | 106 bits | 1.8 µs | 14.9 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| cosh | 0.7+0.125i | 106 bits | 1.7 µs | 4.9 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| div | 0.7+0.125i, 0.7+0.125i | 106 bits | 161.8 ns | 6.2 µs | 0.026× | 458 | 7/7 | MPC 1.3.1; direct |
-| exp | 1.23456789+0.125i | 106 bits | 1.7 µs | 5.5 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| inv | 0.7+0.125i | 106 bits | 91.7 ns | 1.5 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| lg | 2.345678+0.125i | 106 bits | 1.2 µs | 13.1 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| ln | 2.345678+0.125i | 106 bits | 1.4 µs | 9.6 µs | 0.146× | 458 | 7/7 | MPC 1.3.1; direct |
-| log | 2.345678+0.125i | 106 bits | 1.2 µs | 9.6 µs | 0.127× | 458 | 7/7 | MPC 1.3.1; direct |
-| log10 | 2.345678+0.125i | 106 bits | 1.2 µs | 14.0 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| mul | 0.7+0.125i, 0.7+0.125i | 106 bits | 50.9 ns | 339.6 ns | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| neg | 0.7+0.125i | 106 bits | 6.8 ns | 84.0 ns | 0.081× | 458 | 7/7 | MPC 1.3.1; direct |
-| pow | 1.23456789+0.125i, 3.5+0.125i | 106 bits | 4.0 µs | 25.5 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| pow_integer | 1.23456789+0.125i, 3 | 106 bits | 138.7 ns | 1.5 µs | 0.095× | 458 | 7/7 | MPC 1.3.1; direct |
-| sin | 0.567+0.125i | 106 bits | 1.9 µs | 9.9 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| sinh | 0.7+0.125i | 106 bits | 2.4 µs | 4.7 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| sqr | 0.7+0.125i | 106 bits | 61.1 ns | 497.9 ns | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
-| sqrt | 1.23456789+0.125i | 106 bits | 496.3 ns | 906.4 ns | 0.548× | 458 | 7/7 | MPC 1.3.1; direct |
-| sub | 0.7+0.125i, 0.7+0.125i | 106 bits | 22.8 ns | 97.4 ns | 0.234× | 458 | 7/7 | MPC 1.3.1; direct |
-| tan | 0.7+0.125i | 106 bits | 2.0 µs | 25.9 µs | 0.079× | 458 | 7/7 | MPC 1.3.1; direct |
-| tanh | 0.7+0.125i | 106 bits | 2.2 µs | 40.6 µs | — | 458 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| acos | 0.7+0.125i | 106 bits | 1.7 µs | 32.8 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| acosh | 2.345+0.125i | 106 bits | 2.2 µs | 71.1 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| add | 0.7+0.125i, 0.7+0.125i | 106 bits | 21.9 ns | 96.3 ns | 0.228× | 635 | 7/7 | MPC 1.3.1; direct |
+| asin | 0.7+0.125i | 106 bits | 1.8 µs | 29.2 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| asinh | 0.7+0.125i | 106 bits | 1.7 µs | 31.0 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| atan | 0.7+0.125i | 106 bits | 2.7 µs | 27.2 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| atanh | 0.7+0.125i | 106 bits | 1.4 µs | 27.2 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| conj | 0.7+0.125i | 106 bits | 4.4 ns | 68.1 ns | 0.065× | 635 | 7/7 | MPC 1.3.1; direct |
+| cos | 0.7+0.125i | 106 bits | 1.6 µs | 12.9 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| cosh | 0.7+0.125i | 106 bits | 1.7 µs | 4.6 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| div | 0.7+0.125i, 0.7+0.125i | 106 bits | 141.4 ns | 5.1 µs | 0.028× | 635 | 7/7 | MPC 1.3.1; direct |
+| exp | 1.23456789+0.125i | 106 bits | 1.8 µs | 5.7 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| inv | 0.7+0.125i | 106 bits | 87.2 ns | 1.2 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| lg | 2.345678+0.125i | 106 bits | 1.3 µs | 13.5 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| ln | 2.345678+0.125i | 106 bits | 1.0 µs | 9.2 µs | 0.111× | 635 | 7/7 | MPC 1.3.1; direct |
+| log | 2.345678+0.125i | 106 bits | 1.2 µs | 9.5 µs | 0.123× | 635 | 7/7 | MPC 1.3.1; direct |
+| log10 | 2.345678+0.125i | 106 bits | 1.2 µs | 13.5 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| mul | 0.7+0.125i, 0.7+0.125i | 106 bits | 52.4 ns | 353.0 ns | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| neg | 0.7+0.125i | 106 bits | 7.0 ns | 76.6 ns | 0.091× | 635 | 7/7 | MPC 1.3.1; direct |
+| pow | 1.23456789+0.125i, 3.5+0.125i | 106 bits | 3.3 µs | 23.6 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| pow_integer | 1.23456789+0.125i, 3 | 106 bits | 136.6 ns | 1.8 µs | 0.075× | 635 | 7/7 | MPC 1.3.1; direct |
+| sin | 0.567+0.125i | 106 bits | 1.8 µs | 8.8 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| sinh | 0.7+0.125i | 106 bits | 1.8 µs | 4.7 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| sqr | 0.7+0.125i | 106 bits | 65.2 ns | 506.7 ns | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
+| sqrt | 1.23456789+0.125i | 106 bits | 382.2 ns | 772.5 ns | 0.495× | 635 | 7/7 | MPC 1.3.1; direct |
+| sub | 0.7+0.125i, 0.7+0.125i | 106 bits | 20.0 ns | 88.1 ns | 0.227× | 635 | 7/7 | MPC 1.3.1; direct |
+| tan | 0.7+0.125i | 106 bits | 1.8 µs | 21.5 µs | 0.085× | 635 | 7/7 | MPC 1.3.1; direct |
+| tanh | 0.7+0.125i | 106 bits | 2.0 µs | 28.1 µs | — | 635 | 7/7 | MPC 1.3.1; direct; accuracy mismatch |
 
 ### Comparison run provenance
 
@@ -1023,7 +1034,7 @@ Each row above uses both timings from its stated run. Source fingerprints identi
 
 | Run | Started (UTC) | MARS library SHA-256 | MARS worker SHA-256 | Reference worker SHA-256 |
 |---:|---|---|---|---|
-| 458 | 2026-12-31T16:27:32.809Z | `05eee170a354e03e5c74495278210d7769ffdc0ef4e768012eb9f8605b812ce3` | `078632011eb67b8c67614d68404a4a0274af9a5ec1565666a3bb3e30a8214af8` | `8333e2c710d1dba4920d889f277ecddfbaa56a496a861697d85133aef2fef20c` |
+| 635 | 2027-01-01T17:29:08.168Z | `58e68cad80033befe60b5843481c0f3db54da611ec60d991d374cfb3bb8e2837` | `adff2a4a9b4e9ef72b066f91092a4fa97714cceea52f6c7d999e024936fb2e18` | `8ba2a68fdeccb82b2165fef00d00ff0d534f2fcc1d58258816756e8d67f6f0f7` |
 
 <!-- MARS-BENCHMARKS:END -->
 

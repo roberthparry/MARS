@@ -450,8 +450,8 @@ $(BUILD_DIR)/test_norm: tests/number/native/maths/test_norm.c tests/include/test
 test-norm: $(BUILD_DIR)/test_norm
 	$(TEST_RUNNER) $(BUILD_DIR)/test_norm
 
-$(BUILD_DIR)/test_gamma: tests/number/native/maths/test_gamma.c tests/include/test_numeric_reference.h $(PUBLIC_HEADER) $(BUILD_DIR)/test_numeric_reference.o $(LIBRARY)
-	$(CC) $(TEST_CPPFLAGS) $(CFLAGS) $< $(BUILD_DIR)/test_numeric_reference.o $(LIBRARY) -lmpc -lmpfr -lgmp -lm -o $@ -pthread -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
+$(BUILD_DIR)/test_gamma: tests/number/native/maths/test_gamma.c tests/tests.db tests/include/test_numeric_reference.h $(PUBLIC_HEADER) $(BUILD_DIR)/test_numeric_reference.o $(BUILD_DIR)/gamma_complex_reference.o $(BUILD_DIR)/polygamma_complex_reference.o $(LIBRARY)
+	$(CC) $(TEST_CPPFLAGS) $(PFQ_FIXTURE_SQL_CPPFLAGS) $(CFLAGS) $< $(BUILD_DIR)/test_numeric_reference.o $(BUILD_DIR)/gamma_complex_reference.o $(BUILD_DIR)/polygamma_complex_reference.o $(LIBRARY) $(PFQ_FIXTURE_SQL_LIBS) -lmpc -lmpfr -lgmp -lm -o $@ -pthread -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
 
 .PHONY: test-gamma test-gamma-cache test-gamma-derivatives
 test-gamma: $(BUILD_DIR)/test_gamma
